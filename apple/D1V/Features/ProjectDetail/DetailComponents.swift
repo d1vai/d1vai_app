@@ -5,17 +5,6 @@ import UIKit
 import AppKit
 #endif
 
-/// Clipboard access on both platforms.
-enum Pasteboard {
-    static func copy(_ text: String) {
-        #if os(iOS)
-        UIPasteboard.general.string = text
-        #else
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        #endif
-    }
-}
 
 extension ProjectDetailStore {
     /// Copies text and confirms it with a toast.
