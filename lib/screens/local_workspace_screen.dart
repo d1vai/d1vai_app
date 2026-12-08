@@ -1,3 +1,4 @@
+import 'package:d1vai_app/core/app_info.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -352,7 +353,7 @@ class _LocalWorkspaceScreenState extends State<LocalWorkspaceScreen> {
     showAboutDialog(
       context: context,
       applicationName: 'd1v.ai',
-      applicationVersion: '1.0.0',
+      applicationVersion: kAppVersion,
       applicationIcon: const Icon(Icons.apps, size: 48),
       children: const [
         Text('Local workspace editing with optional cloud sync.'),

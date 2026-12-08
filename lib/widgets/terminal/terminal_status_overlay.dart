@@ -11,16 +11,22 @@ class TerminalStatusOverlay extends StatefulWidget {
   final TerminalSessionPhase phase;
   final int? exitCode;
   final bool retryable;
+  final String? errorCode;
   final VoidCallback? onOpen;
   final VoidCallback? onRetry;
+
+  /// Opens the plan page; shown when the workspace hours are used up.
+  final VoidCallback? onUpgrade;
 
   const TerminalStatusOverlay({
     super.key,
     required this.phase,
     this.exitCode,
     this.retryable = false,
+    this.errorCode,
     this.onOpen,
     this.onRetry,
+    this.onUpgrade,
   });
 
   @override
@@ -278,7 +284,7 @@ class _TerminalStatusOverlayState extends State<TerminalStatusOverlay>
                 borderRadius: BorderRadius.circular(8),
               ),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 320),
+                constraints: const BoxConstraints(maxWidth: 360),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 20,
@@ -297,7 +303,16 @@ class _TerminalStatusOverlayState extends State<TerminalStatusOverlay>
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
                       ),
-                      if (action != null) ...[
+                      if (_hoursExhausted && widget.onUpgrade != null) ...[
+                        const SizedBox(width: 12),
+                        FilledButton.tonal(
+                          key: const ValueKey('terminal-upgrade'),
+                          onPressed: widget.onUpgrade,
+                          child: Text(
+                            context.tr('plan_limit_view_plans', 'View plans'),
+                          ),
+                        ),
+                      ] else if (action != null) ...[
                         const SizedBox(width: 12),
                         IconButton.filledTonal(
                           constraints: const BoxConstraints.tightFor(
@@ -329,15 +344,28 @@ class _TerminalStatusOverlayState extends State<TerminalStatusOverlay>
     _ => false,
   };
 
-  IconData get _icon => switch (widget.phase) {
-    TerminalSessionPhase.denied => Icons.lock_outline_rounded,
-    TerminalSessionPhase.capacity => Icons.groups_outlined,
-    TerminalSessionPhase.exited => Icons.stop_circle_outlined,
-    TerminalSessionPhase.error => Icons.error_outline_rounded,
-    _ => Icons.terminal_rounded,
-  };
+  bool get _hoursExhausted =>
+      widget.phase == TerminalSessionPhase.error &&
+      widget.errorCode == kTerminalWorkspaceHoursExhausted;
 
-  String _label(BuildContext context) => switch (widget.phase) {
+  IconData get _icon => _hoursExhausted
+      ? Icons.timer_off_outlined
+      : switch (widget.phase) {
+          TerminalSessionPhase.denied => Icons.lock_outline_rounded,
+          TerminalSessionPhase.capacity => Icons.groups_outlined,
+          TerminalSessionPhase.exited => Icons.stop_circle_outlined,
+          TerminalSessionPhase.error => Icons.error_outline_rounded,
+          _ => Icons.terminal_rounded,
+        };
+
+  String _label(BuildContext context) => _hoursExhausted
+      ? context.tr(
+          'terminal_status_hours_exhausted',
+          'Cloud workspace hours for this month are used up',
+        )
+      : _phaseLabel(context);
+
+  String _phaseLabel(BuildContext context) => switch (widget.phase) {
     TerminalSessionPhase.idle => context.tr(
       'terminal_status_idle',
       'Terminal is closed',

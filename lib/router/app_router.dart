@@ -8,7 +8,7 @@ import '../screens/main_screen.dart';
 import '../screens/project_detail_screen.dart';
 import '../screens/app_detail_screen.dart';
 import '../screens/profile_screen.dart';
-import '../screens/pricing_screen.dart';
+import '../screens/plan_screen.dart';
 import '../screens/language_settings_screen.dart';
 import '../screens/chat_screen.dart';
 import '../screens/chat_playground_screen.dart';
@@ -191,6 +191,7 @@ GoRouter createAppRouter() {
 
       final isPublicStandalone =
           (!isIOS && state.matchedLocation == '/pricing') ||
+          (!isIOS && state.matchedLocation == '/plan') ||
           state.matchedLocation == '/local-workspace' ||
           state.matchedLocation == '/docs' ||
           state.matchedLocation == '/api-docs' ||
@@ -354,7 +355,20 @@ GoRouter createAppRouter() {
         ),
       ),
       GoRoute(
+        path: '/plan',
+        pageBuilder: (context, state) =>
+            _buildPageWithTransition(context, state, const PlanScreen()),
+      ),
+      GoRoute(
         path: '/orders',
+        redirect: (context, state) {
+          // The plan page replaced the old pricing tab / upgrade drawer.
+          final tab = state.uri.queryParameters['tab']?.trim().toLowerCase();
+          if (tab == 'price' || tab == 'pricing' || tab == 'plan') {
+            return '/plan';
+          }
+          return null;
+        },
         pageBuilder: (context, state) => _buildPageWithTransition(
           context,
           state,
@@ -506,11 +520,7 @@ GoRouter createAppRouter() {
         pageBuilder: (context, state) =>
             _buildPageWithTransition(context, state, const ProfileScreen()),
       ),
-      GoRoute(
-        path: '/pricing',
-        pageBuilder: (context, state) =>
-            _buildPageWithTransition(context, state, const PricingScreen()),
-      ),
+      GoRoute(path: '/pricing', redirect: (context, state) => '/plan'),
       GoRoute(
         path: '/api-docs',
         pageBuilder: (context, state) => _buildPageWithTransition(

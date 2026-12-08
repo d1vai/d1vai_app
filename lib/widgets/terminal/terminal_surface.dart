@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:xterm/xterm.dart';
 
 import '../../controllers/terminal_session_controller.dart';
@@ -226,8 +227,10 @@ class TerminalSurfaceState extends State<TerminalSurface> {
             phase: widget.session.phase,
             exitCode: widget.session.exitCode,
             retryable: widget.session.retryable,
+            errorCode: widget.session.errorCode,
             onOpen: widget.onOpen,
             onRetry: widget.onRetry,
+            onUpgrade: () => GoRouter.maybeOf(context)?.push('/plan'),
           ),
         ],
       ),

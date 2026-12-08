@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/project.dart';
 
@@ -11,6 +12,10 @@ class ProjectCardTile extends StatefulWidget {
   final VoidCallback? onOpenTerminal;
   final VoidCallback? onOpenChat;
 
+  /// Opens the project's preview; the button is hidden when null or when the
+  /// project has no preview URL yet.
+  final VoidCallback? onOpenPreview;
+
   const ProjectCardTile({
     super.key,
     required this.project,
@@ -18,6 +23,7 @@ class ProjectCardTile extends StatefulWidget {
     required this.onTap,
     this.onOpenTerminal,
     this.onOpenChat,
+    this.onOpenPreview,
   });
 
   @override
@@ -54,7 +60,7 @@ class _ProjectCardTileState extends State<ProjectCardTile>
     switch (status) {
       case 'active':
         return (
-          color: colorScheme.secondary,
+          color: AppStatusColors.of(context).success,
           label: loc?.translate('project_overview_status_active') ?? 'Active',
         );
       case 'archived':
@@ -83,8 +89,6 @@ class _ProjectCardTileState extends State<ProjectCardTile>
     final project = widget.project;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final loc = AppLocalizations.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final status = _statusStyle(project.status, colorScheme);
     final branch =
         (project.workspaceCurrentBranch ??
@@ -95,12 +99,20 @@ class _ProjectCardTileState extends State<ProjectCardTile>
     final hasProduction =
         (project.latestProdDeploymentUrl ?? '').trim().isNotEmpty ||
         (project.vercelProdDomain ?? '').trim().isNotEmpty;
+    final hasPreview =
+        widget.onOpenPreview != null &&
+        (project.preferredPreviewUrl ?? '').isNotEmpty;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final pressAnimation = CurvedAnimation(
       parent: _pressController,
       curve: Curves.easeOutExpo,
       reverseCurve: Curves.easeOutBack,
     );
+    final subtitle = project.projectDescription.isNotEmpty
+        ? project.projectDescription
+        : (branch.isNotEmpty
+              ? branch
+              : context.tr('project_card_no_description', 'No description'));
 
     return RepaintBoundary(
       child: AnimatedBuilder(
@@ -118,17 +130,7 @@ class _ProjectCardTileState extends State<ProjectCardTile>
             ),
           );
         },
-        child: Material(
-          color: colorScheme.surfaceContainerLow,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-            side: BorderSide(
-              color: colorScheme.outlineVariant.withValues(
-                alpha: isDark ? 0.70 : 0.82,
-              ),
-            ),
-          ),
+        child: Card(
           child: InkWell(
             onTap: () {
               HapticFeedback.selectionClick();
@@ -138,179 +140,131 @@ class _ProjectCardTileState extends State<ProjectCardTile>
             onTapCancel: () => _pressController.reverse(),
             onTapUp: (_) => _pressController.reverse(),
             child: Padding(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Hero(
-                        tag: _heroTag(project.id),
-                        transitionOnUserGestures: true,
-                        createRectTween: (begin, end) =>
-                            MaterialRectCenterArcTween(begin: begin, end: end),
-                        child: Material(
-                          color: Colors.transparent,
-                          child: Container(
-                            width: 40,
-                            height: 40,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: colorScheme.surfaceContainerHighest
-                                  .withValues(alpha: isDark ? 0.58 : 0.72),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              project.emoji ?? '📦',
-                              style: const TextStyle(fontSize: 22),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 11),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              project.projectName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                height: 1.2,
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Row(
+                      children: [
+                        Hero(
+                          tag: _heroTag(project.id),
+                          transitionOnUserGestures: true,
+                          createRectTween: (begin, end) =>
+                              MaterialRectCenterArcTween(
+                                begin: begin,
+                                end: end,
+                              ),
+                          child: Material(
+                            color: Colors.transparent,
+                            child: Container(
+                              width: 48,
+                              height: 48,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: colorScheme.secondaryContainer,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                project.emoji ?? '📦',
+                                style: const TextStyle(fontSize: 24),
                               ),
                             ),
-                            const SizedBox(height: 3),
-                            Text(
-                              project.projectDescription.isEmpty
-                                  ? (branch.isEmpty
-                                        ? 'Project workspace'
-                                        : branch)
-                                  : project.projectDescription,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                project.projectName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium,
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Tooltip(
-                        message:
-                            loc?.translate('terminal_action_open') ??
-                            'Open terminal',
-                        child: IconButton(
-                          key: ValueKey('project-terminal-${project.id}'),
-                          onPressed: widget.onOpenTerminal ?? widget.onTap,
-                          visualDensity: VisualDensity.compact,
-                          constraints: const BoxConstraints.tightFor(
-                            width: 34,
-                            height: 34,
-                          ),
-                          style: IconButton.styleFrom(
-                            foregroundColor: colorScheme.onSurfaceVariant,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(7),
-                            ),
-                          ),
-                          icon: const Icon(Icons.terminal_rounded, size: 18),
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      Tooltip(
-                        message: loc?.translate('chat') ?? 'Chat',
-                        child: IconButton(
-                          key: ValueKey('project-chat-${project.id}'),
-                          onPressed: widget.onOpenChat ?? widget.onTap,
-                          visualDensity: VisualDensity.compact,
-                          constraints: const BoxConstraints.tightFor(
-                            width: 34,
-                            height: 34,
-                          ),
-                          style: IconButton.styleFrom(
-                            foregroundColor: colorScheme.onSurfaceVariant,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(7),
-                            ),
-                          ),
-                          icon: const Icon(
-                            Icons.chat_bubble_outline_rounded,
-                            size: 18,
+                              const SizedBox(height: 2),
+                              Text(
+                                subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       _ProjectStatus(label: status.label, color: status.color),
-                      const SizedBox(width: 10),
-                      _ProjectPill(
-                        label: hasProduction ? 'Production' : 'Development',
-                        color: hasProduction
-                            ? colorScheme.primary
-                            : colorScheme.onSurfaceVariant,
-                      ),
-                      const Spacer(),
+                      if (hasProduction) ...[
+                        const SizedBox(width: 8),
+                        Tooltip(
+                          message: context.tr(
+                            'project_card_production',
+                            'Live in production',
+                          ),
+                          child: Icon(
+                            Icons.public_rounded,
+                            size: 16,
+                            color: colorScheme.primary,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(width: 12),
                       Icon(
                         Icons.schedule_rounded,
                         size: 14,
                         color: colorScheme.onSurfaceVariant,
                       ),
                       const SizedBox(width: 4),
-                      Flexible(
+                      Expanded(
                         child: Text(
                           widget.updatedText,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.end,
-                          style: theme.textTheme.labelSmall?.copyWith(
+                          style: theme.textTheme.bodySmall?.copyWith(
                             color: colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
                           ),
+                        ),
+                      ),
+                      if (hasPreview)
+                        IconButton(
+                          key: ValueKey('project-preview-${project.id}'),
+                          tooltip: context.tr(
+                            'project_card_open_preview',
+                            'Open preview',
+                          ),
+                          onPressed: widget.onOpenPreview,
+                          icon: const Icon(Icons.open_in_new_rounded, size: 20),
+                        ),
+                      IconButton(
+                        key: ValueKey('project-terminal-${project.id}'),
+                        tooltip: context.tr(
+                          'terminal_action_open',
+                          'Open terminal',
+                        ),
+                        onPressed: widget.onOpenTerminal ?? widget.onTap,
+                        icon: const Icon(Icons.terminal_rounded, size: 20),
+                      ),
+                      IconButton(
+                        key: ValueKey('project-chat-${project.id}'),
+                        tooltip: context.tr('chat', 'Chat'),
+                        onPressed: widget.onOpenChat ?? widget.onTap,
+                        icon: const Icon(
+                          Icons.chat_bubble_outline_rounded,
+                          size: 20,
                         ),
                       ),
                     ],
                   ),
-                  if (project.analyticsEnabled == true ||
-                      project.hasDatabaseEnabled ||
-                      project.hasPaymentEnabled ||
-                      branch.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Divider(height: 1, color: colorScheme.outlineVariant),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 6,
-                      children: [
-                        if (project.analyticsEnabled == true)
-                          const _ProjectCapability(
-                            icon: Icons.bar_chart_rounded,
-                            label: 'Analytics',
-                          ),
-                        if (project.hasDatabaseEnabled)
-                          const _ProjectCapability(
-                            icon: Icons.storage_rounded,
-                            label: 'Database',
-                          ),
-                        if (project.hasPaymentEnabled)
-                          const _ProjectCapability(
-                            icon: Icons.credit_card_rounded,
-                            label: 'Payments',
-                          ),
-                        if (branch.isNotEmpty)
-                          _ProjectCapability(
-                            icon: Icons.account_tree_outlined,
-                            label: branch,
-                          ),
-                      ],
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -334,60 +288,18 @@ class _ProjectStatus extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 7,
-          height: 7,
+          width: 8,
+          height: 8,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
-        const SizedBox(width: 5),
+        const SizedBox(width: 6),
         Text(
           label,
-          style: theme.textTheme.labelSmall?.copyWith(
+          style: theme.textTheme.labelMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
           ),
         ),
       ],
-    );
-  }
-}
-
-class _ProjectPill extends StatelessWidget {
-  final String label;
-  final Color color;
-
-  const _ProjectPill({required this.label, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-}
-
-class _ProjectCapability extends StatelessWidget {
-  final IconData icon;
-  final String label;
-
-  const _ProjectCapability({required this.icon, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Tooltip(
-      message: label,
-      child: Icon(icon, size: 16, color: colorScheme.onSurfaceVariant),
     );
   }
 }

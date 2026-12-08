@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../l10n/app_localizations.dart';
 import 'outbox/outbox_widgets.dart';
 
 /// Message input field for sending chat messages
@@ -15,6 +16,15 @@ class MessageInput extends StatefulWidget {
   final ValueChanged<String>? onChanged;
   final bool compact;
 
+  /// The agent is generating a reply; with [onStop] a stop button is shown.
+  final bool isRunning;
+
+  /// Stops the running generation.
+  final VoidCallback? onStop;
+
+  /// A stop request is in flight.
+  final bool isStopping;
+
   const MessageInput({
     super.key,
     required this.onSend,
@@ -26,6 +36,9 @@ class MessageInput extends StatefulWidget {
     this.showSendPulse = false,
     this.onChanged,
     this.compact = false,
+    this.isRunning = false,
+    this.onStop,
+    this.isStopping = false,
   });
 
   @override
@@ -116,11 +129,9 @@ class _MessageInputState extends State<MessageInput> {
     final queueCount = widget.queueCount;
     final compact = widget.compact;
     final borderColor = _isFocused
-        ? theme.colorScheme.primary.withValues(alpha: 0.70)
-        : theme.colorScheme.outlineVariant.withValues(alpha: 0.70);
-    final fieldBg = theme.colorScheme.surfaceContainerHighest.withValues(
-      alpha: theme.brightness == Brightness.dark ? 0.55 : 0.85,
-    );
+        ? theme.colorScheme.primary
+        : Colors.transparent;
+    final fieldBg = theme.colorScheme.surfaceContainerHigh;
 
     return Container(
       padding: compact
@@ -147,8 +158,8 @@ class _MessageInputState extends State<MessageInput> {
                   color: enabled
                       ? fieldBg
                       : theme.colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(compact ? 14.0 : 18.0),
-                  border: Border.all(color: borderColor),
+                  borderRadius: BorderRadius.circular(compact ? 18.0 : 24.0),
+                  border: Border.all(color: borderColor, width: 1.5),
                 ),
                 padding: EdgeInsets.symmetric(
                   horizontal: compact ? 9 : 12,
@@ -203,6 +214,10 @@ class _MessageInputState extends State<MessageInput> {
                             decoration: InputDecoration(
                               hintText:
                                   widget.hintText ?? 'Ask about your project…',
+                              filled: false,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              disabledBorder: InputBorder.none,
                               hintStyle: theme.textTheme.bodyMedium?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant
                                     .withValues(alpha: 0.65),
@@ -244,6 +259,41 @@ class _MessageInputState extends State<MessageInput> {
                 ),
               ),
             ),
+            if (widget.isRunning && widget.onStop != null) ...[
+              SizedBox(width: compact ? 6.0 : 8.0),
+              Tooltip(
+                message: context.tr('chat_stop_generating', 'Stop generating'),
+                child: Material(
+                  key: const ValueKey('chat-stop-button'),
+                  color: theme.colorScheme.errorContainer,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    onTap: widget.isStopping ? null : widget.onStop,
+                    customBorder: const CircleBorder(),
+                    child: SizedBox(
+                      width: compact ? 36 : 44,
+                      height: compact ? 36 : 44,
+                      child: Center(
+                        child: widget.isStopping
+                            ? SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: theme.colorScheme.onErrorContainer,
+                                ),
+                              )
+                            : Icon(
+                                Icons.stop_rounded,
+                                size: compact ? 18 : 22,
+                                color: theme.colorScheme.onErrorContainer,
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
             SizedBox(width: compact ? 8.0 : 10.0),
             AnimatedScale(
               duration: const Duration(milliseconds: 160),

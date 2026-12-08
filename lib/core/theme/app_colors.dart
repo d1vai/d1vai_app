@@ -5,10 +5,11 @@ class AppColors {
   AppColors._();
 
   // --- Core Palette ---
-  static const Color primaryBrand = Color(0xFF6366F1); // Indigo 500
-  static const Color secondaryBrand = Color(0xFFEC4899); // Pink 500
-  static const Color _darkBackground = Color(0xFF0F172A); // Slate 900
-  static const Color _lightBackground = Color(0xFFF8FAFC); // Slate 50
+  /// Brand blue; also the seed of the Material 3 colour scheme.
+  static const Color primaryBrand = Color(0xFF2F6BFF);
+  static const Color secondaryBrand = Color(0xFF14B8A6); // Teal 500
+  static const Color _darkBackground = Color(0xFF111318);
+  static const Color _lightBackground = Color(0xFFF9F9FF);
 
   // --- Semantic Colors ---
 

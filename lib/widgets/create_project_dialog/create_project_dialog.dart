@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api_client.dart';
 import '../../models/model_config.dart';
 import '../../models/project.dart';
+import '../../providers/membership_provider.dart';
 import '../../providers/project_provider.dart';
 import '../../providers/organization_provider.dart';
 import '../../services/d1vai_service.dart';
@@ -24,6 +25,7 @@ import '../../utils/chat_entry.dart';
 import '../../utils/project_style_prompt.dart';
 import '../adaptive_modal.dart';
 import '../insufficient_balance_dialog.dart';
+import '../plan/plan_limit_sheet.dart';
 import '../../l10n/app_localizations.dart';
 
 import 'create_project_chooser_view.dart';
@@ -48,10 +50,30 @@ class CreateProjectDialog extends StatefulWidget {
     BuildContext context, {
     Function(UserProject)? onCreated,
   }) {
+    // Plan gate: when the membership says the project limit is reached,
+    // explain and offer the upgrade instead of opening a form that will fail.
+    MembershipProvider? membership;
+    try {
+      membership = Provider.of<MembershipProvider>(context, listen: false);
+    } catch (_) {
+      membership = null;
+    }
+    if (membership != null &&
+        membership.hasData &&
+        !membership.canCreateProject) {
+      return showPlanLimitSheet(
+        context,
+        PlanLimitKind.projects,
+      ).then<T?>((_) => null);
+    }
+    final provider = membership;
     return showAdaptiveModal<T>(
       context: context,
       builder: (context) => CreateProjectDialog(onCreated: onCreated),
-    );
+    ).whenComplete(() {
+      // A project may have been created: usage changed.
+      if (provider != null) unawaited(provider.refresh());
+    });
   }
 
   @override
@@ -59,6 +81,19 @@ class CreateProjectDialog extends StatefulWidget {
 }
 
 class _CreateProjectDialogState extends State<CreateProjectDialog> {
+  /// 40301 (project limit) / 40302: close this dialog and show the unified
+  /// upgrade sheet instead of the raw backend message.
+  bool _handlePlanLimit(Object error) {
+    final kind = PlanLimitException.kindOf(error);
+    if (kind == null) return false;
+    if (!mounted) return true;
+    final rootNavigator = Navigator.of(context, rootNavigator: true);
+    final hostContext = rootNavigator.overlay?.context ?? rootNavigator.context;
+    Navigator.of(context).pop();
+    unawaited(showPlanLimitSheet(hostContext, kind));
+    return true;
+  }
+
   final TextEditingController _descriptionController = TextEditingController();
   final TextEditingController _urlController = TextEditingController();
   final TextEditingController _nameController = TextEditingController();
@@ -890,6 +925,7 @@ class _CreateProjectDialogState extends State<CreateProjectDialog> {
         '/projects/$projectId/chat?autoprompt=${Uri.encodeQueryComponent(autoprompt)}',
       );
     } catch (e) {
+      if (_handlePlanLimit(e)) return;
       if (isInsufficientBalanceError(e)) {
         if (mounted) {
           await showInsufficientBalanceDialog(context);
@@ -967,6 +1003,7 @@ class _CreateProjectDialogState extends State<CreateProjectDialog> {
           );
           return;
         } catch (retryErr) {
+          if (_handlePlanLimit(retryErr)) return;
           if (isInsufficientBalanceError(retryErr)) {
             if (mounted) {
               await showInsufficientBalanceDialog(context);
@@ -1065,6 +1102,7 @@ class _CreateProjectDialogState extends State<CreateProjectDialog> {
         GoRouter.of(context).push('/projects/$projectId/chat?tab=code');
       }
     } catch (e) {
+      if (_handlePlanLimit(e)) return;
       if (!mounted) return;
       setState(() {
         _isLoading = false;
@@ -1202,6 +1240,7 @@ class _CreateProjectDialogState extends State<CreateProjectDialog> {
         GoRouter.of(context).push('/projects/$projectId/chat?tab=code');
       }
     } catch (e) {
+      if (_handlePlanLimit(e)) return;
       if (!mounted) return;
       setState(() {
         _isLoading = false;
@@ -1487,6 +1526,7 @@ class _CreateProjectDialogState extends State<CreateProjectDialog> {
         GoRouter.of(context).push('/projects/$projectId/chat?tab=code');
       }
     } catch (e) {
+      if (_handlePlanLimit(e)) return;
       if (!mounted) return;
       setState(() {
         _ghError =
