@@ -60,3 +60,12 @@ app.*.map.json
 /secrets/
 /android/key.properties
 /local-backups/
+
+# Native SwiftUI client (apple/)
+apple/build/
+DerivedData/
+xcuserdata/
+*.xcarchive
+*.ipa
+*.dmg
+apple/D1V.xcodeproj/

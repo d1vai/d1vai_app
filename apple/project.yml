@@ -1,0 +1,102 @@
+# Source of truth for the native SwiftUI client. Regenerate the Xcode project with:
+#   cd apple && xcodegen generate
+# Sources are picked up by directory, so adding a file never requires editing this file.
+name: D1V
+options:
+  bundleIdPrefix: ai.d1v
+  developmentLanguage: en
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "17.0"
+    macOS: "14.0"
+  groupSortPosition: top
+
+configs:
+  Debug: debug
+  Release: release
+  # macOS Developer ID (dmg) build: no StoreKit, purchases go through web checkout.
+  ReleaseDirect: release
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    DEVELOPMENT_TEAM: UYKKNPYQCG
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "200"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    SUPPORTED_PLATFORMS: "iphoneos iphonesimulator macosx"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MACCATALYST: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+    # Extra compilation conditions. Override on the command line to build the direct
+    # distribution variant from any configuration:
+    #   xcodebuild ... D1V_DISTRIBUTION_FLAGS=DIRECT_DISTRIBUTION
+    D1V_DISTRIBUTION_FLAGS: ""
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG $(D1V_DISTRIBUTION_FLAGS)"
+    Release:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(D1V_DISTRIBUTION_FLAGS)"
+    ReleaseDirect:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DIRECT_DISTRIBUTION $(D1V_DISTRIBUTION_FLAGS)"
+
+targets:
+  D1V:
+    type: application
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: D1V
+        excludes:
+          - "Resources/Info.plist"
+          - "Resources/*.entitlements"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.d1v.d1vaiapp
+        PRODUCT_NAME: D1V
+        INFOPLIST_FILE: D1V/Resources/Info.plist
+        # Merged with Info.plist so Xcode adds the per-platform keys (LSRequiresIPhoneOS, …).
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphone*]": D1V/Resources/D1V-iOS.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": D1V/Resources/D1V-macOS.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_PREVIEWS: YES
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+        "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "$(inherited) @executable_path/../Frameworks"
+
+  D1VTests:
+    type: bundle.unit-test
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: D1VTests
+    dependencies:
+      - target: D1V
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.d1v.d1vaiapp.tests
+        GENERATE_INFOPLIST_FILE: YES
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        "TEST_HOST[sdk=iphone*]": "$(BUILT_PRODUCTS_DIR)/D1V.app/D1V"
+        "TEST_HOST[sdk=macosx*]": "$(BUILT_PRODUCTS_DIR)/D1V.app/Contents/MacOS/D1V"
+
+schemes:
+  D1V:
+    build:
+      targets:
+        D1V: all
+        D1VTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - D1VTests
+    archive:
+      config: Release
