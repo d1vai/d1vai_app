@@ -20,6 +20,15 @@ public final class AppEnvironment {
     public var users: UserService { UserService(api: api) }
     public var projects: ProjectService { ProjectService(api: api) }
     public var billing: BillingService { BillingService(api: api) }
+    public var community: CommunityService { CommunityService(api: api) }
+    public var shellSessions: ShellSessionService { ShellSessionService(api: api) }
+    public var localImport: LocalImportService { LocalImportService(api: api) }
+
+    /// Open terminal sessions; kept here so they survive switching tabs.
+    let terminal: TerminalStore
+    /// Community lists shared by the grid and its detail screens.
+    let communityStore: CommunityStore
+    @ObservationIgnored private var lastForegroundRefresh = Date()
 
     public init(api: APIClient, auth: AuthStore, isDemo: Bool = false) {
         self.api = api
@@ -28,6 +37,8 @@ public final class AppEnvironment {
         self.membership = MembershipStore(api: api)
         self.projectList = ProjectListStore(api: api)
         self.router = AppRouter()
+        self.terminal = TerminalStore(api: api, isDemo: isDemo)
+        self.communityStore = CommunityStore(api: api)
     }
 
     /// The environment for this launch.
@@ -43,6 +54,8 @@ public final class AppEnvironment {
     /// Signed-in environment backed by `DemoServer`. Also the one to use in previews.
     public static func demo() -> AppEnvironment {
         DemoData.install()
+        DemoShellFixtures.install()
+        DemoCommunityFixtures.install()
         let api = APIClient(baseURL: APIClient.defaultBaseURL, transport: DemoServer.shared)
         let auth = AuthStore(api: api, signedInAs: DemoData.user, token: DemoData.token)
         return AppEnvironment(api: api, auth: auth, isDemo: true)
@@ -63,6 +76,34 @@ public final class AppEnvironment {
         membership.reset()
         projectList.reset()
         router.reset()
+        terminal.closeAll()
+        communityStore.reset()
+    }
+
+    /// Reloads plan usage and the project list, and tells the visible screen to reload (File > Refresh).
+    public func refreshAll() async {
+        guard auth.isSignedIn else { return }
+        lastForegroundRefresh = Date()
+        router.requestRefresh()
+        async let plan: Void = membership.refresh()
+        async let list: Void = projectList.load(force: true)
+        _ = await (plan, list)
+    }
+
+    /// Called when the app returns to the foreground. Refreshes plan usage and projects, at most once a minute.
+    public func refreshOnForeground(minimumInterval: TimeInterval = 60) async {
+        guard auth.isSignedIn, Date().timeIntervalSince(lastForegroundRefresh) >= minimumInterval else { return }
+        lastForegroundRefresh = Date()
+        async let plan: Void = membership.refresh()
+        // Only a list that is already on screen needs refreshing; otherwise it loads when first shown.
+        async let list: Void = projectList.state.value == nil ? () : projectList.load(force: true)
+        _ = await (plan, list)
+    }
+
+    /// Starts the New Project flow from anywhere, or the upgrade prompt when the plan's limit is reached.
+    public func startNewProject() {
+        guard auth.isSignedIn else { return }
+        router.shellSheet = .newProject
     }
 }
 
