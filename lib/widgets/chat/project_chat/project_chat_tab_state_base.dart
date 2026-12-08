@@ -18,6 +18,7 @@ abstract class _ProjectChatTabStateBase extends State<ProjectChatTab>
       CodeTabTopBarController();
 
   bool _isChatLoading = false;
+  bool _isStoppingChat = false;
   bool _isLoadingHistory = false;
   String? _currentSessionId;
   String? _lastSessionModelId;
@@ -277,6 +278,8 @@ abstract class _ProjectChatTabStateBase extends State<ProjectChatTab>
   }
 
   Future<void> _initializeChat();
+  String? _stoppableSessionId();
+  Future<void> _stopChatGeneration();
   void _sendChatMessage(String text);
   void _sendFirstMessage(String text);
 

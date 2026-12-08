@@ -8,7 +8,6 @@ import '../widgets/credit_history.dart';
 import '../widgets/wallet_usage_history.dart';
 import '../widgets/d1v_tab_bar_view.dart';
 import '../widgets/d1v_app_bar.dart';
-import '../widgets/upgrade_plans_panel.dart';
 import '../providers/auth_provider.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/desktop_layout.dart';
@@ -25,7 +24,6 @@ class OrderScreen extends StatefulWidget {
 
 class _OrderScreenState extends State<OrderScreen>
     with TickerProviderStateMixin {
-  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   late final TabController _tabController;
 
   @override
@@ -68,7 +66,6 @@ class _OrderScreenState extends State<OrderScreen>
   Widget build(BuildContext context) {
     final user = Provider.of<AuthProvider>(context).user;
     final loc = AppLocalizations.of(context);
-    final isIOS = Theme.of(context).platform == TargetPlatform.iOS;
     final desktop = isDesktopLayout(context);
     if (user == null) {
       return Scaffold(
@@ -83,36 +80,19 @@ class _OrderScreenState extends State<OrderScreen>
     }
 
     return Scaffold(
-      key: _scaffoldKey,
-      endDrawerEnableOpenDragGesture: !isIOS,
-      endDrawer: isIOS
-          ? null
-          : SizedBox(
-              width: MediaQuery.of(context).size.width < 680
-                  ? MediaQuery.of(context).size.width
-                  : 460,
-              child: Drawer(
-                shape: const RoundedRectangleBorder(
-                  borderRadius: BorderRadius.zero,
-                ),
-                child: UpgradePlansPanel(
-                  showAsDrawer: true,
-                  onClose: () => Navigator.of(context).maybePop(),
-                ),
-              ),
-            ),
       appBar: D1VAppBar(
         title: Text(loc?.translate('orders_title') ?? 'Orders'),
-        actions: isIOS
-            ? null
-            : [
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: _UpgradeButton(
-                    onPressed: () => _scaffoldKey.currentState?.openEndDrawer(),
-                  ),
-                ),
-              ],
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton.tonalIcon(
+              key: const ValueKey('orders-open-plan'),
+              onPressed: () => context.push('/plan'),
+              icon: const Icon(Icons.workspace_premium_outlined, size: 18),
+              label: Text(context.tr('plan_title', 'Plan')),
+            ),
+          ),
+        ],
       ),
       body: desktop
           ? DesktopContentFrame(
@@ -223,10 +203,7 @@ class _OrdersDesktopRail extends StatelessWidget {
   final TabController controller;
   final List<String> labels;
 
-  const _OrdersDesktopRail({
-    required this.controller,
-    required this.labels,
-  });
+  const _OrdersDesktopRail({required this.controller, required this.labels});
 
   @override
   Widget build(BuildContext context) {
@@ -287,39 +264,6 @@ class _OrdersDesktopRail extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-class _UpgradeButton extends StatelessWidget {
-  final VoidCallback onPressed;
-
-  const _UpgradeButton({required this.onPressed});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final loc = AppLocalizations.of(context);
-
-    return TextButton.icon(
-      onPressed: onPressed,
-      style: TextButton.styleFrom(
-        foregroundColor: colorScheme.onPrimary,
-        backgroundColor: colorScheme.onPrimary.withValues(alpha: 0.12),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(999),
-          side: BorderSide(
-            color: colorScheme.onPrimary.withValues(alpha: 0.18),
-          ),
-        ),
-      ),
-      icon: const Icon(Icons.north_east, size: 16),
-      label: Text(
-        loc?.translate('upgrade_title') ?? 'Upgrade',
-        style: const TextStyle(fontWeight: FontWeight.w700),
-      ),
     );
   }
 }

@@ -111,14 +111,42 @@ class WalletService {
     );
   }
 
-  Future<List<PackageInfo>> getPackages() async {
+  Future<List<PackageInfo>> getPackages({bool publicOnly = false}) async {
     final List<dynamic> data = await _apiClient.get<List<dynamic>>(
       '/api/package_info/package_info',
+      queryParams: publicOnly ? const {'public_only': 'true'} : null,
     );
     return data.map((item) {
       final json = (item as Map).cast<String, dynamic>();
       return PackageInfo.fromJson(json);
     }).toList();
+  }
+
+  /// Cancels the active subscription (it stays active until the end of the
+  /// paid period).
+  Future<Map<String, dynamic>> cancelPlan() async {
+    return _apiClient.post<Map<String, dynamic>>(
+      '/api/package_order/cancel-plan',
+      const <String, dynamic>{},
+    );
+  }
+
+  /// Resumes a subscription that was cancelled but has not expired yet.
+  Future<dynamic> resumePlan() async {
+    return _apiClient.post<dynamic>(
+      '/api/package_order/resume-plan',
+      const <String, dynamic>{},
+    );
+  }
+
+  /// Whether the user has a subscription that can be cancelled / resumed,
+  /// derived from the order list (same rule as the web client).
+  Future<SubscriptionState> getSubscriptionState() async {
+    final List<dynamic> data = await _apiClient.get<List<dynamic>>(
+      '/api/package_order/my-orders',
+      queryParams: const {'limit': '50', 'include_topups': 'false'},
+    );
+    return SubscriptionState.fromOrders(data);
   }
 
   /// 获取交易历史（对齐 Web 端订单记录）
@@ -179,5 +207,70 @@ class WalletService {
 
       return PaymentTransaction.fromJson(txJson);
     }).toList();
+  }
+}
+
+/// Subscription status derived from `/api/package_order/my-orders`.
+class SubscriptionState {
+  /// A live subscription exists and can be cancelled.
+  final bool canCancel;
+
+  /// The latest subscription was cancelled (can be resumed while the paid
+  /// period is still running).
+  final bool canResume;
+  final String? packageName;
+
+  const SubscriptionState({
+    required this.canCancel,
+    required this.canResume,
+    this.packageName,
+  });
+
+  static const SubscriptionState none = SubscriptionState(
+    canCancel: false,
+    canResume: false,
+  );
+
+  static const Set<String> _endedStatuses = {
+    'cancelled',
+    'canceled',
+    'failed',
+    'refunded',
+  };
+
+  factory SubscriptionState.fromOrders(List<dynamic> orders) {
+    final subscriptions = orders
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .where((o) {
+          if ((o['order_type'] ?? 'package').toString() == 'topup') {
+            return false;
+          }
+          final subscriptionId = (o['subscription_id'] ?? '').toString();
+          final interval = (o['package_interval'] ?? '').toString();
+          return subscriptionId.isNotEmpty && interval.isNotEmpty;
+        })
+        .toList();
+    if (subscriptions.isEmpty) return none;
+
+    String statusOf(Map<String, dynamic> o) =>
+        (o['plan_status'] ?? '').toString().trim().toLowerCase();
+
+    for (final order in subscriptions) {
+      if (!_endedStatuses.contains(statusOf(order))) {
+        return SubscriptionState(
+          canCancel: true,
+          canResume: false,
+          packageName: order['package_name']?.toString(),
+        );
+      }
+    }
+    final latest = subscriptions.first;
+    final status = statusOf(latest);
+    return SubscriptionState(
+      canCancel: false,
+      canResume: status == 'cancelled' || status == 'canceled',
+      packageName: latest['package_name']?.toString(),
+    );
   }
 }

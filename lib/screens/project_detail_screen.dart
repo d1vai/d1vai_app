@@ -1,8 +1,8 @@
+import 'package:d1vai_app/core/app_info.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 
@@ -452,28 +452,24 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen>
     UserProject? project,
   }) {
     if (!isMacosDesktop) {
-      return GlassPage(
-        child: Scaffold(
-          appBar: _buildProjectWorkspaceAppBar(context, project),
-          body: body,
-        ),
+      return Scaffold(
+        appBar: _buildProjectWorkspaceAppBar(context, project),
+        body: body,
       );
     }
 
-    return GlassPage(
-      child: Scaffold(
-        appBar: null,
-        body: Stack(
-          children: [
-            Column(
-              children: [
-                _buildMacosProjectTitleBar(context, project),
-                Expanded(child: body),
-              ],
-            ),
-            if (_showProfileSidebar) _buildProfileSidebarOverlay(context),
-          ],
-        ),
+    return Scaffold(
+      appBar: null,
+      body: Stack(
+        children: [
+          Column(
+            children: [
+              _buildMacosProjectTitleBar(context, project),
+              Expanded(child: body),
+            ],
+          ),
+          if (_showProfileSidebar) _buildProfileSidebarOverlay(context),
+        ],
       ),
     );
   }
@@ -879,7 +875,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen>
     showAboutDialog(
       context: context,
       applicationName: 'd1v.ai',
-      applicationVersion: '1.0.0',
+      applicationVersion: kAppVersion,
       applicationIcon: const Icon(Icons.apps, size: 48),
       children: [
         Text(
