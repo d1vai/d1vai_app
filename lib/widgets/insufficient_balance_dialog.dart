@@ -31,7 +31,7 @@ Future<void> showInsufficientBalanceDialog(BuildContext context) async {
             onPressed: () {
               Navigator.of(dialogContext).pop();
               if (!isIOS && context.mounted) {
-                context.go('/orders?tab=price');
+                context.push('/plan');
               }
             },
             child: Text(actionLabel),

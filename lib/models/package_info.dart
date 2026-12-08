@@ -14,6 +14,12 @@ class PackageInfo {
   final String? iosProductId;
   final String? androidProductId;
 
+  /// Plan tier this package belongs to: `build` / `launch`.
+  final String? catalogGroup;
+
+  /// Marketing marker: `popular` / `save`.
+  final String? marketingTag;
+
   const PackageInfo({
     required this.id,
     required this.name,
@@ -27,23 +33,38 @@ class PackageInfo {
     required this.creditCents,
     this.iosProductId,
     this.androidProductId,
+    this.catalogGroup,
+    this.marketingTag,
   });
 
   factory PackageInfo.fromJson(Map<String, dynamic> json) {
     return PackageInfo(
-      id: json['id'] as int? ?? 0,
+      id: (json['id'] as num?)?.toInt() ?? 0,
       name: (json['name'] ?? '').toString(),
       description: (json['description'] ?? '').toString(),
-      quota: json['quota'] as int? ?? 0,
-      duration: json['duration'] as int? ?? 0,
-      price: json['price'] as int? ?? 0,
+      quota: (json['quota'] as num?)?.toInt() ?? 0,
+      duration: (json['duration'] as num?)?.toInt() ?? 0,
+      price: (json['price'] as num?)?.toInt() ?? 0,
       interval: json['interval']?.toString(),
-      intervalCount: json['interval_count'] as int?,
+      intervalCount: (json['interval_count'] as num?)?.toInt(),
       stripeCurrency: (json['stripe_currency'] ?? 'usd').toString(),
-      creditCents: json['credit_cents'] as int? ?? 0,
+      creditCents: (json['credit_cents'] as num?)?.toInt() ?? 0,
       iosProductId: json['ios_product_id']?.toString(),
       androidProductId: json['android_product_id']?.toString(),
+      catalogGroup: json['catalog_group']?.toString(),
+      marketingTag: json['marketing_tag']?.toString(),
     );
+  }
+
+  /// Plan tier resolved from `catalog_group`, falling back to the package
+  /// name (`build-monthly`, `launch-yearly`, …).
+  String get planGroup {
+    final group = (catalogGroup ?? '').trim().toLowerCase();
+    if (group.isNotEmpty) return group;
+    final lower = name.trim().toLowerCase();
+    if (lower.startsWith('launch')) return 'launch';
+    if (lower.startsWith('build')) return 'build';
+    return '';
   }
 
   bool get isSubscription => interval != null && interval!.isNotEmpty;

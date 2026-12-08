@@ -62,6 +62,11 @@ class ChatBottomSheet extends StatefulWidget {
   final String? projectId;
   final ValueChanged<ProjectFileLinkTarget>? onProjectFileTap;
 
+  /// The agent is generating; shows the stop button when [onStop] is set.
+  final bool isRunning;
+  final bool isStopping;
+  final VoidCallback? onStop;
+
   const ChatBottomSheet({
     super.key,
     this.title = 'Chat',
@@ -109,6 +114,9 @@ class ChatBottomSheet extends StatefulWidget {
     this.compactChrome = false,
     this.projectId,
     this.onProjectFileTap,
+    this.isRunning = false,
+    this.isStopping = false,
+    this.onStop,
   });
 
   @override
@@ -533,6 +541,9 @@ class _ChatBottomSheetState extends State<ChatBottomSheet> {
             queueCount: widget.outboxItems.length,
             showSendPulse: widget.outboxMode == OutboxMode.dispatching,
             compact: compactChrome,
+            isRunning: widget.isRunning,
+            isStopping: widget.isStopping,
+            onStop: widget.onStop,
           ),
         ],
       ),

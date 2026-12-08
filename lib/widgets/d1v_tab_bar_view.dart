@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
-import '../theme/d1v_theme_colors.dart';
 
 /// D1V 高级 TabBarView 组件
 ///
@@ -147,203 +146,30 @@ class D1VTabBar extends StatefulWidget implements PreferredSizeWidget {
   State<D1VTabBar> createState() => _D1VTabBarState();
 }
 
-class _D1VTabBarState extends State<D1VTabBar> with TickerProviderStateMixin {
-  late AnimationController _breathingController;
-  late Animation<double> _scaleAnimation;
-  late Animation<double> _glowAnimation;
-  late AnimationController _tapPulseController;
-  late Animation<double> _tapPulseAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-
-    // 呼吸动画控制器 - 优化时长
-    _breathingController = AnimationController(
-      duration: Duration(milliseconds: widget.breathingDuration),
-      vsync: this,
-    );
-
-    // 缩放动画幅度增大 (0.98-1.02 → 0.95-1.05)
-    _scaleAnimation = Tween<double>(begin: 0.95, end: 1.05).animate(
-      CurvedAnimation(
-        parent: _breathingController,
-        curve: Curves.easeInOutCubic, // 更自然的曲线
-      ),
-    );
-
-    // 发光强度动画增强 (8-16 → 8-24)
-    _glowAnimation = Tween<double>(begin: 8.0, end: 24.0).animate(
-      CurvedAnimation(
-        parent: _breathingController,
-        curve: Curves.easeInOutCubic,
-      ),
-    );
-
-    _tapPulseController = AnimationController(
-      duration: const Duration(milliseconds: 220),
-      vsync: this,
-    );
-    _tapPulseAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _tapPulseController, curve: Curves.easeOutCubic),
-    );
-
-    if (widget.enableBreathing) {
-      _breathingController.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _breathingController.dispose();
-    _tapPulseController.dispose();
-    super.dispose();
-  }
-
+class _D1VTabBarState extends State<D1VTabBar> {
   @override
   Widget build(BuildContext context) {
-    final activeText = D1VColors.getActiveText(context);
-    final inactiveText = D1VColors.getInactiveText(context);
-
-    return AnimatedBuilder(
-      animation: Listenable.merge([_breathingController, _tapPulseController]),
-      builder: (context, child) {
-        final indicatorScale =
-            _scaleAnimation.value + 0.025 * _tapPulseAnimation.value;
-        final glowRadius =
-            _glowAnimation.value + 8.0 * _tapPulseAnimation.value;
-        return TabBar(
-          controller: widget.controller,
-          tabs: widget.tabs,
-          isScrollable: widget.isScrollable,
-          padding: widget.padding,
-          labelColor: widget.labelColor ?? activeText,
-          unselectedLabelColor: widget.unselectedLabelColor ?? inactiveText,
-          labelStyle: widget.labelStyle,
-          unselectedLabelStyle: widget.unselectedLabelStyle,
-          labelPadding: widget.labelPadding,
-          onTap: (index) {
-            if (widget.controller?.index == index) {
-              HapticFeedback.lightImpact();
-            }
-            _tapPulseController.forward(from: 0);
-            widget.onTap?.call(index);
-          },
-          dividerColor: Colors.transparent, // 隐藏底部分隔线
-          indicator: _GradientPillIndicator(
-            gradient: D1VColors.getIndicatorGradient(context),
-            scale: indicatorScale,
-            glowRadius: glowRadius,
-            context: context,
-          ),
-          indicatorSize: TabBarIndicatorSize.tab,
-        );
+    final colorScheme = Theme.of(context).colorScheme;
+    // Plain Material 3 tab bar: primary underline indicator, no glow.
+    return TabBar(
+      controller: widget.controller,
+      tabs: widget.tabs,
+      isScrollable: widget.isScrollable,
+      tabAlignment: widget.isScrollable ? TabAlignment.start : null,
+      padding: widget.padding,
+      labelColor: widget.labelColor ?? colorScheme.primary,
+      unselectedLabelColor:
+          widget.unselectedLabelColor ?? colorScheme.onSurfaceVariant,
+      labelStyle: widget.labelStyle,
+      unselectedLabelStyle: widget.unselectedLabelStyle,
+      labelPadding: widget.labelPadding,
+      onTap: (index) {
+        if (widget.controller?.index == index) {
+          HapticFeedback.lightImpact();
+        }
+        widget.onTap?.call(index);
       },
     );
-  }
-}
-
-/// 渐变胶囊指示器
-class _GradientPillIndicator extends Decoration {
-  final LinearGradient gradient;
-  final double scale;
-  final double glowRadius;
-  final BuildContext context;
-
-  const _GradientPillIndicator({
-    required this.gradient,
-    required this.context,
-    this.scale = 1.0,
-    this.glowRadius = 12.0,
-  });
-
-  @override
-  BoxPainter createBoxPainter([VoidCallback? onChanged]) {
-    return _GradientPillIndicatorPainter(
-      gradient: gradient,
-      context: context,
-      scale: scale,
-      glowRadius: glowRadius,
-      onChanged: onChanged,
-    );
-  }
-}
-
-/// 渐变胶囊指示器绘制器
-class _GradientPillIndicatorPainter extends BoxPainter {
-  final LinearGradient gradient;
-  final BuildContext context;
-  final double scale;
-  final double glowRadius;
-
-  _GradientPillIndicatorPainter({
-    required this.gradient,
-    required this.context,
-    required this.scale,
-    required this.glowRadius,
-    VoidCallback? onChanged,
-  }) : super(onChanged);
-
-  @override
-  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
-    final size = configuration.size;
-    if (size == null) return;
-
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    // 优化后的尺寸：4px 高度，距底部 4px，左右内缩 12px
-    final indicatorHeight = 4.0;
-    final indicatorY = size.height - indicatorHeight - 4;
-
-    final rect = Rect.fromLTWH(
-      offset.dx + 12,
-      offset.dy + indicatorY,
-      size.width - 24,
-      indicatorHeight,
-    );
-
-    // 计算缩放后的矩形
-    final center = rect.center;
-    final scaledRect = Rect.fromCenter(
-      center: center,
-      width: rect.width * scale,
-      height: rect.height * scale,
-    );
-
-    final cornerRadius = Radius.circular(2.0);
-
-    // Light Mode: 单层渐变条，避免粉白双色分层感
-    if (!isDark) {
-      final gradientPaint = Paint()
-        ..shader = gradient.createShader(scaledRect)
-        ..style = PaintingStyle.fill;
-
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(scaledRect, cornerRadius),
-        gradientPaint,
-      );
-    } else {
-      // Dark Mode: 外发光 + 渐变
-      final glowPaint = Paint()
-        ..color = D1VColors.getIndicatorGlowColor(context)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 12.0);
-
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(scaledRect, cornerRadius),
-        glowPaint,
-      );
-
-      // 2. 基础渐变
-      final gradientPaint = Paint()
-        ..shader = gradient.createShader(scaledRect)
-        ..style = PaintingStyle.fill;
-
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(scaledRect, cornerRadius),
-        gradientPaint,
-      );
-    }
   }
 }
 

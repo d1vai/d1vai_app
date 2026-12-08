@@ -12,6 +12,51 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
   int _assistantDeltaChars = 0;
   Timer? _assistantDeltaFlushTimer;
 
+  /// Session that a stop request should target, if a reply is in progress.
+  @override
+  String? _stoppableSessionId() {
+    final streaming =
+        _wsConnState == WsConnectionState.connected &&
+        !_sessionDone &&
+        !_sessionError;
+    if (!(_isChatLoading || streaming)) return null;
+    final sid =
+        ((_activeWsSessionId ?? '').trim().isNotEmpty
+                ? _activeWsSessionId!
+                : (_currentSessionId ?? ''))
+            .trim();
+    return sid.isEmpty ? null : sid;
+  }
+
+  /// Stops the running generation (`POST /api/projects/sessions/{sid}/cancel`).
+  @override
+  Future<void> _stopChatGeneration() async {
+    final sid = _stoppableSessionId();
+    if (sid == null || _isStoppingChat) return;
+    setState(() => _isStoppingChat = true);
+    try {
+      await _d1vaiService.cancelProjectSession(sid);
+      if (!mounted) return;
+      setState(() {
+        _sessionDone = true;
+        _isChatLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context
+                .tr('chat_stop_failed', 'Could not stop: {error}')
+                .replaceAll('{error}', humanizeError(e)),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isStoppingChat = false);
+    }
+  }
+
   String get _chatDraftKey => 'project_chat_draft:${widget.projectId}';
   String get _selectedEngine =>
       _selectedEngineMode == ChatEngineMode.fast ? 'claude' : 'codex';
