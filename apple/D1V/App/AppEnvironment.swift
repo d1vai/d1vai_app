@@ -45,7 +45,9 @@ public final class AppEnvironment {
         DemoData.install()
         let api = APIClient(baseURL: APIClient.defaultBaseURL, transport: DemoServer.shared)
         let auth = AuthStore(api: api, signedInAs: DemoData.user, token: DemoData.token)
-        return AppEnvironment(api: api, auth: auth, isDemo: true)
+        let environment = AppEnvironment(api: api, auth: auth, isDemo: true)
+        ProjectDetailDemo.install(router: environment.router)
+        return environment
     }
     #endif
 
