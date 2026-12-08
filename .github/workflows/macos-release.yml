@@ -1,9 +1,8 @@
 name: Build macOS DMG Release
 
+# Manual only: the macOS and iOS apps are now the native project under apple/,
+# and this workflow builds the legacy Flutter desktop app.
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
