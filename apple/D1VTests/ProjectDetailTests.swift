@@ -2,7 +2,7 @@ import XCTest
 @testable import D1V
 
 /// Records requests and answers each with the next canned body.
-private final class RecordingTransport: HTTPTransport, @unchecked Sendable {
+private final class DetailRecordingTransport: HTTPTransport, @unchecked Sendable {
     var bodies: [String] = []
     private(set) var requests: [URLRequest] = []
 
@@ -19,8 +19,8 @@ final class ProjectDetailTests: XCTestCase {
         try Envelope.decode(T.self, from: Data(json.utf8))
     }
 
-    private func makeService() -> (ProjectDetailService, RecordingTransport) {
-        let transport = RecordingTransport()
+    private func makeService() -> (ProjectDetailService, DetailRecordingTransport) {
+        let transport = DetailRecordingTransport()
         let api = APIClient(baseURL: URL(string: "https://api.d1v.ai")!, transport: transport, tokenBox: TokenBox("tok"))
         return (ProjectDetailService(api: api), transport)
     }
