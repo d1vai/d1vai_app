@@ -3,6 +3,7 @@ import SwiftUI
 /// Switches between launch, login and the signed-in shell, and receives deep links.
 struct RootView: View {
     @Environment(AppEnvironment.self) private var environment
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -14,20 +15,45 @@ struct RootView: View {
                 LoginView()
             case .signedIn:
                 MainNavigationView()
+                    .modifier(ShellPresentation())
+                    .modifier(RouteRestoration())
             }
         }
+        #if DEBUG
+        .preferredColorScheme(RootView.demoColorScheme)
+        #endif
         .animation(.default, value: environment.auth.phase)
         .task { await environment.auth.restore() }
         .task(id: environment.auth.phase) {
             if environment.auth.phase == .signedIn {
+                ShellActionCenter.shared.attach(environment)
                 await environment.membership.refresh()
             } else if environment.auth.phase == .signedOut {
                 environment.resetUserState()
             }
         }
         .onOpenURL { environment.handle(url: $0) }
+        .onChange(of: scenePhase) { _, phase in
+            // Back in the foreground: plan usage and projects may have changed elsewhere.
+            if phase == .active {
+                Task { await environment.refreshOnForeground() }
+            }
+        }
     }
 }
+
+#if DEBUG
+extension RootView {
+    /// `-demoAppearance light|dark` forces the appearance for screenshots (the Mac has no per-app switch).
+    static var demoColorScheme: ColorScheme? {
+        switch UserDefaults.standard.string(forKey: "demoAppearance") {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil
+        }
+    }
+}
+#endif
 
 /// Tab bar in compact width, sidebar otherwise. macOS always uses the sidebar.
 struct MainNavigationView: View {
@@ -79,6 +105,7 @@ struct SidebarRootView: View {
     @Environment(AppRouter.self) private var router
     @Environment(AuthStore.self) private var auth
     @Environment(MembershipStore.self) private var membership
+    @State private var footerHovering = false
 
     var body: some View {
         NavigationSplitView {
@@ -87,16 +114,27 @@ struct SidebarRootView: View {
                     Label(route.title, systemImage: route.systemImage)
                         .tag(route)
                 }
+                #if os(macOS)
+                Section("On This Mac") {
+                    Button {
+                        router.shellSheet = .openFolder
+                    } label: {
+                        Label("Open Folder…", systemImage: "folder")
+                    }
+                    .buttonStyle(.plain)
+                }
+                #endif
             }
             .navigationTitle(Text(verbatim: "D1V"))
             #if os(macOS)
-            .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 300)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
             #endif
-            .safeAreaInset(edge: .bottom) { accountFooter }
+            .safeAreaInset(edge: .bottom, spacing: 0) { accountFooter }
         } detail: {
             RouteStack(route: router.selection)
                 .id(router.selection)
         }
+        .navigationSplitViewStyle(.balanced)
         .onAppear { router.sheet = nil }
     }
 
@@ -104,7 +142,57 @@ struct SidebarRootView: View {
         Binding(get: { router.selection }, set: { if let route = $0 { router.selection = route } })
     }
 
+    /// Who is signed in and on which plan, with shortcuts to the account-level screens.
     private var accountFooter: some View {
+        #if os(macOS)
+        // A menu flattens its label on the Mac, so the row is a button with a context menu instead.
+        Button {
+            router.open(.plan)
+        } label: {
+            accountRow
+        }
+        .buttonStyle(.plain)
+        .contextMenu { accountMenuItems }
+        .onHover { footerHovering = $0 }
+        .help(Text("Plan & Usage"))
+        .padding(DS.Spacing.s)
+        .accessibilityLabel(Text("Account"))
+        .accessibilityValue(Text(verbatim: "\(auth.user?.displayName ?? ""), \(membership.plan.displayName)"))
+        #else
+        Menu {
+            accountMenuItems
+        } label: {
+            accountRow
+        }
+        .buttonStyle(.plain)
+        .tint(.primary)
+        .padding(DS.Spacing.s)
+        .accessibilityLabel(Text("Account"))
+        .accessibilityValue(Text(verbatim: "\(auth.user?.displayName ?? ""), \(membership.plan.displayName)"))
+        #endif
+    }
+
+    @ViewBuilder
+    private var accountMenuItems: some View {
+        Button {
+            router.open(.plan)
+        } label: {
+            Label("Plan & Usage", systemImage: AppRoute.plan.systemImage)
+        }
+        Button {
+            router.open(.settings)
+        } label: {
+            Label("Settings", systemImage: AppRoute.settings.systemImage)
+        }
+        Divider()
+        Button {
+            HelpLinks.openDocs(router: router)
+        } label: {
+            Label("Help & Docs", systemImage: "questionmark.circle")
+        }
+    }
+
+    private var accountRow: some View {
         HStack(spacing: DS.Spacing.s) {
             Image(systemName: "person.crop.circle.fill")
                 .font(.title2)
@@ -112,14 +200,17 @@ struct SidebarRootView: View {
                 .accessibilityHidden(true)
             Text(verbatim: auth.user?.displayName ?? "")
                 .font(.subheadline)
+                .foregroundStyle(Color.primary)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 0)
             PlanBadge(membership.plan)
         }
-        .padding(.horizontal, DS.Spacing.l)
-        .padding(.vertical, DS.Spacing.m)
-        .accessibilityElement(children: .combine)
+        .padding(.horizontal, DS.Spacing.m)
+        .padding(.vertical, DS.Spacing.s)
+        .background(footerHovering ? AnyShapeStyle(.quaternary.opacity(0.7)) : AnyShapeStyle(.clear),
+                    in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
     }
 }
 
@@ -156,5 +247,101 @@ struct RouteContent: View {
         case .settings: SettingsView()
         case .account: AccountView()
         }
+    }
+}
+
+/// Sheets and prompts that belong to the app shell rather than to one screen:
+/// New Project (⌘N, quick action, Dock menu), Open Folder (Mac) and Help.
+struct ShellPresentation: ViewModifier {
+    @Environment(AppRouter.self) private var router
+    @Environment(MembershipStore.self) private var membership
+    @State private var showLimitAlert = false
+
+    func body(content: Content) -> some View {
+        @Bindable var router = router
+        content
+            .sheet(item: $router.shellSheet) { sheet in
+                switch sheet {
+                case .newProject:
+                    NewProjectView()
+                case .openFolder:
+                    #if os(macOS)
+                    OpenFolderView()
+                    #else
+                    EmptyView()
+                    #endif
+                case .help:
+                    #if os(iOS)
+                    SafariView(url: HelpLinks.docs).ignoresSafeArea()
+                    #else
+                    EmptyView()
+                    #endif
+                }
+            }
+            .onChange(of: router.shellSheet, initial: true) { _, sheet in
+                // Check the plan before showing the form, like the New Project button does.
+                if sheet == .newProject, !membership.canCreateProject {
+                    router.shellSheet = nil
+                    showLimitAlert = true
+                }
+            }
+            .planLimitAlert(isPresented: $showLimitAlert, error: .projectLimitReached(message: ""))
+            #if DEBUG
+            .task { openDemoRoute() }
+            #endif
+    }
+
+    #if DEBUG
+    private static var didOpenDemoRoute = false
+
+    /// `-demoRoute terminal…|community…|plan|settings|open-folder|new-project|help` for screenshots.
+    private func openDemoRoute() {
+        guard !ShellPresentation.didOpenDemoRoute, let route = DemoMode.route else { return }
+        ShellPresentation.didOpenDemoRoute = true
+        if route.hasPrefix("terminal") {
+            router.open(.terminal)
+        } else if route.hasPrefix("community") {
+            router.open(.community)
+        } else if route == "open-folder" {
+            router.shellSheet = .openFolder
+        } else if route == "new-project" {
+            router.shellSheet = .newProject
+        } else if route == "help" {
+            router.shellSheet = .help
+        } else if let destination = AppRoute(rawValue: route) {
+            router.open(destination)
+        }
+    }
+    #endif
+}
+
+/// Remembers the selected sidebar row and tab across launches.
+struct RouteRestoration: ViewModifier {
+    static let routeKey = "shell.lastRoute"
+
+    @Environment(AppRouter.self) private var router
+    @Environment(AppEnvironment.self) private var environment
+    @AppStorage(RouteRestoration.routeKey) private var storedRoute = ""
+    @State private var restored = false
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear(perform: restore)
+            .onChange(of: router.selection) { _, route in
+                if restored, !environment.isDemo { storedRoute = route.rawValue }
+            }
+            .onChange(of: router.tab) { _, route in
+                if restored, !environment.isDemo { storedRoute = route.rawValue }
+            }
+    }
+
+    private func restore() {
+        guard !restored else { return }
+        restored = true
+        // Demo launches always start from Projects (or `-demoRoute`), so screenshots are repeatable.
+        guard !environment.isDemo, let route = AppRoute(rawValue: storedRoute), route != .projects,
+              router.selection == .projects, router.tab == .projects else { return }
+        router.selection = route.sidebarEquivalent
+        if AppRoute.tabs.contains(route) { router.tab = route }
     }
 }
