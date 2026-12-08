@@ -27,6 +27,12 @@ struct RootView: View {
         .task(id: environment.auth.phase) {
             if environment.auth.phase == .signedIn {
                 ShellActionCenter.shared.attach(environment)
+                #if DEBUG
+                // `-demoRoute chat` opens a project's chat directly, for screenshots.
+                if environment.isDemo, let project = DemoChat.routeProject {
+                    environment.router.open(project)
+                }
+                #endif
                 await environment.membership.refresh()
             } else if environment.auth.phase == .signedOut {
                 environment.resetUserState()
