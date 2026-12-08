@@ -9,8 +9,7 @@ struct ProjectDetailView: View {
     }
 
     var body: some View {
-        ComingSoonView("Project Details", systemImage: "shippingbox")
-            .navigationTitle(Text(verbatim: project.name))
-            .inlineNavigationTitle()
+        // Placeholder until the project detail screen lands: go straight to the chat.
+        ProjectChatView(project: project)
     }
 }
