@@ -54,6 +54,8 @@ targets:
         excludes:
           - "Resources/Info.plist"
           - "Resources/*.entitlements"
+          # StoreKit test configuration: used by the Debug run action and the tests, never shipped.
+          - "Resources/*.storekit"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ai.d1v.d1vaiapp
@@ -76,6 +78,8 @@ targets:
     supportedDestinations: [iOS, macOS]
     sources:
       - path: D1VTests
+      - path: D1V/Resources/D1V.storekit
+        buildPhase: resources
     dependencies:
       - target: D1V
     settings:
@@ -94,6 +98,8 @@ schemes:
         D1VTests: [test]
     run:
       config: Debug
+      # Local products for the simulator, so purchases work without App Store Connect.
+      storeKitConfiguration: D1V/Resources/D1V.storekit
     test:
       config: Debug
       targets:
