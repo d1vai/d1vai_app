@@ -1,0 +1,141 @@
+{
+  "identifier": "D1V0P1A2",
+  "nonRenewingSubscriptions": [],
+  "products": [],
+  "settings": {
+    "_developerTeamID": "UYKKNPYQCG",
+    "_failTransactionsEnabled": false,
+    "_locale": "en_US",
+    "_storefront": "USA",
+    "_storeKitErrors": [],
+    "_timeRate": 0
+  },
+  "subscriptionGroups": [
+    {
+      "id": "21700001",
+      "localizations": [
+        {
+          "description": "Plans for building and launching apps with D1V.",
+          "displayName": "D1V Plans",
+          "locale": "en_US"
+        },
+        {
+          "description": "使用 D1V 构建和上线应用的套餐。",
+          "displayName": "D1V 套餐",
+          "locale": "zh_Hans"
+        }
+      ],
+      "name": "D1V Plans",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "490.00",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "6760000004",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "2,000 projects, unlimited cloud workspace hours, $720 wallet credit a year.",
+              "displayName": "Launch (Yearly)",
+              "locale": "en_US"
+            },
+            {
+              "description": "2000 个项目，云工作区时长不限，每年含 $720 钱包额度。",
+              "displayName": "Launch（年付）",
+              "locale": "zh_Hans"
+            }
+          ],
+          "productID": "ai.d1v.d1vaiapp.launch.yearly",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Launch Yearly",
+          "subscriptionGroupID": "21700001",
+          "type": "RecurringSubscription"
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "49.00",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "6760000003",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "2,000 projects, unlimited cloud workspace hours, $60 wallet credit a month.",
+              "displayName": "Launch (Monthly)",
+              "locale": "en_US"
+            },
+            {
+              "description": "2000 个项目，云工作区时长不限，每月含 $60 钱包额度。",
+              "displayName": "Launch（月付）",
+              "locale": "zh_Hans"
+            }
+          ],
+          "productID": "ai.d1v.d1vaiapp.launch.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Launch Monthly",
+          "subscriptionGroupID": "21700001",
+          "type": "RecurringSubscription"
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "190.00",
+          "familyShareable": false,
+          "groupNumber": 2,
+          "internalID": "6760000002",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "200 projects, 50 cloud workspace hours a month, $240 wallet credit a year.",
+              "displayName": "Build (Yearly)",
+              "locale": "en_US"
+            },
+            {
+              "description": "200 个项目，每月 50 小时云工作区，每年含 $240 钱包额度。",
+              "displayName": "Build（年付）",
+              "locale": "zh_Hans"
+            }
+          ],
+          "productID": "ai.d1v.d1vaiapp.build.yearly",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Build Yearly",
+          "subscriptionGroupID": "21700001",
+          "type": "RecurringSubscription"
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "19.00",
+          "familyShareable": false,
+          "groupNumber": 2,
+          "internalID": "6760000001",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "200 projects, 50 cloud workspace hours a month, $20 wallet credit a month.",
+              "displayName": "Build (Monthly)",
+              "locale": "en_US"
+            },
+            {
+              "description": "200 个项目，每月 50 小时云工作区，每月含 $20 钱包额度。",
+              "displayName": "Build（月付）",
+              "locale": "zh_Hans"
+            }
+          ],
+          "productID": "ai.d1v.d1vaiapp.build.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Build Monthly",
+          "subscriptionGroupID": "21700001",
+          "type": "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}
