@@ -68,7 +68,7 @@ public final class AppRouter {
 
     /// Asks the open project screen to show one of its sections (Project menu on Mac and iPad).
     /// Delivered as `Notification.Name.d1vShowProjectSection` with the section's raw value in `userInfo["section"]`.
-    public func showProjectSection(_ section: ProjectSection) {
+    public func showProjectSection(_ section: ProjectMenuSection) {
         NotificationCenter.default.post(name: .d1vShowProjectSection, object: nil, userInfo: ["section": section.rawValue])
     }
 
@@ -121,8 +121,8 @@ public enum ShellSheet: String, Identifiable, Sendable {
 }
 
 /// Sections of a project's detail screen that the Project menu can jump to.
-public enum ProjectSection: String, CaseIterable, Identifiable, Sendable {
-    case overview, chat, deploy, database, settings
+public enum ProjectMenuSection: String, CaseIterable, Identifiable, Sendable {
+    case overview, chat, deploy, database, environment
 
     public var id: String { rawValue }
 
@@ -132,12 +132,12 @@ public enum ProjectSection: String, CaseIterable, Identifiable, Sendable {
         case .chat: return "Chat"
         case .deploy: return "Deploy"
         case .database: return "Database"
-        case .settings: return "Project Settings"
+        case .environment: return "Environment Variables"
         }
     }
 }
 
 extension Notification.Name {
-    /// Posted by `AppRouter.showProjectSection(_:)`; `userInfo["section"]` is a `ProjectSection` raw value.
+    /// Posted by `AppRouter.showProjectSection(_:)`; `userInfo["section"]` is a `ProjectMenuSection` raw value.
     public static let d1vShowProjectSection = Notification.Name("ai.d1v.showProjectSection")
 }

@@ -68,6 +68,11 @@ private struct ProjectDetailContainer: View {
             if first { applyLaunchRoute() }
         }
         .detailChrome(store)
+        .onReceive(NotificationCenter.default.publisher(for: .d1vShowProjectSection)) { note in
+            guard let raw = note.userInfo?["section"] as? String,
+                  let menu = ProjectMenuSection(rawValue: raw) else { return }
+            show(menu)
+        }
         .navigationDestination(for: ProjectDetailRoute.self) { route in
             destination(for: route)
         }
@@ -104,6 +109,25 @@ private struct ProjectDetailContainer: View {
         case .commit(let commit):
             CommitDiffView(store: store, commit: commit)
                 .detailChrome(store)
+        }
+    }
+
+    /// Jumps to the section picked in the Project menu (macOS) or by a keyboard shortcut.
+    private func show(_ menu: ProjectMenuSection) {
+        let section: ProjectSection
+        switch menu {
+        case .chat:
+            router.projectsPath.append(ProjectDetailRoute.chat)
+            return
+        case .overview: section = .overview
+        case .deploy: section = .deployments
+        case .database: section = .database
+        case .environment: section = .environment
+        }
+        if isCompact {
+            if section != .overview { router.projectsPath.append(ProjectDetailRoute.section(section)) }
+        } else {
+            selection = section
         }
     }
 
