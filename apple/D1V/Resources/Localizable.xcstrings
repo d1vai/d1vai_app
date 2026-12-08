@@ -65,6 +65,38 @@
         }
       }
     },
+    "%@ a month, billed yearly" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ a month, billed yearly"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每月 %@，按年付费"
+          }
+        }
+      }
+    },
+    "%@ containers" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ containers"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@容器"
+          }
+        }
+      }
+    },
     "%@ of %@ h" : {
       "localizations" : {
         "en" : {
@@ -97,6 +129,86 @@
         }
       }
     },
+    "%@ tokens in · %@ tokens out" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ tokens in · %2$@ tokens out"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入 %1$@ tokens · 输出 %2$@ tokens"
+          }
+        }
+      }
+    },
+    "%@ · Monthly" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Monthly"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · 月付"
+          }
+        }
+      }
+    },
+    "%@ · Yearly" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Yearly"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · 年付"
+          }
+        }
+      }
+    },
+    "%lld GB" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld GB"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld GB"
+          }
+        }
+      }
+    },
+    "%lld GB workspace storage" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld GB workspace storage"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld GB 工作区存储"
+          }
+        }
+      }
+    },
     "%lld added, %lld updated, %lld skipped" : {
       "localizations" : {
         "en" : {
@@ -109,6 +221,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新增 %1$lld 个，更新 %2$lld 个，跳过 %3$lld 个"
+          }
+        }
+      }
+    },
+    "%lld cloud workspace hours a month" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld cloud workspace hours a month"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每月 %lld 小时云工作区"
           }
         }
       }
@@ -361,6 +489,22 @@
         }
       }
     },
+    "%lld people joined" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld people joined"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已有 %lld 人加入"
+          }
+        }
+      }
+    },
     "%lld projects" : {
       "localizations" : {
         "en" : {
@@ -505,6 +649,22 @@
         }
       }
     },
+    "12 months" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "12 months"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "12 个月"
+          }
+        }
+      }
+    },
     "24 Hours" : {
       "localizations" : {
         "en" : {
@@ -521,6 +681,22 @@
         }
       }
     },
+    "3 months" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 months"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 个月"
+          }
+        }
+      }
+    },
     "30 Days" : {
       "localizations" : {
         "en" : {
@@ -533,6 +709,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "30 天"
+          }
+        }
+      }
+    },
+    "6 months" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "6 months"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "6 个月"
           }
         }
       }
@@ -585,6 +777,22 @@
         }
       }
     },
+    "A password lets you sign in with your email on any device." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A password lets you sign in with your email on any device."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置密码后，可在任何设备上用邮箱和密码登录。"
+          }
+        }
+      }
+    },
     "A shell in your personal cloud workspace." : {
       "localizations" : {
         "en" : {
@@ -597,6 +805,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在你的个人云工作区中打开终端。"
+          }
+        }
+      }
+    },
+    "AI Usage" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI Usage"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 用量"
+          }
+        }
+      }
+    },
+    "AI usage is paid from your wallet as you go." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI usage is paid from your wallet as you go."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 用量按实际使用从钱包扣费。"
+          }
+        }
+      }
+    },
+    "AI usage is paid from your wallet credit." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI usage is paid from your wallet credit."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 用量从钱包额度中扣除。"
+          }
+        }
+      }
+    },
+    "API Key Created" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API Key Created"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API 密钥已创建"
+          }
+        }
+      }
+    },
+    "API Keys" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API Keys"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API 密钥"
           }
         }
       }
@@ -617,6 +905,22 @@
         }
       }
     },
+    "About" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关于"
+          }
+        }
+      }
+    },
     "Account" : {
       "localizations" : {
         "en" : {
@@ -629,6 +933,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "账户"
+          }
+        }
+      }
+    },
+    "Active subscription" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active subscription"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "订阅生效中"
           }
         }
       }
@@ -681,6 +1001,22 @@
         }
       }
     },
+    "Add Credit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Credit"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "充值"
+          }
+        }
+      }
+    },
     "Add Domain" : {
       "localizations" : {
         "en" : {
@@ -693,6 +1029,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加域名"
+          }
+        }
+      }
+    },
+    "Add Email" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Email"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加邮箱"
+          }
+        }
+      }
+    },
+    "Add Email…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Email…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加邮箱…"
           }
         }
       }
@@ -741,6 +1109,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加一个 Postgres 数据库来保存项目数据，D1V 会自动把它接入你的代码。"
+          }
+        }
+      }
+    },
+    "Add an email address in Profile first. The confirmation code is sent there." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add an email address in Profile first. The confirmation code is sent there."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先在个人资料中添加邮箱，确认码会发送到该邮箱。"
+          }
+        }
+      }
+    },
+    "Add an email address to set a password." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add an email address to set a password."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加邮箱后才能设置密码。"
           }
         }
       }
@@ -889,6 +1289,22 @@
         }
       }
     },
+    "Amount" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amount"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "金额"
+          }
+        }
+      }
+    },
     "An online shop for my bakery with pickup times…" : {
       "localizations" : {
         "en" : {
@@ -933,6 +1349,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "尚未开启访问统计"
+          }
+        }
+      }
+    },
+    "Anything using this key stops working right away. This can't be undone." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anything using this key stops working right away. This can't be undone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用该密钥的程序会立即失效，且无法撤销。"
+          }
+        }
+      }
+    },
+    "Appearance" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appearance"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外观"
           }
         }
       }
@@ -1081,6 +1529,22 @@
         }
       }
     },
+    "Basic" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Basic"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "基础"
+          }
+        }
+      }
+    },
     "Bigger Text" : {
       "localizations" : {
         "en" : {
@@ -1109,6 +1573,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "存储的计费还在配置中。"
+          }
+        }
+      }
+    },
+    "Billing period" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Billing period"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "付费周期"
           }
         }
       }
@@ -1209,6 +1689,22 @@
         }
       }
     },
+    "Build more with D1V" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Build more with D1V"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用 D1V 构建更多"
+          }
+        }
+      }
+    },
     "Building" : {
       "localizations" : {
         "en" : {
@@ -1269,6 +1765,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "继续即表示你同意 D1V 的服务条款和隐私政策。"
+          }
+        }
+      }
+    },
+    "By project" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By project"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按项目"
           }
         }
       }
@@ -1349,6 +1861,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "分类"
+          }
+        }
+      }
+    },
+    "Change Email" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Email"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更换邮箱"
+          }
+        }
+      }
+    },
+    "Change Email…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Email…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更换邮箱…"
+          }
+        }
+      }
+    },
+    "Change Photo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Photo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更换头像"
+          }
+        }
+      }
+    },
+    "Change Plan" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Plan"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改套餐"
           }
         }
       }
@@ -1477,6 +2053,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在检查工作区状态…"
+          }
+        }
+      }
+    },
+    "Checkout opens in your browser. Credit you add never expires." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checkout opens in your browser. Credit you add never expires."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将在浏览器中打开结账页面。充值的额度永久有效。"
+          }
+        }
+      }
+    },
+    "Checkout opens in your browser. Plans renew automatically at the price shown until you stop renewing in Plan & Usage." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checkout opens in your browser. Plans renew automatically at the price shown until you stop renewing in Plan & Usage."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将在浏览器中打开结账页面。套餐按所示价格自动续订，可随时在“套餐与用量”中停止续订。"
           }
         }
       }
@@ -1721,6 +2329,22 @@
         }
       }
     },
+    "Cloud workspace hours cover cloud workspaces and cloud agents. Usage resets on %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cloud workspace hours cover cloud workspaces and cloud agents. Usage resets on %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "云工作区时长包含云工作区与云端 Agent 的运行时间，用量将于 %@ 重置。"
+          }
+        }
+      }
+    },
     "Code" : {
       "localizations" : {
         "en" : {
@@ -1849,6 +2473,38 @@
         }
       }
     },
+    "Company" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Company"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "公司"
+          }
+        }
+      }
+    },
+    "Company name" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Company name"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "公司名称"
+          }
+        }
+      }
+    },
     "Completed" : {
       "localizations" : {
         "en" : {
@@ -1913,6 +2569,86 @@
         }
       }
     },
+    "Confirm" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "确认"
+          }
+        }
+      }
+    },
+    "Confirm password" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm password"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "确认密码"
+          }
+        }
+      }
+    },
+    "Confirmation code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmation code"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "确认码"
+          }
+        }
+      }
+    },
+    "Connect GitHub" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect GitHub"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接 GitHub"
+          }
+        }
+      }
+    },
+    "Connect GitHub to import repositories and push your projects' code." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect GitHub to import repositories and push your projects' code."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接 GitHub 后可导入仓库并推送项目代码。"
+          }
+        }
+      }
+    },
     "Connected" : {
       "localizations" : {
         "en" : {
@@ -1925,6 +2661,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已连接"
+          }
+        }
+      }
+    },
+    "Connected Accounts" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected Accounts"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已关联账号"
           }
         }
       }
@@ -1989,6 +2741,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "连接已断开，正在重新连接（第 %lld 次）…"
+          }
+        }
+      }
+    },
+    "Contact Support" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contact Support"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "联系支持"
+          }
+        }
+      }
+    },
+    "Container performance" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Container performance"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "容器性能"
+          }
+        }
+      }
+    },
+    "Continue" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续"
           }
         }
       }
@@ -2073,6 +2873,22 @@
         }
       }
     },
+    "Copy Code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Code"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制邀请码"
+          }
+        }
+      }
+    },
     "Copy Commit Hash" : {
       "localizations" : {
         "en" : {
@@ -2101,6 +2917,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷贝域名"
+          }
+        }
+      }
+    },
+    "Copy Key" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制密钥"
           }
         }
       }
@@ -2265,6 +3097,54 @@
         }
       }
     },
+    "Copy this key now and keep it somewhere safe. You won't be able to see it again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy this key now and keep it somewhere safe. You won't be able to see it again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请立即复制并妥善保存此密钥，之后将无法再次查看。"
+          }
+        }
+      }
+    },
+    "Cost" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cost"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "费用"
+          }
+        }
+      }
+    },
+    "Cost by month" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cost by month"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每月费用"
+          }
+        }
+      }
+    },
     "Couldn't Load" : {
       "localizations" : {
         "en" : {
@@ -2377,6 +3257,54 @@
         }
       }
     },
+    "Create API Key" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create API Key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "创建 API 密钥"
+          }
+        }
+      }
+    },
+    "Create API Key…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create API Key…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "创建 API 密钥…"
+          }
+        }
+      }
+    },
+    "Create a key to use D1V from the CLI, scripts or other tools." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create a key to use D1V from the CLI, scripts or other tools."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "创建密钥后，可在命令行、脚本或其他工具中使用 D1V。"
+          }
+        }
+      }
+    },
     "Create production database" : {
       "localizations" : {
         "en" : {
@@ -2409,6 +3337,22 @@
         }
       }
     },
+    "Created %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Created %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "创建于 %@"
+          }
+        }
+      }
+    },
     "Created on Release" : {
       "localizations" : {
         "en" : {
@@ -2421,6 +3365,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "发布时创建"
+          }
+        }
+      }
+    },
+    "Credit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Credit"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "额度"
+          }
+        }
+      }
+    },
+    "Credit History" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Credit History"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "额度记录"
+          }
+        }
+      }
+    },
+    "Credit from D1V" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Credit from D1V"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D1V 赠送额度"
+          }
+        }
+      }
+    },
+    "Credit included with a plan or added to your wallet appears here." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Credit included with a plan or added to your wallet appears here."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "套餐包含的额度和钱包入账会显示在这里。"
+          }
+        }
+      }
+    },
+    "Current" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前"
+          }
+        }
+      }
+    },
+    "Current Plan" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current Plan"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前套餐"
           }
         }
       }
@@ -2441,6 +3481,38 @@
         }
       }
     },
+    "Current period ends %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current period ends %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前周期于 %@ 结束"
+          }
+        }
+      }
+    },
+    "Current plan" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current plan"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前套餐"
+          }
+        }
+      }
+    },
     "Custom Domains" : {
       "localizations" : {
         "en" : {
@@ -2453,6 +3525,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自定义域名"
+          }
+        }
+      }
+    },
+    "Custom domains, no D1V badge" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom domains, no D1V badge"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义域名，去除 D1V 标识"
           }
         }
       }
@@ -2533,6 +3621,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "DNS 配置正确。"
+          }
+        }
+      }
+    },
+    "Dark" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dark"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深色"
           }
         }
       }
@@ -2649,6 +3753,54 @@
         }
       }
     },
+    "Delete Account" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Account"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除账号"
+          }
+        }
+      }
+    },
+    "Delete Account Permanently" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Account Permanently"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "永久删除账号"
+          }
+        }
+      }
+    },
+    "Delete Account…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Account…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除账号…"
+          }
+        }
+      }
+    },
     "Delete File" : {
       "localizations" : {
         "en" : {
@@ -2661,6 +3813,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "删除文件"
+          }
+        }
+      }
+    },
+    "Delete Key" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除密钥"
           }
         }
       }
@@ -2761,6 +3929,22 @@
         }
       }
     },
+    "Delete your account?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete your account?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要删除你的账号吗？"
+          }
+        }
+      }
+    },
     "Delete “%@”?" : {
       "localizations" : {
         "en" : {
@@ -2805,6 +3989,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "删除…"
+          }
+        }
+      }
+    },
+    "Deleting your account doesn't cancel a subscription. Cancel it first so you aren't charged again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleting your account doesn't cancel a subscription. Cancel it first so you aren't charged again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除账号不会取消订阅。请先取消订阅，以免再次扣费。"
+          }
+        }
+      }
+    },
+    "Deleting your account permanently removes your projects, their databases and deployments, your wallet credit and your profile. This can't be undone." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleting your account permanently removes your projects, their databases and deployments, your wallet credit and your profile. This can't be undone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除账号会永久移除你的项目及其数据库和部署、钱包额度和个人资料，且无法撤销。"
           }
         }
       }
@@ -3193,6 +4409,54 @@
         }
       }
     },
+    "Disconnect" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnect"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "断开连接"
+          }
+        }
+      }
+    },
+    "Disconnect GitHub" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnect GitHub"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "断开 GitHub"
+          }
+        }
+      }
+    },
+    "Disconnect GitHub?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnect GitHub?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要断开 GitHub 吗？"
+          }
+        }
+      }
+    },
     "Disconnected" : {
       "localizations" : {
         "en" : {
@@ -3497,6 +4761,22 @@
         }
       }
     },
+    "Email Me a Confirmation Code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Email Me a Confirmation Code"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送确认码到我的邮箱"
+          }
+        }
+      }
+    },
     "Emoji" : {
       "localizations" : {
         "en" : {
@@ -3657,6 +4937,22 @@
         }
       }
     },
+    "Every paid plan includes wallet credit for AI usage each month, more projects and more cloud workspace time." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every paid plan includes wallet credit for AI usage each month, more projects and more cloud workspace time."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每个付费套餐每月都包含用于 AI 用量的钱包额度，以及更多项目数和云工作区时长。"
+          }
+        }
+      }
+    },
     "Expanded" : {
       "localizations" : {
         "en" : {
@@ -3669,6 +4965,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已展开"
+          }
+        }
+      }
+    },
+    "Expired %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expired %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已于 %@ 过期"
+          }
+        }
+      }
+    },
+    "Expires %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expires %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 过期"
           }
         }
       }
@@ -3833,6 +5161,22 @@
         }
       }
     },
+    "Finish connecting in your browser, then come back here." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish connecting in your browser, then come back here."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在浏览器中完成连接，然后回到这里。"
+          }
+        }
+      }
+    },
     "Finished with errors" : {
       "localizations" : {
         "en" : {
@@ -3897,6 +5241,86 @@
         }
       }
     },
+    "Free" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "免费"
+          }
+        }
+      }
+    },
+    "General" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "General"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通用"
+          }
+        }
+      }
+    },
+    "Get %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "订阅 %@"
+          }
+        }
+      }
+    },
+    "Gift" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gift"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "赠送"
+          }
+        }
+      }
+    },
+    "GitHub isn't available on this server." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub isn't available on this server."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此服务器未启用 GitHub。"
+          }
+        }
+      }
+    },
     "Give the home page a cleaner, more modern look. Keep the existing content." : {
       "localizations" : {
         "en" : {
@@ -3909,6 +5333,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "让首页更简洁、更现代，保留现有内容。"
+          }
+        }
+      }
+    },
+    "Give the key a name that tells you where it's used." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Give the key a name that tells you where it's used."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "起一个能看出用途的名称。"
           }
         }
       }
@@ -3941,6 +5381,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "前往"
+          }
+        }
+      }
+    },
+    "Granted by D1V · no end date" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Granted by D1V · no end date"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由 D1V 赠送 · 长期有效"
+          }
+        }
+      }
+    },
+    "Granted by D1V · until %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Granted by D1V · until %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由 D1V 赠送 · 有效期至 %@"
           }
         }
       }
@@ -4169,6 +5641,38 @@
         }
       }
     },
+    "Included in your plan" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Included in your plan"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "套餐权益"
+          }
+        }
+      }
+    },
+    "Includes %@ wallet credit every month" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Includes %@ wallet credit every month"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每月含 %@ 钱包额度"
+          }
+        }
+      }
+    },
     "Includes Scripts" : {
       "localizations" : {
         "en" : {
@@ -4181,6 +5685,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "包含脚本"
+          }
+        }
+      }
+    },
+    "Industry" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Industry"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "行业"
           }
         }
       }
@@ -4265,6 +5785,38 @@
         }
       }
     },
+    "Invite code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invite code"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "邀请码"
+          }
+        }
+      }
+    },
+    "Invites" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invites"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "邀请"
+          }
+        }
+      }
+    },
     "Jump to latest message" : {
       "localizations" : {
         "en" : {
@@ -4297,6 +5849,22 @@
         }
       }
     },
+    "Keep Plan" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Plan"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留套餐"
+          }
+        }
+      }
+    },
     "Keep production value" : {
       "localizations" : {
         "en" : {
@@ -4309,6 +5877,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保留生产环境现有值"
+          }
+        }
+      }
+    },
+    "Keys give full access to your account. Delete any key you no longer use." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keys give full access to your account. Delete any key you no longer use."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "密钥拥有账号的全部权限，不再使用的密钥请及时删除。"
+          }
+        }
+      }
+    },
+    "Language" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语言"
+          }
+        }
+      }
+    },
+    "Last used %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last used %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近使用：%@"
           }
         }
       }
@@ -4393,6 +6009,22 @@
         }
       }
     },
+    "Light" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Light"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浅色"
+          }
+        }
+      }
+    },
     "Like" : {
       "localizations" : {
         "en" : {
@@ -4437,6 +6069,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已达上限"
+          }
+        }
+      }
+    },
+    "Limited-time" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limited-time"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "限时"
+          }
+        }
+      }
+    },
+    "Limited-time offer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limited-time offer"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "限时福利"
           }
         }
       }
@@ -4585,6 +6249,22 @@
         }
       }
     },
+    "Manage Subscription" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage Subscription"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "管理订阅"
+          }
+        }
+      }
+    },
     "Managed" : {
       "localizations" : {
         "en" : {
@@ -4713,6 +6393,38 @@
         }
       }
     },
+    "Month" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Month"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月份"
+          }
+        }
+      }
+    },
+    "Monthly" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monthly"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月付"
+          }
+        }
+      }
+    },
     "More" : {
       "localizations" : {
         "en" : {
@@ -4793,6 +6505,54 @@
         }
       }
     },
+    "Never expires" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never expires"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "永久有效"
+          }
+        }
+      }
+    },
+    "Never used" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never used"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从未使用"
+          }
+        }
+      }
+    },
+    "New API Key" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New API Key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建 API 密钥"
+          }
+        }
+      }
+    },
     "New Project" : {
       "localizations" : {
         "en" : {
@@ -4857,6 +6617,22 @@
         }
       }
     },
+    "New email address" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New email address"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新邮箱地址"
+          }
+        }
+      }
+    },
     "New owner's email" : {
       "localizations" : {
         "en" : {
@@ -4869,6 +6645,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新所有者的邮箱"
+          }
+        }
+      }
+    },
+    "New password" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New password"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新密码"
           }
         }
       }
@@ -4905,6 +6697,38 @@
         }
       }
     },
+    "No AI Usage Yet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No AI Usage Yet"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无 AI 用量"
+          }
+        }
+      }
+    },
+    "No API Keys" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No API Keys"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无 API 密钥"
+          }
+        }
+      }
+    },
     "No Components" : {
       "localizations" : {
         "en" : {
@@ -4917,6 +6741,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "暂无组件"
+          }
+        }
+      }
+    },
+    "No Credit Yet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Credit Yet"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无额度记录"
           }
         }
       }
@@ -5017,6 +6857,22 @@
         }
       }
     },
+    "No Invites Yet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Invites Yet"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无邀请"
+          }
+        }
+      }
+    },
     "No Log Output Yet" : {
       "localizations" : {
         "en" : {
@@ -5061,6 +6917,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有更多行了"
+          }
+        }
+      }
+    },
+    "No Orders Yet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Orders Yet"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无订单"
           }
         }
       }
@@ -5173,6 +7045,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这段时间没有访问"
+          }
+        }
+      }
+    },
+    "No active subscription was found for this Apple Account." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No active subscription was found for this Apple Account."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Apple 账户下没有找到有效的订阅。"
           }
         }
       }
@@ -5385,6 +7273,22 @@
         }
       }
     },
+    "Not available right now" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not available right now"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂不可用"
+          }
+        }
+      }
+    },
     "Not completed" : {
       "localizations" : {
         "en" : {
@@ -5397,6 +7301,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未完成"
+          }
+        }
+      }
+    },
+    "Not connected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not connected"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未连接"
           }
         }
       }
@@ -5461,6 +7381,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "还没有分享内容"
+          }
+        }
+      }
+    },
+    "Nothing to Restore" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to Restore"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可恢复的购买"
           }
         }
       }
@@ -5753,6 +7689,22 @@
         }
       }
     },
+    "Opens system settings" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens system settings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开系统设置"
+          }
+        }
+      }
+    },
     "Opens the author's profile" : {
       "localizations" : {
         "en" : {
@@ -5797,6 +7749,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可选"
+          }
+        }
+      }
+    },
+    "Order History" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Order History"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "订单记录"
           }
         }
       }
@@ -5977,6 +7945,38 @@
         }
       }
     },
+    "Pay only for the AI usage you need." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pay only for the AI usage you need."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只为实际使用的 AI 用量付费。"
+          }
+        }
+      }
+    },
+    "Payment failed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Payment failed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "扣款失败"
+          }
+        }
+      }
+    },
     "Payments" : {
       "localizations" : {
         "en" : {
@@ -6057,6 +8057,86 @@
         }
       }
     },
+    "People who sign up with your code or link are added to your invites." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "People who sign up with your code or link are added to your invites."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过你的邀请码或链接注册的人会出现在这里。"
+          }
+        }
+      }
+    },
+    "Performance" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Performance"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高性能"
+          }
+        }
+      }
+    },
+    "Period" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Period"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "时间范围"
+          }
+        }
+      }
+    },
+    "Permanent credit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permanent credit"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "永久额度"
+          }
+        }
+      }
+    },
+    "Permanently deletes your account, projects and data." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permanently deletes your account, projects and data."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "永久删除你的账号、项目和数据。"
+          }
+        }
+      }
+    },
     "Phone" : {
       "localizations" : {
         "en" : {
@@ -6089,6 +8169,22 @@
         }
       }
     },
+    "Plan" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plan"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "套餐"
+          }
+        }
+      }
+    },
     "Plan & Usage" : {
       "localizations" : {
         "en" : {
@@ -6101,6 +8197,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "套餐与用量"
+          }
+        }
+      }
+    },
+    "Plan credit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plan credit"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "套餐额度"
+          }
+        }
+      }
+    },
+    "Plans" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plans"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "套餐"
+          }
+        }
+      }
+    },
+    "Plans Unavailable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plans Unavailable"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法加载套餐"
+          }
+        }
+      }
+    },
+    "Plans aren't available right now. Please try again later." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plans aren't available right now. Please try again later."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂时无法提供套餐，请稍后再试。"
+          }
+        }
+      }
+    },
+    "Plans can't be loaded from the App Store right now. Check your connection and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plans can't be loaded from the App Store right now. Check your connection and try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂时无法从 App Store 加载套餐，请检查网络后重试。"
+          }
+        }
+      }
+    },
+    "Plans renew automatically at the price shown for each period until cancelled. Payment is charged to your Apple Account. Cancel at least 24 hours before the period ends in your App Store account settings. Upgrades take effect immediately; other changes take effect at the next renewal." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plans renew automatically at the price shown for each period until cancelled. Payment is charged to your Apple Account. Cancel at least 24 hours before the period ends in your App Store account settings. Upgrades take effect immediately; other changes take effect at the next renewal."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "套餐将按所示价格在每个周期自动续订，直至取消。费用从你的 Apple 账户扣除。如需取消，请至少在当前周期结束前 24 小时在 App Store 账户设置中操作。升级立即生效，其他变更在下次续订时生效。"
+          }
+        }
+      }
+    },
+    "Popular" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popular"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "热门"
           }
         }
       }
@@ -6281,6 +8489,38 @@
         }
       }
     },
+    "Priority support" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Priority support"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "优先支持"
+          }
+        }
+      }
+    },
+    "Privacy Policy" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy Policy"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐私政策"
+          }
+        }
+      }
+    },
     "Private Repository" : {
       "localizations" : {
         "en" : {
@@ -6437,6 +8677,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "商品"
+          }
+        }
+      }
+    },
+    "Profile" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profile"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "个人资料"
           }
         }
       }
@@ -6617,6 +8873,22 @@
         }
       }
     },
+    "Projects keep their code, but D1V can no longer import from or push to your repositories." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projects keep their code, but D1V can no longer import from or push to your repositories."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "项目代码会保留，但 D1V 将无法再从你的仓库导入或向其推送。"
+          }
+        }
+      }
+    },
     "Projects shared by the community appear here." : {
       "localizations" : {
         "en" : {
@@ -6693,6 +8965,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "发布后的帖子会在社区中展示你的公开名称和项目线上应用的链接。"
+          }
+        }
+      }
+    },
+    "Purchase Not Completed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Purchase Not Completed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "购买未完成"
           }
         }
       }
@@ -6841,6 +9129,38 @@
         }
       }
     },
+    "Reconnect GitHub" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnect GitHub"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新连接 GitHub"
+          }
+        }
+      }
+    },
+    "Reconnect needed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnect needed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要重新连接"
+          }
+        }
+      }
+    },
     "Reconnecting" : {
       "localizations" : {
         "en" : {
@@ -6917,6 +9237,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "改进外观"
+          }
+        }
+      }
+    },
+    "Refund" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refund"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退款"
           }
         }
       }
@@ -7225,6 +9561,54 @@
         }
       }
     },
+    "Restore Failed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Failed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复失败"
+          }
+        }
+      }
+    },
+    "Restore Purchases" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Purchases"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复购买"
+          }
+        }
+      }
+    },
+    "Resume Renewal" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume Renewal"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复续订"
+          }
+        }
+      }
+    },
     "Retrying, attempt %lld" : {
       "localizations" : {
         "en" : {
@@ -7353,6 +9737,22 @@
         }
       }
     },
+    "Revoked" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revoked"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已撤销"
+          }
+        }
+      }
+    },
     "Right" : {
       "localizations" : {
         "en" : {
@@ -7445,6 +9845,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保存"
+          }
+        }
+      }
+    },
+    "Save %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save %lld%%"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "节省 %lld%%"
+          }
+        }
+      }
+    },
+    "Save Changes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Changes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存更改"
+          }
+        }
+      }
+    },
+    "Save up to %lld%% with yearly billing" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save up to %lld%% with yearly billing"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年付最多可节省 %lld%%"
           }
         }
       }
@@ -7785,6 +10233,22 @@
         }
       }
     },
+    "Send a New Code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send a New Code"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新发送确认码"
+          }
+        }
+      }
+    },
     "Sending is paused until your hours reset or you upgrade." : {
       "localizations" : {
         "en" : {
@@ -7945,6 +10409,38 @@
         }
       }
     },
+    "Set Password" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Password"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置密码"
+          }
+        }
+      }
+    },
+    "Set Password…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Password…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置密码…"
+          }
+        }
+      }
+    },
     "Set Up Database" : {
       "localizations" : {
         "en" : {
@@ -8041,6 +10537,22 @@
         }
       }
     },
+    "Share Invite Link" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share Invite Link"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分享邀请链接"
+          }
+        }
+      }
+    },
     "Share Link…" : {
       "localizations" : {
         "en" : {
@@ -8117,6 +10629,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "分享或存储…"
+          }
+        }
+      }
+    },
+    "Share your code to invite someone to D1V." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share your code to invite someone to D1V."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分享你的邀请码，邀请朋友使用 D1V。"
           }
         }
       }
@@ -8361,6 +10889,38 @@
         }
       }
     },
+    "Sign out of D1V?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign out of D1V?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要退出登录吗？"
+          }
+        }
+      }
+    },
+    "Sign-in" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign-in"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录方式"
+          }
+        }
+      }
+    },
     "Sign-in didn't return an authorization code." : {
       "localizations" : {
         "en" : {
@@ -8537,6 +11097,22 @@
         }
       }
     },
+    "Standard" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标准"
+          }
+        }
+      }
+    },
     "Starting" : {
       "localizations" : {
         "en" : {
@@ -8613,6 +11189,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "步骤"
+          }
+        }
+      }
+    },
+    "Stop Renewing" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Renewing"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止续订"
+          }
+        }
+      }
+    },
+    "Stop Renewing Your Plan?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Renewing Your Plan?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要停止续订套餐吗？"
           }
         }
       }
@@ -8745,6 +11353,22 @@
         }
       }
     },
+    "Subscriptions are billed to your Apple Account and renew automatically until cancelled." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subscriptions are billed to your Apple Account and renew automatically until cancelled."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "订阅费用从你的 Apple 账户扣除，并自动续订直至取消。"
+          }
+        }
+      }
+    },
     "Succeeded" : {
       "localizations" : {
         "en" : {
@@ -8773,6 +11397,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "简介"
+          }
+        }
+      }
+    },
+    "Switch to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换到 %@"
+          }
+        }
+      }
+    },
+    "Switch to Monthly" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to Monthly"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换为月付"
+          }
+        }
+      }
+    },
+    "Switch to Yearly" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch to Yearly"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换为年付"
           }
         }
       }
@@ -8821,6 +11493,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "同步到托管平台"
+          }
+        }
+      }
+    },
+    "System" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跟随系统"
           }
         }
       }
@@ -8889,6 +11577,54 @@
         }
       }
     },
+    "Takes effect at your next renewal." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Takes effect at your next renewal."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下次续订时生效。"
+          }
+        }
+      }
+    },
+    "Takes effect immediately." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Takes effect immediately."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立即生效。"
+          }
+        }
+      }
+    },
+    "Takes effect when your current period ends." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Takes effect when your current period ends."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前周期结束后生效。"
+          }
+        }
+      }
+    },
     "Template" : {
       "localizations" : {
         "en" : {
@@ -8921,6 +11657,38 @@
         }
       }
     },
+    "Terms of Use" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terms of Use"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用条款"
+          }
+        }
+      }
+    },
+    "Thanks! Your payment is being confirmed. It can take a moment to show up here." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanks! Your payment is being confirmed. It can take a moment to show up here."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "感谢支持！付款正在确认中，稍后会显示在这里。"
+          }
+        }
+      }
+    },
     "That doesn't look like a domain name. Enter something like www.example.com." : {
       "localizations" : {
         "en" : {
@@ -8933,6 +11701,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这看起来不像域名，请输入类似 www.example.com 的地址。"
+          }
+        }
+      }
+    },
+    "That photo couldn't be read. Try another one." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That photo couldn't be read. Try another one."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取这张照片，请换一张试试。"
           }
         }
       }
@@ -8965,6 +11749,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ 套餐每月包含 %2$@ 小时，你已全部用完。升级后可立即继续构建。"
+          }
+        }
+      }
+    },
+    "The App Store purchase couldn't be confirmed. If you were charged, choose Restore Purchases or contact support." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The App Store purchase couldn't be confirmed. If you were charged, choose Restore Purchases or contact support."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法确认这笔 App Store 购买。如果已被扣费，请选择“恢复购买”或联系支持。"
           }
         }
       }
@@ -9189,6 +11989,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新版本已对访客生效。"
+          }
+        }
+      }
+    },
+    "The passwords don't match." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The passwords don't match."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "两次输入的密码不一致。"
           }
         }
       }
@@ -9465,6 +12281,22 @@
         }
       }
     },
+    "This App Store subscription is already linked to another D1V account." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This App Store subscription is already linked to another D1V account."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个 App Store 订阅已关联到另一个 D1V 账号。"
+          }
+        }
+      }
+    },
     "This action isn't available in demo mode." : {
       "localizations" : {
         "en" : {
@@ -9477,6 +12309,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "演示模式下无法执行此操作。"
+          }
+        }
+      }
+    },
+    "This allowance may change." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This allowance may change."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该额度后续可能调整。"
           }
         }
       }
@@ -9849,6 +12697,22 @@
         }
       }
     },
+    "To switch plans, stop renewing your current plan in Plan & Usage, then pick a new plan when it ends." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To switch plans, stop renewing your current plan in Plan & Usage, then pick a new plan when it ends."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如需更换套餐，请先在“套餐与用量”中停止续订当前套餐，到期后再选择新套餐。"
+          }
+        }
+      }
+    },
     "To use a skill, ask the D1V agent in a project chat to install it by name." : {
       "localizations" : {
         "en" : {
@@ -9909,6 +12773,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "主要来源"
+          }
+        }
+      }
+    },
+    "Total balance" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Total balance"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "总余额"
           }
         }
       }
@@ -10057,6 +12937,22 @@
         }
       }
     },
+    "Type %@ to confirm." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type %@ to confirm."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入 %@ 以确认。"
+          }
+        }
+      }
+    },
     "Unknown" : {
       "localizations" : {
         "en" : {
@@ -10101,6 +12997,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不限"
+          }
+        }
+      }
+    },
+    "Unlimited cloud workspace hours" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlimited cloud workspace hours"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "云工作区时长不限"
           }
         }
       }
@@ -10169,6 +13081,22 @@
         }
       }
     },
+    "Upgrade to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upgrade to %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "升级到 %@"
+          }
+        }
+      }
+    },
     "Uploading and setting up the project. This can take a few minutes…" : {
       "localizations" : {
         "en" : {
@@ -10217,6 +13145,22 @@
         }
       }
     },
+    "Usage appears here once you start building with AI." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usage appears here once you start building with AI."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始用 AI 构建后，用量会显示在这里。"
+          }
+        }
+      }
+    },
     "Usage figures aren't available right now." : {
       "localizations" : {
         "en" : {
@@ -10233,6 +13177,38 @@
         }
       }
     },
+    "Usage this period" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usage this period"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本周期用量"
+          }
+        }
+      }
+    },
+    "Use a Different Address" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use a Different Address"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "换一个邮箱"
+          }
+        }
+      }
+    },
     "Use a domain you own, like www.example.com, for your live site." : {
       "localizations" : {
         "en" : {
@@ -10245,6 +13221,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "为线上站点使用你自己的域名，例如 www.example.com。"
+          }
+        }
+      }
+    },
+    "Use at least %lld characters." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use at least %lld characters."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "至少 %lld 个字符。"
           }
         }
       }
@@ -10441,6 +13433,22 @@
         }
       }
     },
+    "Version %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "版本 %@"
+          }
+        }
+      }
+    },
     "View" : {
       "localizations" : {
         "en" : {
@@ -10601,6 +13609,22 @@
         }
       }
     },
+    "Waiting for Approval" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for Approval"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待批准"
+          }
+        }
+      }
+    },
     "Waiting for DNS" : {
       "localizations" : {
         "en" : {
@@ -10617,6 +13641,70 @@
         }
       }
     },
+    "Wallet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wallet"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "钱包"
+          }
+        }
+      }
+    },
+    "Wallet balance" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wallet balance"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "钱包余额"
+          }
+        }
+      }
+    },
+    "Wallet credit pays for AI usage. Plan credit is used first and expires at the end of each period." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wallet credit pays for AI usage. Plan credit is used first and expires at the end of each period."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "钱包额度用于支付 AI 用量。套餐额度优先使用，并在每个周期结束时过期。"
+          }
+        }
+      }
+    },
+    "Wallet top-up" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wallet top-up"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "钱包充值"
+          }
+        }
+      }
+    },
     "We sent a code to %@." : {
       "localizations" : {
         "en" : {
@@ -10629,6 +13717,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "验证码已发送到 %@。"
+          }
+        }
+      }
+    },
+    "Website" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Website"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网站"
           }
         }
       }
@@ -10773,6 +13877,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "工作区"
+          }
+        }
+      }
+    },
+    "Workspace storage" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workspace storage"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作区存储"
+          }
+        }
+      }
+    },
+    "Yearly" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yearly"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年付"
           }
         }
       }
@@ -10953,6 +14089,38 @@
         }
       }
     },
+    "Your %@ plan has been restored." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your %@ plan has been restored."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已恢复你的 %@ 套餐。"
+          }
+        }
+      }
+    },
+    "Your account and everything in it will be deleted right away. This can't be undone." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account and everything in it will be deleted right away. This can't be undone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的账号及其中的所有内容将立即删除，且无法撤销。"
+          }
+        }
+      }
+    },
     "Your balance is empty. Add credit to keep uploading." : {
       "localizations" : {
         "en" : {
@@ -10965,6 +14133,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "余额已用完，充值后才能继续上传。"
+          }
+        }
+      }
+    },
+    "Your current plan" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your current plan"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你当前的套餐"
+          }
+        }
+      }
+    },
+    "Your current plan wasn't purchased with this Apple Account, so it can't be changed here." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your current plan wasn't purchased with this Apple Account, so it can't be changed here."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前套餐不是通过此 Apple 账户购买的，无法在这里更改。"
           }
         }
       }
@@ -11001,6 +14201,38 @@
         }
       }
     },
+    "Your plan purchases appear here." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your plan purchases appear here."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "套餐购买记录会显示在这里。"
+          }
+        }
+      }
+    },
+    "Your plan stays active until the end of the period you've paid for, then your account moves to Free." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your plan stays active until the end of the period you've paid for, then your account moves to Free."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "套餐在已付费周期结束前仍然有效，之后账号将变为 Free。"
+          }
+        }
+      }
+    },
     "Your project is live" : {
       "localizations" : {
         "en" : {
@@ -11029,6 +14261,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "项目下次启动后将不再获得这个值。"
+          }
+        }
+      }
+    },
+    "Your purchase needs approval. Your plan will update automatically once it's approved." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your purchase needs approval. Your plan will update automatically once it's approved."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这笔购买需要批准，批准后套餐会自动更新。"
+          }
+        }
+      }
+    },
+    "Your purchase went through, but D1V couldn't confirm it yet. It will be applied automatically the next time the app connects." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your purchase went through, but D1V couldn't confirm it yet. It will be applied automatically the next time the app connects."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "购买已完成，但 D1V 暂时无法确认。下次联网时会自动生效。"
           }
         }
       }
@@ -11093,6 +14357,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "或"
+          }
+        }
+      }
+    },
+    "per month" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "per month"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/ 月"
+          }
+        }
+      }
+    },
+    "per year" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "per year"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/ 年"
           }
         }
       }

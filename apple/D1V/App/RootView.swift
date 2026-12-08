@@ -45,6 +45,7 @@ struct RootView: View {
                 Task { await environment.refreshOnForeground() }
             }
         }
+        .modifier(CommerceLifecycle())
     }
 }
 

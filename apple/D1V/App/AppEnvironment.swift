@@ -16,6 +16,8 @@ public final class AppEnvironment {
     public let membership: MembershipStore
     public let projectList: ProjectListStore
     public let router: AppRouter
+    /// Plans on sale, purchases and restore (StoreKit, or web checkout in the direct Mac build).
+    public let purchases: PurchaseStore
 
     public var users: UserService { UserService(api: api) }
     public var projects: ProjectService { ProjectService(api: api) }
@@ -29,6 +31,8 @@ public final class AppEnvironment {
     /// Community lists shared by the grid and its detail screens.
     let communityStore: CommunityStore
     @ObservationIgnored private var lastForegroundRefresh = Date()
+    public var commerce: CommerceService { CommerceService(api: api) }
+    public var account: AccountService { AccountService(api: api) }
 
     public init(api: APIClient, auth: AuthStore, isDemo: Bool = false) {
         self.api = api
@@ -39,6 +43,12 @@ public final class AppEnvironment {
         self.router = AppRouter()
         self.terminal = TerminalStore(api: api, isDemo: isDemo)
         self.communityStore = CommunityStore(api: api)
+        self.purchases = PurchaseStore(api: api, membership: membership, mode: isDemo ? .demo : nil) { [weak auth] in
+            auth?.isSignedIn ?? false
+        }
+        #if DEBUG
+        if isDemo { DemoCommerce.install() }
+        #endif
     }
 
     /// The environment for this launch.
@@ -70,6 +80,7 @@ public final class AppEnvironment {
             Task { try? await auth.handleLoginCallback(url) }
         } else if auth.isSignedIn {
             router.handle(url)
+            purchases.handleCheckoutReturn(url)
         }
     }
 
@@ -106,6 +117,7 @@ public final class AppEnvironment {
     public func startNewProject() {
         guard auth.isSignedIn else { return }
         router.shellSheet = .newProject
+        purchases.reset()
     }
 }
 
@@ -117,5 +129,6 @@ extension View {
             .environment(environment.membership)
             .environment(environment.projectList)
             .environment(environment.router)
+            .environment(environment.purchases)
     }
 }
