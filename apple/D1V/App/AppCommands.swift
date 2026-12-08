@@ -44,7 +44,7 @@ struct AppCommands: Commands {
         }
 
         CommandMenu("Project") {
-            ForEach(ProjectSection.allCases) { section in
+            ForEach(ProjectMenuSection.allCases) { section in
                 Button(section.title) { environment.router.showProjectSection(section) }
                     .disabled(!hasOpenProject)
             }
