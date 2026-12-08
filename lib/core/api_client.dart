@@ -6,8 +6,10 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http_parser/http_parser.dart';
 import '../utils/image_compressor.dart';
+import '../l10n/app_localizations.dart';
 import 'auth_expiry_bus.dart';
 import 'locale_bus.dart';
+import 'plan_limit_bus.dart';
 
 class ApiResponse<T> {
   final int code;
@@ -64,6 +66,91 @@ class ApiClientException implements Exception {
     }
     return 'ApiClientException: $message';
   }
+}
+
+/// Which plan limit was hit.
+enum PlanLimitKind { projects, workspace }
+
+/// Thrown when the backend answers with business code 40301 (project count
+/// reached the plan limit) or 40302 (cloud workspace hours used up).
+///
+/// It extends [ApiClientException] so existing `catch` blocks keep working;
+/// callers that care can match on the type and open the upgrade prompt.
+class PlanLimitException extends ApiClientException {
+  final PlanLimitKind kind;
+
+  /// Message as returned by the backend.
+  final String? backendMessage;
+
+  const PlanLimitException(
+    super.message, {
+    required this.kind,
+    this.backendMessage,
+    super.statusCode,
+    super.code,
+    super.data,
+  });
+
+  static const int projectLimitCode = 40301;
+  static const int workspaceHoursLimitCode = 40302;
+
+  static PlanLimitKind? kindForCode(int? code) {
+    switch (code) {
+      case projectLimitCode:
+        return PlanLimitKind.projects;
+      case workspaceHoursLimitCode:
+        return PlanLimitKind.workspace;
+      default:
+        return null;
+    }
+  }
+
+  /// Finds a plan-limit error inside [error], including the textual forms
+  /// produced when an exception was stringified on its way up.
+  static PlanLimitKind? kindOf(Object? error) {
+    if (error is PlanLimitException) return error.kind;
+    if (error is ApiClientException) return kindForCode(error.code);
+    return null;
+  }
+
+  @override
+  String toString() => message;
+}
+
+/// Builds the right exception for a business error code and notifies
+/// [PlanLimitBus] listeners for plan-limit codes.
+ApiClientException _businessException(
+  String message, {
+  int? statusCode,
+  int? code,
+  dynamic data,
+}) {
+  final kind = PlanLimitException.kindForCode(code);
+  if (kind == null) {
+    return ApiClientException(
+      message,
+      statusCode: statusCode,
+      code: code,
+      data: data,
+    );
+  }
+  PlanLimitBus.trigger(kind);
+  // Screens that print the error as-is get a clear, localized sentence
+  // instead of the raw backend text; the original stays in [backendMessage].
+  final loc = AppLocalizations(LocaleBus.locale);
+  final friendly = loc.translate(
+    kind == PlanLimitKind.projects
+        ? 'plan_limit_projects_error'
+        : 'plan_limit_workspace_error',
+  );
+  return PlanLimitException(
+    friendly,
+    backendMessage: message,
+    kind: kind,
+    statusCode: statusCode,
+    code: code,
+    data: data,
+  );
 }
 
 class ApiClient {
@@ -619,7 +706,7 @@ class ApiClient {
         if (apiResponse.isSuccess) {
           return apiResponse.data as T;
         }
-        throw ApiClientException(
+        throw _businessException(
           apiResponse.msg,
           statusCode: httpResponse.statusCode,
           code: apiResponse.code,
@@ -900,7 +987,7 @@ class ApiClient {
           statusCode: response.statusCode,
           message: apiResponse.msg,
         );
-        throw ApiClientException(
+        throw _businessException(
           apiResponse.msg,
           statusCode: response.statusCode,
           code: apiResponse.code,
@@ -1002,7 +1089,7 @@ class ApiClient {
             ? responseBodyForException
             : response.body,
       );
-      throw ApiClientException(
+      throw _businessException(
         responseBodyForException.isNotEmpty
             ? responseBodyForException
             : response.body,

@@ -1,10 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
-
-import 'app_glass_surface.dart';
-import 'app_liquid_glass.dart';
 
 const double _adaptiveModalMobileBreakpoint = 720;
 
@@ -164,20 +160,6 @@ class AdaptiveModalContainer extends StatelessWidget {
         offset: const Offset(0, 8),
       ),
     ];
-    final glassSettings = LiquidGlassSettings(
-      blur: isDark ? 18 : 12,
-      thickness: isDark ? 30 : 24,
-      glassColor: Color.lerp(
-        theme.colorScheme.surface.withValues(alpha: isDark ? 0.24 : 0.30),
-        theme.colorScheme.primary.withValues(alpha: isDark ? 0.10 : 0.05),
-        0.24,
-      )!,
-      lightIntensity: isDark ? 0.24 : 0.34,
-      saturation: isDark ? 1.18 : 1.08,
-      glowIntensity: isDark ? 0.32 : 0.16,
-      standardOpacityMultiplier: isDark ? 1.0 : 0.72,
-    );
-
     final surface = AnimatedPadding(
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
@@ -197,25 +179,11 @@ class AdaptiveModalContainer extends StatelessWidget {
             color: Colors.transparent,
             shape: shape,
             clipBehavior: Clip.antiAlias,
-            child: AppGlassSurface(
-              variant: AppLiquidGlassVariant.floating,
-              borderRadius: surfaceBorderRadius,
-              glassBorderRadius: 28,
-              glowIntensity: isDark ? 0.14 : 0.08,
-              useOwnLayer: true,
-              quality: GlassQuality.premium,
-              settings: glassSettings,
-              boxShadow: shadow,
-              overlayDecoration: BoxDecoration(
-                color: theme.colorScheme.surface.withValues(
-                  alpha: isDark ? 0.94 : 0.98,
-                ),
-                border: Border.all(
-                  color: theme.colorScheme.outlineVariant.withValues(
-                    alpha: isDark ? 0.52 : 0.72,
-                  ),
-                ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerLow,
                 borderRadius: surfaceBorderRadius,
+                boxShadow: shadow,
               ),
               child: Material(
                 type: MaterialType.transparency,

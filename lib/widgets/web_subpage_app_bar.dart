@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../utils/navigation_utils.dart';
-import 'app_glass_surface.dart';
-import 'app_liquid_glass.dart';
 
 class WebSubPageAppBar extends StatelessWidget implements PreferredSizeWidget {
   const WebSubPageAppBar({
@@ -36,40 +34,13 @@ class WebSubPageAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
     final resolvedActions = actions ?? const <Widget>[];
 
     return Material(
-      color: Colors.transparent,
-      child: AppGlassSurface(
-        variant: AppLiquidGlassVariant.navigation,
-        borderRadius: BorderRadius.zero,
-        glassBorderRadius: 0,
-        glowIntensity: isDark ? 0.12 : 0.06,
-        useOwnLayer: true,
-        overlayDecoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: isDark
-                ? [
-                    const Color(0xFF0F172A).withValues(alpha: 0.20),
-                    const Color(0xFF111B31).withValues(alpha: 0.14),
-                    colorScheme.primary.withValues(alpha: 0.08),
-                  ]
-                : [
-                    Colors.white.withValues(alpha: 0.64),
-                    colorScheme.surface.withValues(alpha: 0.56),
-                    colorScheme.surfaceContainerLowest.withValues(alpha: 0.30),
-                  ],
-          ),
-          border: Border(
-            bottom: BorderSide(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.08)
-                  : colorScheme.outlineVariant.withValues(alpha: 0.75),
-            ),
-          ),
+      color: colorScheme.surface,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: colorScheme.outlineVariant)),
         ),
         child: SafeArea(
           top: true,
@@ -163,29 +134,11 @@ class _AppBarGlassIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
 
-    return AppGlassSurface(
-      variant: AppLiquidGlassVariant.floating,
-      borderRadius: BorderRadius.circular(14),
-      glassBorderRadius: 14,
-      glowIntensity: isDark ? 0.10 : 0.04,
-      overlayDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : colorScheme.outlineVariant.withValues(alpha: 0.7),
-        ),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: isDark ? 0.04 : 0.72),
-            colorScheme.surface.withValues(alpha: isDark ? 0.04 : 0.34),
-          ],
-        ),
-      ),
+    return Material(
+      color: colorScheme.surfaceContainerHigh,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      clipBehavior: Clip.antiAlias,
       child: SizedBox(
         width: 40,
         height: 40,

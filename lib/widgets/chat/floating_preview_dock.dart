@@ -3,9 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import '../app_liquid_glass.dart';
 import '../inapp_webview_settings.dart';
 
 class FloatingPreviewDock extends StatefulWidget {
@@ -145,31 +143,13 @@ class _FloatingPreviewDockState extends State<FloatingPreviewDock> {
           duration: const Duration(milliseconds: 180),
           curve: Curves.easeOutCubic,
           scale: _dragging ? 1.02 : 1.0,
-          child: AppLiquidGlass(
-            variant: AppLiquidGlassVariant.floating,
-            borderRadius: 16,
-            glowIntensity: (_dragging || isSnapping)
-                ? (isDark ? 0.5 : 0.18)
-                : 0,
-            settings: LiquidGlassSettings(
-              blur: isDark ? 20 : 12,
-              thickness: isDark ? 34 : 24,
-              glassColor: colorScheme.surface.withValues(
-                alpha: isDark ? 0.16 : 0.12,
-              ),
-              lightIntensity: isDark ? 0.24 : 0.32,
-              saturation: isDark ? 1.18 : 1.08,
-              glowIntensity: isDark ? 0.5 : 0.24,
-              standardOpacityMultiplier: isDark ? 1 : 0.72,
-            ),
+          child: RepaintBoundary(
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOutCubic,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
-                color: colorScheme.surface.withValues(
-                  alpha: isDark ? 0.26 : 0.46,
-                ),
+                color: colorScheme.surfaceContainerHigh,
                 border: Border.all(
                   color: (_dragging || isSnapping)
                       ? colorScheme.primary.withValues(

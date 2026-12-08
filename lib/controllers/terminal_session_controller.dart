@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/api_client.dart';
 import '../models/shell_session.dart';
 import '../services/shell_session_api.dart';
 import '../services/terminal_protocol.dart';
@@ -399,6 +400,10 @@ class TerminalSessionController extends ChangeNotifier {
 
   String _failureCode(Object error) {
     if (error is TerminalTransportFailure) return error.code;
+    // 40302: the plan's cloud workspace hours are used up for this month.
+    if (PlanLimitException.kindOf(error) == PlanLimitKind.workspace) {
+      return kTerminalWorkspaceHoursExhausted;
+    }
     return 'terminal_start_failed';
   }
 
@@ -416,6 +421,10 @@ class TerminalSessionController extends ChangeNotifier {
     super.dispose();
   }
 }
+
+/// Failure code for "cloud workspace hours used up" (business code 40302).
+const String kTerminalWorkspaceHoursExhausted =
+    'plan_workspace_hours_exhausted';
 
 String? _normalizeProjectId(String? value) {
   final normalized = value?.trim() ?? '';

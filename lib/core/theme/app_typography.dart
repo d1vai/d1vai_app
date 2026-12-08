@@ -1,124 +1,66 @@
 import 'package:flutter/material.dart';
 
+/// Material 3 type scale.
+///
+/// Sizes, line heights and tracking follow the M3 baseline; titles are a
+/// touch heavier for a product (not editorial) feel. Text uses the platform
+/// font (Roboto / Noto on Android); `SmileySans` stays available as the
+/// display face for Chinese headlines.
 class AppTypography {
   AppTypography._();
 
   static const String fontFamilyDisplay = 'SmileySans';
-  static const String fontFamilyBody = '.SF UI Text'; // System font fallback
 
   static bool _useChineseDisplayFont(Locale? locale) {
     return locale?.languageCode == 'zh';
   }
 
-  static TextTheme getTheme(bool isDark, {Locale? locale}) {
-    final Color primaryColor = isDark ? Colors.white : const Color(0xFF0F172A);
-    final Color secondaryColor = isDark
-        ? primaryColor.withValues(alpha: 0.78)
-        : primaryColor.withValues(alpha: 0.72);
-    final Color tertiaryColor = isDark
-        ? primaryColor.withValues(alpha: 0.62)
-        : primaryColor.withValues(alpha: 0.56);
-    final displayFontFamily = _useChineseDisplayFont(locale)
-        ? fontFamilyDisplay
-        : null;
+  static TextTheme getTheme(
+    bool isDark, {
+    Locale? locale,
+    ColorScheme? scheme,
+  }) {
+    final Color primary =
+        scheme?.onSurface ?? (isDark ? Colors.white : const Color(0xFF191C20));
+    final Color secondary =
+        scheme?.onSurfaceVariant ??
+        (isDark ? const Color(0xFFC4C6D0) : const Color(0xFF44474E));
+    final display = _useChineseDisplayFont(locale) ? fontFamilyDisplay : null;
+
+    TextStyle s(
+      double size,
+      double lineHeight,
+      FontWeight weight,
+      double tracking, {
+      Color? color,
+      String? family,
+    }) {
+      return TextStyle(
+        fontFamily: family,
+        fontSize: size,
+        height: lineHeight / size,
+        fontWeight: weight,
+        letterSpacing: tracking,
+        color: color ?? primary,
+      );
+    }
 
     return TextTheme(
-      // Display / Headings (SmileySans only for Chinese locales)
-      displayLarge: TextStyle(
-        fontFamily: displayFontFamily,
-        fontSize: 57,
-        height: 1.1,
-        color: primaryColor,
-      ),
-      displayMedium: TextStyle(
-        fontFamily: displayFontFamily,
-        fontSize: 45,
-        height: 1.1,
-        color: primaryColor,
-      ),
-      displaySmall: TextStyle(
-        fontFamily: displayFontFamily,
-        fontSize: 36,
-        height: 1.1,
-        color: primaryColor,
-      ),
-      headlineLarge: TextStyle(
-        fontFamily: displayFontFamily,
-        fontSize: 32,
-        height: 1.2,
-        color: primaryColor,
-      ),
-      headlineMedium: TextStyle(
-        fontFamily: displayFontFamily,
-        fontSize: 28,
-        height: 1.2,
-        color: primaryColor,
-      ),
-      headlineSmall: TextStyle(
-        fontFamily: displayFontFamily,
-        fontSize: 24,
-        height: 1.2,
-        color: primaryColor,
-      ),
-
-      // Body / Content (System Font)
-      titleLarge: TextStyle(
-        fontSize: 24,
-        fontWeight: FontWeight.w700,
-        color: primaryColor,
-        letterSpacing: -0.2,
-      ),
-      titleMedium: TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.w700,
-        color: primaryColor,
-        letterSpacing: -0.1,
-      ),
-      titleSmall: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w600,
-        color: primaryColor,
-        letterSpacing: 0.1,
-      ),
-      bodyLarge: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w400,
-        color: primaryColor,
-        height: 1.45,
-        letterSpacing: 0.15,
-      ),
-      bodyMedium: TextStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w400,
-        color: secondaryColor,
-        height: 1.45,
-        letterSpacing: 0.1,
-      ),
-      bodySmall: TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w400,
-        color: tertiaryColor,
-        height: 1.35,
-        letterSpacing: 0.15,
-      ),
-      labelLarge: TextStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
-        color: primaryColor,
-        letterSpacing: 0.1,
-      ),
-      labelMedium: TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-        color: tertiaryColor,
-        letterSpacing: 0.25,
-      ),
-      labelSmall: TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w500,
-        color: tertiaryColor,
-        letterSpacing: 0.2,
-      ),
+      displayLarge: s(57, 64, FontWeight.w400, -0.25, family: display),
+      displayMedium: s(45, 52, FontWeight.w400, 0, family: display),
+      displaySmall: s(36, 44, FontWeight.w400, 0, family: display),
+      headlineLarge: s(32, 40, FontWeight.w600, 0, family: display),
+      headlineMedium: s(28, 36, FontWeight.w600, 0, family: display),
+      headlineSmall: s(24, 32, FontWeight.w600, 0, family: display),
+      titleLarge: s(22, 28, FontWeight.w600, 0),
+      titleMedium: s(16, 24, FontWeight.w600, 0.15),
+      titleSmall: s(14, 20, FontWeight.w600, 0.1),
+      bodyLarge: s(16, 24, FontWeight.w400, 0.5),
+      bodyMedium: s(14, 20, FontWeight.w400, 0.25),
+      bodySmall: s(12, 16, FontWeight.w400, 0.4, color: secondary),
+      labelLarge: s(14, 20, FontWeight.w600, 0.1),
+      labelMedium: s(12, 16, FontWeight.w600, 0.5),
+      labelSmall: s(11, 16, FontWeight.w600, 0.5, color: secondary),
     );
   }
 }
