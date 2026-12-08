@@ -26,6 +26,7 @@ struct RootView: View {
             }
         }
         .onOpenURL { environment.handle(url: $0) }
+        .modifier(CommerceLifecycle())
     }
 }
 
