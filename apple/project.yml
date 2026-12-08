@@ -11,6 +11,13 @@ options:
     macOS: "14.0"
   groupSortPosition: top
 
+packages:
+  SwiftTerm:
+    url: https://github.com/migueldeicaza/SwiftTerm
+    # Pinned: later releases add a build-tool plugin that command-line builds refuse without
+    # -skipPackagePluginValidation, and pull in benchmark tooling.
+    exactVersion: "1.10.1"
+
 configs:
   Debug: debug
   Release: release
@@ -54,7 +61,13 @@ targets:
         excludes:
           - "Resources/Info.plist"
           - "Resources/*.entitlements"
+    dependencies:
+      - package: SwiftTerm
     settings:
+      configs:
+        # The dmg build is not sandboxed, so it can run the local d1v CLI.
+        ReleaseDirect:
+          "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": D1V/Resources/D1V-macOS-Direct.entitlements
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ai.d1v.d1vaiapp
         PRODUCT_NAME: D1V
