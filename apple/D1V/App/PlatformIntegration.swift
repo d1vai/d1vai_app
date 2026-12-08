@@ -1,0 +1,150 @@
+import SwiftUI
+#if os(iOS)
+import SafariServices
+#endif
+
+/// Help and support destinations.
+enum HelpLinks {
+    static let docs = URL(string: "https://www.d1v.ai/docs")!
+    static let feedback = URL(string: "mailto:support@d1v.ai?subject=D1V%20app%20feedback")!
+
+    /// In-app Safari on iOS, the default browser on the Mac.
+    @MainActor
+    static func openDocs(router: AppRouter) {
+        #if os(iOS)
+        router.shellSheet = .help
+        #else
+        NSWorkspace.shared.open(docs)
+        #endif
+    }
+}
+
+/// Actions that reach the app from outside SwiftUI: Home Screen quick actions and the Dock menu.
+@MainActor
+final class ShellActionCenter {
+    enum Action: String {
+        case newProject = "ai.d1v.d1vaiapp.new-project"
+        case openFolder = "ai.d1v.d1vaiapp.open-folder"
+    }
+
+    static let shared = ShellActionCenter()
+
+    private weak var environment: AppEnvironment?
+    private var pending: Action?
+
+    func attach(_ environment: AppEnvironment) {
+        self.environment = environment
+        deliverPending()
+    }
+
+    func perform(_ action: Action) {
+        pending = action
+        deliverPending()
+    }
+
+    /// Runs the waiting action once the user is signed in (a quick action can launch the app cold).
+    func deliverPending() {
+        guard let environment, environment.auth.isSignedIn, let action = pending else { return }
+        pending = nil
+        switch action {
+        case .newProject: environment.startNewProject()
+        case .openFolder: environment.router.shellSheet = .openFolder
+        }
+    }
+}
+
+#if os(iOS)
+@MainActor
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        application.shortcutItems = [
+            UIApplicationShortcutItem(type: ShellActionCenter.Action.newProject.rawValue, localizedTitle: String(localized: "New Project"),
+                                      localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: "plus"), userInfo: nil),
+        ]
+        return true
+    }
+
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        if let item = options.shortcutItem, let action = ShellActionCenter.Action(rawValue: item.type) {
+            ShellActionCenter.shared.perform(action)
+        }
+        let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        configuration.delegateClass = SceneDelegate.self
+        return configuration
+    }
+}
+
+@MainActor
+final class SceneDelegate: NSObject, UIWindowSceneDelegate {
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
+        guard let action = ShellActionCenter.Action(rawValue: shortcutItem.type) else {
+            completionHandler(false)
+            return
+        }
+        ShellActionCenter.shared.perform(action)
+        completionHandler(true)
+    }
+}
+
+/// In-app browser for help pages.
+struct SafariView: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        let controller = SFSafariViewController(url: url)
+        controller.dismissButtonStyle = .done
+        return controller
+    }
+
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
+}
+#else
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        let newProject = NSMenuItem(title: String(localized: "New Project"), action: #selector(newProject), keyEquivalent: "")
+        newProject.target = self
+        menu.addItem(newProject)
+        let openFolder = NSMenuItem(title: String(localized: "Open Folder…"), action: #selector(openFolder), keyEquivalent: "")
+        openFolder.target = self
+        menu.addItem(openFolder)
+        return menu
+    }
+
+    @objc private func newProject() {
+        activate()
+        ShellActionCenter.shared.perform(.newProject)
+    }
+
+    @objc private func openFolder() {
+        activate()
+        ShellActionCenter.shared.perform(.openFolder)
+    }
+
+    private func activate() {
+        NSApp.activate(ignoringOtherApps: true)
+        if let window = NSApp.windows.first(where: { $0.canBecomeMain }) {
+            window.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}
+
+/// Content of the Settings window (⌘,).
+struct SettingsWindowContent: View {
+    @Environment(AuthStore.self) private var auth
+
+    var body: some View {
+        Group {
+            if auth.isSignedIn {
+                NavigationStack { SettingsView() }
+            } else {
+                ContentUnavailableView("Sign In to Change Settings", systemImage: "gearshape")
+            }
+        }
+        .frame(minWidth: 520, idealWidth: 580, minHeight: 420, idealHeight: 520)
+    }
+}
+#endif

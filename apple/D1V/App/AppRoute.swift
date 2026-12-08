@@ -54,7 +54,28 @@ public final class AppRouter {
     /// Navigation path of the Projects stack. Push a `Project` to open its detail screen.
     public var projectsPath = NavigationPath()
 
+    /// Shell-level sheet (New Project, Open Folder, Help) presented over whatever is on screen.
+    public var shellSheet: ShellSheet?
+    /// Bumped by File > Refresh (⌘R). Screens observe it with `onChange` and reload their data.
+    public private(set) var refreshToken = 0
+
     public init() {}
+
+    /// Asks the visible screen to reload.
+    public func requestRefresh() {
+        refreshToken &+= 1
+    }
+
+    /// Asks the open project screen to show one of its sections (Project menu on Mac and iPad).
+    /// Delivered as `Notification.Name.d1vShowProjectSection` with the section's raw value in `userInfo["section"]`.
+    public func showProjectSection(_ section: ProjectSection) {
+        NotificationCenter.default.post(name: .d1vShowProjectSection, object: nil, userInfo: ["section": section.rawValue])
+    }
+
+    /// True while a project's detail screen is on the Projects stack.
+    public var hasOpenProject: Bool {
+        selection == .projects && !projectsPath.isEmpty
+    }
 
     public func open(_ route: AppRoute) {
         selection = route.sidebarEquivalent
@@ -90,4 +111,33 @@ public final class AppRouter {
         open(route)
         return true
     }
+}
+
+/// Sheets owned by the app shell.
+public enum ShellSheet: String, Identifiable, Sendable {
+    case newProject, openFolder, help
+
+    public var id: String { rawValue }
+}
+
+/// Sections of a project's detail screen that the Project menu can jump to.
+public enum ProjectSection: String, CaseIterable, Identifiable, Sendable {
+    case overview, chat, deploy, database, settings
+
+    public var id: String { rawValue }
+
+    public var title: LocalizedStringKey {
+        switch self {
+        case .overview: return "Overview"
+        case .chat: return "Chat"
+        case .deploy: return "Deploy"
+        case .database: return "Database"
+        case .settings: return "Project Settings"
+        }
+    }
+}
+
+extension Notification.Name {
+    /// Posted by `AppRouter.showProjectSection(_:)`; `userInfo["section"]` is a `ProjectSection` raw value.
+    public static let d1vShowProjectSection = Notification.Name("ai.d1v.showProjectSection")
 }
