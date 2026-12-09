@@ -108,15 +108,13 @@ class PlanCatalogEntry {
   final bool workspaceHoursLimitedTime;
   final String workspaceProfile;
   final int workspaceStorageGib;
-  final bool customDomain;
-  final bool prioritySupport;
 
   /// Fallback prices (cents) used when the package list is unavailable.
+  ///
+  /// The wallet credit that comes with a paid plan is deliberately not listed
+  /// here: it is whatever the backend package says (`credit_cents`).
   final int monthlyPriceCents;
   final int yearlyPriceCents;
-
-  /// Wallet credit included every month (cents).
-  final int monthlyCreditCents;
 
   const PlanCatalogEntry({
     required this.id,
@@ -125,11 +123,8 @@ class PlanCatalogEntry {
     required this.workspaceHoursLimitedTime,
     required this.workspaceProfile,
     required this.workspaceStorageGib,
-    required this.customDomain,
-    required this.prioritySupport,
     required this.monthlyPriceCents,
     required this.yearlyPriceCents,
-    required this.monthlyCreditCents,
   });
 }
 
@@ -143,11 +138,8 @@ class PlanCatalog {
     workspaceHoursLimitedTime: true,
     workspaceProfile: 'basic',
     workspaceStorageGib: 5,
-    customDomain: false,
-    prioritySupport: false,
     monthlyPriceCents: 0,
     yearlyPriceCents: 0,
-    monthlyCreditCents: 0,
   );
 
   static const PlanCatalogEntry build = PlanCatalogEntry(
@@ -157,11 +149,8 @@ class PlanCatalog {
     workspaceHoursLimitedTime: true,
     workspaceProfile: 'standard',
     workspaceStorageGib: 15,
-    customDomain: true,
-    prioritySupport: false,
     monthlyPriceCents: 1900,
     yearlyPriceCents: 19000,
-    monthlyCreditCents: 2000,
   );
 
   static const PlanCatalogEntry launch = PlanCatalogEntry(
@@ -171,11 +160,8 @@ class PlanCatalog {
     workspaceHoursLimitedTime: false,
     workspaceProfile: 'performance',
     workspaceStorageGib: 50,
-    customDomain: true,
-    prioritySupport: true,
     monthlyPriceCents: 4900,
     yearlyPriceCents: 49000,
-    monthlyCreditCents: 6000,
   );
 
   static const List<PlanCatalogEntry> all = [free, build, launch];

@@ -77,6 +77,9 @@ void main() {
       await pumpHarness(tester, child: const ProjectsHomeScreen());
 
       expect(find.byKey(const ValueKey('projects-home-empty')), findsOneWidget);
+      // One "create" action, not a floating one on top of the empty state's.
+      expect(find.byKey(const ValueKey('projects-home-create')), findsNothing);
+      expect(find.text('Create Project'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await disposeHarness(tester);
     });
@@ -167,14 +170,18 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('plan-credit-build')),
-          matching: find.textContaining(r'$20 wallet credit'),
+          matching: find.textContaining(
+            r'$19 wallet credit included every month',
+          ),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('plan-credit-launch')),
-          matching: find.textContaining(r'$60 wallet credit'),
+          matching: find.textContaining(
+            r'$49 wallet credit included every month',
+          ),
         ),
         findsOneWidget,
       );
@@ -191,6 +198,88 @@ void main() {
 
       expect(find.text(r'$190'), findsWidgets);
       expect(find.text(r'$490'), findsWidgets);
+      // Yearly packages grant their credit once a year, not every month.
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('plan-credit-build')),
+          matching: find.textContaining(
+            r'$228 wallet credit included every year',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('plan-credit-launch')),
+          matching: find.textContaining(
+            r'$588 wallet credit included every year',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await disposeHarness(tester);
+    });
+
+    testWidgets('promises only what the plans include', (tester) async {
+      await pumpHarness(
+        tester,
+        child: PlanScreen(walletService: FakeWalletService()),
+        size: const Size(412, 3200),
+      );
+
+      for (final claim in const [
+        'Custom domain',
+        'Priority support',
+        'Community support',
+      ]) {
+        expect(find.textContaining(claim), findsNothing, reason: claim);
+      }
+      // Free 10 / Build 200 / Launch 2000 projects, 3 h / 50 h / unlimited,
+      // basic / standard / performance containers with 5 / 15 / 50 GiB.
+      expect(find.text('Up to 10 projects'), findsOneWidget);
+      expect(find.text('Up to 200 projects'), findsOneWidget);
+      expect(find.text('Up to 2000 projects'), findsOneWidget);
+      expect(
+        find.text('3 h / month of cloud workspace & agent'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('50 h / month of cloud workspace & agent'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Unlimited cloud workspace & agent hours'),
+        findsOneWidget,
+      );
+      expect(find.text('Basic container · 5 GiB storage'), findsOneWidget);
+      expect(find.text('Standard container · 15 GiB storage'), findsOneWidget);
+      expect(
+        find.text('Performance container · 50 GiB storage'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await disposeHarness(tester);
+    });
+
+    testWidgets('names no wallet credit when the packages are unknown', (
+      tester,
+    ) async {
+      await pumpHarness(
+        tester,
+        child: PlanScreen(
+          walletService: FakeWalletService(packagesAvailable: false),
+        ),
+        size: const Size(412, 3200),
+      );
+
+      expect(find.textContaining('wallet credit included every'), findsNothing);
+      expect(find.byKey(const ValueKey('plan-credit-build')), findsNothing);
+      expect(find.byKey(const ValueKey('plan-credit-launch')), findsNothing);
+      expect(find.text('Wallet credit / month'), findsNothing);
+      // The published prices still show.
+      expect(find.text(r'$19'), findsWidgets);
+      expect(find.text(r'$49'), findsWidgets);
       expect(tester.takeException(), isNull);
       await disposeHarness(tester);
     });
