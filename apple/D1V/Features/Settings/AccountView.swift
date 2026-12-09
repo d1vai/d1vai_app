@@ -127,8 +127,10 @@ struct AccountSettingsList: View {
 
     private func load(force: Bool) async {
         #if DEBUG
-        if demoDestination == nil, let route = DemoRoute.current, let destination = AccountDestination(rawValue: route),
-           DemoRoute.consume(route) {
+        // `apikeys-new` opens the API keys screen, which then presents its own sheet.
+        if demoDestination == nil, let route = DemoRoute.current,
+           let destination = AccountDestination(rawValue: route) ?? AccountDestination(rawValue: String(route.prefix { $0 != "-" })),
+           DemoRoute.once("account-destination") {
             demoDestination = destination
         }
         #endif
@@ -273,6 +275,10 @@ struct AboutView: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: 64, height: 64)
+                        // The artwork has an opaque white background: round it like an app icon so
+                        // it doesn't sit on a dark card as a hard white square.
+                        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                        .overlay { RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(.quaternary) }
                         .accessibilityHidden(true)
                     Text(verbatim: "D1V")
                         .font(.title2.weight(.bold))

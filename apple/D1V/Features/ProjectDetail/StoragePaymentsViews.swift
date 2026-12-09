@@ -333,6 +333,7 @@ struct StorageFilePreview: View {
 struct PaymentsView: View {
     let store: ProjectDetailStore
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var overview = Loader<PayOverview>()
     @State private var isActivating = false
 
@@ -374,6 +375,11 @@ struct PaymentsView: View {
                         BarMark(x: .value("Day", point.day, unit: .day), y: .value("Revenue", point.amount))
                             .foregroundStyle(Color.accentColor.opacity(0.7))
                             .cornerRadius(2)
+                    }
+                    // Labels aligned inside the plot: the default marks let the last date run off
+                    // the trailing edge and truncate ("12月…" in Chinese).
+                    .chartXAxis {
+                        AxisMarks(preset: .aligned, values: .automatic(desiredCount: dynamicTypeSize.isAccessibilitySize ? 2 : 4))
                     }
                     .frame(height: 160)
                     .padding(.vertical, DS.Spacing.s)

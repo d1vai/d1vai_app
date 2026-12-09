@@ -123,8 +123,10 @@ struct ProjectOverviewView: View {
         .refreshable { await reload() }
         .toolbar { toolbar }
         .task {
-            await store.loadDeployments()
-            await store.loadStorage()
+            // Independent requests: start both instead of waiting for one before the other.
+            async let deployments: Void = store.loadDeployments()
+            async let storage: Void = store.loadStorage()
+            _ = await (deployments, storage)
             #if DEBUG
             if DemoLaunch.take("edit") { showEdit = true }
             if DemoLaunch.take("transfer") { showTransfer = true }
@@ -496,7 +498,8 @@ struct DeploymentRow: View {
             }
             HStack(spacing: DS.Spacing.s) {
                 if let sha = deployment.shortSha {
-                    Text(verbatim: sha).font(.caption.monospaced())
+                    // Never wrap a 7-character hash ("c71e55" / "d" at large text sizes).
+                    Text(verbatim: sha).font(.caption.monospaced()).lineLimit(1).fixedSize()
                 }
                 if let branch = deployment.gitBranch, !branch.isEmpty {
                     IconText(verbatim: branch, systemImage: "arrow.triangle.branch")
