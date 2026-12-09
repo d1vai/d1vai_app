@@ -111,6 +111,7 @@ private struct FileTreeView: View {
                 } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
                         .labelStyle(.iconOnly)
+                        .expandedHitArea(10)
                 }
                 .buttonStyle(.borderless)
             }

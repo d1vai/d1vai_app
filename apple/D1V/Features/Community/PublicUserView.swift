@@ -8,7 +8,8 @@ struct PublicUserView: View {
     @State private var user: LoadingState<PublicUser> = .idle
     @State private var activity: PromptActivity?
 
-    private let columns = [GridItem(.adaptive(minimum: 270, maximum: 420), spacing: DS.Spacing.l, alignment: .top)]
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private var columns: [GridItem] { CommunityLayout.columns(for: dynamicTypeSize) }
 
     var body: some View {
         ScrollView {
@@ -149,14 +150,20 @@ struct ActivityHeatmap: View {
         return AnyShapeStyle(Color.accentColor.opacity(0.25 + 0.75 * level))
     }
 
+    /// Creating a `DateFormatter` is expensive, and `weeks(from:)` runs on every `body` pass.
+    private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
     /// Splits days into Sunday-first weeks; `nil` pads the first and last week.
     static func weeks(from days: [PromptActivity.Day]) -> [[Int?]] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = "yyyy-MM-dd"
+        let formatter = ActivityHeatmap.dayFormatter
 
         var weeks: [[Int?]] = []
         var current = [Int?](repeating: nil, count: 7)

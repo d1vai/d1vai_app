@@ -159,9 +159,11 @@ struct CommerceLifecycle: ViewModifier {
         case "apikeys-new":
             environment.router.open(.account)
         default:
-            // Only the account screens belong here; `chat`, `terminal-…`, `community-…` and the
-            // shell sheets are opened by their own features and must not be sent to Settings.
-            if AccountDestination(rawValue: route) != nil {
+            // Account sub-screens (`profile`, `apikeys`, `apikeys-new` …) belong here. `chat`,
+            // `terminal-…`, `community-…` and the shell sheets are opened by their own features
+            // and must not be sent to Settings.
+            let name = route.split(separator: "-").first.map(String.init) ?? route
+            if route == "account" || AccountDestination(rawValue: route) != nil || AccountDestination(rawValue: name) != nil {
                 environment.router.open(.account)
             } else if let destination = AppRoute(rawValue: route) {
                 environment.router.open(destination)

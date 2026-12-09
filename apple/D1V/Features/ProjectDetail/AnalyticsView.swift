@@ -49,7 +49,7 @@ struct AnalyticsView: View {
                     .labelsHidden()
                     .frame(maxWidth: 420)
 
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: DS.Spacing.m)], spacing: DS.Spacing.m) {
+                    MetricGrid {
                         MetricTile(title: "Online Now", value: online.map(Format.count) ?? "–", systemImage: "circle.fill", tone: .success)
                         MetricTile(title: "Page Views", value: Format.count(data.series.totalPageviews), systemImage: "doc.text")
                         MetricTile(title: "Visits", value: Format.count(data.series.totalSessions), systemImage: "person.2")

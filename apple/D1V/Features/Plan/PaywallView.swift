@@ -13,6 +13,7 @@ struct PaywallView: View {
     @Environment(\.purchase) private var purchaseAction
     #endif
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var period: BillingPeriod = .monthly
     @State private var alert: PaywallAlert?
     @State private var didPickInitialPeriod = false
@@ -113,15 +114,24 @@ struct PaywallView: View {
     }
 
     private func plans(_ offers: [PlanOffer]) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: DS.Spacing.l) {
-                ForEach([Plan.free, .build, .launch], id: \.self) { plan in
-                    card(plan, offers: offers).frame(minWidth: 220, idealWidth: 236, maxWidth: 320)
-                }
+        let stacked = VStack(spacing: DS.Spacing.l) {
+            ForEach([Plan.launch, .build, .free], id: \.self) { plan in
+                card(plan, offers: offers).frame(maxWidth: 480)
             }
-            VStack(spacing: DS.Spacing.l) {
-                ForEach([Plan.launch, .build, .free], id: \.self) { plan in
-                    card(plan, offers: offers).frame(maxWidth: 480)
+        }
+        // Three 230-point columns break plan names and prices mid-word at accessibility text
+        // sizes, so those sizes always get the stacked layout.
+        return Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                stacked
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: DS.Spacing.l) {
+                        ForEach([Plan.free, .build, .launch], id: \.self) { plan in
+                            card(plan, offers: offers).frame(minWidth: 220, idealWidth: 236, maxWidth: 320)
+                        }
+                    }
+                    stacked
                 }
             }
         }
@@ -322,12 +332,6 @@ private struct PlanCard: View {
                 }
                 benefit(Text("\(Text(PlanFormat.profileName(features.workspaceProfile))) containers"))
                 benefit(Text("\(features.storageGib) GB workspace storage"))
-                if features.customDomains {
-                    benefit(Text("Custom domains, no D1V badge"))
-                }
-                if features.prioritySupport {
-                    benefit(Text("Priority support"))
-                }
             }
 
             Spacer(minLength: 0)
@@ -388,10 +392,24 @@ private struct PlanCard: View {
                 .font(.footnote.weight(.bold))
                 .foregroundStyle(Color.accentColor)
                 .accessibilityHidden(true)
-            text
-                .font(.subheadline)
-                .fixedSize(horizontal: false, vertical: true)
-            if limitedTime { LimitedTimeTag() }
+            if limitedTime {
+                // Beside the text when there is room; below it in a narrow card, where the tag
+                // would otherwise squeeze the text into three or four short lines.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.s) {
+                        text.font(.subheadline).lineLimit(1)
+                        LimitedTimeTag()
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        text.font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        LimitedTimeTag()
+                    }
+                }
+            } else {
+                text
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 

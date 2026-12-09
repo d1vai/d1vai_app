@@ -463,7 +463,7 @@ private struct TerminalTabStrip: View {
                     }
                 }
                 .padding(.horizontal, DS.Spacing.s)
-                .padding(.vertical, 6)
+                .padding(.vertical, TerminalTabMetrics.stripPadding)
             }
             Divider().frame(height: 20)
             Menu {
@@ -471,7 +471,8 @@ private struct TerminalTabStrip: View {
             } label: {
                 Label("New Session", systemImage: "plus")
                     .labelStyle(.iconOnly)
-                    .frame(width: 36, height: 28)
+                    .frame(width: TerminalTabMetrics.newSessionWidth, height: TerminalTabMetrics.height)
+                    .contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -480,6 +481,25 @@ private struct TerminalTabStrip: View {
         }
         .background(.bar)
     }
+}
+
+/// Touch needs taller tabs and a wider close button than a pointer does.
+private enum TerminalTabMetrics {
+    #if os(iOS)
+    static let height: CGFloat = 36
+    static let closeWidth: CGFloat = 32
+    static let newSessionWidth: CGFloat = 44
+    static let trailingPadding: CGFloat = 0
+    static let verticalPadding: CGFloat = 0
+    static let stripPadding: CGFloat = 4
+    #else
+    static let height: CGFloat = 16
+    static let closeWidth: CGFloat = 16
+    static let newSessionWidth: CGFloat = 36
+    static let trailingPadding: CGFloat = 6
+    static let verticalPadding: CGFloat = 5
+    static let stripPadding: CGFloat = 6
+    #endif
 }
 
 private struct TerminalTab: View {
@@ -501,6 +521,8 @@ private struct TerminalTab: View {
                         .font(.subheadline)
                         .lineLimit(1)
                 }
+                .frame(minHeight: TerminalTabMetrics.height)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -508,7 +530,7 @@ private struct TerminalTab: View {
                 Image(systemName: "xmark")
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 16, height: 16)
+                    .frame(width: TerminalTabMetrics.closeWidth, height: TerminalTabMetrics.height)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -516,8 +538,8 @@ private struct TerminalTab: View {
             .accessibilityLabel(Text("End Session"))
         }
         .padding(.leading, 10)
-        .padding(.trailing, 6)
-        .padding(.vertical, 5)
+        .padding(.trailing, TerminalTabMetrics.trailingPadding)
+        .padding(.vertical, TerminalTabMetrics.verticalPadding)
         .background(isSelected ? AnyShapeStyle(Color.accentColor.opacity(0.16)) : AnyShapeStyle(.quaternary.opacity(hovering ? 0.9 : 0.5)),
                     in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .onHover { hovering = $0 }
