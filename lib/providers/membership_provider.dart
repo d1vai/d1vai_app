@@ -21,11 +21,15 @@ class MembershipProvider extends ChangeNotifier {
   MembershipProvider({MembershipFetcher? fetcher, ApiClient? apiClient})
     : _apiClient = apiClient,
       _fetcher = fetcher {
-    _limitSub = PlanLimitBus.stream.listen((_) => unawaited(refresh()));
+    _limitSub = PlanLimitBus.stream.listen((_) => _onPlanLimit());
   }
 
   static const String _cachePrefix = 'membership_cache_v1_';
   static const Duration _staleAfter = Duration(seconds: 60);
+
+  /// Polling endpoints can answer 40302 every few seconds once the hours are
+  /// used up; one usage refresh per burst is enough.
+  static const Duration _limitRefreshInterval = Duration(seconds: 15);
 
   ApiClient? _apiClient;
   final MembershipFetcher? _fetcher;
@@ -36,6 +40,7 @@ class MembershipProvider extends ChangeNotifier {
   Object? _error;
   String? _userKey;
   DateTime? _fetchedAt;
+  DateTime? _lastLimitRefreshAt;
   Future<void>? _inFlight;
   int _generation = 0;
   bool _disposed = false;
@@ -64,6 +69,7 @@ class MembershipProvider extends ChangeNotifier {
     _membership = null;
     _error = null;
     _fetchedAt = null;
+    _lastLimitRefreshAt = null;
     _isLoading = false;
     // bindUser runs during a provider update; defer the notification.
     scheduleMicrotask(_safeNotify);
@@ -88,6 +94,14 @@ class MembershipProvider extends ChangeNotifier {
     }
     if (generation != _generation) return;
     await refresh();
+  }
+
+  void _onPlanLimit() {
+    final now = DateTime.now();
+    final last = _lastLimitRefreshAt;
+    if (last != null && now.difference(last) < _limitRefreshInterval) return;
+    _lastLimitRefreshAt = now;
+    unawaited(refresh());
   }
 
   /// Loads unless fresh data is already there.

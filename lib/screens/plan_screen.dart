@@ -74,46 +74,54 @@ class _PlanScreenState extends State<PlanScreen> {
     final signedIn = _signedIn;
     final membership = context.read<MembershipProvider>();
 
-    Future<void> guarded(Future<void> Function() body) async {
+    Future<T?> guarded<T>(Future<T> Function() body) async {
       try {
-        await body();
+        return await body();
       } catch (e) {
         debugPrint('Plan page section failed to load: $e');
+        return null;
       }
     }
 
-    await Future.wait<void>([
-      guarded(() async {
-        final packages = await _wallet.getPackages(publicOnly: true);
-        if (mounted) setState(() => _packages = packages);
-      }),
-      if (signedIn) ...[
-        guarded(membership.refresh),
-        guarded(() async {
-          final balance = await _wallet.getBalance();
-          if (!mounted) return;
-          setState(() {
-            _balance =
-                balance.totalBalanceUsd ??
-                (balance.balanceExpiringUsd + balance.balanceNonExpiringUsd);
-          });
-        }),
-        guarded(() async {
-          final state = await _wallet.getSubscriptionState();
-          if (mounted) setState(() => _subscription = state);
-        }),
-        guarded(() async {
-          final orders = await _wallet.getTransactions(limit: 5);
-          if (mounted) setState(() => _orders = orders);
-        }),
-      ],
-    ]);
-    if (mounted) setState(() => _loadedOnce = true);
+    // Each section may fail on its own; apply whatever arrived in one
+    // rebuild instead of one rebuild per request.
+    final packagesFuture = guarded(() => _wallet.getPackages(publicOnly: true));
+    final balanceFuture = signedIn ? guarded(_wallet.getBalance) : null;
+    final subscriptionFuture = signedIn
+        ? guarded(_wallet.getSubscriptionState)
+        : null;
+    final ordersFuture = signedIn
+        ? guarded(() => _wallet.getTransactions(limit: 5))
+        : null;
+    final membershipFuture = signedIn ? guarded(membership.refresh) : null;
+
+    final packages = await packagesFuture;
+    final balance = await balanceFuture;
+    final subscription = await subscriptionFuture;
+    final orders = await ordersFuture;
+    await membershipFuture;
+    if (!mounted) return;
+    setState(() {
+      if (packages != null) _packages = packages;
+      if (balance != null) {
+        _balance =
+            balance.totalBalanceUsd ??
+            (balance.balanceExpiringUsd + balance.balanceNonExpiringUsd);
+      }
+      if (subscription != null) _subscription = subscription;
+      if (orders != null) _orders = orders;
+      _loadedOnce = true;
+    });
   }
 
   /// Payment confirmation reaches the backend through a webhook, so the new
   /// plan may show up a few seconds later: refresh now and again shortly.
+  /// A second purchase replaces the pending follow-ups instead of stacking.
   void _refreshAfterPurchase() {
+    for (final timer in _refreshTimers) {
+      timer.cancel();
+    }
+    _refreshTimers.clear();
     unawaited(_load());
     for (final seconds in const [3, 8, 20]) {
       _refreshTimers.add(
@@ -352,6 +360,7 @@ class _PlanScreenState extends State<PlanScreen> {
                   yearly: _yearly,
                   package: _packageFor(entry.id, yearly: _yearly),
                   monthlyPackage: _packageFor(entry.id, yearly: false),
+                  packagesLoaded: _loadedOnce,
                   currentPlan: currentPlan,
                   busy:
                       _busyPackageId != null &&
@@ -403,6 +412,7 @@ class _PlanScreenState extends State<PlanScreen> {
                           value: false,
                           label: Text(
                             context.tr('upgrade_billing_monthly', 'Monthly'),
+                            textAlign: TextAlign.center,
                           ),
                         ),
                         ButtonSegment(
@@ -412,6 +422,7 @@ class _PlanScreenState extends State<PlanScreen> {
                               'plan_billing_yearly_save',
                               'Yearly · 2 months free',
                             ),
+                            textAlign: TextAlign.center,
                           ),
                         ),
                       ],
@@ -460,7 +471,18 @@ class _PlanScreenState extends State<PlanScreen> {
                             )),
                 style: theme.textTheme.bodySmall,
               ),
-              const _ComparisonCard(),
+              _ComparisonCard(
+                monthlyCreditCents: {
+                  for (final entry in PlanCatalog.all)
+                    if ((_packageFor(entry.id, yearly: false)?.creditCents ??
+                            0) >
+                        0)
+                      entry.id: _packageFor(
+                        entry.id,
+                        yearly: false,
+                      )!.creditCents,
+                },
+              ),
               if (user != null) ...[
                 _WalletCard(
                   balance: _balance,
@@ -635,43 +657,50 @@ class _CurrentPlanCard extends StatelessWidget {
               const SizedBox(height: 16),
               const Divider(),
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
+              // Title and action share a line when they fit and stack when
+              // they do not (large fonts, long translations).
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    Text(
                       context.tr('plan_manage_title', 'Manage subscription'),
                       style: theme.textTheme.titleSmall,
                     ),
-                  ),
-                  if (managing)
-                    const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(strokeWidth: 3),
-                    )
-                  else if (showCancel)
-                    TextButton(
-                      key: const ValueKey('plan-cancel'),
-                      onPressed: onCancel,
-                      style: TextButton.styleFrom(
-                        foregroundColor: scheme.error,
-                      ),
-                      child: Text(
-                        context.tr(
-                          'plan_cancel_confirm',
-                          'Cancel subscription',
+                    if (managing)
+                      const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(strokeWidth: 3),
+                      )
+                    else if (showCancel)
+                      TextButton(
+                        key: const ValueKey('plan-cancel'),
+                        onPressed: onCancel,
+                        style: TextButton.styleFrom(
+                          foregroundColor: scheme.error,
+                        ),
+                        child: Text(
+                          context.tr(
+                            'plan_cancel_confirm',
+                            'Cancel subscription',
+                          ),
+                        ),
+                      )
+                    else
+                      FilledButton.tonal(
+                        key: const ValueKey('plan-resume'),
+                        onPressed: onResume,
+                        child: Text(
+                          context.tr('plan_resume', 'Resume subscription'),
                         ),
                       ),
-                    )
-                  else
-                    FilledButton.tonal(
-                      key: const ValueKey('plan-resume'),
-                      onPressed: onResume,
-                      child: Text(
-                        context.tr('plan_resume', 'Resume subscription'),
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ],
           ],
@@ -696,10 +725,12 @@ class _Spec extends StatelessWidget {
       children: [
         Icon(icon, size: 18, color: scheme.onSurfaceVariant),
         const SizedBox(width: 6),
-        Text(
-          text,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: scheme.onSurfaceVariant,
+        Flexible(
+          child: Text(
+            text,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
           ),
         ),
       ],
@@ -712,6 +743,10 @@ class _PlanCard extends StatelessWidget {
   final bool yearly;
   final PackageInfo? package;
   final PackageInfo? monthlyPackage;
+
+  /// False until the package list was requested once; the wallet credit line
+  /// keeps its place meanwhile.
+  final bool packagesLoaded;
 
   /// `null` when signed out or not loaded yet.
   final PlanId? currentPlan;
@@ -728,6 +763,7 @@ class _PlanCard extends StatelessWidget {
     required this.yearly,
     required this.package,
     required this.monthlyPackage,
+    required this.packagesLoaded,
     required this.currentPlan,
     required this.busy,
     required this.enabled,
@@ -752,9 +788,9 @@ class _PlanCard extends StatelessWidget {
         package?.price ??
         (yearly ? entry.yearlyPriceCents : entry.monthlyPriceCents);
     final monthlyCents = monthlyPackage?.price ?? entry.monthlyPriceCents;
-    final creditCents = (monthlyPackage?.creditCents ?? 0) > 0
-        ? monthlyPackage!.creditCents
-        : entry.monthlyCreditCents;
+    // Wallet credit is granted per billing period and only the backend
+    // package knows the amount: no package, no claim.
+    final creditCents = package?.creditCents ?? 0;
     final yearlySaving = monthlyCents * 12 - priceCents;
 
     final features = <({String text, bool limited})>[
@@ -780,17 +816,6 @@ class _PlanCard extends StatelessWidget {
             'size': entry.workspaceStorageGib.toString(),
           },
         ),
-        limited: false,
-      ),
-      if (entry.customDomain)
-        (
-          text: context.tr('plan_feature_custom_domain', 'Custom domains'),
-          limited: false,
-        ),
-      (
-        text: entry.prioritySupport
-            ? context.tr('plan_feature_support_priority', 'Priority support')
-            : context.tr('plan_feature_support_community', 'Community support'),
         limited: false,
       ),
     ];
@@ -903,16 +928,21 @@ class _PlanCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 6),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    isFree
-                        ? context.tr('plan_price_forever', 'forever')
-                        : (yearly
-                              ? context.tr('plan_price_per_year', '/ year')
-                              : context.tr('plan_price_per_month', '/ month')),
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      isFree
+                          ? context.tr('plan_price_forever', 'forever')
+                          : (yearly
+                                ? context.tr('plan_price_per_year', '/ year')
+                                : context.tr(
+                                    'plan_price_per_month',
+                                    '/ month',
+                                  )),
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ),
@@ -935,49 +965,59 @@ class _PlanCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 16),
-            Container(
-              key: ValueKey('plan-credit-${plan.name}'),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: isFree
-                    ? scheme.surfaceContainerHighest
-                    : scheme.primaryContainer,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.account_balance_wallet_rounded,
-                    color: isFree
-                        ? scheme.onSurfaceVariant
-                        : scheme.onPrimaryContainer,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      isFree
-                          ? context.tr(
-                              'plan_credit_free',
-                              'No wallet credit included — top up when you need it',
-                            )
-                          : PlanFormat.fill(
-                              context.tr(
-                                'plan_credit_included',
-                                '{amount} wallet credit included every month',
-                              ),
-                              {'amount': PlanFormat.money(creditCents)},
-                            ),
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: isFree
-                            ? scheme.onSurfaceVariant
-                            : scheme.onPrimaryContainer,
+            if (isFree || creditCents > 0 || !packagesLoaded) ...[
+              Container(
+                key: ValueKey('plan-credit-${plan.name}'),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isFree || creditCents <= 0
+                      ? scheme.surfaceContainerHighest
+                      : scheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.account_balance_wallet_rounded,
+                      color: isFree || creditCents <= 0
+                          ? scheme.onSurfaceVariant
+                          : scheme.onPrimaryContainer,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        isFree
+                            ? context.tr(
+                                'plan_credit_free',
+                                'No wallet credit included — top up when you need it',
+                              )
+                            : (creditCents <= 0
+                                  // Still loading: hold the line's place.
+                                  ? ''
+                                  : PlanFormat.fill(
+                                      yearly
+                                          ? context.tr(
+                                              'plan_credit_included_yearly',
+                                              '{amount} wallet credit included every year',
+                                            )
+                                          : context.tr(
+                                              'plan_credit_included',
+                                              '{amount} wallet credit included every month',
+                                            ),
+                                      {'amount': PlanFormat.money(creditCents)},
+                                    )),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: isFree
+                              ? scheme.onSurfaceVariant
+                              : scheme.onPrimaryContainer,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 16),
+            ],
             for (final feature in features)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -1013,22 +1053,32 @@ class _PlanCard extends StatelessWidget {
 }
 
 class _ComparisonCard extends StatelessWidget {
-  const _ComparisonCard();
+  /// Wallet credit of each paid plan's monthly package, as reported by the
+  /// backend. Empty until the packages load; the row is left out meanwhile.
+  final Map<PlanId, int> monthlyCreditCents;
+
+  const _ComparisonCard({required this.monthlyCreditCents});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     const plans = PlanCatalog.all;
-    final yes = Icon(Icons.check_rounded, size: 18, color: scheme.primary);
     final no = Icon(Icons.remove_rounded, size: 18, color: scheme.outline);
 
-    Widget text(String value, {bool strong = false}) => Text(
-      value,
-      textAlign: TextAlign.center,
-      style: theme.textTheme.bodySmall?.copyWith(
-        color: scheme.onSurface,
-        fontWeight: strong ? FontWeight.w700 : FontWeight.w400,
+    // Values are single words or figures: shrink them a little on narrow
+    // screens / large fonts instead of breaking them mid-word.
+    Widget text(String value, {bool strong = false}) => FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        value,
+        maxLines: 1,
+        softWrap: false,
+        textAlign: TextAlign.center,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: scheme.onSurface,
+          fontWeight: strong ? FontWeight.w700 : FontWeight.w400,
+        ),
       ),
     );
 
@@ -1037,15 +1087,19 @@ class _ComparisonCard extends StatelessWidget {
         context.tr('plan_compare_price', 'Price / month'),
         [for (final p in plans) text(PlanFormat.money(p.monthlyPriceCents))],
       ),
-      (
-        context.tr('plan_compare_credit', 'Wallet credit / month'),
-        [
-          for (final p in plans)
-            p.monthlyCreditCents == 0
-                ? no
-                : text(PlanFormat.money(p.monthlyCreditCents), strong: true),
-        ],
-      ),
+      if (monthlyCreditCents.isNotEmpty)
+        (
+          context.tr('plan_compare_credit', 'Wallet credit / month'),
+          [
+            for (final p in plans)
+              (monthlyCreditCents[p.id] ?? 0) <= 0
+                  ? no
+                  : text(
+                      PlanFormat.money(monthlyCreditCents[p.id]!),
+                      strong: true,
+                    ),
+          ],
+        ),
       (
         context.tr('plan_usage_projects', 'Projects'),
         [for (final p in plans) text(p.maxProjects.toString())],
@@ -1075,14 +1129,6 @@ class _ComparisonCard extends StatelessWidget {
         context.tr('plan_compare_storage', 'Storage'),
         [for (final p in plans) text('${p.workspaceStorageGib} GiB')],
       ),
-      (
-        context.tr('plan_feature_custom_domain', 'Custom domains'),
-        [for (final p in plans) p.customDomain ? yes : no],
-      ),
-      (
-        context.tr('plan_feature_support_priority', 'Priority support'),
-        [for (final p in plans) p.prioritySupport ? yes : no],
-      ),
     ];
 
     TableRow row(Widget label, List<Widget> cells, {bool header = false}) {
@@ -1094,7 +1140,7 @@ class _ComparisonCard extends StatelessWidget {
               ),
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
+            padding: const EdgeInsets.fromLTRB(0, 12, 8, 12),
             child: label,
           ),
           for (final cell in cells)
@@ -1120,19 +1166,24 @@ class _ComparisonCard extends StatelessWidget {
             const SizedBox(height: 8),
             Table(
               columnWidths: const {
-                0: FlexColumnWidth(2.1),
+                0: FlexColumnWidth(1.7),
                 1: FlexColumnWidth(1),
-                2: FlexColumnWidth(1),
-                3: FlexColumnWidth(1.2),
+                2: FlexColumnWidth(1.1),
+                3: FlexColumnWidth(1.35),
               },
               defaultVerticalAlignment: TableCellVerticalAlignment.middle,
               children: [
                 row(const SizedBox.shrink(), [
                   for (final p in plans)
-                    Text(
-                      p.id.displayName,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.labelLarge,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        p.id.displayName,
+                        maxLines: 1,
+                        softWrap: false,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.labelLarge,
+                      ),
                     ),
                 ], header: true),
                 for (final r in rows)

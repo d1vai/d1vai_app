@@ -242,7 +242,9 @@ class _ProjectsHomeScreenState extends State<ProjectsHomeScreen> {
           const SizedBox(width: 4),
         ],
       ),
-      floatingActionButton: user == null
+      // The empty state carries its own "create" button; a second one
+      // floating over its text would only cover it.
+      floatingActionButton: user == null || _showsEmptyState(projects)
           ? null
           : FloatingActionButton.extended(
               key: const ValueKey('projects-home-create'),
@@ -258,6 +260,16 @@ class _ProjectsHomeScreenState extends State<ProjectsHomeScreen> {
               child: _buildBody(context, projects),
             ),
     );
+  }
+
+  bool _showsEmptyState(ProjectProvider provider) {
+    if (_searchController.text.trim().isNotEmpty) return false;
+    if (provider.isInitialLoading) return false;
+    if (!_organizationScopeInitialized && provider.projects.isEmpty) {
+      return false;
+    }
+    if (provider.error != null && provider.projects.isEmpty) return false;
+    return provider.visibleProjects.isEmpty;
   }
 
   Widget _buildSignedOut(BuildContext context) {

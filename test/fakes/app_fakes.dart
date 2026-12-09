@@ -50,10 +50,13 @@ class FakeAuthProvider extends AuthProvider {
 
 /// Project provider backed by an in-memory list.
 class FakeProjectProvider extends ProjectProvider {
-  FakeProjectProvider([List<UserProject> projects = const []])
-    : _fakeProjects = List<UserProject>.of(projects);
+  FakeProjectProvider([
+    List<UserProject> projects = const [],
+    this.initialLoading = false,
+  ]) : _fakeProjects = List<UserProject>.of(projects);
 
   final List<UserProject> _fakeProjects;
+  final bool initialLoading;
 
   @override
   List<UserProject> get projects => _fakeProjects;
@@ -75,13 +78,21 @@ class FakeProjectProvider extends ProjectProvider {
   List<UserProject> get visibleProjects => filteredProjects;
 
   @override
+  UserProject? getProjectById(String id) {
+    for (final project in _fakeProjects) {
+      if (project.id == id) return project;
+    }
+    return null;
+  }
+
+  @override
   bool get hasMore => false;
 
   @override
   bool get isLoading => false;
 
   @override
-  bool get isInitialLoading => false;
+  bool get isInitialLoading => initialLoading;
 
   @override
   String? get error => null;
@@ -115,7 +126,7 @@ class FakeOrganizationService extends OrganizationService {
   }
 }
 
-List<UserProject> fakeProjects({bool emoji = true}) {
+List<UserProject> fakeProjects({bool emoji = true, bool preview = true}) {
   final withEmoji = emoji;
   UserProject project(
     String id,
@@ -136,7 +147,7 @@ List<UserProject> fakeProjects({bool emoji = true}) {
       projectPort: 3000,
       emoji: withEmoji ? emoji : null,
       tags: tags,
-      latestPreviewUrl: 'https://$id.preview.example.com',
+      latestPreviewUrl: preview ? 'https://$id.preview.example.com' : null,
       vercelProdDomain: prod,
       latestProdDeploymentUrl: prod == null ? null : 'https://$prod',
     );
@@ -209,7 +220,11 @@ class FakeWalletService extends WalletService {
     this.balanceUsd = 23.5,
     this.subscription = SubscriptionState.none,
     this.orders = const [],
+    this.packagesAvailable = true,
   });
+
+  /// False simulates the package list failing to load.
+  final bool packagesAvailable;
 
   final double balanceUsd;
   final SubscriptionState subscription;
@@ -228,19 +243,21 @@ class FakeWalletService extends WalletService {
 
   @override
   Future<List<PackageInfo>> getPackages({bool publicOnly = false}) async {
+    if (!packagesAvailable) throw Exception('packages unavailable');
+    // credit_cents is granted once per billing period.
     return [
-      _package(1, 'build-monthly', 'build', 'month', 1900, 2000),
-      _package(2, 'build-yearly', 'build', 'year', 19000, 2000, tag: 'save'),
+      _package(1, 'build-monthly', 'build', 'month', 1900, 1900),
+      _package(2, 'build-yearly', 'build', 'year', 19000, 22800, tag: 'save'),
       _package(
         3,
         'launch-monthly',
         'launch',
         'month',
         4900,
-        6000,
+        4900,
         tag: 'popular',
       ),
-      _package(4, 'launch-yearly', 'launch', 'year', 49000, 6000, tag: 'save'),
+      _package(4, 'launch-yearly', 'launch', 'year', 49000, 58800, tag: 'save'),
     ];
   }
 
