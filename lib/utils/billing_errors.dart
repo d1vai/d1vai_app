@@ -3,6 +3,13 @@ import '../services/chat_service.dart';
 
 const int insufficientBalanceErrorCode = 40201;
 
+/// The plan limit (40301 / 40302) behind [error], looking through the
+/// [ChatException] the chat service wraps backend errors in.
+PlanLimitKind? planLimitKindOf(Object? error) {
+  if (error is ChatException) return planLimitKindOf(error.cause);
+  return PlanLimitException.kindOf(error);
+}
+
 bool isInsufficientBalanceError(Object error) {
   if (error is ApiClientException) {
     if (error.code == insufficientBalanceErrorCode) return true;

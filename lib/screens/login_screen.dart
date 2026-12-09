@@ -486,6 +486,24 @@ class _LoginScreenState extends State<LoginScreen> {
     final isDark = theme.brightness == Brightness.dark;
     final loc = AppLocalizations.of(context);
 
+    // The package button is drawn for iOS: 44pt high, San Francisco, a font
+    // size tied to its height. On Android that is under the 48dp target and
+    // the label wraps and clips at larger text sizes, so use the same
+    // button as the other providers there.
+    final platform = theme.platform;
+    if (platform != TargetPlatform.iOS && platform != TargetPlatform.macOS) {
+      final background = isDark ? Colors.white : Colors.black;
+      final foreground = isDark ? Colors.black : Colors.white;
+      return _buildOAuthButton(
+        label: loc?.translate('login_with_apple') ?? 'Continue with Apple',
+        onPressed: _loginWithApple,
+        leading: Icon(Icons.apple, size: 22, color: foreground),
+        backgroundColor: background,
+        foregroundColor: foreground,
+        side: BorderSide(color: background),
+      );
+    }
+
     return SizedBox(
       width: double.infinity,
       height: 44,

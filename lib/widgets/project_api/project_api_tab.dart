@@ -756,34 +756,32 @@ class _EnvVarDenseItem extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Key above value: side by side, a phone-width card cut both
+              // off after a few characters.
               Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Flexible(
-                      flex: 4,
-                      child: SelectableText(
-                        envVar.key,
-                        maxLines: 1,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          fontFamily: 'monospace',
-                          fontSize: 12.5,
-                        ),
+                    SelectableText(
+                      envVar.key,
+                      // Long names wrap; one line clipped them mid-word.
+                      maxLines: 3,
+                      minLines: 1,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontFamily: 'monospace',
+                        fontSize: 12.5,
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 5,
-                      child: SelectableText(
-                        value.trim().isEmpty ? '***' : value,
-                        maxLines: 1,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontFamily: 'monospace',
-                          fontSize: 12,
-                          height: 1.2,
-                          color: cs.onSurface.withValues(alpha: 0.88),
-                        ),
+                    const SizedBox(height: 4),
+                    SelectableText(
+                      value.trim().isEmpty ? '***' : value,
+                      maxLines: 1,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                        height: 1.2,
+                        color: cs.onSurface.withValues(alpha: 0.88),
                       ),
                     ),
                   ],
@@ -825,60 +823,61 @@ class _EnvVarDenseItem extends StatelessWidget {
               ),
             ],
           ),
-          if ((envVar.description ?? '').trim().isNotEmpty ||
-              timestamp.isNotEmpty)
+          if ((envVar.description ?? '').trim().isNotEmpty) ...[
             const SizedBox(height: 6),
-          if ((envVar.description ?? '').trim().isNotEmpty ||
-              timestamp.isNotEmpty)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Text(
+              (envVar.description ?? '').trim(),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: cs.onSurfaceVariant,
+                height: 1.25,
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          // Full-width wrap: next to the description the badges overflowed
+          // the card on small phones.
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
               children: [
-                Expanded(
-                  child: Text(
-                    (envVar.description ?? '').trim(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: cs.onSurfaceVariant,
-                      height: 1.25,
-                    ),
-                  ),
+                _BadgePill(
+                  icon: envVar.isSensitive
+                      ? Icons.lock_outline
+                      : Icons.key_outlined,
+                  text: envVar.isSensitive ? 'Sensitive' : 'Plain',
+                  color: envVar.isSensitive ? cs.tertiary : cs.onSurfaceVariant,
                 ),
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      _BadgePill(
-                        icon: envVar.isSensitive
-                            ? Icons.lock_outline
-                            : Icons.key_outlined,
-                        text: envVar.isSensitive ? 'Sensitive' : 'Plain',
-                        color: envVar.isSensitive
-                            ? cs.tertiary
-                            : cs.onSurfaceVariant,
-                      ),
-                      _BadgePill(
-                        icon: Icons.layers_outlined,
-                        text: envVar.environmentLabel,
-                        color: envVar.environmentColor,
-                      ),
-                      if (timestamp.isNotEmpty)
-                        _BadgePill(
-                          icon: Icons.schedule_outlined,
-                          text: timestamp,
-                          color: cs.onSurfaceVariant,
-                        ),
-                    ],
-                  ),
+                _BadgePill(
+                  icon: Icons.layers_outlined,
+                  text: envVar.environmentLabel,
+                  color: envVar.environmentColor,
                 ),
+                if (timestamp.isNotEmpty)
+                  _BadgePill(
+                    icon: Icons.schedule_outlined,
+                    text: _shortTimestamp(timestamp),
+                    color: cs.onSurfaceVariant,
+                  ),
               ],
             ),
+          ),
         ],
       ),
     );
+  }
+
+  /// `2026-12-01T08:00:00Z` as local `2026-12-01 16:00`.
+  static String _shortTimestamp(String raw) {
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return raw;
+    final t = parsed.toLocal();
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${t.year}-${two(t.month)}-${two(t.day)} '
+        '${two(t.hour)}:${two(t.minute)}';
   }
 }
 
@@ -907,12 +906,16 @@ class _BadgePill extends StatelessWidget {
         children: [
           Icon(icon, size: 11.5, color: color),
           const SizedBox(width: 4),
-          Text(
-            text,
-            style: TextStyle(
-              color: color,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

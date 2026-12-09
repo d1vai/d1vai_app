@@ -262,9 +262,14 @@ class _ProjectStorageTabState extends State<ProjectStorageTab> {
               LayoutBuilder(
                 builder: (context, constraints) {
                   final compact = constraints.maxWidth < 560;
-                  return GridView.count(
-                    crossAxisCount: compact ? 2 : 4,
-                    childAspectRatio: compact ? 2.25 : 1.65,
+                  // Tile height follows the font size; a fixed aspect ratio
+                  // clipped the values with large system fonts.
+                  final scaler = MediaQuery.textScalerOf(context);
+                  return GridView(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: compact ? 2 : 4,
+                      mainAxisExtent: 28 + scaler.scale(46),
+                    ),
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     children: [
@@ -307,11 +312,14 @@ class _ProjectStorageTabState extends State<ProjectStorageTab> {
                       color: colors.onSurfaceVariant,
                     ),
                   ),
-                  const Spacer(),
-                  Text(
-                    _formatDate(_billing('lastUsageSyncedAt')),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _formatDate(_billing('lastUsageSyncedAt')),
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
@@ -554,17 +562,23 @@ class _StorageMetric extends StatelessWidget {
             children: [
               Icon(icon, size: 16, color: color),
               const SizedBox(width: 6),
-              Text(
-                label,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: color),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: color),
+                ),
               ),
             ],
           ),
           const SizedBox(height: 7),
           Text(
             value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: Theme.of(
               context,
             ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),

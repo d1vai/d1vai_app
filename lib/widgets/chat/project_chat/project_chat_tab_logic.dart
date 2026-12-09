@@ -1,5 +1,10 @@
 part of '../../project_chat/project_chat_tab.dart';
 
+/// The plan's cloud workspace hours are used up: waiting cannot help.
+class _WorkspaceLimitReached implements Exception {
+  const _WorkspaceLimitReached();
+}
+
 class _OutboxAborted implements Exception {
   const _OutboxAborted();
 
@@ -329,6 +334,9 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
         // fall through and wait for next signal/backoff
       }
       if (_workspacePhase == WorkspacePhase.ready) return;
+      // Retrying every 700ms would only hammer a backend that keeps
+      // answering "hours used up".
+      if (_planLimit != null) throw const _WorkspaceLimitReached();
       try {
         await Future.any<void>([
           Future<void>.delayed(const Duration(milliseconds: 700)),
@@ -509,6 +517,26 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
           await _sleepAbortable(const Duration(milliseconds: 1500), token);
         }
       } on _OutboxAborted {
+        return;
+      } on _WorkspaceLimitReached {
+        if (!mounted) return;
+        final message = context.tr(
+          'plan_limit_workspace_error',
+          'Your cloud workspace hours for this month are used up.',
+        );
+        setState(() {
+          final i = _outboxItems.indexWhere((x) => x.id == next.id);
+          if (i != -1) {
+            _outboxItems[i] = _outboxItems[i].copyWith(
+              status: OutboxItemStatus.failed,
+              error: message,
+            );
+          }
+          _outboxMode = OutboxMode.pausedError;
+        });
+        unawaited(
+          showPlanLimitSheet(context, _planLimit ?? PlanLimitKind.workspace),
+        );
         return;
       }
       if (_outboxAbortToken != token) return;
@@ -808,6 +836,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
         _workspaceState = st;
         _workspacePhase = phase;
         _workspaceError = null;
+        _planLimit = null;
       });
       if (phase == WorkspacePhase.ready && !_hasLoadedModelConfig) {
         unawaited(_loadModelConfigIfPossible());
@@ -820,7 +849,8 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
       if (!mounted) return;
       setState(() {
         _workspacePhase = WorkspacePhase.error;
-        _workspaceError = e.toString();
+        _workspaceError = humanizeError(e);
+        _planLimit = planLimitKindOf(e);
       });
       _signalOutbox();
       _workspacePollErrorStreak += 1;
@@ -853,6 +883,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
         );
         _workspacePhase = WorkspacePhase.ready;
         _workspaceError = null;
+        _planLimit = null;
       });
       if (!_hasLoadedModelConfig) {
         unawaited(_loadModelConfigIfPossible());
@@ -865,7 +896,8 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
       if (!mounted) return;
       setState(() {
         _workspacePhase = WorkspacePhase.error;
-        _workspaceError = e.toString();
+        _workspaceError = humanizeError(e);
+        _planLimit = planLimitKindOf(e);
       });
       _signalOutbox();
       _workspacePollErrorStreak += 1;
@@ -2781,7 +2813,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
         sessionId: sessionId,
         websocketUrlOverride: _activeWsUrlOverride,
       );
-      final ws = await WebSocket.connect(wsUrl);
+      final ws = await connectChatSocket(wsUrl);
       if (!mounted) {
         await ws.close(1000, 'unmounted');
         return;
@@ -2896,6 +2928,11 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
       await _dispatchPrompt(prompt);
     } catch (e) {
       if (!mounted) return;
+      final limit = planLimitKindOf(e) ?? _planLimit;
+      if (limit != null) {
+        unawaited(showPlanLimitSheet(context, limit));
+        return;
+      }
       if (isInsufficientBalanceError(e)) {
         await showInsufficientBalanceDialog(context);
         return;
@@ -2903,7 +2940,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
       _showErrorNotice(
         key: 'send_message_failed',
         title: 'Error',
-        message: 'Send failed: $e',
+        message: 'Send failed: ${humanizeError(e)}',
       );
     }
   }
@@ -3015,6 +3052,11 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
         _messageStatuses[message.id] = MessageStatus.failed;
       });
       _markSessionError();
+      final limit = planLimitKindOf(e) ?? _planLimit;
+      if (limit != null) {
+        unawaited(showPlanLimitSheet(context, limit));
+        return;
+      }
       if (isInsufficientBalanceError(e)) {
         await showInsufficientBalanceDialog(context);
         return;
@@ -3022,7 +3064,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
       _showErrorNotice(
         key: 'retry_message_failed',
         title: 'Retry',
-        message: 'Retry failed: $e',
+        message: 'Retry failed: ${humanizeError(e)}',
       );
     }
   }

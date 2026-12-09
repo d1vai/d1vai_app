@@ -90,6 +90,9 @@ abstract class _ProjectChatTabStateBase extends State<ProjectChatTab>
   OutboxMode _outboxMode = OutboxMode.idle;
   bool _outboxDrainInFlight = false;
   int _outboxAbortToken = 0;
+
+  /// Set while the backend refuses the workspace with a plan limit (40302).
+  PlanLimitKind? _planLimit;
   final StreamController<void> _outboxSignals =
       StreamController<void>.broadcast(sync: true);
 

@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../l10n/app_localizations.dart';
 import 'code_highlight_block.dart';
 import '../../utils/project_file_links.dart';
 
@@ -94,13 +95,16 @@ class MarkdownText extends StatefulWidget {
 class _MarkdownTextState extends State<MarkdownText> {
   final List<TapGestureRecognizer> _linkRecognizers = [];
 
-  @override
-  void didUpdateWidget(MarkdownText oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.text != widget.text) {
-      _disposeRecognizers();
-    }
-  }
+  // Parsing (regular expressions over every line and inline span) is cached:
+  // a chat list rebuilds its visible rows for every streamed chunk, and only
+  // the row whose text changed needs to be parsed again.
+  Widget? _cached;
+  String? _cachedText;
+  TextStyle? _cachedStyle;
+  ThemeData? _cachedTheme;
+  Locale? _cachedLocale;
+  int? _cachedMaxLines;
+  bool _cachedSelectable = false;
 
   @override
   void dispose() {
@@ -118,6 +122,7 @@ class _MarkdownTextState extends State<MarkdownText> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final locale = Localizations.maybeLocaleOf(context);
     final baseStyle =
         widget.style ??
         theme.textTheme.bodyMedium?.copyWith(
@@ -131,6 +136,29 @@ class _MarkdownTextState extends State<MarkdownText> {
           height: 1.25,
         );
 
+    final cached = _cached;
+    if (cached != null &&
+        _cachedText == widget.text &&
+        _cachedStyle == baseStyle &&
+        identical(_cachedTheme, theme) &&
+        _cachedLocale == locale &&
+        _cachedMaxLines == widget.maxLines &&
+        _cachedSelectable == widget.selectable) {
+      return cached;
+    }
+
+    // The previous spans (and their tap recognizers) are being replaced.
+    _disposeRecognizers();
+    _cachedText = widget.text;
+    _cachedStyle = baseStyle;
+    _cachedTheme = theme;
+    _cachedLocale = locale;
+    _cachedMaxLines = widget.maxLines;
+    _cachedSelectable = widget.selectable;
+    return _cached = _buildContent(context, baseStyle);
+  }
+
+  Widget _buildContent(BuildContext context, TextStyle baseStyle) {
     // If maxLines is used, fall back to compact inline renderer for predictable truncation.
     if (widget.maxLines != null && widget.maxLines! > 0) {
       return _buildInlineLines(
@@ -419,11 +447,7 @@ class _MarkdownTextState extends State<MarkdownText> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.only(
-                        left: 2,
-                        right: 2,
-                        bottom: 6,
-                      ),
+                      padding: const EdgeInsets.only(left: 2),
                       child: Row(
                         children: [
                           if (lang.isNotEmpty)
@@ -437,29 +461,26 @@ class _MarkdownTextState extends State<MarkdownText> {
                               ),
                             ),
                           const Spacer(),
-                          InkWell(
-                            onTap: () async {
+                          IconButton(
+                            tooltip: context.tr('copy', 'Copy'),
+                            iconSize: 16,
+                            color: theme.colorScheme.onSurfaceVariant,
+                            icon: const Icon(Icons.copy),
+                            onPressed: () async {
                               await Clipboard.setData(
                                 ClipboardData(text: b.code),
                               );
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Copied code'),
-                                    duration: Duration(seconds: 2),
+                                  SnackBar(
+                                    content: Text(
+                                      context.tr('copied', 'Copied'),
+                                    ),
+                                    duration: const Duration(seconds: 2),
                                   ),
                                 );
                               }
                             },
-                            borderRadius: BorderRadius.circular(8),
-                            child: Padding(
-                              padding: const EdgeInsets.all(4),
-                              child: Icon(
-                                Icons.copy,
-                                size: 14,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
                           ),
                         ],
                       ),
@@ -605,8 +626,10 @@ class _MarkdownTextState extends State<MarkdownText> {
         textAlign: textAlign,
       );
     }
-    return RichText(
-      text: span,
+    // Text.rich (not RichText): it applies the app font and the system
+    // text scale, which a bare RichText ignores.
+    return Text.rich(
+      span,
       maxLines: maxLines,
       textAlign: textAlign,
       overflow: overflow,

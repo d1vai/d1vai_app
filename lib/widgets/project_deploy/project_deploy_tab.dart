@@ -190,8 +190,8 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
     final cs = theme.colorScheme;
     return OutlinedButton.styleFrom(
       minimumSize: const Size(0, 34),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+      tapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: const VisualDensity(horizontal: -2),
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
       side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.42)),
@@ -205,8 +205,8 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
     final theme = Theme.of(context);
     return FilledButton.styleFrom(
       minimumSize: const Size(0, 34),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+      tapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: const VisualDensity(horizontal: -2),
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
       textStyle: theme.textTheme.labelLarge?.copyWith(
@@ -219,8 +219,8 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
     final theme = Theme.of(context);
     return TextButton.styleFrom(
       minimumSize: const Size(0, 30),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+      tapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: const VisualDensity(horizontal: -2),
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
       textStyle: theme.textTheme.labelMedium?.copyWith(
@@ -2808,10 +2808,7 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                 ),
                 onPressed: _isLoadingReleases ? null : _loadReleases,
                 style: IconButton.styleFrom(
-                  visualDensity: const VisualDensity(
-                    horizontal: -2,
-                    vertical: -2,
-                  ),
+                  visualDensity: const VisualDensity(horizontal: -2),
                 ),
                 icon: _isLoadingReleases
                     ? const SizedBox(
@@ -3202,10 +3199,7 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                 tooltip: _t('refresh', 'Refresh'),
                 onPressed: _isLoading ? null : _loadDeployments,
                 style: IconButton.styleFrom(
-                  visualDensity: const VisualDensity(
-                    horizontal: -2,
-                    vertical: -2,
-                  ),
+                  visualDensity: const VisualDensity(horizontal: -2),
                 ),
                 icon: _isLoading
                     ? const SizedBox(
@@ -3615,13 +3609,18 @@ class _DeployInlinePill extends StatelessWidget {
         children: [
           Icon(icon, size: 15, color: color),
           const SizedBox(width: 7),
-          Text(
-            text,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: color,
-              fontFamily: monospace ? 'monospace' : null,
+          // A long domain shortens instead of running out of the card.
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: color,
+                fontFamily: monospace ? 'monospace' : null,
+              ),
             ),
           ),
         ],

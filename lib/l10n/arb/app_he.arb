@@ -1709,5 +1709,13 @@
   "plan_limit_view_plans": "View plans",
   "plan_limit_later": "Not now",
   "plan_limit_projects_error": "You have reached your plan's project limit. Upgrade your plan to create more projects.",
-  "plan_limit_workspace_error": "Your cloud workspace hours for this month are used up. Upgrade your plan to continue."
+  "plan_limit_workspace_error": "Your cloud workspace hours for this month are used up. Upgrade your plan to continue.",
+  "chat_send": "Send",
+  "chat_clear_draft": "Clear draft",
+  "chat_scroll_to_latest": "Scroll to latest",
+  "chat_load_older": "Load older messages",
+  "chat_loading_older": "Loading older messages…",
+  "chat_history_start": "Start of conversation",
+  "chat_send_failed": "Failed",
+  "chat_send_failed_message": "Failed to send message: {error}"
 }
