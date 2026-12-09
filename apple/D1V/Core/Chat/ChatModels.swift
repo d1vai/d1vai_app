@@ -279,7 +279,7 @@ public struct ChatHistoryEntry: Decodable, Equatable, Sendable {
         self.messageText = messageText
         self.payload = payload
         self.createdAt = createdAt
-        self.createdAtRaw = ISO8601DateFormatter().string(from: createdAt)
+        self.createdAtRaw = DateParsing.serverTimestamp(createdAt)
     }
 
     public init(from decoder: Decoder) throws {
@@ -292,6 +292,17 @@ public struct ChatHistoryEntry: Decodable, Equatable, Sendable {
         payload = (try? c.decodeIfPresent(JSONValue.self, forKey: .payload)) ?? .null
         createdAtRaw = c.lenientString(.createdAt) ?? ""
         createdAt = DateParsing.parse(createdAtRaw) ?? .distantPast
+    }
+
+    /// The server's row id. Ids are integers, handed out in insertion order.
+    public var numericId: Int? { Int(id) }
+
+    /// Chronological order. Timestamps have one-second resolution and a streamed reply writes many
+    /// rows per second, so rows of the same second are ordered by their numeric id, like the server does.
+    public static func isOrderedBefore(_ lhs: ChatHistoryEntry, _ rhs: ChatHistoryEntry) -> Bool {
+        if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
+        if let left = lhs.numericId, let right = rhs.numericId { return left < right }
+        return lhs.id < rhs.id
     }
 }
 
