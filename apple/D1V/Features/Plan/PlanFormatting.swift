@@ -151,7 +151,12 @@ struct CommerceLifecycle: ViewModifier {
         case "settings":
             environment.router.open(.settings)
         default:
-            environment.router.open(AppRoute(rawValue: route) ?? .account)
+            // Account sub-screens (`profile`, `apikeys`, `apikeys-new` …). Routes owned by other
+            // features (`chat`, `terminal-session`, `community-post` …) are opened by those features.
+            let name = route.split(separator: "-").first.map(String.init) ?? route
+            if route == "account" || AccountDestination(rawValue: name) != nil {
+                environment.router.open(.account)
+            }
         }
     }
     #endif
