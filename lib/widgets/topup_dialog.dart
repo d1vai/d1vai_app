@@ -79,8 +79,8 @@ class _TopUpDialogState extends State<TopUpDialog> {
 
     if (amountText.isEmpty) {
       setState(() {
-        _error = loc?.translate('topup_amount_required') ??
-            'Please enter an amount';
+        _error =
+            loc?.translate('topup_amount_required') ?? 'Please enter an amount';
       });
       return;
     }
@@ -89,7 +89,8 @@ class _TopUpDialogState extends State<TopUpDialog> {
     if (amount == null) {
       setState(() {
         _error =
-            loc?.translate('topup_amount_invalid') ?? 'Please enter a valid number';
+            loc?.translate('topup_amount_invalid') ??
+            'Please enter a valid number';
       });
       return;
     }
@@ -97,7 +98,8 @@ class _TopUpDialogState extends State<TopUpDialog> {
     final normalized = (amount * 100).roundToDouble() / 100.0;
     if (!_isValidAmount(normalized)) {
       setState(() {
-        _error = loc?.translate('topup_amount_range') ??
+        _error =
+            loc?.translate('topup_amount_range') ??
             'Amount must be between \$25 and \$20,000';
       });
       return;
@@ -132,9 +134,11 @@ class _TopUpDialogState extends State<TopUpDialog> {
 
       SnackBarHelper.showSuccess(
         context,
-        title: loc?.translate('topup_payment_submitted_title') ??
+        title:
+            loc?.translate('topup_payment_submitted_title') ??
             'Payment submitted',
-        message: loc?.translate('topup_payment_submitted_message') ??
+        message:
+            loc?.translate('topup_payment_submitted_message') ??
             'Your top-up payment was submitted successfully.',
         duration: const Duration(seconds: 3),
         position: SnackBarPosition.top,
@@ -152,9 +156,11 @@ class _TopUpDialogState extends State<TopUpDialog> {
         if (mounted) {
           SnackBarHelper.showInfo(
             context,
-            title: loc?.translate('topup_payment_canceled_title') ??
+            title:
+                loc?.translate('topup_payment_canceled_title') ??
                 'Payment canceled',
-            message: loc?.translate('topup_payment_canceled_message') ??
+            message:
+                loc?.translate('topup_payment_canceled_message') ??
                 'The payment was canceled.',
             duration: const Duration(seconds: 3),
             position: SnackBarPosition.top,
@@ -219,6 +225,7 @@ class _TopUpDialogState extends State<TopUpDialog> {
                   ),
                 ),
                 IconButton(
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                   onPressed: _isLoading
                       ? null
                       : () => Navigator.of(context).pop(),
@@ -231,7 +238,7 @@ class _TopUpDialogState extends State<TopUpDialog> {
               StripePaymentService.isConfigured
                   ? _paymentMethodsCopy(loc)
                   : (loc?.translate('topup_unconfigured') ??
-                      'Stripe mobile payment is not configured in this build.'),
+                        'Stripe mobile payment is not configured in this build.'),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -242,6 +249,8 @@ class _TopUpDialogState extends State<TopUpDialog> {
               children: [
                 _StepperButton(
                   icon: Icons.remove,
+                  tooltip:
+                      loc?.translate('topup_decrease') ?? 'Decrease amount',
                   onTap: _isLoading ? null : () => _stepAmount(-5),
                 ),
                 const SizedBox(width: 10),
@@ -255,11 +264,11 @@ class _TopUpDialogState extends State<TopUpDialog> {
                     inputFormatters: const [_CurrencyInputFormatter()],
                     decoration: InputDecoration(
                       labelText:
-                          loc?.translate('topup_amount_label') ?? 'Amount (USD)',
+                          loc?.translate('topup_amount_label') ??
+                          'Amount (USD)',
                       hintText:
                           loc?.translate('topup_amount_hint') ?? '25 - 20000',
                       prefixText: '\$ ',
-                      border: OutlineInputBorder(),
                     ),
                     onChanged: (value) {
                       setState(() {
@@ -279,6 +288,8 @@ class _TopUpDialogState extends State<TopUpDialog> {
                 const SizedBox(width: 10),
                 _StepperButton(
                   icon: Icons.add,
+                  tooltip:
+                      loc?.translate('topup_increase') ?? 'Increase amount',
                   onTap: _isLoading ? null : () => _stepAmount(5),
                 ),
               ],
@@ -302,13 +313,11 @@ class _TopUpDialogState extends State<TopUpDialog> {
                         : theme.colorScheme.primary,
                   ),
                   selectedColor: theme.colorScheme.primary,
-                  backgroundColor: theme.colorScheme.primary.withValues(
-                    alpha: 0.10,
-                  ),
+                  backgroundColor: theme.colorScheme.surfaceContainerHigh,
                   side: BorderSide(
-                    color: theme.colorScheme.primary.withValues(
-                      alpha: isSelected ? 0.0 : 0.25,
-                    ),
+                    color: isSelected
+                        ? Colors.transparent
+                        : theme.colorScheme.outlineVariant,
                   ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(999),
@@ -347,18 +356,13 @@ class _TopUpDialogState extends State<TopUpDialog> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: ElevatedButton(
+                  child: FilledButton(
                     onPressed:
                         _isLoading ||
                             !canSubmit ||
                             !StripePaymentService.isConfigured
                         ? null
                         : _handleSubmit,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: theme.colorScheme.primary,
-                      foregroundColor: theme.colorScheme.onPrimary,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                    ),
                     child: _isLoading
                         ? SizedBox(
                             width: 20,
@@ -384,33 +388,23 @@ class _TopUpDialogState extends State<TopUpDialog> {
 
 class _StepperButton extends StatelessWidget {
   final IconData icon;
+  final String tooltip;
   final VoidCallback? onTap;
 
-  const _StepperButton({required this.icon, required this.onTap});
+  const _StepperButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-        ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Icon(
-            icon,
-            size: 18,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ),
+    // 48dp target with a spoken label; the amount field stays the focus.
+    return IconButton.filledTonal(
+      tooltip: tooltip,
+      onPressed: onTap,
+      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+      icon: Icon(icon, size: 20),
     );
   }
 }

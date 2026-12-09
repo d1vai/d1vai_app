@@ -33,6 +33,7 @@ class ProjectCardTile extends StatefulWidget {
 class _ProjectCardTileState extends State<ProjectCardTile>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pressController;
+  late final CurvedAnimation _pressAnimation;
 
   String _heroTag(String projectId) => 'project-emoji-$projectId';
 
@@ -44,10 +45,18 @@ class _ProjectCardTileState extends State<ProjectCardTile>
       duration: const Duration(milliseconds: 105),
       reverseDuration: const Duration(milliseconds: 240),
     );
+    // Built once: a CurvedAnimation registers listeners on its parent, so
+    // creating one per build leaks them for as long as the card lives.
+    _pressAnimation = CurvedAnimation(
+      parent: _pressController,
+      curve: Curves.easeOutExpo,
+      reverseCurve: Curves.easeOutBack,
+    );
   }
 
   @override
   void dispose() {
+    _pressAnimation.dispose();
     _pressController.dispose();
     super.dispose();
   }
@@ -103,11 +112,7 @@ class _ProjectCardTileState extends State<ProjectCardTile>
         widget.onOpenPreview != null &&
         (project.preferredPreviewUrl ?? '').isNotEmpty;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final pressAnimation = CurvedAnimation(
-      parent: _pressController,
-      curve: Curves.easeOutExpo,
-      reverseCurve: Curves.easeOutBack,
-    );
+    final pressAnimation = _pressAnimation;
     final subtitle = project.projectDescription.isNotEmpty
         ? project.projectDescription
         : (branch.isNotEmpty
@@ -203,36 +208,64 @@ class _ProjectCardTileState extends State<ProjectCardTile>
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      _ProjectStatus(label: status.label, color: status.color),
-                      if (hasProduction) ...[
-                        const SizedBox(width: 8),
-                        Tooltip(
-                          message: context.tr(
-                            'project_card_production',
-                            'Live in production',
-                          ),
-                          child: Icon(
-                            Icons.public_rounded,
-                            size: 16,
-                            color: colorScheme.primary,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(width: 12),
-                      Icon(
-                        Icons.schedule_rounded,
-                        size: 14,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 4),
+                      // Status and last update wrap onto two lines when the
+                      // actions leave too little room (large fonts, narrow
+                      // phones) instead of cutting the time short.
                       Expanded(
-                        child: Text(
-                          widget.updatedText,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
+                        child: Wrap(
+                          spacing: 12,
+                          runSpacing: 2,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: _ProjectStatus(
+                                    label: status.label,
+                                    color: status.color,
+                                  ),
+                                ),
+                                if (hasProduction) ...[
+                                  const SizedBox(width: 8),
+                                  Tooltip(
+                                    message: context.tr(
+                                      'project_card_production',
+                                      'Live in production',
+                                    ),
+                                    child: Icon(
+                                      Icons.public_rounded,
+                                      size: 16,
+                                      color: colorScheme.primary,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            if (widget.updatedText.isNotEmpty)
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.schedule_rounded,
+                                    size: 14,
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      widget.updatedText,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: colorScheme.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                          ],
                         ),
                       ),
                       if (hasPreview)
@@ -293,10 +326,14 @@ class _ProjectStatus extends StatelessWidget {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 6),
-        Text(
-          label,
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
       ],

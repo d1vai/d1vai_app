@@ -124,10 +124,14 @@ void main() {
       expect(PlanCatalog.launch.workspaceHoursPerMonth, isNull);
       expect(PlanCatalog.build.monthlyPriceCents, 1900);
       expect(PlanCatalog.build.yearlyPriceCents, 19000);
-      expect(PlanCatalog.build.monthlyCreditCents, 2000);
+      expect(PlanCatalog.free.workspaceProfile, 'basic');
+      expect(PlanCatalog.build.workspaceProfile, 'standard');
+      expect(PlanCatalog.launch.workspaceProfile, 'performance');
+      expect(PlanCatalog.free.workspaceStorageGib, 5);
+      expect(PlanCatalog.build.workspaceStorageGib, 15);
+      expect(PlanCatalog.launch.workspaceStorageGib, 50);
       expect(PlanCatalog.launch.monthlyPriceCents, 4900);
       expect(PlanCatalog.launch.yearlyPriceCents, 49000);
-      expect(PlanCatalog.launch.monthlyCreditCents, 6000);
     });
   });
 
@@ -200,6 +204,32 @@ void main() {
 
       expect(calls, 2);
       expect(provider.membership!.usage.projects, 12);
+    });
+
+    test('a burst of plan-limit errors refreshes usage once', () async {
+      var calls = 0;
+      final provider = MembershipProvider(
+        fetcher: () async {
+          calls++;
+          return Membership.fromJson(_payload());
+        },
+      );
+      addTearDown(provider.dispose);
+
+      provider.bindUser('7');
+      await pumpEventQueue();
+      expect(calls, 1);
+
+      // Workspace status polling keeps answering 40302 once hours run out.
+      for (var i = 0; i < 5; i++) {
+        PlanLimitBus.trigger(PlanLimitKind.workspace);
+        await pumpEventQueue();
+      }
+      expect(calls, 2);
+
+      // An explicit refresh (pull to refresh, the limit sheet) still goes out.
+      await provider.refresh();
+      expect(calls, 3);
     });
 
     test('concurrent refreshes share one request', () async {

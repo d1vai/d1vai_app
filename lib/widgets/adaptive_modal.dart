@@ -81,9 +81,16 @@ class _BottomSheetDismissRegion extends StatelessWidget {
     fit: StackFit.expand,
     children: [
       Positioned.fill(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: dismissible ? () => Navigator.of(context).maybePop() : null,
+        // Named for screen readers; an unlabeled full-screen tap target says
+        // nothing about what it does.
+        child: Semantics(
+          label: dismissible
+              ? MaterialLocalizations.of(context).modalBarrierDismissLabel
+              : null,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: dismissible ? () => Navigator.of(context).maybePop() : null,
+          ),
         ),
       ),
       child,
