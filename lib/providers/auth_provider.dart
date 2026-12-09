@@ -17,6 +17,7 @@ import '../services/cache_service.dart';
 import '../widgets/avatar_image.dart';
 import '../core/auth_expiry_bus.dart';
 import '../core/locale_bus.dart';
+import '../utils/avatar_seed.dart';
 
 class AuthProvider extends ChangeNotifier {
   static const String _defaultInviteCode = 'D1VLAB';
@@ -419,8 +420,11 @@ class AuthProvider extends ChangeNotifier {
     try {
       // 与 web 端保持一致：基于用户信息生成种子，并使用
       // DeveloperAvatarGenerator 生成多风格 AI 头像卡片
-      final baseSeed =
-          _user?.email ?? _user?.sub ?? 'user-${_user?.id ?? 'guest'}';
+      // Hashed: the seed travels to DiceBear and into the saved picture URL,
+      // so it must not contain the email address.
+      final baseSeed = privateAvatarSeed(
+        _user?.email ?? _user?.sub ?? 'user-${_user?.id ?? 'guest'}',
+      );
       final random = Random(baseSeed.hashCode);
 
       // 生成 4-6 个头像 URL

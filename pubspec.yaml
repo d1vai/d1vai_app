@@ -109,6 +109,7 @@ flutter:
 
   assets:
     - assets/auth/
+    - assets/brand/app_icon.png
     - assets/auth/github-mark.svg
     - assets/file_icons/material/
 

@@ -2130,5 +2130,14 @@
   "project_payment_badge_setup": "待設定",
   "project_payment_badge_paused": "已暫停",
   "project_deploy_files_count": "{count} 個檔案",
-  "project_deploy_files_count_one": "1 個檔案"
+  "project_deploy_files_count_one": "1 個檔案",
+  "chat_model_load_failed": "模型清單載入失敗。",
+  "error_workspace_restore_required": "目前工作區裡還沒有這個專案的檔案。檔案沒有遺失：它們保存在專案儲存庫中，下次工作區啟動時會自動還原。請幾分鐘後再試。",
+  "code_tab_files_need_restore": "專案檔案需要還原",
+  "login_header_title": "登入或建立帳號",
+  "login_header_subtitle": "新帳號會自動建立。",
+  "login_legal_consent": "繼續即表示您同意我們的{terms}和{privacy}。",
+  "login_legal_terms": "服務條款",
+  "login_legal_privacy": "隱私權政策",
+  "terminal_status_offline": "未連線"
 }

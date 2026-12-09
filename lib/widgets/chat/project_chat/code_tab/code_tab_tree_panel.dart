@@ -12,6 +12,9 @@ import 'package:d1vai_app/l10n/app_localizations.dart';
 class CodeTabTreePanel extends StatefulWidget {
   final bool loading;
   final String? error;
+
+  /// Heading for [error]; defaults to "Failed to load files".
+  final String? errorTitle;
   final String searchQuery;
   final List<CodeTabFlatNode> list;
   final String? selectedPath;
@@ -28,6 +31,7 @@ class CodeTabTreePanel extends StatefulWidget {
     super.key,
     required this.loading,
     required this.error,
+    this.errorTitle,
     required this.searchQuery,
     required this.list,
     required this.selectedPath,
@@ -137,10 +141,12 @@ class _CodeTabTreePanelState extends State<CodeTabTreePanel> {
                 )
               : widget.error != null
               ? CodeTabErrorView(
-                  title: context.tr(
-                    'code_tab_load_files_failed',
-                    'Failed to load files',
-                  ),
+                  title:
+                      widget.errorTitle ??
+                      context.tr(
+                        'code_tab_load_files_failed',
+                        'Failed to load files',
+                      ),
                   message: widget.error!,
                   onRetry: widget.onReload,
                 )

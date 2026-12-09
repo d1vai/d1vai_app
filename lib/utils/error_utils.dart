@@ -6,6 +6,11 @@ String humanizeError(Object error) {
   var message = error.toString().trim();
 
   if (error is ApiClientException) {
+    if (error.errorCode == 'workspace_restore_required') {
+      return AppLocalizations(
+        LocaleBus.locale,
+      ).translate('error_workspace_restore_required');
+    }
     message = error.message.trim();
   }
 
