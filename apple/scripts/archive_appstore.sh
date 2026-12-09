@@ -129,6 +129,8 @@ find_store_profile() {
         && ! plutil -extract DeveloperCertificates.0 raw -o - "${tmp}" 2>/dev/null | base64 -d 2>/dev/null \
              | openssl x509 -inform DER -noout -subject 2>/dev/null | grep -Eq 'Apple Distribution|3rd Party Mac Developer Application' \
         && continue
+      # Skip stale profiles generated before Sign in with Apple was enabled on the App ID.
+      /usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.applesignin' "${tmp}" >/dev/null 2>&1 || continue
       expiry="$(date -j -f '%Y-%m-%dT%H:%M:%SZ' "$(plutil -extract ExpirationDate raw -o - "${tmp}")" +%s 2>/dev/null || echo 0)"
       [[ "${expiry}" -gt "${now}" && "${expiry}" -gt "${best_expiry}" ]] || continue
       name="$(/usr/libexec/PlistBuddy -c 'Print :Name' "${tmp}")"
