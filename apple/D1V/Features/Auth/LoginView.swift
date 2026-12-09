@@ -1,51 +1,43 @@
 import AuthenticationServices
 import SwiftUI
 
-/// Sign-in screen: Apple first, then Google / GitHub / Microsoft, then email with a code or password.
+/// Sign-in screen. Two choices up front: Apple and email (which opens a sheet with the fields).
+/// Google, GitHub and Microsoft sit behind "Other Sign-In Options".
 struct LoginView: View {
-    private enum EmailMode: Hashable {
-        case code, password
-    }
-
-    private enum Field: Hashable {
-        case email, code, password
+    private enum Sheet: String, Identifiable {
+        case email, otherOptions
+        var id: String { rawValue }
     }
 
     @Environment(AuthStore.self) private var auth
     @Environment(\.colorScheme) private var colorScheme
 
-    @State private var mode: EmailMode = .code
-    @State private var email = ""
-    @State private var code = ""
-    @State private var password = ""
+    @State private var sheet: Sheet?
     @State private var isWorking = false
-    @State private var isSendingCode = false
-    @State private var codeSentTo: String?
-    @State private var resendAvailableAt: Date?
     @State private var errorMessage: String?
-    @FocusState private var focus: Field?
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: DS.Spacing.xl) {
-                header
+        VStack(spacing: 0) {
+            Spacer(minLength: DS.Spacing.xl)
+            header
+            Spacer(minLength: DS.Spacing.xl)
+            Spacer(minLength: 0)
+            VStack(spacing: DS.Spacing.l) {
                 if auth.sessionExpired {
                     InlineBanner("Your session has expired. Please sign in again.", systemImage: "clock.badge.exclamationmark", tone: .warning)
                 }
-                providerButtons
-                divider
-                emailForm
+                actions
                 Text("By continuing you agree to the D1V Terms of Service and Privacy Policy.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: DS.readableWidth)
-            .padding(.horizontal, DS.Spacing.xl)
-            .padding(.vertical, DS.Spacing.xxl)
-            .frame(maxWidth: .infinity)
         }
-        .scrollDismissesKeyboard(.interactively)
+        .frame(maxWidth: DS.readableWidth)
+        .padding(.horizontal, DS.Spacing.xl)
+        .padding(.bottom, DS.Spacing.xl)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.groupedBackground)
         .disabled(isWorking)
         .overlay {
@@ -57,49 +49,73 @@ struct LoginView: View {
                     .accessibilityLabel(Text("Signing in…"))
             }
         }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .email:
+                EmailSignInSheet()
+            case .otherOptions:
+                OtherSignInOptionsSheet { provider in
+                    self.sheet = nil
+                    run { try await auth.signIn(with: provider) }
+                }
+            }
+        }
         .errorAlert("Couldn't Sign In", message: $errorMessage)
+        #if DEBUG
+        .task {
+            // `-demoRoute login-email` / `login-other` open a sheet directly, for screenshots.
+            if DemoMode.isEnabled {
+                DemoServer.shared.register(.post, "/api/user/verify-code") { _ in .null }
+            }
+            switch DemoMode.route {
+            case "login-email": sheet = .email
+            case "login-other": sheet = .otherOptions
+            default: break
+            }
+        }
+        #endif
     }
 
     // MARK: - Sections
 
     private var header: some View {
-        VStack(spacing: DS.Spacing.m) {
+        VStack(spacing: DS.Spacing.l) {
             Image("BrandLogo")
                 .resizable()
-                .frame(width: 84, height: 84)
-                .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
-                .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+                .frame(width: 96, height: 96)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
                 .accessibilityHidden(true)
-            Text("Sign in to D1V")
-                .font(.largeTitle.bold())
-                .multilineTextAlignment(.center)
-            Text("Describe an idea. Ship a real app.")
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+            VStack(spacing: DS.Spacing.s) {
+                Text("Sign in to D1V")
+                    .font(.largeTitle.bold())
+                    .multilineTextAlignment(.center)
+                Text("Describe an idea. Ship a real app.")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
         }
     }
 
-    private var providerButtons: some View {
+    private var actions: some View {
         VStack(spacing: DS.Spacing.m) {
             appleButton
-            ForEach([OAuthProvider.google, .github, .microsoft]) { provider in
-                Button {
-                    run { try await auth.signIn(with: provider) }
-                } label: {
-                    HStack(spacing: DS.Spacing.s) {
-                        Image(systemName: Self.symbol(for: provider))
-                            .frame(width: 22)
-                        Text("Continue with \(provider.displayName)")
-                    }
-                    .font(.body.weight(.medium))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 30)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .tint(.primary)
+            Button {
+                sheet = .email
+            } label: {
+                Label("Continue with Email", systemImage: "envelope.fill")
             }
+            .buttonStyle(LoginButtonStyle(kind: .secondary))
+
+            Button("Other Sign-In Options") {
+                sheet = .otherOptions
+            }
+            .font(.subheadline.weight(.medium))
+            .buttonStyle(.plain)
+            .foregroundStyle(.tint)
+            .padding(.vertical, DS.Spacing.s)
+            .contentShape(Rectangle())
         }
     }
 
@@ -117,173 +133,20 @@ struct LoginView: View {
             }
         }
         .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-        .frame(height: 50)
+        .frame(height: LoginButtonStyle.height)
         .clipShape(Capsule())
         #else
         // macOS signs in with Apple through web OAuth, so this is a plain button in Apple's style.
         Button {
             run { try await auth.signIn(with: .apple) }
         } label: {
-            HStack(spacing: DS.Spacing.s) {
-                Image(systemName: "apple.logo")
-                Text("Continue with \(OAuthProvider.apple.displayName)")
-            }
-            .font(.body.weight(.medium))
-            .frame(maxWidth: .infinity)
-            .frame(height: 30)
+            Label("Continue with \(OAuthProvider.apple.displayName)", systemImage: "apple.logo")
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
-        .tint(colorScheme == .dark ? .white : .black)
-        .foregroundStyle(colorScheme == .dark ? .black : .white)
+        .buttonStyle(LoginButtonStyle(kind: .apple))
         #endif
     }
 
-    private var divider: some View {
-        HStack(spacing: DS.Spacing.m) {
-            VStack { Divider() }
-            Text("or")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            VStack { Divider() }
-        }
-        .accessibilityHidden(true)
-    }
-
-    private var emailForm: some View {
-        VStack(spacing: DS.Spacing.m) {
-            Picker("Sign-in method", selection: $mode) {
-                Text("Email Code").tag(EmailMode.code)
-                Text("Password").tag(EmailMode.password)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-
-            TextField("Email", text: $email)
-                .textContentType(.username)
-                #if os(iOS)
-                .keyboardType(.emailAddress)
-                .textInputAutocapitalization(.never)
-                #endif
-                .autocorrectionDisabled()
-                .focused($focus, equals: .email)
-                .submitLabel(.next)
-                .onSubmit { focus = mode == .code ? .code : .password }
-                .modifier(LoginFieldStyle())
-
-            switch mode {
-            case .code:
-                HStack(spacing: DS.Spacing.s) {
-                    TextField("Verification code", text: $code)
-                        .textContentType(.oneTimeCode)
-                        #if os(iOS)
-                        .keyboardType(.numberPad)
-                        #endif
-                        .focused($focus, equals: .code)
-                        .onSubmit(submit)
-                        .modifier(LoginFieldStyle())
-                    sendCodeButton
-                }
-                if let codeSentTo {
-                    Text("We sent a code to \(codeSentTo).")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            case .password:
-                SecureField("Password", text: $password)
-                    .textContentType(.password)
-                    .focused($focus, equals: .password)
-                    .submitLabel(.go)
-                    .onSubmit(submit)
-                    .modifier(LoginFieldStyle())
-            }
-
-            Button(action: submit) {
-                Text("Sign In")
-                    .font(.body.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 30)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(!canSubmit)
-        }
-    }
-
-    private var sendCodeButton: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let remaining = Int((resendAvailableAt?.timeIntervalSince(context.date) ?? 0).rounded(.up))
-            Button {
-                sendCode()
-            } label: {
-                Group {
-                    if isSendingCode {
-                        ProgressView().controlSize(.small)
-                    } else if remaining > 0 {
-                        Text("Resend in \(remaining)s").monospacedDigit()
-                    } else {
-                        Text(codeSentTo == nil ? "Send Code" : "Resend")
-                    }
-                }
-                .frame(minWidth: 84)
-                .frame(height: 30)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .disabled(!isEmailValid || isSendingCode || remaining > 0)
-        }
-    }
-
     // MARK: - Actions
-
-    private var trimmedEmail: String {
-        email.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var isEmailValid: Bool {
-        let parts = trimmedEmail.split(separator: "@", omittingEmptySubsequences: false)
-        return parts.count == 2 && !parts[0].isEmpty && parts[1].contains(".") && !parts[1].hasSuffix(".")
-    }
-
-    private var canSubmit: Bool {
-        guard isEmailValid else { return false }
-        switch mode {
-        case .code: return code.trimmingCharacters(in: .whitespaces).count >= 4
-        case .password: return !password.isEmpty
-        }
-    }
-
-    private func submit() {
-        guard canSubmit else { return }
-        focus = nil
-        let email = trimmedEmail
-        switch mode {
-        case .code:
-            let code = code.trimmingCharacters(in: .whitespaces)
-            run { try await auth.signIn(email: email, code: code) }
-        case .password:
-            let password = password
-            run { try await auth.signIn(email: email, password: password) }
-        }
-    }
-
-    private func sendCode() {
-        guard isEmailValid, !isSendingCode else { return }
-        let email = trimmedEmail
-        isSendingCode = true
-        Task {
-            defer { isSendingCode = false }
-            do {
-                try await auth.sendVerificationCode(to: email)
-                codeSentTo = email
-                resendAvailableAt = Date().addingTimeInterval(60)
-                focus = .code
-            } catch {
-                present(error)
-            }
-        }
-    }
 
     /// Runs a sign-in flow with the busy overlay and error handling.
     private func run(_ operation: @escaping () async throws -> Void) {
@@ -294,15 +157,51 @@ struct LoginView: View {
             do {
                 try await operation()
             } catch {
-                present(error)
+                let apiError = error.asAPIError
+                if !apiError.isCancelled { errorMessage = apiError.userMessage }
             }
         }
     }
+}
 
-    private func present(_ error: Error) {
-        let apiError = error.asAPIError
-        guard !apiError.isCancelled else { return }
-        errorMessage = apiError.userMessage
+/// Google, GitHub and Microsoft, shown only when asked for.
+private struct OtherSignInOptionsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let onSelect: (OAuthProvider) -> Void
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: DS.Spacing.m) {
+                ForEach([OAuthProvider.google, .github, .microsoft]) { provider in
+                    Button {
+                        onSelect(provider)
+                    } label: {
+                        Label("Continue with \(provider.displayName)", systemImage: Self.symbol(for: provider))
+                    }
+                    .buttonStyle(LoginButtonStyle(kind: .secondary))
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: DS.readableWidth)
+            .padding(.horizontal, DS.Spacing.xl)
+            .padding(.top, DS.Spacing.m)
+            .frame(maxWidth: .infinity)
+            .background(Color.groupedBackground)
+            .navigationTitle("Other Sign-In Options")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.height(300)])
+        .presentationDragIndicator(.visible)
+        #if os(macOS)
+        .frame(width: 400, height: 280)
+        #endif
     }
 
     private static func symbol(for provider: OAuthProvider) -> String {
@@ -315,18 +214,58 @@ struct LoginView: View {
     }
 }
 
-/// Filled, rounded text field matching large bordered buttons.
-private struct LoginFieldStyle: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .textFieldStyle(.plain)
-            .padding(.horizontal, DS.Spacing.m)
-            .frame(minHeight: 46)
-            .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
+/// Full-width capsule buttons of the sign-in screens, the same height as the Apple button.
+struct LoginButtonStyle: ButtonStyle {
+    enum Kind {
+        /// Accent fill: the one action that moves a form forward.
+        case primary
+        /// Quiet card fill with a hairline border.
+        case secondary
+        /// Black (white in dark mode), matching Sign in with Apple.
+        case apple
+    }
+
+    #if os(iOS)
+    static let height: CGFloat = 50
+    #else
+    static let height: CGFloat = 40
+    #endif
+
+    var kind: Kind
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .foregroundStyle(foreground)
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.height)
+            .background(background, in: Capsule())
             .overlay {
-                RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
-                    .strokeBorder(.quaternary)
+                if kind == .secondary {
+                    Capsule().strokeBorder(.quaternary)
+                }
             }
+            .contentShape(Capsule())
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+
+    private var foreground: Color {
+        switch kind {
+        case .primary: return .white
+        case .secondary: return .primary
+        case .apple: return colorScheme == .dark ? .black : .white
+        }
+    }
+
+    private var background: Color {
+        switch kind {
+        case .primary: return .accentColor
+        case .secondary: return .cardBackground
+        case .apple: return colorScheme == .dark ? .white : .black
+        }
     }
 }
 

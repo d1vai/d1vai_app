@@ -2809,6 +2809,22 @@
         }
       }
     },
+    "Continue with Email" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue with Email"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过邮箱继续"
+          }
+        }
+      }
+    },
     "Control" : {
       "localizations" : {
         "en" : {
@@ -7769,6 +7785,22 @@
         }
       }
     },
+    "Other Sign-In Options" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other Sign-In Options"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他登录方式"
+          }
+        }
+      }
+    },
     "Output" : {
       "localizations" : {
         "en" : {
@@ -10857,6 +10889,22 @@
         }
       }
     },
+    "Sign In with Email" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign In with Email"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "邮箱登录"
+          }
+        }
+      }
+    },
     "Sign Out" : {
       "localizations" : {
         "en" : {
@@ -13193,6 +13241,38 @@
         }
       }
     },
+    "Use Email Code Instead" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Email Code Instead"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改用邮箱验证码"
+          }
+        }
+      }
+    },
+    "Use Password Instead" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Password Instead"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改用密码登录"
+          }
+        }
+      }
+    },
     "Use a Different Address" : {
       "localizations" : {
         "en" : {
@@ -13717,6 +13797,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "验证码已发送到 %@。"
+          }
+        }
+      }
+    },
+    "We'll email you a code to sign in." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We'll email you a code to sign in."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我们会向你的邮箱发送登录验证码。"
           }
         }
       }

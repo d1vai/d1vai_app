@@ -23,7 +23,15 @@ struct RootView: View {
         .preferredColorScheme(RootView.demoColorScheme)
         #endif
         .animation(.default, value: environment.auth.phase)
-        .task { await environment.auth.restore() }
+        .task {
+            #if DEBUG
+            // `-demoRoute login…` shows the sign-in screen in demo mode, for screenshots.
+            if environment.isDemo, DemoMode.route?.hasPrefix("login") == true {
+                environment.auth.signOut()
+            }
+            #endif
+            await environment.auth.restore()
+        }
         .task(id: environment.auth.phase) {
             if environment.auth.phase == .signedIn {
                 ShellActionCenter.shared.attach(environment)
