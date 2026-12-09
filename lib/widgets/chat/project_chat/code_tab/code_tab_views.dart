@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class CodeTabEmptyView extends StatelessWidget {
   final String text;
   const CodeTabEmptyView({super.key, required this.text});
@@ -57,7 +59,7 @@ class CodeTabErrorView extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: onRetry,
                 icon: const Icon(Icons.refresh),
-                label: const Text('Retry'),
+                label: Text(context.tr('retry', 'Retry')),
               ),
             ],
           ],

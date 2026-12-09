@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../code_highlight_block.dart';
 import 'message_card_base.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class ChatCodeCard extends StatelessWidget {
   final String code;
   final bool isToolResult;
@@ -21,7 +23,9 @@ class ChatCodeCard extends StatelessWidget {
             alpha: theme.brightness == Brightness.dark ? 0.16 : 0.10,
           )
         : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35);
-    final title = isToolResult ? 'Tool execution result' : 'Code';
+    final title = isToolResult
+        ? context.tr('chat_card_tool_result', 'Tool execution result')
+        : context.tr('chat_card_code', 'Code');
     final iconColor = isToolResult ? successTint : theme.colorScheme.primary;
 
     return ChatMessageCard(

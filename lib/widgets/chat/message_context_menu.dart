@@ -217,9 +217,11 @@ class MessageContextMenu extends StatelessWidget {
 
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Message copied to clipboard'),
-          duration: Duration(seconds: 2),
+        SnackBar(
+          content: Text(
+            context.tr('chat_message_copied', 'Message copied to clipboard'),
+          ),
+          duration: const Duration(seconds: 2),
         ),
       );
     }

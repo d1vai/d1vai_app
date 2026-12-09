@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 /// Floating chat button for mobile devices
 /// Shows current chat status and opens bottom sheet when tapped
 class FloatingChatButton extends StatefulWidget {
@@ -84,7 +86,9 @@ class _FloatingChatButtonState extends State<FloatingChatButton>
 
     return Semantics(
       button: true,
-      label: 'Open chat, ${widget.statusLabel}',
+      label: context
+          .tr('chat_open_chat_semantics', 'Open chat, {status}')
+          .replaceAll('{status}', widget.statusLabel),
       child: AnimatedBuilder(
         animation: _pressScale,
         builder: (context, child) {

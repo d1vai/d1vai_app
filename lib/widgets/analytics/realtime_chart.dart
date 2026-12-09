@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../models/analytics.dart';
 import '../compact_selector.dart';
 
+import '../project_detail_labels.dart';
+
 /// Real-time line chart widget
 class RealtimeChart extends StatefulWidget {
   final String title;
@@ -61,7 +63,7 @@ class _RealtimeChartState extends State<RealtimeChart> {
                       .map(
                         (value) => CompactSelectorOption(
                           value: value.name,
-                          label: value.label,
+                          label: localizedTimeRange(context, value),
                         ),
                       )
                       .toList(),

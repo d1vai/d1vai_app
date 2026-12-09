@@ -13,6 +13,8 @@ import 'markdown_text.dart';
 import 'monaco_code_preview.dart';
 import 'project_chat/code_tab/code_tab_code_block.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 const int _maxInlineImageBytes = 12 * 1024 * 1024;
 const int _maxInlineAudioBytes = 24 * 1024 * 1024;
 const int _maxInlineVideoBytes = 40 * 1024 * 1024;
@@ -114,14 +116,17 @@ class FilePreview extends StatelessWidget {
           child: _BinaryUnavailableCard(
             path: path,
             sizeBytes: sizeBytes,
-            title: 'Image too large to preview inline',
+            title: context.tr(
+              'file_preview_image_too_large',
+              'Image too large to preview inline',
+            ),
           ),
         );
       }
       if (shouldPreferBrowserImagePreview(path)) {
         final mimeType = mimeTypeForPath(path) ?? 'image/*';
         return _DocumentWebPreview(
-          title: 'Image preview',
+          title: context.tr('file_preview_image_title', 'Image preview'),
           html: _buildBrowserImageHtml(
             Uri.dataFromBytes(binaryBytes, mimeType: mimeType).toString(),
           ),
@@ -143,7 +148,10 @@ class FilePreview extends StatelessWidget {
                 _BinaryUnavailableCard(
                   path: path,
                   sizeBytes: sizeBytes,
-                  title: 'Image preview unavailable',
+                  title: context.tr(
+                    'file_preview_image_unavailable',
+                    'Image preview unavailable',
+                  ),
                 ),
           ),
         ),
@@ -168,12 +176,15 @@ class FilePreview extends StatelessWidget {
           child: _BinaryUnavailableCard(
             path: path,
             sizeBytes: sizeBytes,
-            title: 'PDF too large to preview inline',
+            title: context.tr(
+              'file_preview_pdf_too_large',
+              'PDF too large to preview inline',
+            ),
           ),
         );
       }
       return _DocumentWebPreview(
-        title: 'PDF preview',
+        title: context.tr('file_preview_pdf_title', 'PDF preview'),
         html: _buildPdfHtml(
           Uri.dataFromBytes(
             binaryBytes,
@@ -227,7 +238,10 @@ class FilePreview extends StatelessWidget {
           child: _BinaryUnavailableCard(
             path: path,
             sizeBytes: sizeBytes,
-            title: 'Video too large to preview inline',
+            title: context.tr(
+              'file_preview_video_too_large',
+              'Video too large to preview inline',
+            ),
           ),
         );
       }
@@ -244,7 +258,10 @@ class FilePreview extends StatelessWidget {
           child: _BinaryUnavailableCard(
             path: path,
             sizeBytes: sizeBytes,
-            title: 'Audio too large to preview inline',
+            title: context.tr(
+              'file_preview_audio_too_large',
+              'Audio too large to preview inline',
+            ),
           ),
         );
       }
@@ -260,9 +277,14 @@ class FilePreview extends StatelessWidget {
         child: _BinaryUnavailableCard(
           path: path,
           sizeBytes: sizeBytes,
-          title: 'Legacy Office preview is not supported yet',
-          message:
-              'Use PDF, DOCX, XLSX, or PPTX for inline preview in the app.',
+          title: context.tr(
+            'file_preview_legacy_office_unsupported',
+            'Legacy Office preview is not supported yet',
+          ),
+          message: context.tr(
+            'file_preview_legacy_office_unsupported_message',
+            'Use PDF, DOCX, XLSX, or PPTX for inline preview in the app.',
+          ),
         ),
       );
     }
@@ -272,7 +294,10 @@ class FilePreview extends StatelessWidget {
         child: _BinaryUnavailableCard(
           path: path,
           sizeBytes: sizeBytes,
-          title: 'Binary preview unavailable',
+          title: context.tr(
+            'file_preview_binary_unavailable',
+            'Binary preview unavailable',
+          ),
         ),
       );
     }
@@ -464,7 +489,10 @@ class _DocxPreviewState extends State<_DocxPreview> {
         child: _BinaryUnavailableCard(
           path: widget.path,
           sizeBytes: widget.sizeBytes,
-          title: 'DOCX preview unavailable',
+          title: context.tr(
+            'file_preview_docx_unavailable',
+            'DOCX preview unavailable',
+          ),
           message: _error,
         ),
       );
@@ -473,7 +501,7 @@ class _DocxPreviewState extends State<_DocxPreview> {
       return const Center(child: CircularProgressIndicator());
     }
     return _DocumentWebPreview(
-      title: 'DOCX preview',
+      title: context.tr('file_preview_docx_title', 'DOCX preview'),
       html: _buildRichDocumentHtml(_html!, background: '#fafaf8'),
     );
   }
@@ -504,7 +532,11 @@ class _DelimitedTablePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final rows = _parseRows();
     if (rows.isEmpty) {
-      return const Center(child: Text('No table rows available'));
+      return Center(
+        child: Text(
+          context.tr('file_preview_no_table_rows', 'No table rows available'),
+        ),
+      );
     }
     return _SimpleTablePreview(title: path.split('/').last, rows: rows);
   }
@@ -570,7 +602,10 @@ class _ArchivePreviewState extends State<_ArchivePreview> {
         child: _BinaryUnavailableCard(
           path: widget.path,
           sizeBytes: widget.sizeBytes,
-          title: 'Archive preview unavailable',
+          title: context.tr(
+            'file_preview_archive_unavailable',
+            'Archive preview unavailable',
+          ),
           message: _error,
         ),
       );
@@ -589,7 +624,13 @@ class _ArchivePreviewState extends State<_ArchivePreview> {
               children: [
                 Expanded(
                   child: Text(
-                    '${widget.path.split('/').last} · ${_entries!.length} entries',
+                    context
+                        .tr(
+                          'file_preview_archive_entries',
+                          '{name} · {count} entries',
+                        )
+                        .replaceAll('{name}', widget.path.split('/').last)
+                        .replaceAll('{count}', '${_entries!.length}'),
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -695,7 +736,10 @@ class _EpubPreviewState extends State<_EpubPreview> {
         child: _BinaryUnavailableCard(
           path: widget.path,
           sizeBytes: widget.sizeBytes,
-          title: 'EPUB preview unavailable',
+          title: context.tr(
+            'file_preview_epub_unavailable',
+            'EPUB preview unavailable',
+          ),
           message: _error,
         ),
       );
@@ -708,8 +752,14 @@ class _EpubPreviewState extends State<_EpubPreview> {
         child: _BinaryUnavailableCard(
           path: widget.path,
           sizeBytes: widget.sizeBytes,
-          title: 'EPUB preview unavailable',
-          message: 'No readable chapters were found.',
+          title: context.tr(
+            'file_preview_epub_unavailable',
+            'EPUB preview unavailable',
+          ),
+          message: context.tr(
+            'file_preview_epub_no_chapters',
+            'No readable chapters were found.',
+          ),
         ),
       );
     }
@@ -745,7 +795,9 @@ class _EpubPreviewState extends State<_EpubPreview> {
                   overflow: TextOverflow.ellipsis,
                 ),
                 subtitle: Text(
-                  'Chapter ${index + 1}',
+                  context
+                      .tr('file_preview_chapter_number', 'Chapter {number}')
+                      .replaceAll('{number}', '${index + 1}'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -847,7 +899,10 @@ class _MindJsonPreviewState extends State<_MindJsonPreview> {
         child: _BinaryUnavailableCard(
           path: widget.path,
           sizeBytes: widget.content.length,
-          title: 'Mind map preview unavailable',
+          title: context.tr(
+            'file_preview_mind_map_unavailable',
+            'Mind map preview unavailable',
+          ),
           message: _error,
         ),
       );
@@ -914,7 +969,10 @@ class _XMindPreviewState extends State<_XMindPreview> {
         child: _BinaryUnavailableCard(
           path: widget.path,
           sizeBytes: widget.sizeBytes,
-          title: 'XMind preview unavailable',
+          title: context.tr(
+            'file_preview_xmind_unavailable',
+            'XMind preview unavailable',
+          ),
           message: _error,
         ),
       );
@@ -1233,14 +1291,24 @@ class _JsonLinesPreview extends StatelessWidget {
                   Row(
                     children: [
                       Text(
-                        'Line ${entry.index}',
+                        context
+                            .tr('file_preview_line_number', 'Line {number}')
+                            .replaceAll('{number}', '${entry.index}'),
                         style: theme.textTheme.labelLarge?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                       const SizedBox(width: 10),
                       Text(
-                        entry.valid ? 'valid JSON' : 'invalid JSON',
+                        entry.valid
+                            ? context.tr(
+                                'file_preview_json_valid',
+                                'valid JSON',
+                              )
+                            : context.tr(
+                                'file_preview_json_invalid',
+                                'invalid JSON',
+                              ),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: entry.valid
                               ? theme.colorScheme.primary
@@ -1285,7 +1353,10 @@ class _XmlStructuredPreview extends StatelessWidget {
         child: _BinaryUnavailableCard(
           path: path,
           sizeBytes: content.length,
-          title: 'XML preview unavailable',
+          title: context.tr(
+            'file_preview_xml_unavailable',
+            'XML preview unavailable',
+          ),
           message: '$error',
         ),
       );
@@ -1341,7 +1412,10 @@ class _LegacyOfficePreviewState extends State<_LegacyOfficePreview> {
         child: _BinaryUnavailableCard(
           path: widget.path,
           sizeBytes: widget.sizeBytes,
-          title: 'Legacy Office preview unavailable',
+          title: context.tr(
+            'file_preview_legacy_office_unavailable',
+            'Legacy Office preview unavailable',
+          ),
           message: _error,
         ),
       );
@@ -1354,9 +1428,14 @@ class _LegacyOfficePreviewState extends State<_LegacyOfficePreview> {
         child: _BinaryUnavailableCard(
           path: widget.path,
           sizeBytes: widget.sizeBytes,
-          title: 'Legacy Office preview unavailable',
-          message:
-              'The file could not be converted into readable inline text. Converting it to docx/xlsx/pptx will work better.',
+          title: context.tr(
+            'file_preview_legacy_office_unavailable',
+            'Legacy Office preview unavailable',
+          ),
+          message: context.tr(
+            'file_preview_legacy_office_unreadable',
+            'The file could not be converted into readable inline text. Converting it to docx/xlsx/pptx will work better.',
+          ),
         ),
       );
     }
@@ -1442,7 +1521,10 @@ class _SpreadsheetArchivePreviewState
         child: _BinaryUnavailableCard(
           path: widget.path,
           sizeBytes: widget.sizeBytes,
-          title: 'Spreadsheet preview unavailable',
+          title: context.tr(
+            'file_preview_spreadsheet_unavailable',
+            'Spreadsheet preview unavailable',
+          ),
           message: _error,
         ),
       );
@@ -1455,8 +1537,14 @@ class _SpreadsheetArchivePreviewState
         child: _BinaryUnavailableCard(
           path: widget.path,
           sizeBytes: widget.sizeBytes,
-          title: 'Spreadsheet preview unavailable',
-          message: 'No readable sheets were found.',
+          title: context.tr(
+            'file_preview_spreadsheet_unavailable',
+            'Spreadsheet preview unavailable',
+          ),
+          message: context.tr(
+            'file_preview_spreadsheet_no_sheets',
+            'No readable sheets were found.',
+          ),
         ),
       );
     }
@@ -1550,7 +1638,10 @@ class _PresentationPreviewState extends State<_PresentationPreview> {
         child: _BinaryUnavailableCard(
           path: widget.path,
           sizeBytes: widget.sizeBytes,
-          title: 'Presentation preview unavailable',
+          title: context.tr(
+            'file_preview_presentation_unavailable',
+            'Presentation preview unavailable',
+          ),
           message: _error,
         ),
       );
@@ -1563,8 +1654,14 @@ class _PresentationPreviewState extends State<_PresentationPreview> {
         child: _BinaryUnavailableCard(
           path: widget.path,
           sizeBytes: widget.sizeBytes,
-          title: 'Presentation preview unavailable',
-          message: 'No readable slides were found.',
+          title: context.tr(
+            'file_preview_presentation_unavailable',
+            'Presentation preview unavailable',
+          ),
+          message: context.tr(
+            'file_preview_presentation_no_slides',
+            'No readable slides were found.',
+          ),
         ),
       );
     }
@@ -1586,7 +1683,9 @@ class _PresentationPreviewState extends State<_PresentationPreview> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Slide ${index + 1}',
+                  context
+                      .tr('file_preview_slide_number', 'Slide {number}')
+                      .replaceAll('{number}', '${index + 1}'),
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: theme.colorScheme.primary,
                     fontWeight: FontWeight.w700,

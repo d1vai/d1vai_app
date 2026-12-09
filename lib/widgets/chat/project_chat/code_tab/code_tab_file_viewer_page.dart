@@ -207,10 +207,12 @@ class _CodeTabFileViewerPageState extends State<CodeTabFileViewerPage> {
       if (!mounted) return;
       SnackBarHelper.showSuccess(
         context,
-        title: 'Saved',
+        title: context.tr('project_api_saved', 'Saved'),
         message: shortSha == null
-            ? 'Saved successfully'
-            : 'Saved (commit: $shortSha)',
+            ? context.tr('code_tab_saved_successfully', 'Saved successfully')
+            : context
+                  .tr('code_tab_saved_commit', 'Saved (commit: {sha})')
+                  .replaceAll('{sha}', shortSha),
       );
 
       setState(() {
@@ -228,7 +230,7 @@ class _CodeTabFileViewerPageState extends State<CodeTabFileViewerPage> {
       if (!mounted) return;
       SnackBarHelper.showError(
         context,
-        title: 'Save failed',
+        title: context.tr('code_tab_save_failed', 'Save failed'),
         message: e.toString(),
       );
     } finally {
@@ -246,8 +248,15 @@ class _CodeTabFileViewerPageState extends State<CodeTabFileViewerPage> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: const Text('Unsaved changes'),
-          content: const Text('Save changes before leaving?'),
+          title: Text(
+            context.tr('code_tab_unsaved_changes', 'Unsaved changes'),
+          ),
+          content: Text(
+            context.tr(
+              'code_tab_save_before_leaving',
+              'Save changes before leaving?',
+            ),
+          ),
           actions: [
             TextButton(
               onPressed: () =>
@@ -259,12 +268,12 @@ class _CodeTabFileViewerPageState extends State<CodeTabFileViewerPage> {
             TextButton(
               onPressed: () =>
                   Navigator.of(context).pop(CodeTabEditLeaveAction.discard),
-              child: const Text('Discard'),
+              child: Text(context.tr('create_post_discard', 'Discard')),
             ),
             ElevatedButton(
               onPressed: () =>
                   Navigator.of(context).pop(CodeTabEditLeaveAction.save),
-              child: const Text('Save'),
+              child: Text(context.tr('save', 'Save')),
             ),
           ],
         );
@@ -327,7 +336,10 @@ class _CodeTabFileViewerPageState extends State<CodeTabFileViewerPage> {
                 );
               },
               icon: Icons.play_arrow_outlined,
-              tooltip: 'Run SQL migration',
+              tooltip: context.tr(
+                'chat_git_run_sql_migration',
+                'Run SQL migration',
+              ),
             ),
           _PageToolbarIconButton(
             onPressed: () {
@@ -338,7 +350,7 @@ class _CodeTabFileViewerPageState extends State<CodeTabFileViewerPage> {
               Navigator.of(context).pop();
             },
             icon: Icons.auto_awesome_outlined,
-            tooltip: 'Ask AI',
+            tooltip: context.tr('project_deploy_ask_ai', 'Ask AI'),
           ),
           if (canEditCurrent)
             _PageToolbarIconButton(
@@ -346,14 +358,16 @@ class _CodeTabFileViewerPageState extends State<CodeTabFileViewerPage> {
                   ? (_isSaving || !_hasUnsavedChanges ? null : _save)
                   : () => unawaited(_enterEdit()),
               icon: _isEditing ? Icons.save_outlined : Icons.edit_outlined,
-              tooltip: _isEditing ? 'Save' : 'Edit',
+              tooltip: _isEditing
+                  ? context.tr('save', 'Save')
+                  : context.tr('edit', 'Edit'),
               busy: _isSaving,
             ),
           if (_isEditing)
             _PageToolbarIconButton(
               onPressed: editController?.showSearch,
               icon: Icons.search_outlined,
-              tooltip: 'Find',
+              tooltip: context.tr('code_tab_find', 'Find'),
             ),
           if (_isEditing)
             _PageToolbarIconButton(
@@ -367,7 +381,15 @@ class _CodeTabFileViewerPageState extends State<CodeTabFileViewerPage> {
                 );
               },
               icon: _wrapEnabled ? Icons.wrap_text : Icons.wrap_text_outlined,
-              tooltip: _wrapEnabled ? 'Disable wrap' : 'Enable wrap',
+              tooltip: _wrapEnabled
+                  ? context.tr(
+                      'project_chat_disable_wrap_tooltip',
+                      'Disable wrap',
+                    )
+                  : context.tr(
+                      'project_chat_enable_wrap_tooltip',
+                      'Enable wrap',
+                    ),
             ),
           if (_isEditing && (editController?.supportsFoldAll ?? false))
             _PageFoldActionsMenu(
@@ -390,13 +412,16 @@ class _CodeTabFileViewerPageState extends State<CodeTabFileViewerPage> {
                 if (!context.mounted) return;
                 SnackBarHelper.showSuccess(
                   context,
-                  title: 'Copied',
-                  message: 'File content copied',
+                  title: context.tr('copied', 'Copied'),
+                  message: context.tr(
+                    'code_tab_file_content_copied',
+                    'File content copied',
+                  ),
                   duration: const Duration(seconds: 2),
                 );
               },
               icon: Icons.copy_outlined,
-              tooltip: 'Copy',
+              tooltip: context.tr('copy', 'Copy'),
             ),
         ],
       ),
@@ -421,12 +446,17 @@ class _CodeTabFileViewerPageState extends State<CodeTabFileViewerPage> {
                 ? const Center(child: CircularProgressIndicator())
                 : _error != null
                 ? CodeTabErrorView(
-                    title: 'Failed to open file',
+                    title: context.tr(
+                      'code_tab_open_file_failed',
+                      'Failed to open file',
+                    ),
                     message: _error!,
                     onRetry: _load,
                   )
                 : content == null
-                ? const CodeTabEmptyView(text: 'No content')
+                ? CodeTabEmptyView(
+                    text: context.tr('code_tab_no_content', 'No content'),
+                  )
                 : _isEditing
                 ? CodeTabEditingPane(
                     controller: _editController!,
@@ -542,7 +572,7 @@ class _PageFoldActionsMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return PopupMenuButton<VoidCallback>(
-      tooltip: 'Fold options',
+      tooltip: context.tr('project_chat_fold_options_tooltip', 'Fold options'),
       padding: EdgeInsets.zero,
       iconSize: 17,
       splashRadius: 16,
@@ -553,14 +583,22 @@ class _PageFoldActionsMenu extends StatelessWidget {
       onSelected: (action) => action(),
       itemBuilder: (context) {
         final items = <PopupMenuEntry<VoidCallback>>[
-          PopupMenuItem(value: onFoldAll, child: const Text('Fold all')),
-          PopupMenuItem(value: onUnfoldAll, child: const Text('Unfold all')),
+          PopupMenuItem(
+            value: onFoldAll,
+            child: Text(context.tr('project_chat_fold_all', 'Fold all')),
+          ),
+          PopupMenuItem(
+            value: onUnfoldAll,
+            child: Text(context.tr('project_chat_unfold_all', 'Unfold all')),
+          ),
         ];
         if (onFoldImports != null) {
           items.add(
             PopupMenuItem(
               value: onFoldImports!,
-              child: const Text('Fold imports'),
+              child: Text(
+                context.tr('project_chat_fold_imports', 'Fold imports'),
+              ),
             ),
           );
         }
@@ -568,7 +606,9 @@ class _PageFoldActionsMenu extends StatelessWidget {
           items.add(
             PopupMenuItem(
               value: onFoldHeader!,
-              child: const Text('Fold header'),
+              child: Text(
+                context.tr('project_chat_fold_header', 'Fold header'),
+              ),
             ),
           );
         }

@@ -6,6 +6,8 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../inapp_webview_settings.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class FloatingPreviewDock extends StatefulWidget {
   final String previewUrl;
   final int reloadVersion;
@@ -252,7 +254,10 @@ class _FloatingPreviewDockState extends State<FloatingPreviewDock> {
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              'Preview',
+                              context.tr(
+                                'project_analytics_preview',
+                                'Preview',
+                              ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.labelSmall?.copyWith(
@@ -495,7 +500,7 @@ class _PreviewExpandedDialogState extends State<_PreviewExpandedDialog> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Live Preview',
+                        context.tr('chat_live_preview', 'Live Preview'),
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
@@ -509,12 +514,12 @@ class _PreviewExpandedDialogState extends State<_PreviewExpandedDialog> {
                       ),
                     const SizedBox(width: 8),
                     IconButton(
-                      tooltip: 'Refresh',
+                      tooltip: context.tr('refresh', 'Refresh'),
                       onPressed: () => _controller?.reload(),
                       icon: const Icon(Icons.refresh_rounded, size: 20),
                     ),
                     IconButton(
-                      tooltip: 'Close',
+                      tooltip: context.tr('close', 'Close'),
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.close_rounded, size: 20),
                     ),

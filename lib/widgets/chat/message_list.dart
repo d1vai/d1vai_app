@@ -671,7 +671,7 @@ class EmptyMessageList extends StatelessWidget {
             ),
             const SizedBox(height: 16.0),
             Text(
-              title ?? 'No messages yet',
+              title ?? context.tr('chat_empty_no_messages', 'No messages yet'),
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 color: Theme.of(
                   context,
@@ -680,7 +680,11 @@ class EmptyMessageList extends StatelessWidget {
             ),
             const SizedBox(height: 8.0),
             Text(
-              message ?? 'Start a conversation with AI',
+              message ??
+                  context.tr(
+                    'chat_empty_start_conversation',
+                    'Start a conversation with AI',
+                  ),
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Theme.of(

@@ -626,7 +626,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen>
     final colorScheme = theme.colorScheme;
     final title = project?.projectName.trim().isNotEmpty == true
         ? project!.projectName.trim()
-        : 'Project';
+        : _t('project_detail_title_fallback', 'Project');
 
     return Container(
       height: _macosTitleBarHeight,
@@ -812,7 +812,9 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen>
                 children: [
                   AdaptiveModalHeader(
                     title: loc?.translate('choose_theme') ?? 'Choose Theme',
-                    subtitle: 'Match your workspace mood and ambient contrast.',
+                    subtitle:
+                        loc?.translate('choose_theme_subtitle') ??
+                        'Match your workspace mood and ambient contrast.',
                     onClose: () => Navigator.of(context).pop(),
                   ),
                   _buildThemeOption(

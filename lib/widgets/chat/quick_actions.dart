@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 /// Quick action buttons for chat screen
 class QuickActionItem {
   final String label;
@@ -81,26 +83,38 @@ class _QuickActionsState extends State<QuickActions>
     final theme = Theme.of(context);
     final items =
         widget.actions ??
-        const <QuickActionItem>[
+        <QuickActionItem>[
           QuickActionItem(
-            label: 'Help me debug',
+            label: context.tr('chat_quick_debug', 'Help me debug'),
             icon: Icons.bug_report,
-            prompt: 'Help me debug my code',
+            prompt: context.tr(
+              'chat_quick_debug_prompt',
+              'Help me debug my code',
+            ),
           ),
           QuickActionItem(
-            label: 'Explain code',
+            label: context.tr('chat_quick_explain', 'Explain code'),
             icon: Icons.code,
-            prompt: 'Explain this code to me',
+            prompt: context.tr(
+              'chat_quick_explain_prompt',
+              'Explain this code to me',
+            ),
           ),
           QuickActionItem(
-            label: 'Optimize',
+            label: context.tr('chat_quick_optimize', 'Optimize'),
             icon: Icons.speed,
-            prompt: 'How can I optimize this?',
+            prompt: context.tr(
+              'chat_quick_optimize_prompt',
+              'How can I optimize this?',
+            ),
           ),
           QuickActionItem(
-            label: 'Best practices',
+            label: context.tr('chat_quick_best_practices', 'Best practices'),
             icon: Icons.star,
-            prompt: 'What are the best practices for this?',
+            prompt: context.tr(
+              'chat_quick_best_practices_prompt',
+              'What are the best practices for this?',
+            ),
           ),
         ];
     final actions = items.map((item) {
@@ -118,7 +132,8 @@ class _QuickActionsState extends State<QuickActions>
 
     final title = widget.showTitle
         ? Text(
-            widget.title ?? 'Quick Actions',
+            widget.title ??
+                context.tr('help_support_quick_actions', 'Quick Actions'),
             style: theme.textTheme.titleMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
               fontWeight: FontWeight.w800,
