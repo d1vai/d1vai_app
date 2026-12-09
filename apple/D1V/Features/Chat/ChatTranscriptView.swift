@@ -85,9 +85,12 @@ struct ChatTranscriptView: View {
                                 .frame(width: 36, height: 36)
                                 .background(.regularMaterial, in: Circle())
                                 .overlay { Circle().strokeBorder(.quaternary) }
+                                // 44pt touch target around the 36pt circle.
+                                .padding(4)
+                                .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
-                        .padding(.bottom, DS.Spacing.m)
+                        .padding(.bottom, DS.Spacing.s)
                         .transition(.scale(scale: 0.8).combined(with: .opacity))
                         .accessibilityLabel(Text("Jump to latest message"))
                     }
