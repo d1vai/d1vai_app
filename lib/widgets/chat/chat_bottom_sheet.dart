@@ -611,7 +611,9 @@ class _ChatBottomSheetState extends State<ChatBottomSheet> {
     final compactChrome = widget.compactChrome;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final maxH = (constraints.maxHeight * 0.48).clamp(0.0, 420.0);
+        // Use the whole message area: a cap below it clipped the last row of
+        // wrapped quick actions on phones.
+        final maxH = constraints.maxHeight.clamp(0.0, 560.0);
         final compact = compactChrome || maxH < 180;
         return Center(
           child: ConstrainedBox(

@@ -185,6 +185,13 @@ class _ProjectsHomeScreenState extends State<ProjectsHomeScreen>
     setState(() {});
   }
 
+  /// Leaves the search field unfocused before navigating, so coming back to
+  /// this screen does not reopen the keyboard.
+  void _push(String location) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    context.push(location);
+  }
+
   void _clearSearch() {
     _searchController.clear();
     _onSearchChanged('');
@@ -251,7 +258,7 @@ class _ProjectsHomeScreenState extends State<ProjectsHomeScreen>
             IconButton(
               tooltip: context.tr('dashboard_action_chat', 'Chat'),
               icon: const Icon(Icons.chat_bubble_outline_rounded),
-              onPressed: () => context.push('/chat'),
+              onPressed: () => _push('/chat'),
             ),
           const SizedBox(width: 4),
         ],
@@ -334,7 +341,7 @@ class _ProjectsHomeScreenState extends State<ProjectsHomeScreen>
           SliverPadding(
             padding: padding.copyWith(top: AppSpacing.sm),
             sliver: SliverToBoxAdapter(
-              child: PlanUsageCard(onOpenPlan: () => context.push(kPlanRoute)),
+              child: PlanUsageCard(onOpenPlan: () => _push(kPlanRoute)),
             ),
           ),
           SliverPadding(
@@ -525,10 +532,10 @@ class _ProjectsHomeScreenState extends State<ProjectsHomeScreen>
     return ProjectCardTile(
       project: project,
       updatedText: _formatTimeAgo(project.updatedAt),
-      onTap: () => context.push(buildProjectChatDetailRoute(project)),
-      onOpenChat: () => context.push('/projects/${project.id}/chat'),
+      onTap: () => _push(buildProjectChatDetailRoute(project)),
+      onOpenChat: () => _push('/projects/${project.id}/chat'),
       onOpenPreview: () =>
-          context.push('/projects/${project.id}?tab=chat&chatTab=preview'),
+          _push('/projects/${project.id}?tab=chat&chatTab=preview'),
       onOpenTerminal: () {
         final uri = Uri(
           path: '/terminal',
