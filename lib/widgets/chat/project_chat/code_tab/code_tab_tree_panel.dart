@@ -7,6 +7,8 @@ import '../../file_type_visual.dart';
 import 'code_tab_models.dart';
 import 'code_tab_views.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class CodeTabTreePanel extends StatefulWidget {
   final bool loading;
   final String? error;
@@ -135,15 +137,18 @@ class _CodeTabTreePanelState extends State<CodeTabTreePanel> {
                 )
               : widget.error != null
               ? CodeTabErrorView(
-                  title: 'Failed to load files',
+                  title: context.tr(
+                    'code_tab_load_files_failed',
+                    'Failed to load files',
+                  ),
                   message: widget.error!,
                   onRetry: widget.onReload,
                 )
               : widget.list.isEmpty
               ? CodeTabEmptyView(
                   text: widget.searchQuery.isEmpty
-                      ? 'No files found'
-                      : 'No matches',
+                      ? context.tr('code_tab_no_files', 'No files found')
+                      : context.tr('code_tab_no_matches', 'No matches'),
                 )
               : ListView.separated(
                   padding: const EdgeInsets.symmetric(
@@ -258,7 +263,7 @@ class _CodeTreeLoadingState extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                'Explorer',
+                context.tr('code_tab_explorer', 'Explorer'),
                 style: theme.textTheme.labelLarge?.copyWith(
                   fontSize: compact ? 11.0 : 11.5,
                   fontWeight: FontWeight.w700,
@@ -347,7 +352,7 @@ class _CodeTreeLoadingState extends StatelessWidget {
           Opacity(
             opacity: 0.82,
             child: Text(
-              'Loading files...',
+              context.tr('code_tab_loading_files', 'Loading files...'),
               style: theme.textTheme.labelMedium?.copyWith(
                 fontFamily: 'monospace',
                 color: dim,

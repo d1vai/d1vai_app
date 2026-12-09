@@ -5,6 +5,8 @@ import '../../../models/deployment.dart';
 import 'project_overview_card_shell.dart';
 import 'project_overview_utils.dart';
 
+import '../../project_detail_labels.dart';
+
 class ProjectOverviewRecentDeploymentsCard extends StatelessWidget {
   final List<DeploymentHistory> deployments;
   final bool isLoading;
@@ -129,7 +131,7 @@ class ProjectOverviewRecentDeploymentsCard extends StatelessWidget {
               }
 
               final summary =
-                  '${_t(context, 'project_overview_recent_deployments_env', '{env} deployment').replaceAll('{env}', deployment.environmentLabel)} • ${deployment.statusLabel} • ${formatTimeAgo(context, timestamp)}';
+                  '${_t(context, 'project_overview_recent_deployments_env', '{env} deployment').replaceAll('{env}', localizedDeploymentEnvironment(context, deployment))} • ${localizedDeploymentStatus(context, deployment)} • ${formatTimeAgo(context, timestamp)}';
 
               return Container(
                 margin: const EdgeInsets.only(bottom: 8),

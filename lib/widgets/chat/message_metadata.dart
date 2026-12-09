@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'timestamp_tooltip.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 /// Message metadata widget showing status, timestamp, etc.
 class MessageMetadata extends StatelessWidget {
   final String role;
@@ -54,7 +56,7 @@ class MessageMetadata extends StatelessWidget {
           TimestampTooltip(
             timestamp: createdAt,
             child: Text(
-              _formatTime(createdAt),
+              _formatTime(context, createdAt),
               style: TextStyle(
                 fontSize: 10,
                 color: theme.colorScheme.onSurfaceVariant.withValues(
@@ -69,7 +71,7 @@ class MessageMetadata extends StatelessWidget {
           GestureDetector(
             onTap: onRetry,
             child: Text(
-              'Retry',
+              context.tr('retry', 'Retry'),
               style: TextStyle(
                 fontSize: 10,
                 color: theme.colorScheme.primary,
@@ -82,18 +84,24 @@ class MessageMetadata extends StatelessWidget {
     );
   }
 
-  String _formatTime(DateTime dateTime) {
+  String _formatTime(BuildContext context, DateTime dateTime) {
     final now = DateTime.now();
     final diff = now.difference(dateTime);
 
     if (diff.inMinutes < 1) {
-      return 'now';
+      return context.tr('chat_time_now', 'now');
     } else if (diff.inMinutes < 60) {
-      return '${diff.inMinutes}m ago';
+      return context
+          .tr('projects_time_minutes_ago', '{value}m ago')
+          .replaceAll('{value}', '${diff.inMinutes}');
     } else if (diff.inHours < 24) {
-      return '${diff.inHours}h ago';
+      return context
+          .tr('projects_time_hours_ago', '{value}h ago')
+          .replaceAll('{value}', '${diff.inHours}');
     } else {
-      return '${diff.inDays}d ago';
+      return context
+          .tr('projects_time_days_ago', '{value}d ago')
+          .replaceAll('{value}', '${diff.inDays}');
     }
   }
 }

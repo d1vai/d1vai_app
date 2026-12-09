@@ -82,15 +82,21 @@ class _ProjectStorageTabState extends State<ProjectStorageTab> {
       if (!mounted) return;
       SnackBarHelper.showSuccess(
         context,
-        title: 'Storage enabled',
-        message: 'Project storage is ready to use.',
+        title: context.tr('project_storage_enabled_title', 'Storage enabled'),
+        message: context.tr(
+          'project_storage_enabled_message',
+          'Project storage is ready to use.',
+        ),
       );
       await _load();
     } catch (cause) {
       if (mounted) {
         SnackBarHelper.showError(
           context,
-          title: 'Unable to enable storage',
+          title: context.tr(
+            'project_storage_enable_failed',
+            'Unable to enable storage',
+          ),
           message: humanizeError(cause),
         );
       }
@@ -170,7 +176,10 @@ class _ProjectStorageTabState extends State<ProjectStorageTab> {
       if (mounted) {
         SnackBarHelper.showError(
           context,
-          title: 'Unable to preview file',
+          title: context.tr(
+            'project_storage_preview_failed',
+            'Unable to preview file',
+          ),
           message: humanizeError(cause),
         );
       }
@@ -181,18 +190,23 @@ class _ProjectStorageTabState extends State<ProjectStorageTab> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete file?'),
+        title: Text(context.tr('project_storage_delete_title', 'Delete file?')),
         content: Text(
-          'Delete ${_fileName(file)} from project storage? This cannot be undone.',
+          context
+              .tr(
+                'project_storage_delete_message',
+                'Delete {name} from project storage? This cannot be undone.',
+              )
+              .replaceAll('{name}', _fileName(file)),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(context.tr('cancel', 'Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
+            child: Text(context.tr('delete', 'Delete')),
           ),
         ],
       ),
@@ -205,7 +219,7 @@ class _ProjectStorageTabState extends State<ProjectStorageTab> {
       if (!mounted) return;
       SnackBarHelper.showSuccess(
         context,
-        title: 'File deleted',
+        title: context.tr('project_storage_file_deleted', 'File deleted'),
         message: _fileName(file),
       );
       await _load(filesOnly: true);
@@ -213,7 +227,10 @@ class _ProjectStorageTabState extends State<ProjectStorageTab> {
       if (mounted) {
         SnackBarHelper.showError(
           context,
-          title: 'Unable to delete file',
+          title: context.tr(
+            'project_storage_delete_failed',
+            'Unable to delete file',
+          ),
           message: humanizeError(cause),
         );
       }
@@ -253,7 +270,7 @@ class _ProjectStorageTabState extends State<ProjectStorageTab> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Storage usage',
+                context.tr('project_storage_usage_title', 'Storage usage'),
                 style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -274,22 +291,25 @@ class _ProjectStorageTabState extends State<ProjectStorageTab> {
                     physics: const NeverScrollableScrollPhysics(),
                     children: [
                       _StorageMetric(
-                        'Stored',
+                        context.tr('project_storage_metric_stored', 'Stored'),
                         _formatBytes(_usage('storedBytes')),
                         Icons.storage_outlined,
                       ),
                       _StorageMetric(
-                        'Download',
+                        context.tr(
+                          'project_storage_metric_download',
+                          'Download',
+                        ),
                         _formatBytes(_usage('downloadBytes')),
                         Icons.download_outlined,
                       ),
                       _StorageMetric(
-                        'Write',
+                        context.tr('project_storage_metric_write', 'Write'),
                         _formatNumber(_usage('writeOps')),
                         Icons.build_outlined,
                       ),
                       _StorageMetric(
-                        'Read',
+                        context.tr('project_storage_metric_read', 'Read'),
                         _formatNumber(_usage('readOps')),
                         Icons.menu_book_outlined,
                       ),
@@ -307,7 +327,7 @@ class _ProjectStorageTabState extends State<ProjectStorageTab> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    'Last sync',
+                    context.tr('project_storage_last_sync', 'Last sync'),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
@@ -332,7 +352,15 @@ class _ProjectStorageTabState extends State<ProjectStorageTab> {
                   padding: const EdgeInsets.symmetric(vertical: 20),
                   child: Center(
                     child: Text(
-                      _search.isEmpty ? 'No files yet.' : 'No matching files.',
+                      _search.isEmpty
+                          ? context.tr(
+                              'project_storage_no_files',
+                              'No files yet.',
+                            )
+                          : context.tr(
+                              'project_storage_no_matching_files',
+                              'No matching files.',
+                            ),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
@@ -365,22 +393,28 @@ class _ProjectStorageTabState extends State<ProjectStorageTab> {
         height: 38,
         child: TextField(
           onChanged: (value) => setState(() => _search = value),
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             isDense: true,
-            hintText: 'Search files',
-            prefixIcon: Icon(Icons.search, size: 18),
-            border: OutlineInputBorder(),
+            hintText: context.tr(
+              'project_storage_search_files',
+              'Search files',
+            ),
+            prefixIcon: const Icon(Icons.search, size: 18),
+            border: const OutlineInputBorder(),
           ),
         ),
       );
       final title = Text(
-        'Files',
+        context.tr('project_chat_tab_files', 'Files'),
         style: theme.textTheme.titleSmall?.copyWith(
           fontWeight: FontWeight.w700,
         ),
       );
       final refresh = IconButton(
-        tooltip: 'Refresh files',
+        tooltip: context.tr(
+          'project_chat_refresh_files_tooltip',
+          'Refresh files',
+        ),
         visualDensity: VisualDensity.compact,
         onPressed: _refreshingFiles ? null : () => _load(filesOnly: true),
         icon: _refreshingFiles
@@ -471,14 +505,16 @@ class _StorageError extends StatelessWidget {
         children: [
           const Icon(Icons.error_outline, size: 32),
           const SizedBox(height: 12),
-          const Text('Unable to load storage'),
+          Text(
+            context.tr('project_storage_load_failed', 'Unable to load storage'),
+          ),
           const SizedBox(height: 6),
           Text(message, textAlign: TextAlign.center),
           const SizedBox(height: 16),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),
-            label: const Text('Retry'),
+            label: Text(context.tr('retry', 'Retry')),
           ),
         ],
       ),
@@ -511,14 +547,20 @@ class _StorageEnablePanel extends StatelessWidget {
               const Icon(Icons.storage_outlined, size: 32),
               const SizedBox(height: 16),
               Text(
-                'Enable project storage',
+                context.tr(
+                  'project_storage_enable_title',
+                  'Enable project storage',
+                ),
                 style: Theme.of(
                   context,
                 ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Give this project managed storage for application files, previews, and usage tracking.',
+              Text(
+                context.tr(
+                  'project_storage_enable_description',
+                  'Give this project managed storage for application files, previews, and usage tracking.',
+                ),
               ),
               const SizedBox(height: 22),
               SizedBox(
@@ -532,7 +574,15 @@ class _StorageEnablePanel extends StatelessWidget {
                         )
                       : const Icon(Icons.add),
                   label: Text(
-                    enabling ? 'Enabling storage...' : 'Enable storage',
+                    enabling
+                        ? context.tr(
+                            'project_storage_enabling',
+                            'Enabling storage...',
+                          )
+                        : context.tr(
+                            'project_storage_enable_action',
+                            'Enable storage',
+                          ),
                   ),
                 ),
               ),
@@ -637,12 +687,15 @@ class _StorageFileRow extends StatelessWidget {
             ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
           ),
           IconButton(
-            tooltip: 'Preview image',
+            tooltip: context.tr(
+              'project_storage_preview_image',
+              'Preview image',
+            ),
             onPressed: isImage ? onPreview : null,
             icon: const Icon(Icons.visibility_outlined),
           ),
           IconButton(
-            tooltip: 'Delete file',
+            tooltip: context.tr('project_storage_delete_file', 'Delete file'),
             onPressed: deleting ? null : onDelete,
             color: colors.error,
             icon: const Icon(Icons.delete_outline),
@@ -666,9 +719,14 @@ class _ImagePreviewDialog extends StatelessWidget {
         child: Image.memory(
           bytes,
           fit: BoxFit.contain,
-          errorBuilder: (_, _, _) => const Padding(
-            padding: EdgeInsets.all(32),
-            child: Text('This image cannot be displayed.'),
+          errorBuilder: (_, _, _) => Padding(
+            padding: const EdgeInsets.all(32),
+            child: Text(
+              context.tr(
+                'project_storage_image_unavailable',
+                'This image cannot be displayed.',
+              ),
+            ),
           ),
         ),
       ),
@@ -676,7 +734,7 @@ class _ImagePreviewDialog extends StatelessWidget {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Close'),
+        child: Text(context.tr('close', 'Close')),
       ),
     ],
   );

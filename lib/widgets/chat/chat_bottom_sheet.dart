@@ -14,6 +14,8 @@ import 'project_chat/project_chat_top_bar.dart';
 import 'status_pill.dart';
 import 'outbox/outbox_widgets.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 /// Bottom sheet chat interface for mobile devices
 class ChatBottomSheet extends StatefulWidget {
   final String title;
@@ -155,8 +157,14 @@ class _ChatBottomSheetState extends State<ChatBottomSheet> {
 
     final statusText = widget.statusLabel?.trim() ?? '';
     final showStatus = statusText.isNotEmpty;
-    final fastHint = 'Fast mode uses Claude engine';
-    final thinkHardHint = 'Think Hard mode uses Codex engine';
+    final fastHint = context.tr(
+      'project_chat_engine_fast_hint',
+      'Use Claude for quicker responses',
+    );
+    final thinkHardHint = context.tr(
+      'project_chat_engine_think_hard_hint',
+      'Use Codex for deeper reasoning',
+    );
     final bannerTitle = widget.bannerTitle?.trim() ?? '';
     final bannerMessage = widget.bannerMessage?.trim() ?? '';
     final showBanner = bannerTitle.isNotEmpty || bannerMessage.isNotEmpty;
@@ -231,7 +239,10 @@ class _ChatBottomSheetState extends State<ChatBottomSheet> {
                             ? null
                             : widget.onRefreshHistory,
                         iconSize: compactChrome ? 16 : 18,
-                        tooltip: 'Refresh history',
+                        tooltip: context.tr(
+                          'chat_menu_refresh_history',
+                          'Refresh History',
+                        ),
                         visualDensity: VisualDensity.compact,
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints.tightFor(
@@ -242,7 +253,9 @@ class _ChatBottomSheetState extends State<ChatBottomSheet> {
                 final titleRow = Row(
                   children: [
                     Text(
-                      widget.title,
+                      widget.title == 'Chat'
+                          ? context.tr('chat', 'Chat')
+                          : widget.title,
                       style:
                           (compactChrome
                                   ? theme.textTheme.labelLarge
@@ -260,7 +273,10 @@ class _ChatBottomSheetState extends State<ChatBottomSheet> {
                         icon: const Icon(Icons.open_in_full),
                         onPressed: widget.onOpenFullScreen,
                         iconSize: 18,
-                        tooltip: 'Full screen',
+                        tooltip: context.tr(
+                          'chat_open_full_screen',
+                          'Full screen',
+                        ),
                         visualDensity: VisualDensity.compact,
                       ),
                     ],
@@ -274,7 +290,7 @@ class _ChatBottomSheetState extends State<ChatBottomSheet> {
                         icon: const Icon(Icons.close),
                         onPressed: widget.onClose,
                         iconSize: 20,
-                        tooltip: 'Close',
+                        tooltip: context.tr('close', 'Close'),
                       ),
                     ],
                   ],
@@ -360,7 +376,9 @@ class _ChatBottomSheetState extends State<ChatBottomSheet> {
                           children: [
                             Flexible(
                               child: Text(
-                                widget.title,
+                                widget.title == 'Chat'
+                                    ? context.tr('chat', 'Chat')
+                                    : widget.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.labelLarge?.copyWith(
@@ -537,10 +555,16 @@ class _ChatBottomSheetState extends State<ChatBottomSheet> {
                 widget.isModelReady &&
                 !widget.isModelLoading,
             hintText: widget.isModelLoading
-                ? 'Model is loading…'
+                ? context.tr('chat_input_model_loading', 'Model is loading…')
                 : (widget.isModelReady
-                      ? 'Ask about this project…'
-                      : 'Model not ready'),
+                      ? context.tr(
+                          'chat_input_ask_project',
+                          'Ask about this project…',
+                        )
+                      : context.tr(
+                          'chat_input_model_not_ready',
+                          'Model not ready',
+                        )),
             controller: widget.inputController,
             focusNode: widget.inputFocusNode,
             onChanged: widget.onInputChanged,
@@ -599,7 +623,9 @@ class _ChatBottomSheetState extends State<ChatBottomSheet> {
                   ),
                   SizedBox(height: compact ? 8 : 12),
                   Text(
-                    compactChrome ? 'Start a run' : 'Ask',
+                    compactChrome
+                        ? context.tr('chat_empty_start_run', 'Start a run')
+                        : context.tr('chat_empty_ask', 'Ask'),
                     style:
                         (compactChrome
                                 ? theme.textTheme.titleMedium
@@ -609,8 +635,14 @@ class _ChatBottomSheetState extends State<ChatBottomSheet> {
                   const SizedBox(height: 6),
                   Text(
                     compactChrome
-                        ? 'Ask about the project, inspect files, or run a fix.'
-                        : 'Ask about the project or paste code.',
+                        ? context.tr(
+                            'chat_empty_start_run_subtitle',
+                            'Ask about the project, inspect files, or run a fix.',
+                          )
+                        : context.tr(
+                            'chat_empty_ask_subtitle',
+                            'Ask about the project or paste code.',
+                          ),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant.withValues(

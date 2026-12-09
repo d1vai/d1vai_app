@@ -8,6 +8,8 @@ import '../markdown_text.dart';
 import 'message_card_base.dart';
 import '../tools/tool_utils.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class ChatErrorCard extends StatelessWidget {
   final ErrorMessageContent content;
 
@@ -16,7 +18,10 @@ class ChatErrorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final title = content.code != null ? 'Error ${content.code}' : 'Error';
+    final errorLabel = context.tr('error', 'Error');
+    final title = content.code != null
+        ? '$errorLabel ${content.code}'
+        : errorLabel;
     final detailsText = content.details != null
         ? prettyJson(content.details)
         : null;
@@ -162,7 +167,7 @@ class ChatDeploymentCard extends StatelessWidget {
             icon: icon,
             iconColor: tint,
             title:
-                'Deployment${content.environment != null && content.environment!.isNotEmpty ? ' · ${content.environment}' : ''}',
+                '${context.tr('project_overview_stats_deployment', 'Deployment')}${content.environment != null && content.environment!.isNotEmpty ? ' · ${content.environment}' : ''}',
             trailing: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(

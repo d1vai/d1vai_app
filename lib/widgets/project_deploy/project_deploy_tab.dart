@@ -22,6 +22,8 @@ import '../skeleton.dart';
 import '../adaptive_modal.dart';
 import 'project_domains_tab.dart';
 
+import '../project_detail_labels.dart';
+
 String _t(BuildContext context, String key, String fallback) {
   final value = AppLocalizations.of(context)?.translate(key);
   if (value == null || value == key) return fallback;
@@ -237,7 +239,10 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
     SnackBarHelper.showSuccess(
       context,
       title: _t('copied', 'Copied'),
-      message: '$label copied',
+      message: _t(
+        'project_deploy_value_copied',
+        '{label} copied',
+      ).replaceAll('{label}', label),
     );
   }
 
@@ -768,7 +773,12 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                 (productionValues[decision.key] ?? '').trim().isEmpty,
           );
           return AlertDialog(
-            title: const Text('Release to production'),
+            title: Text(
+              _t(
+                'project_deploy_release_to_production',
+                'Release to production',
+              ),
+            ),
             content: SizedBox(
               width: 560,
               child: SingleChildScrollView(
@@ -778,8 +788,14 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                   children: [
                     Text(
                       preflight.firstRelease
-                          ? 'First release creates an isolated production database.'
-                          : 'This release reuses the isolated production database.',
+                          ? _t(
+                              'project_deploy_release_first_db',
+                              'First release creates an isolated production database.',
+                            )
+                          : _t(
+                              'project_deploy_release_reuse_db',
+                              'This release reuses the isolated production database.',
+                            ),
                     ),
                     const SizedBox(height: 12),
                     CheckboxListTile(
@@ -790,15 +806,26 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                               () => copyDevelopmentData = value == true,
                             )
                           : null,
-                      title: const Text('Copy development data'),
-                      subtitle: const Text(
-                        'Only for initial demos or setup. It cannot merge into an existing production database.',
+                      title: Text(
+                        _t(
+                          'project_deploy_copy_dev_data',
+                          'Copy development data',
+                        ),
+                      ),
+                      subtitle: Text(
+                        _t(
+                          'project_deploy_copy_dev_data_hint',
+                          'Only for initial demos or setup. It cannot merge into an existing production database.',
+                        ),
                       ),
                     ),
                     const Divider(),
-                    const Text(
-                      'Production variables',
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                    Text(
+                      _t(
+                        'project_deploy_production_variables',
+                        'Production variables',
+                      ),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     for (final variable in preflight.variables)
                       _releaseVariableControl(
@@ -814,8 +841,11 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                         onChanged: (value) => setDialogState(
                           () => confirmedReuse = value == true,
                         ),
-                        title: const Text(
-                          'I understand selected development credentials will be available to production.',
+                        title: Text(
+                          _t(
+                            'project_deploy_confirm_reuse_credentials',
+                            'I understand selected development credentials will be available to production.',
+                          ),
                         ),
                       ),
                   ],
@@ -864,7 +894,7 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                             );
                         }
                       },
-                child: const Text('Release'),
+                child: Text(_t('project_deploy_release_action', 'Release')),
               ),
             ],
           );
@@ -891,20 +921,37 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
               Expanded(child: Text(key, overflow: TextOverflow.ellipsis)),
               DropdownButton<String>(
                 value: current,
-                items: const [
+                items: [
                   DropdownMenuItem(
                     value: 'use_prod_existing',
-                    child: Text('Keep production'),
+                    child: Text(
+                      _t(
+                        'project_deploy_var_keep_production',
+                        'Keep production',
+                      ),
+                    ),
                   ),
                   DropdownMenuItem(
                     value: 'reuse_dev',
-                    child: Text('Reuse development'),
+                    child: Text(
+                      _t(
+                        'project_deploy_var_reuse_development',
+                        'Reuse development',
+                      ),
+                    ),
                   ),
                   DropdownMenuItem(
                     value: 'set_prod',
-                    child: Text('Set new value'),
+                    child: Text(
+                      _t('project_deploy_var_set_new', 'Set new value'),
+                    ),
                   ),
-                  DropdownMenuItem(value: 'omit', child: Text('Do not copy')),
+                  DropdownMenuItem(
+                    value: 'omit',
+                    child: Text(
+                      _t('project_deploy_var_do_not_copy', 'Do not copy'),
+                    ),
+                  ),
                 ],
                 onChanged: (value) {
                   if (value != null)
@@ -925,10 +972,13 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                 initialValue: productionValues[key] ?? '',
                 obscureText: variable['is_sensitive'] == true,
                 onChanged: (value) => productionValues[key] = value,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   isDense: true,
-                  border: OutlineInputBorder(),
-                  labelText: 'Production value',
+                  border: const OutlineInputBorder(),
+                  labelText: _t(
+                    'project_deploy_production_value',
+                    'Production value',
+                  ),
                 ),
               ),
             ),
@@ -954,8 +1004,11 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
     if (current.isSucceeded) {
       SnackBarHelper.showSuccess(
         context,
-        title: 'Production is ready',
-        message: 'Release completed successfully.',
+        title: _t('project_deploy_production_ready', 'Production is ready'),
+        message: _t(
+          'project_deploy_release_completed',
+          'Release completed successfully.',
+        ),
       );
       unawaited(
         AppAnalyticsService.instance.trackDeployProduction(widget.project.id),
@@ -966,8 +1019,10 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
     } else {
       SnackBarHelper.showError(
         context,
-        title: 'Release failed',
-        message: current.errorMessage ?? 'Release did not finish.',
+        title: _t('project_deploy_release_failed', 'Release failed'),
+        message:
+            current.errorMessage ??
+            _t('project_deploy_release_unfinished', 'Release did not finish.'),
       );
     }
   }
@@ -1019,7 +1074,10 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
       SnackBarHelper.showInfo(
         context,
         title: _t('project_deploy_merge_into_main', 'Merge branches'),
-        message: 'At least two branches are required before merging.',
+        message: _t(
+          'project_deploy_merge_need_two_branches',
+          'At least two branches are required before merging.',
+        ),
       );
       return;
     }
@@ -1040,7 +1098,10 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
         setDialog(() {
           checking = false;
           mergeable = false;
-          checkMsg = 'Source and target branches must be different.';
+          checkMsg = _t(
+            'project_deploy_merge_same_branch',
+            'Source and target branches must be different.',
+          );
         });
         return;
       }
@@ -1048,7 +1109,10 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
       setDialog(() {
         checking = true;
         mergeable = null;
-        checkMsg = 'Checking mergeability...';
+        checkMsg = _t(
+          'project_deploy_merge_checking',
+          'Checking mergeability...',
+        );
       });
 
       try {
@@ -1065,8 +1129,11 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
           checkMsg = message.isNotEmpty
               ? message
               : nextMergeable
-              ? 'No conflicts detected.'
-              : 'Conflicts detected.';
+              ? _t(
+                  'project_deploy_merge_no_conflicts',
+                  'No conflicts detected.',
+                )
+              : _t('project_deploy_merge_conflicts', 'Conflicts detected.');
         });
       } catch (e) {
         if (!mounted || currentRequest != requestSerial) return;
@@ -1148,7 +1215,13 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                     'project_deploy_branches_merged',
                     'Branches merged',
                   ),
-                  message: 'Merged $headBranch into $baseBranch',
+                  message:
+                      _t(
+                            'project_deploy_merged_into',
+                            'Merged {head} into {base}',
+                          )
+                          .replaceAll('{head}', headBranch)
+                          .replaceAll('{base}', baseBranch),
                 );
                 setState(() {
                   _activeTab = _DeployWorkspaceTab.releases;
@@ -1188,7 +1261,10 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Choose the source branch to merge and the target branch to receive the changes.',
+                      _t(
+                        'project_deploy_merge_choose_branches',
+                        'Choose the source branch to merge and the target branch to receive the changes.',
+                      ),
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: cs.onSurfaceVariant,
                         height: 1.35,
@@ -1200,9 +1276,12 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                         'head-$headBranch-${dialogBranches.length}',
                       ),
                       initialValue: headBranch,
-                      decoration: const InputDecoration(
-                        labelText: 'Source branch',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: _t(
+                          'project_deploy_source_branch',
+                          'Source branch',
+                        ),
+                        border: const OutlineInputBorder(),
                       ),
                       items: dialogBranches
                           .map(
@@ -1234,9 +1313,12 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                         'base-$baseBranch-${dialogBranches.length}',
                       ),
                       initialValue: baseBranch,
-                      decoration: const InputDecoration(
-                        labelText: 'Target branch',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: _t(
+                          'project_deploy_target_branch',
+                          'Target branch',
+                        ),
+                        border: const OutlineInputBorder(),
                       ),
                       items: dialogBranches
                           .map(
@@ -1291,7 +1373,10 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                           Expanded(
                             child: Text(
                               checkMsg.isEmpty
-                                  ? 'Select branches to check mergeability.'
+                                  ? _t(
+                                      'project_deploy_merge_select_branches',
+                                      'Select branches to check mergeability.',
+                                    )
                                   : checkMsg,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: statusColor,
@@ -1337,7 +1422,11 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.call_merge_rounded, size: 16),
-                  label: Text(merging ? 'Merging...' : 'Merge'),
+                  label: Text(
+                    merging
+                        ? _t('project_deploy_merging', 'Merging...')
+                        : _t('project_deploy_merge_action', 'Merge'),
+                  ),
                 ),
               ],
             );
@@ -1885,18 +1974,31 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                   pill(
                     Icons.fork_right_rounded,
                     devBranch,
-                    onTap: () =>
-                        unawaited(_copyToClipboard(devBranch, label: 'Branch')),
-                    tooltip: 'Copy workspace branch',
+                    onTap: () => unawaited(
+                      _copyToClipboard(
+                        devBranch,
+                        label: _t('project_overview_health_branch', 'Branch'),
+                      ),
+                    ),
+                    tooltip: _t(
+                      'project_deploy_copy_workspace_branch',
+                      'Copy workspace branch',
+                    ),
                   ),
                   pill(
                     Icons.outbox_rounded,
                     mainBranch,
                     tone: cs.tertiary,
                     onTap: () => unawaited(
-                      _copyToClipboard(mainBranch, label: 'Branch'),
+                      _copyToClipboard(
+                        mainBranch,
+                        label: _t('project_overview_health_branch', 'Branch'),
+                      ),
                     ),
-                    tooltip: 'Copy release branch',
+                    tooltip: _t(
+                      'project_deploy_copy_release_branch',
+                      'Copy release branch',
+                    ),
                   ),
                   if (prodUrl != null && prodUrl.isNotEmpty)
                     FilledButton.tonalIcon(
@@ -1952,9 +2054,15 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                   tone: cs.secondary,
                   onTap: () => unawaited(_openUrl(previewUrl)),
                   onLongPress: () => unawaited(
-                    _copyToClipboard(previewUrl, label: 'Preview URL'),
+                    _copyToClipboard(
+                      previewUrl,
+                      label: _t('project_deploy_preview_url', 'Preview URL'),
+                    ),
                   ),
-                  tooltip: 'Open preview, long press to copy URL',
+                  tooltip: _t(
+                    'project_deploy_open_preview_long_press',
+                    'Open preview, long press to copy URL',
+                  ),
                 ),
               if (prodUrl != null && prodUrl.isNotEmpty)
                 pill(
@@ -1963,17 +2071,34 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                   tone: cs.primary,
                   onTap: () => unawaited(_openUrl(prodUrl)),
                   onLongPress: () => unawaited(
-                    _copyToClipboard(prodUrl, label: 'Production URL'),
+                    _copyToClipboard(
+                      prodUrl,
+                      label: _t(
+                        'project_deploy_production_url',
+                        'Production URL',
+                      ),
+                    ),
                   ),
-                  tooltip: 'Open production, long press to copy URL',
+                  tooltip: _t(
+                    'project_deploy_open_production_long_press',
+                    'Open production, long press to copy URL',
+                  ),
                 ),
               pill(
                 Icons.history_toggle_off_rounded,
-                '${_timelineCommits.length} recent commits',
+                _timelineCommits.length == 1
+                    ? _t('project_deploy_recent_commits_one', '1 recent commit')
+                    : _t(
+                        'project_deploy_recent_commits_count',
+                        '{count} recent commits',
+                      ).replaceAll('{count}', '${_timelineCommits.length}'),
                 tone: cs.onSurfaceVariant,
                 onTap: () =>
                     setState(() => _activeTab = _DeployWorkspaceTab.timeline),
-                tooltip: 'Open commit timeline',
+                tooltip: _t(
+                  'project_deploy_open_commit_timeline',
+                  'Open commit timeline',
+                ),
               ),
             ],
           ),
@@ -1987,14 +2112,17 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Release workflow',
+          _t('project_deploy_release_workflow', 'Release workflow'),
           style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w800,
           ),
         ),
         const SizedBox(height: 6),
         Text(
-          'Review development commits, check branch promotion, and move safe changes to production.',
+          _t(
+            'project_deploy_release_workflow_subtitle',
+            'Review development commits, check branch promotion, and move safe changes to production.',
+          ),
           style: theme.textTheme.bodySmall?.copyWith(
             color: cs.onSurfaceVariant,
             height: 1.35,
@@ -2116,14 +2244,20 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Branch release controls',
+                        _t(
+                          'project_deploy_branch_controls',
+                          'Branch release controls',
+                        ),
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Inspect your working branch, choose any source/target pair, and run a safe merge check before releasing.',
+                        _t(
+                          'project_deploy_branch_controls_subtitle',
+                          'Inspect your working branch, choose any source/target pair, and run a safe merge check before releasing.',
+                        ),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: cs.onSurfaceVariant,
                           height: 1.35,
@@ -2137,14 +2271,20 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Branch release controls',
+                      _t(
+                        'project_deploy_branch_controls',
+                        'Branch release controls',
+                      ),
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Inspect your working branch, choose any source/target pair, and run a safe merge check before releasing.',
+                      _t(
+                        'project_deploy_branch_controls_subtitle',
+                        'Inspect your working branch, choose any source/target pair, and run a safe merge check before releasing.',
+                      ),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: cs.onSurfaceVariant,
                         height: 1.35,
@@ -2169,20 +2309,37 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
               children: [
                 branchTile(
                   icon: Icons.fork_right_rounded,
-                  label: 'Workspace branch',
+                  label: _t(
+                    'project_deploy_workspace_branch',
+                    'Workspace branch',
+                  ),
                   value: devBranch,
-                  onTap: () =>
-                      unawaited(_copyToClipboard(devBranch, label: 'Branch')),
-                  tooltip: 'Copy workspace branch',
+                  onTap: () => unawaited(
+                    _copyToClipboard(
+                      devBranch,
+                      label: _t('project_overview_health_branch', 'Branch'),
+                    ),
+                  ),
+                  tooltip: _t(
+                    'project_deploy_copy_workspace_branch',
+                    'Copy workspace branch',
+                  ),
                 ),
                 const SizedBox(height: 12),
                 branchTile(
                   icon: Icons.outbox_rounded,
-                  label: 'Release branch',
+                  label: _t('project_deploy_release_branch', 'Release branch'),
                   value: mainBranch,
-                  onTap: () =>
-                      unawaited(_copyToClipboard(mainBranch, label: 'Branch')),
-                  tooltip: 'Copy release branch',
+                  onTap: () => unawaited(
+                    _copyToClipboard(
+                      mainBranch,
+                      label: _t('project_overview_health_branch', 'Branch'),
+                    ),
+                  ),
+                  tooltip: _t(
+                    'project_deploy_copy_release_branch',
+                    'Copy release branch',
+                  ),
                 ),
               ],
             )
@@ -2191,20 +2348,37 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
               children: [
                 branchTile(
                   icon: Icons.fork_right_rounded,
-                  label: 'Workspace branch',
+                  label: _t(
+                    'project_deploy_workspace_branch',
+                    'Workspace branch',
+                  ),
                   value: devBranch,
-                  onTap: () =>
-                      unawaited(_copyToClipboard(devBranch, label: 'Branch')),
-                  tooltip: 'Copy workspace branch',
+                  onTap: () => unawaited(
+                    _copyToClipboard(
+                      devBranch,
+                      label: _t('project_overview_health_branch', 'Branch'),
+                    ),
+                  ),
+                  tooltip: _t(
+                    'project_deploy_copy_workspace_branch',
+                    'Copy workspace branch',
+                  ),
                 ),
                 const SizedBox(width: 12),
                 branchTile(
                   icon: Icons.outbox_rounded,
-                  label: 'Release branch',
+                  label: _t('project_deploy_release_branch', 'Release branch'),
                   value: mainBranch,
-                  onTap: () =>
-                      unawaited(_copyToClipboard(mainBranch, label: 'Branch')),
-                  tooltip: 'Copy release branch',
+                  onTap: () => unawaited(
+                    _copyToClipboard(
+                      mainBranch,
+                      label: _t('project_overview_health_branch', 'Branch'),
+                    ),
+                  ),
+                  tooltip: _t(
+                    'project_deploy_copy_release_branch',
+                    'Copy release branch',
+                  ),
                 ),
               ],
             ),
@@ -2598,9 +2772,15 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
               text: _selectedCommitDiff!.sha.substring(0, 7),
               monospace: true,
               onTap: () => unawaited(
-                _copyToClipboard(_selectedCommitDiff!.sha, label: 'Commit SHA'),
+                _copyToClipboard(
+                  _selectedCommitDiff!.sha,
+                  label: _t('project_deploy_commit_sha', 'Commit SHA'),
+                ),
               ),
-              tooltip: 'Copy full commit SHA',
+              tooltip: _t(
+                'project_deploy_copy_full_sha',
+                'Copy full commit SHA',
+              ),
             ),
             _DeployInlinePill(
               icon: Icons.add,
@@ -2612,7 +2792,15 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
             ),
             _DeployInlinePill(
               icon: Icons.article_outlined,
-              text: '${_selectedCommitDiff!.files.length} files',
+              text: _selectedCommitDiff!.files.length == 1
+                  ? _t('project_deploy_files_count_one', '1 file')
+                  : _t(
+                      'project_deploy_files_count',
+                      '{count} files',
+                    ).replaceAll(
+                      '{count}',
+                      '${_selectedCommitDiff!.files.length}',
+                    ),
             ),
           ],
         ),
@@ -2640,7 +2828,10 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                   borderRadius: BorderRadius.circular(999),
                   onTap: () => setState(() => _selectedDiffFileIndex = index),
                   onLongPress: () => unawaited(
-                    _copyToClipboard(file.filename, label: 'File path'),
+                    _copyToClipboard(
+                      file.filename,
+                      label: _t('project_deploy_file_path', 'File path'),
+                    ),
                   ),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -3305,7 +3496,7 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                     children: [
                       Expanded(
                         child: Text(
-                          '${deployment.environmentLabel} • ${deployment.statusLabel}',
+                          '${localizedDeploymentEnvironment(context, deployment)} • ${localizedDeploymentStatus(context, deployment)}',
                           style:
                               theme.textTheme.bodyMedium?.copyWith(
                                 fontWeight: FontWeight.w800,
@@ -3420,10 +3611,10 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
       MaterialPageRoute(
         builder: (_) => DeploymentLogScreen(
           vercelDeploymentId: id,
-          title: _t(
-            'project_deploy_logs_title',
-            '{env} logs',
-          ).replaceAll('{env}', deployment.environmentLabel),
+          title: _t('project_deploy_logs_title', '{env} logs').replaceAll(
+            '{env}',
+            localizedDeploymentEnvironment(context, deployment),
+          ),
         ),
       ),
     );
@@ -3456,14 +3647,17 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                     _t(
                       'project_deploy_environment_deployment',
                       '{env} deployment',
-                    ).replaceAll('{env}', deployment.environmentLabel),
+                    ).replaceAll(
+                      '{env}',
+                      localizedDeploymentEnvironment(context, deployment),
+                    ),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '${deployment.statusLabel} • ${deployment.id}',
+                    '${localizedDeploymentStatus(context, deployment)} • ${deployment.id}',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -3533,10 +3727,17 @@ class _ProjectDeployTabState extends State<ProjectDeployTab>
                             ? null
                             : () {
                                 Navigator.of(context).pop();
-                                final question = _t(
-                                  'project_deploy_ai_prompt_environment',
-                                  'Can you provide insights and recommendations about the {env} deployment, including performance optimization, troubleshooting, and best practices?',
-                                ).replaceAll('{env}', deployment.environmentLabel);
+                                final question =
+                                    _t(
+                                      'project_deploy_ai_prompt_environment',
+                                      'Can you provide insights and recommendations about the {env} deployment, including performance optimization, troubleshooting, and best practices?',
+                                    ).replaceAll(
+                                      '{env}',
+                                      localizedDeploymentEnvironment(
+                                        context,
+                                        deployment,
+                                      ),
+                                    );
                                 widget.onAskAi?.call(question);
                               },
                         icon: const Icon(Icons.smart_toy),

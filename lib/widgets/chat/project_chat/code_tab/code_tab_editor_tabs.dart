@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../file_type_visual.dart';
 import 'code_workbench_controller.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class CodeTabEditorTabs extends StatelessWidget {
   final List<CodeWorkbenchEditorState> editors;
   final String? activePath;
@@ -124,7 +126,7 @@ class CodeTabEditorTabs extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.only(right: 6),
                           child: Text(
-                            'Preview',
+                            context.tr('project_analytics_preview', 'Preview'),
                             style: TextStyle(
                               fontSize: compact ? 9.5 : 10,
                               color: theme.colorScheme.onSurface.withValues(

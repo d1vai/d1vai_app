@@ -297,7 +297,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
 
   String _modelLabelFor(String modelId) {
     final id = modelId.trim();
-    if (id.isEmpty) return 'Model';
+    if (id.isEmpty) return _l('project_chat_model_placeholder', 'Model');
     for (final model in _availableModels) {
       if (model.id.trim() == id) {
         return model.spokenLabel;
@@ -1729,8 +1729,8 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
   }
 
   void _appendCancelledNotice() {
-    const text = 'Request cancelled by user.';
     if (!mounted) return;
+    final text = _l('chat_request_cancelled', 'Request cancelled by user.');
     if (_chatMessages.isNotEmpty) {
       final last = _chatMessages.last;
       if (last.role == 'warning' &&
@@ -1746,7 +1746,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
         id: 'cancelled-${DateTime.now().millisecondsSinceEpoch}',
         role: 'warning',
         createdAt: DateTime.now(),
-        contents: const [TextMessageContent(text: text)],
+        contents: [TextMessageContent(text: text)],
       ),
       wsKey: 'cancelled_notice',
     );
@@ -1956,7 +1956,10 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
           _showErrorNotice(
             key: 'ws_proxy_remote_connect_failed',
             title: 'WebSocket',
-            message: 'Remote connect failed. Auto-connect is off.',
+            message: _l(
+              'project_chat_ws_remote_connect_failed',
+              'Remote connect failed. Auto-connect is off.',
+            ),
           );
         }
       }
@@ -2476,12 +2479,20 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
         final maxRetries = payloadMap['max_retries'];
         final retryText = retryCount is num
             ? (maxRetries is num
-                  ? 'Retry $retryCount/$maxRetries'
-                  : 'Retry $retryCount')
-            : 'Retrying deployment';
+                  ? _l(
+                          'project_chat_deploy_retry_progress',
+                          'Retry {count}/{max}',
+                        )
+                        .replaceAll('{count}', '$retryCount')
+                        .replaceAll('{max}', '$maxRetries')
+                  : _l(
+                      'project_chat_deploy_retry_count',
+                      'Retry {count}',
+                    ).replaceAll('{count}', '$retryCount'))
+            : _l('project_chat_deploy_retrying', 'Retrying deployment');
         _showErrorNotice(
           key: 'deployment_failed',
-          title: 'Deployment',
+          title: _l('project_overview_stats_deployment', 'Deployment'),
           message: retryText,
           cooldown: const Duration(seconds: 6),
         );
@@ -2505,9 +2516,14 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
       final lastError = payloadMap is Map ? payloadMap['last_error'] : null;
       _showErrorNotice(
         key: 'deployment_max_retries',
-        title: 'Deployment',
-        message: (lastError ?? 'Deployment did not complete successfully')
-            .toString(),
+        title: _l('project_overview_stats_deployment', 'Deployment'),
+        message:
+            (lastError ??
+                    _l(
+                      'project_chat_deploy_incomplete',
+                      'Deployment did not complete successfully',
+                    ))
+                .toString(),
         cooldown: const Duration(seconds: 8),
       );
     }
@@ -2579,7 +2595,10 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
                 'Redeploy failed',
             message: message.isNotEmpty
                 ? message
-                : 'Preview deployment did not complete successfully',
+                : _l(
+                    'chat_preview_deploy_incomplete',
+                    'Preview deployment did not complete successfully',
+                  ),
           );
           return;
         }
@@ -2602,8 +2621,10 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
                 context,
               )?.translate('redeploy_started_title') ??
               'Redeploy started',
-          message:
-              'Preview deployment is still building. Check back in a moment.',
+          message: _l(
+            'chat_preview_deploy_building',
+            'Preview deployment is still building. Check back in a moment.',
+          ),
           cooldown: const Duration(seconds: 30),
           duration: const Duration(seconds: 3),
         );
@@ -2656,8 +2677,14 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
             GitCommitMessageContent(
               projectId: widget.projectId,
               message: shortSha.isNotEmpty
-                  ? 'Preview branch synced for redeploy ($shortSha)'
-                  : 'Preview branch synced for redeploy',
+                  ? _l(
+                      'project_chat_preview_branch_synced_sha',
+                      'Preview branch synced for redeploy ({sha})',
+                    ).replaceAll('{sha}', shortSha)
+                  : _l(
+                      'project_chat_preview_branch_synced',
+                      'Preview branch synced for redeploy',
+                    ),
               files: const <String>[],
             ),
           ],
@@ -2853,7 +2880,10 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
       _showErrorNotice(
         key: 'ws_connect_failed',
         title: 'WebSocket',
-        message: 'Connect failed: $e',
+        message: _l(
+          'project_chat_ws_connect_failed',
+          'Connect failed: {error}',
+        ).replaceAll('{error}', '$e'),
         cooldown: const Duration(seconds: 12),
       );
     }
@@ -2889,7 +2919,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
       _showInfoNotice(
         key: 'ws_no_active_session',
         title: 'WebSocket',
-        message: 'No session to reconnect.',
+        message: _l('project_chat_ws_no_session', 'No session to reconnect.'),
       );
       return;
     }
@@ -2907,8 +2937,11 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
       if (!mounted) return;
       _showInfoNotice(
         key: 'model_not_ready_for_send',
-        title: 'Model',
-        message: 'Model is still loading.',
+        title: _l('project_chat_model_placeholder', 'Model'),
+        message: _l(
+          'project_chat_model_still_loading',
+          'Model is still loading.',
+        ),
         cooldown: const Duration(seconds: 4),
       );
       return;
@@ -2939,8 +2972,11 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
       }
       _showErrorNotice(
         key: 'send_message_failed',
-        title: 'Error',
-        message: 'Send failed: ${humanizeError(e)}',
+        title: _l('error', 'Error'),
+        message: _l(
+          'project_chat_send_failed',
+          'Send failed: {error}',
+        ).replaceAll('{error}', humanizeError(e)),
       );
     }
   }
@@ -3063,8 +3099,11 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
       }
       _showErrorNotice(
         key: 'retry_message_failed',
-        title: 'Retry',
-        message: 'Retry failed: ${humanizeError(e)}',
+        title: _l('retry', 'Retry'),
+        message: _l(
+          'project_chat_retry_failed',
+          'Retry failed: {error}',
+        ).replaceAll('{error}', humanizeError(e)),
       );
     }
   }

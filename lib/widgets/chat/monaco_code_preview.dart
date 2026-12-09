@@ -8,6 +8,8 @@ import '../../providers/editor_preferences_provider.dart';
 import 'project_chat/code_tab/app_code_editor_controller.dart';
 import 'project_chat/code_tab/code_editor_theme_presets.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 Future<bool> _tryDefineTheme(
   monaco.MonacoController controller,
   String themeId,
@@ -253,7 +255,7 @@ class _MonacoCodePreviewState extends State<MonacoCodePreview> {
     if (_error != null) {
       return Center(
         child: Text(
-          'Monaco preview unavailable.\n$_error',
+          '${context.tr('chat_code_preview_unavailable', 'Code preview unavailable.')}\n$_error',
           textAlign: TextAlign.center,
         ),
       );

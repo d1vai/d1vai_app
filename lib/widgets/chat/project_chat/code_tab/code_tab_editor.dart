@@ -8,6 +8,8 @@ import '../../../../providers/editor_preferences_provider.dart';
 import 'app_code_editor_controller.dart';
 import 'code_editor_theme_presets.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class CodeTabEditor extends StatefulWidget {
   final AppCodeEditorController controller;
   final String originalText;
@@ -92,7 +94,12 @@ class _CodeTabEditorState extends State<CodeTabEditor> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      dirty ? 'Unsaved changes' : 'Editing',
+                      dirty
+                          ? context.tr(
+                              'code_tab_unsaved_changes',
+                              'Unsaved changes',
+                            )
+                          : context.tr('code_tab_editing', 'Editing'),
                       style: TextStyle(
                         fontSize: widget.compact ? 11 : 11.5,
                         color: (root.color ?? colorScheme.onSurface).withValues(
@@ -110,7 +117,7 @@ class _CodeTabEditorState extends State<CodeTabEditor> {
                       ),
                     ),
                     onPressed: widget.onCancel,
-                    child: const Text('Revert'),
+                    child: Text(context.tr('code_tab_revert', 'Revert')),
                   ),
                 ],
               ),
@@ -148,7 +155,15 @@ class _CodeTabEditorState extends State<CodeTabEditor> {
                           child: Row(
                             children: [
                               Text(
-                                dirty ? 'LOCAL CHANGES' : 'EDITOR',
+                                dirty
+                                    ? context.tr(
+                                        'code_tab_status_local_changes',
+                                        'LOCAL CHANGES',
+                                      )
+                                    : context.tr(
+                                        'code_tab_status_editor',
+                                        'EDITOR',
+                                      ),
                                 style: TextStyle(
                                   fontSize: widget.compact ? 10 : 10.5,
                                   fontWeight: FontWeight.w700,
@@ -158,7 +173,16 @@ class _CodeTabEditorState extends State<CodeTabEditor> {
                               ),
                               const SizedBox(width: 12),
                               Text(
-                                'Ln ${stats.cursorLine}, Col ${stats.cursorColumn}',
+                                context
+                                    .tr(
+                                      'code_tab_status_cursor',
+                                      'Ln {line}, Col {column}',
+                                    )
+                                    .replaceAll('{line}', '${stats.cursorLine}')
+                                    .replaceAll(
+                                      '{column}',
+                                      '${stats.cursorColumn}',
+                                    ),
                                 style: TextStyle(
                                   fontSize: widget.compact ? 10 : 10.5,
                                   color: preset.activeLineNumberColor
@@ -180,7 +204,15 @@ class _CodeTabEditorState extends State<CodeTabEditor> {
                               ),
                               const SizedBox(width: 12),
                               Text(
-                                'Spaces: ${widget.controller.tabSize}',
+                                context
+                                    .tr(
+                                      'code_tab_status_spaces',
+                                      'Spaces: {count}',
+                                    )
+                                    .replaceAll(
+                                      '{count}',
+                                      '${widget.controller.tabSize}',
+                                    ),
                                 style: TextStyle(
                                   fontSize: widget.compact ? 10 : 10.5,
                                   color: preset.activeLineNumberColor
@@ -192,14 +224,28 @@ class _CodeTabEditorState extends State<CodeTabEditor> {
                               const SizedBox(width: 12),
                               _StatusAction(
                                 label: widget.wrapEnabled
-                                    ? 'Wrap On'
-                                    : 'Wrap Off',
+                                    ? context.tr(
+                                        'code_tab_status_wrap_on',
+                                        'Wrap On',
+                                      )
+                                    : context.tr(
+                                        'code_tab_status_wrap_off',
+                                        'Wrap Off',
+                                      ),
                                 onTap: widget.onToggleWrap ?? () {},
                               ),
                               if (stats.selectionLength > 0) ...[
                                 const SizedBox(width: 12),
                                 Text(
-                                  'Sel ${stats.selectionLength}',
+                                  context
+                                      .tr(
+                                        'code_tab_status_selection',
+                                        'Sel {count}',
+                                      )
+                                      .replaceAll(
+                                        '{count}',
+                                        '${stats.selectionLength}',
+                                      ),
                                   style: TextStyle(
                                     fontSize: widget.compact ? 10 : 10.5,
                                     color: preset.activeLineNumberColor
@@ -225,26 +271,38 @@ class _CodeTabEditorState extends State<CodeTabEditor> {
                               if (widget.controller.supportsFoldAll) ...[
                                 const SizedBox(width: 12),
                                 _StatusAction(
-                                  label: 'Fold All',
+                                  label: context.tr(
+                                    'project_chat_fold_all',
+                                    'Fold all',
+                                  ),
                                   onTap: widget.controller.foldAll,
                                 ),
                                 const SizedBox(width: 8),
                                 _StatusAction(
-                                  label: 'Unfold All',
+                                  label: context.tr(
+                                    'project_chat_unfold_all',
+                                    'Unfold all',
+                                  ),
                                   onTap: widget.controller.unfoldAll,
                                 ),
                               ],
                               if (widget.controller.supportsFoldImports) ...[
                                 const SizedBox(width: 8),
                                 _StatusAction(
-                                  label: 'Fold Imports',
+                                  label: context.tr(
+                                    'project_chat_fold_imports',
+                                    'Fold imports',
+                                  ),
                                   onTap: widget.controller.foldImports,
                                 ),
                               ],
                               if (widget.controller.supportsFoldHeader) ...[
                                 const SizedBox(width: 8),
                                 _StatusAction(
-                                  label: 'Fold Header',
+                                  label: context.tr(
+                                    'project_chat_fold_header',
+                                    'Fold header',
+                                  ),
                                   onTap: widget.controller.foldHeader,
                                 ),
                               ],

@@ -7,6 +7,8 @@ import '../tools/tool_utils.dart';
 import 'message_card_base.dart';
 import '../../../utils/project_file_links.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class ChatResultCard extends StatelessWidget {
   final dynamic payload;
   final ValueChanged<ProjectFileLinkTarget>? onProjectFileTap;
@@ -75,7 +77,9 @@ class ChatResultCard extends StatelessWidget {
         _int(usage['completion_tokens']);
 
     final tint = isError ? theme.colorScheme.error : chatSuccessTint(theme);
-    final title = isError ? 'Error' : 'Result';
+    final title = isError
+        ? context.tr('error', 'Error')
+        : context.tr('chat_card_result', 'Result');
     final icon = isError ? Icons.cancel : Icons.check_rounded;
     final tokenLabel = (inputTokens != null || outputTokens != null)
         ? '${inputTokens != null ? '↑${_formatCount(inputTokens)}' : ''}${inputTokens != null && outputTokens != null ? '  ' : ''}${outputTokens != null ? '↓${_formatCount(outputTokens)}' : ''}'
@@ -108,7 +112,9 @@ class ChatResultCard extends StatelessWidget {
             constraints: const BoxConstraints(maxHeight: 224),
             child: SingleChildScrollView(
               child: _PlainSelectableBody(
-                text: resultText.isNotEmpty ? resultText : 'Done',
+                text: resultText.isNotEmpty
+                    ? resultText
+                    : context.tr('chat_status_done', 'Done'),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.92),
                   fontSize: 13,
@@ -212,7 +218,9 @@ class ChatRawCard extends StatelessWidget {
           ChatCardHeader(
             icon: Icons.data_object,
             iconColor: theme.colorScheme.onSurfaceVariant,
-            title: typeLabel != null ? 'Raw · $typeLabel' : 'Raw',
+            title: typeLabel != null
+                ? '${context.tr('chat_card_raw', 'Raw')} · $typeLabel'
+                : context.tr('chat_card_raw', 'Raw'),
           ),
           const SizedBox(height: 8),
           _SelectableBody(
