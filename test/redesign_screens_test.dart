@@ -239,7 +239,8 @@ void main() {
       // basic / standard / performance containers with 5 / 15 / 50 GiB.
       expect(find.text('Up to 10 projects'), findsOneWidget);
       expect(find.text('Up to 200 projects'), findsOneWidget);
-      expect(find.text('Up to 2000 projects'), findsOneWidget);
+      // Grouped with the locale's separator.
+      expect(find.text('Up to 2,000 projects'), findsOneWidget);
       expect(
         find.text('3 h / month of cloud workspace & agent'),
         findsOneWidget,

@@ -21,6 +21,16 @@ class PlanFormat {
     return rounded.toStringAsFixed(1);
   }
 
+  /// Whole number with the locale's grouping: 2000 -> "2,000" in English.
+  static String count(BuildContext context, int value) {
+    try {
+      final tag = Localizations.localeOf(context).toLanguageTag();
+      return NumberFormat.decimalPattern(tag).format(value);
+    } catch (_) {
+      return NumberFormat.decimalPattern('en').format(value);
+    }
+  }
+
   static String money(int cents) {
     final dollars = cents / 100.0;
     if (cents % 100 == 0) return '\$${dollars.toStringAsFixed(0)}';
