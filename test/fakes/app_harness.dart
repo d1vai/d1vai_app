@@ -14,6 +14,7 @@ import 'package:d1vai_app/providers/organization_provider.dart';
 import 'package:d1vai_app/providers/profile_provider.dart';
 import 'package:d1vai_app/providers/project_provider.dart';
 import 'package:d1vai_app/providers/theme_provider.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -50,11 +51,17 @@ Future<HarnessHandles> pumpHarness(
   bool realShadows = false,
   bool membershipLoading = false,
   bool projectsLoading = false,
+  TargetPlatform? platform,
+  Map<String, Object> preferences = const {},
+  bool pushed = false,
 }) async {
+  // The test host is a desktop. [disposeHarness] clears the override again,
+  // which the framework requires before a test ends.
+  if (platform != null) debugDefaultTargetPlatformOverride = platform;
   // Tests paint shadows as solid outlines unless told otherwise;
   // [captureHarness] restores the default.
   if (realShadows) debugDisableShadows = false;
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues(preferences);
   tester.view.physicalSize = size * pixelRatio;
   tester.view.devicePixelRatio = pixelRatio;
   addTearDown(tester.view.resetPhysicalSize);
@@ -109,7 +116,18 @@ Future<HarnessHandles> pumpHarness(
           themeAnimationDuration: Duration.zero,
           theme: AppTheme.light(locale),
           darkTheme: AppTheme.dark(locale),
-          home: child,
+          // [pushed] shows the screen the way the router does: on top of
+          // another page, so its app bar has a back button.
+          home: pushed ? null : child,
+          onGenerateRoute: pushed
+              ? (_) => MaterialPageRoute<void>(builder: (_) => const Scaffold())
+              : null,
+          onGenerateInitialRoutes: pushed
+              ? (_) => [
+                  MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+                  MaterialPageRoute<void>(builder: (_) => child),
+                ]
+              : null,
         ),
       ),
     ),
@@ -127,6 +145,7 @@ Future<HarnessHandles> pumpHarness(
 Future<void> disposeHarness(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump(const Duration(seconds: 30));
+  debugDefaultTargetPlatformOverride = null;
 }
 
 /// Writes what is currently on screen to [path] as a PNG.

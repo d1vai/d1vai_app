@@ -40,17 +40,21 @@ class ProjectOverviewRecentDeploymentsCard extends StatelessWidget {
                 color: colorScheme.primary,
               ),
               const SizedBox(width: 8),
-              Text(
-                _t(
-                  context,
-                  'project_overview_recent_deployments_title',
-                  'Recent deployments',
-                ),
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w900,
+              Expanded(
+                child: Text(
+                  _t(
+                    context,
+                    'project_overview_recent_deployments_title',
+                    'Recent deployments',
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
@@ -174,7 +178,7 @@ class ProjectOverviewRecentDeploymentsCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         summary,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w700,

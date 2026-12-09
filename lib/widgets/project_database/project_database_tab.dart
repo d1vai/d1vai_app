@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../segment_label.dart';
 import '../../models/database_table.dart';
 import '../../models/project.dart';
 import '../../models/production_workflows.dart';
@@ -1015,6 +1016,7 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
 
   Widget _buildDatabaseTopBar(ThemeData theme) {
     final selected = _selectedBranch.trim();
+    final segmentIcons = segmentIconsFit(context, segments: 3);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Column(
@@ -1023,21 +1025,32 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
             children: [
               Expanded(
                 child: SegmentedButton<_DbPrimaryTab>(
+                  showSelectedIcon: segmentIcons,
                   segments: [
                     ButtonSegment(
                       value: _DbPrimaryTab.schema,
-                      icon: Icon(Icons.account_tree_outlined),
-                      label: Text(_t('project_database_tab_schema', 'Schema')),
+                      icon: segmentIcons
+                          ? const Icon(Icons.account_tree_outlined)
+                          : null,
+                      label: SegmentLabel(
+                        _t('project_database_tab_schema', 'Schema'),
+                      ),
                     ),
                     ButtonSegment(
                       value: _DbPrimaryTab.data,
-                      icon: Icon(Icons.table_view_outlined),
-                      label: Text(_t('project_database_tab_data', 'Data')),
+                      icon: segmentIcons
+                          ? const Icon(Icons.table_view_outlined)
+                          : null,
+                      label: SegmentLabel(
+                        _t('project_database_tab_data', 'Data'),
+                      ),
                     ),
                     ButtonSegment(
                       value: _DbPrimaryTab.migration,
-                      icon: Icon(Icons.history_toggle_off),
-                      label: Text(
+                      icon: segmentIcons
+                          ? const Icon(Icons.history_toggle_off)
+                          : null,
+                      label: SegmentLabel(
                         _t('project_database_tab_migration', 'Migration'),
                       ),
                     ),
@@ -1057,14 +1070,15 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
                   segments: [
                     const ButtonSegment(
                       value: DbEnvironment.dev,
-                      label: Text('Development'),
+                      label: SegmentLabel('Development'),
                     ),
                     ButtonSegment(
                       value: DbEnvironment.prod,
                       enabled: _productionStatus?.canOpen ?? false,
-                      label: Text('Production'),
+                      label: const SegmentLabel('Production'),
                     ),
                   ],
+                  showSelectedIcon: segmentIconsFit(context, segments: 2),
                   selected: {_environment},
                   onSelectionChanged: (values) =>
                       unawaited(_handleEnvironmentChanged(values.first)),
@@ -1084,16 +1098,22 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
                     ),
                   ),
                 ),
-              if (_environment == DbEnvironment.dev &&
-                  _productionStatus?.isReady == true) ...[
-                const SizedBox(width: 8),
-                OutlinedButton(
+            ],
+          ),
+          // On its own line: beside the environment switch it squeezed the
+          // switch down to one letter per line on phones.
+          if (_environment == DbEnvironment.dev &&
+              _productionStatus?.isReady == true)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: OutlinedButton(
                   onPressed: _openPromotionDialog,
                   child: const Text('Migrate to production'),
                 ),
-              ],
-            ],
-          ),
+              ),
+            ),
           if (_environment == DbEnvironment.prod &&
               _productionStatus?.isLegacyShared == true)
             const Padding(
@@ -1183,21 +1203,32 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
           child: SegmentedButton<_DbViewMode>(
+            showSelectedIcon: segmentIconsFit(context, segments: 3),
             segments: [
               ButtonSegment(
                 value: _DbViewMode.tables,
-                icon: Icon(Icons.table_chart),
-                label: Text(_t('project_database_view_tables', 'Tables')),
+                icon: segmentIconsFit(context, segments: 3)
+                    ? const Icon(Icons.table_chart)
+                    : null,
+                label: SegmentLabel(
+                  _t('project_database_view_tables', 'Tables'),
+                ),
               ),
               ButtonSegment(
                 value: _DbViewMode.relations,
-                icon: Icon(Icons.account_tree),
-                label: Text(_t('project_database_view_relations', 'Relations')),
+                icon: segmentIconsFit(context, segments: 3)
+                    ? const Icon(Icons.account_tree)
+                    : null,
+                label: SegmentLabel(
+                  _t('project_database_view_relations', 'Relations'),
+                ),
               ),
               ButtonSegment(
                 value: _DbViewMode.graph,
-                icon: Icon(Icons.hub),
-                label: Text(_t('project_database_view_graph', 'Graph')),
+                icon: segmentIconsFit(context, segments: 3)
+                    ? const Icon(Icons.hub)
+                    : null,
+                label: SegmentLabel(_t('project_database_view_graph', 'Graph')),
               ),
             ],
             selected: <_DbViewMode>{_viewMode},

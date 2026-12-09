@@ -112,8 +112,8 @@ class _ProjectAnalyticsTabState extends State<ProjectAnalyticsTab>
     final theme = Theme.of(context);
     return TextButton.styleFrom(
       minimumSize: const Size(0, 30),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+      tapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: const VisualDensity(horizontal: -2),
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
       textStyle: theme.textTheme.labelLarge?.copyWith(
@@ -127,8 +127,8 @@ class _ProjectAnalyticsTabState extends State<ProjectAnalyticsTab>
     final cs = theme.colorScheme;
     return OutlinedButton.styleFrom(
       minimumSize: const Size(0, 34),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+      tapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: const VisualDensity(horizontal: -2),
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
       side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.42)),
@@ -142,8 +142,8 @@ class _ProjectAnalyticsTabState extends State<ProjectAnalyticsTab>
     final theme = Theme.of(context);
     return FilledButton.styleFrom(
       minimumSize: const Size(0, 34),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+      tapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: const VisualDensity(horizontal: -2),
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
       textStyle: theme.textTheme.labelLarge?.copyWith(
@@ -166,7 +166,7 @@ class _ProjectAnalyticsTabState extends State<ProjectAnalyticsTab>
       showCheckmark: false,
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 0),
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+      visualDensity: const VisualDensity(horizontal: -2),
       backgroundColor: cs.surfaceContainerLow,
       selectedColor: cs.primary.withValues(alpha: 0.12),
       side: BorderSide(
@@ -196,7 +196,7 @@ class _ProjectAnalyticsTabState extends State<ProjectAnalyticsTab>
       showCheckmark: false,
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 0),
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+      visualDensity: const VisualDensity(horizontal: -2),
       backgroundColor: cs.surfaceContainerLow,
       selectedColor: cs.primary.withValues(alpha: 0.12),
       side: BorderSide(
@@ -1097,109 +1097,124 @@ class _ProjectAnalyticsTabState extends State<ProjectAnalyticsTab>
   Widget _buildEnabledTabsView() {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-          child: _buildAnalyticsWorkspaceHeader(),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-          child: _buildAnalyticsSummaryStrip(),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: Color.alphaBlend(
-                cs.surfaceContainerLow.withValues(alpha: 0.72),
-                cs.surface,
-              ),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: cs.outlineVariant.withValues(alpha: 0.28),
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        children: [
+          // The header and summary can be taller than a small phone with
+          // large text. They take at most 60% of the height and scroll inside
+          // it, so the selected tab always keeps room below.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.6),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                    child: _buildAnalyticsWorkspaceHeader(),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                    child: _buildAnalyticsSummaryStrip(),
+                  ),
+                ],
               ),
             ),
-            child: TabBar(
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: Color.alphaBlend(
+                  cs.surfaceContainerLow.withValues(alpha: 0.72),
+                  cs.surface,
+                ),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: cs.outlineVariant.withValues(alpha: 0.28),
+                ),
+              ),
+              child: TabBar(
+                controller: _analyticsTabController,
+                isScrollable: true,
+                dividerColor: Colors.transparent,
+                indicatorSize: TabBarIndicatorSize.tab,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 10),
+                labelStyle: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+                unselectedLabelStyle: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                ),
+                labelColor: cs.primary,
+                unselectedLabelColor: cs.onSurfaceVariant,
+                overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+                splashBorderRadius: BorderRadius.circular(12),
+                indicator: BoxDecoration(
+                  color: cs.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: cs.primary.withValues(alpha: 0.18)),
+                ),
+                tabs: [
+                  Tab(text: _t('project_analytics_tab_data', 'Data')),
+                  Tab(text: _t('project_analytics_tab_events', 'Events')),
+                  Tab(text: _t('project_analytics_tab_sessions', 'Sessions')),
+                  Tab(text: _t('project_analytics_tab_realtime', 'Realtime')),
+                  Tab(text: _t('project_analytics_tab_compare', 'Compare')),
+                  Tab(text: _t('project_analytics_tab_reports', 'Reports')),
+                  Tab(text: _t('project_analytics_tab_setting', 'Setting')),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: TabBarView(
               controller: _analyticsTabController,
-              isScrollable: true,
-              dividerColor: Colors.transparent,
-              indicatorSize: TabBarIndicatorSize.tab,
-              labelPadding: const EdgeInsets.symmetric(horizontal: 10),
-              labelStyle: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                fontSize: 12,
-              ),
-              unselectedLabelStyle: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w600,
-                fontSize: 12,
-              ),
-              labelColor: cs.primary,
-              unselectedLabelColor: cs.onSurfaceVariant,
-              overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-              splashBorderRadius: BorderRadius.circular(12),
-              indicator: BoxDecoration(
-                color: cs.primary.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(9),
-                border: Border.all(color: cs.primary.withValues(alpha: 0.18)),
-              ),
-              tabs: [
-                Tab(text: _t('project_analytics_tab_data', 'Data')),
-                Tab(text: _t('project_analytics_tab_events', 'Events')),
-                Tab(text: _t('project_analytics_tab_sessions', 'Sessions')),
-                Tab(text: _t('project_analytics_tab_realtime', 'Realtime')),
-                Tab(text: _t('project_analytics_tab_compare', 'Compare')),
-                Tab(text: _t('project_analytics_tab_reports', 'Reports')),
-                Tab(text: _t('project_analytics_tab_setting', 'Setting')),
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                _analyticsTabIndex == 0
+                    ? _buildDataTabView()
+                    : _inactiveTabPlaceholder(
+                        _t('project_analytics_tab_data', 'Data'),
+                      ),
+                _analyticsTabIndex == 1
+                    ? _buildEventsTabView()
+                    : _inactiveTabPlaceholder(
+                        _t('project_analytics_tab_events', 'Events'),
+                      ),
+                _analyticsTabIndex == 2
+                    ? _buildSessionsTabView()
+                    : _inactiveTabPlaceholder(
+                        _t('project_analytics_tab_sessions', 'Sessions'),
+                      ),
+                _analyticsTabIndex == 3
+                    ? _buildRealtimeTabView()
+                    : _inactiveTabPlaceholder(
+                        _t('project_analytics_tab_realtime', 'Realtime'),
+                      ),
+                _analyticsTabIndex == 4
+                    ? _buildCompareTabView()
+                    : _inactiveTabPlaceholder(
+                        _t('project_analytics_tab_compare', 'Compare'),
+                      ),
+                _analyticsTabIndex == 5
+                    ? _buildReportsTabView()
+                    : _inactiveTabPlaceholder(
+                        _t('project_analytics_tab_reports', 'Reports'),
+                      ),
+                _analyticsTabIndex == 6
+                    ? _buildSettingsTabView()
+                    : _inactiveTabPlaceholder(
+                        _t('project_analytics_tab_setting', 'Setting'),
+                      ),
               ],
             ),
           ),
-        ),
-        Expanded(
-          child: TabBarView(
-            controller: _analyticsTabController,
-            physics: const NeverScrollableScrollPhysics(),
-            children: [
-              _analyticsTabIndex == 0
-                  ? _buildDataTabView()
-                  : _inactiveTabPlaceholder(
-                      _t('project_analytics_tab_data', 'Data'),
-                    ),
-              _analyticsTabIndex == 1
-                  ? _buildEventsTabView()
-                  : _inactiveTabPlaceholder(
-                      _t('project_analytics_tab_events', 'Events'),
-                    ),
-              _analyticsTabIndex == 2
-                  ? _buildSessionsTabView()
-                  : _inactiveTabPlaceholder(
-                      _t('project_analytics_tab_sessions', 'Sessions'),
-                    ),
-              _analyticsTabIndex == 3
-                  ? _buildRealtimeTabView()
-                  : _inactiveTabPlaceholder(
-                      _t('project_analytics_tab_realtime', 'Realtime'),
-                    ),
-              _analyticsTabIndex == 4
-                  ? _buildCompareTabView()
-                  : _inactiveTabPlaceholder(
-                      _t('project_analytics_tab_compare', 'Compare'),
-                    ),
-              _analyticsTabIndex == 5
-                  ? _buildReportsTabView()
-                  : _inactiveTabPlaceholder(
-                      _t('project_analytics_tab_reports', 'Reports'),
-                    ),
-              _analyticsTabIndex == 6
-                  ? _buildSettingsTabView()
-                  : _inactiveTabPlaceholder(
-                      _t('project_analytics_tab_setting', 'Setting'),
-                    ),
-            ],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -1227,11 +1242,15 @@ class _ProjectAnalyticsTabState extends State<ProjectAnalyticsTab>
           children: [
             Icon(icon, size: 14, color: color),
             const SizedBox(width: 6),
-            Text(
-              text,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: color,
-                fontWeight: FontWeight.w700,
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],
@@ -1253,62 +1272,51 @@ class _ProjectAnalyticsTabState extends State<ProjectAnalyticsTab>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          // Stacked: in a row the three buttons took the whole width of a
+          // phone and left the title one letter per line.
+          Text(
+            'Analytics workspace',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Track traffic, compare recent windows, and jump from overview metrics into the exact slice you want to inspect.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: cs.onSurfaceVariant,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Analytics workspace',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Track traffic, compare recent windows, and jump from overview metrics into the exact slice you want to inspect.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                        height: 1.35,
-                      ),
-                    ),
-                  ],
+              OutlinedButton.icon(
+                onPressed: _sharingAccess ? null : _shareAnalyticsAccess,
+                style: _denseOutlinedButtonStyle(context),
+                icon: const Icon(Icons.share_outlined, size: 16),
+                label: Text(
+                  _t('project_analytics_share_access', 'Share Access'),
                 ),
               ),
-              const SizedBox(width: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.end,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: _sharingAccess ? null : _shareAnalyticsAccess,
-                    style: _denseOutlinedButtonStyle(context),
-                    icon: const Icon(Icons.share_outlined, size: 16),
-                    label: Text(
-                      _t('project_analytics_share_access', 'Share Access'),
-                    ),
+              OutlinedButton.icon(
+                onPressed: _copyTrackingCode,
+                style: _denseOutlinedButtonStyle(context),
+                icon: const Icon(Icons.copy_all_outlined, size: 16),
+                label: Text(
+                  _t(
+                    'project_analytics_copy_tracking_code',
+                    'Copy Tracking Code',
                   ),
-                  OutlinedButton.icon(
-                    onPressed: _copyTrackingCode,
-                    style: _denseOutlinedButtonStyle(context),
-                    icon: const Icon(Icons.copy_all_outlined, size: 16),
-                    label: Text(
-                      _t(
-                        'project_analytics_copy_tracking_code',
-                        'Copy Tracking Code',
-                      ),
-                    ),
-                  ),
-                  FilledButton.icon(
-                    onPressed: _isLoading ? null : _loadAnalytics,
-                    style: _denseFilledButtonStyle(context),
-                    icon: const Icon(Icons.refresh_rounded, size: 16),
-                    label: Text(_t('refresh', 'Refresh')),
-                  ),
-                ],
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: _isLoading ? null : _loadAnalytics,
+                style: _denseFilledButtonStyle(context),
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: Text(_t('refresh', 'Refresh')),
               ),
             ],
           ),
@@ -1464,11 +1472,8 @@ class _ProjectAnalyticsTabState extends State<ProjectAnalyticsTab>
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   minimumSize: const Size(0, 36),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  visualDensity: const VisualDensity(
-                    horizontal: -2,
-                    vertical: -2,
-                  ),
+                  tapTargetSize: MaterialTapTargetSize.padded,
+                  visualDensity: const VisualDensity(horizontal: -2),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 10,
@@ -3466,11 +3471,15 @@ class _AnalyticsMetricCard extends StatelessWidget {
             const SizedBox(height: 10),
             Row(
               children: [
-                Text(
-                  actionLabel!,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: cs.primary,
-                    fontWeight: FontWeight.w700,
+                Flexible(
+                  child: Text(
+                    actionLabel!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: cs.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 4),
