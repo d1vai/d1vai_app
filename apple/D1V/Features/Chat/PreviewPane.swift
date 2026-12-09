@@ -202,6 +202,7 @@ struct PreviewPane: View {
                 page.reload()
             } label: {
                 Label("Reload", systemImage: "arrow.clockwise")
+                    .expandedHitArea(10)
             }
             .keyboardShortcut("r", modifiers: .command)
 
@@ -221,6 +222,7 @@ struct PreviewPane: View {
                 }
             } label: {
                 Label("More", systemImage: "ellipsis.circle")
+                    .expandedHitArea(10)
             }
             .menuIndicator(.hidden)
             .fixedSize()

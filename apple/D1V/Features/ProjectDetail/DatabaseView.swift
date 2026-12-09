@@ -371,6 +371,7 @@ struct DatabaseTableView: View {
                 offset = max(0, offset - DatabaseTableView.pageSize)
             } label: {
                 Label("Previous Page", systemImage: "chevron.backward")
+                    .expandedHitArea(12)
             }
             .disabled(offset == 0 || loader.isRefreshing)
             Spacer()
@@ -389,6 +390,7 @@ struct DatabaseTableView: View {
                 offset += DatabaseTableView.pageSize
             } label: {
                 Label("Next Page", systemImage: "chevron.forward")
+                    .expandedHitArea(12)
             }
             .disabled(count < DatabaseTableView.pageSize || loader.isRefreshing)
         }
