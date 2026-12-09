@@ -3545,22 +3545,6 @@
         }
       }
     },
-    "Custom domains, no D1V badge" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Custom domains, no D1V badge"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自定义域名，去除 D1V 标识"
-          }
-        }
-      }
-    },
     "Customers" : {
       "localizations" : {
         "en" : {
@@ -8517,22 +8501,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "主要"
-          }
-        }
-      }
-    },
-    "Priority support" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Priority support"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "优先支持"
           }
         }
       }
