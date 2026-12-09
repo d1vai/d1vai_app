@@ -33,4 +33,11 @@ public enum DateParsing {
         }
         return nil
     }
+
+    /// A date in the zone-less UTC form the backend stores and takes back as a cursor
+    /// (`2026-06-16T08:03:43`). It rejects zoned timestamps there.
+    public static func serverTimestamp(_ date: Date) -> String {
+        lock.lock(); defer { lock.unlock() }
+        return naive[1].string(from: date)
+    }
 }

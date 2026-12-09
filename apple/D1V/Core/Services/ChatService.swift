@@ -26,15 +26,25 @@ public struct ChatService: Sendable {
         return session
     }
 
-    /// One page of history, oldest first. Pass the oldest loaded timestamp as `before` to page back.
-    public func history(projectId: String, before: String? = nil, limit: Int = ChatService.historyPageSize) async throws -> [ChatHistoryEntry] {
-        let page: ChatHistoryPage = try await api.get("/api/projects/\(projectId)/history", query: [
+    /// One page of history, oldest first. Pass the oldest loaded entry as `before` to page back.
+    ///
+    /// The cursor is the entry's timestamp exactly as the server sent it (a zone-less UTC time; the
+    /// server rejects a zoned one) plus its id, which keeps rows written in the same second from
+    /// being skipped.
+    public func history(projectId: String, before cursor: ChatHistoryEntry? = nil, limit: Int = ChatService.historyPageSize) async throws -> [ChatHistoryEntry] {
+        let page: ChatHistoryPage = try await api.get("/api/projects/\(projectId)/history", query: ChatService.historyQuery(before: cursor, limit: limit))
+        return page.entries.sorted(by: ChatHistoryEntry.isOrderedBefore)
+    }
+
+    static func historyQuery(before cursor: ChatHistoryEntry?, limit: Int) -> [String: String?] {
+        let timestamp = cursor?.createdAtRaw.trimmingCharacters(in: .whitespaces).nonEmptyOrNil
+        return [
             "limit": String(limit),
             "message_type": "all",
             "include_payload": "true",
-            "before_ts": before,
-        ])
-        return page.entries.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+            "before_ts": timestamp,
+            "before_id": timestamp == nil ? nil : cursor?.numericId.map(String.init),
+        ]
     }
 
     public func modelConfig() async throws -> ModelConfig {
