@@ -84,7 +84,9 @@ jobs:
               printf 'keyAlias=%s\n' "${ANDROID_KEY_ALIAS}"
               printf 'keyPassword=%s\n' "${ANDROID_KEY_PASSWORD}"
             } > android/key.properties
-            echo "mode=upload" >> "${GITHUB_OUTPUT}"
+            # Not "upload": GitHub drops a job output whose value equals a secret, and the
+            # key alias may be exactly that word.
+            echo "mode=release-keystore" >> "${GITHUB_OUTPUT}"
             echo "artifact_name=D1V" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
@@ -207,7 +209,7 @@ jobs:
           SIGNING_MODE: ${{ steps.signing.outputs.mode }}
         run: |
           mkdir -p dist
-          if [ "${SIGNING_MODE}" = "upload" ]; then
+          if [ "${SIGNING_MODE}" = "release-keystore" ]; then
             apk_path="dist/D1V.apk"
           else
             apk_path="dist/D1V-debug-signed.apk"
@@ -220,7 +222,7 @@ jobs:
 
           # Gradle falls back to the debug key when key.properties is absent
           # or unreadable; never let that pass as an upload-signed build.
-          if [ "${SIGNING_MODE}" = "upload" ] && grep -q 'CN=Android Debug' <<<"${certs}"; then
+          if [ "${SIGNING_MODE}" = "release-keystore" ] && grep -q 'CN=Android Debug' <<<"${certs}"; then
             echo "::error::APK was signed with the debug key although the upload keystore was configured."
             exit 1
           fi
@@ -229,7 +231,7 @@ jobs:
             echo "### Android APK"
             echo "- File: \`$(basename "${apk_path}")\`"
             echo "- Version: \`${{ steps.meta.outputs.version_name }}\` (build \`${{ steps.meta.outputs.build_number }}\`)"
-            if [ "${SIGNING_MODE}" = "upload" ]; then
+            if [ "${SIGNING_MODE}" = "release-keystore" ]; then
               echo "- Signing: upload keystore"
             else
               echo "- Signing: **debug key, not for distribution** (signing secrets are not configured)"
@@ -252,7 +254,7 @@ jobs:
   publish:
     name: Publish GitHub release
     needs: build
-    if: ${{ inputs.publish_release && needs.build.outputs.signing == 'upload' }}
+    if: ${{ inputs.publish_release && needs.build.outputs.signing == 'release-keystore' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
