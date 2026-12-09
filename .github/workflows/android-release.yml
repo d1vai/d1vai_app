@@ -113,6 +113,10 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The default package list asks for `tools`, which sdkmanager no longer offers.
+          # The build installs the platform and build-tools it needs below.
+          packages: ''
 
       - name: Resolve Android SDK version
         id: android-meta
