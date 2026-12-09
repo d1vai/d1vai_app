@@ -164,7 +164,8 @@ public enum DemoChat {
             return [
                 "id": .number(Double(id)), "project_id": "demo-1", "direction": .string(direction),
                 "message_type": .string(type), "message_text": text.map(JSONValue.string) ?? .null, "payload": payload,
-                "created_at": .string(ISO8601DateFormatter().string(from: start.addingTimeInterval(offset))),
+                // Zone-less UTC with one-second resolution, like the server; the app hands it back as the paging cursor.
+                "created_at": .string(DateParsing.serverTimestamp(start.addingTimeInterval(offset))),
             ]
         }
         func assistant(_ blocks: JSONValue, uuid: String) -> JSONValue {
