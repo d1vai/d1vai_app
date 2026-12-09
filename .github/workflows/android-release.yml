@@ -109,6 +109,9 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Pinned: Flutter 3.50 requires Gradle 9.3.1, and this project is on Gradle 8.14 / AGP 8.11.
+          # Raise the pin together with the Gradle wrapper and the Android Gradle plugin.
+          flutter-version: 3.47.4
           cache: true
 
       - name: Set up Android SDK
