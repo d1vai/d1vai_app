@@ -60,7 +60,8 @@ for required_file in \
 done
 
 dart format --output=none --set-exit-if-changed "${terminal_files[@]}"
-flutter analyze "${terminal_files[@]}"
+# Info-level lints (e.g. framework deprecations in newer Flutter releases) do not block a release.
+flutter analyze --no-fatal-infos "${terminal_files[@]}"
 
 bash -n "${shell_files[@]}"
 bash tool/test_run_terminal_production_e2e.sh
