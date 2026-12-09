@@ -37,8 +37,13 @@ class ProjectsHomeScreen extends StatefulWidget {
   State<ProjectsHomeScreen> createState() => _ProjectsHomeScreenState();
 }
 
-class _ProjectsHomeScreenState extends State<ProjectsHomeScreen> {
+class _ProjectsHomeScreenState extends State<ProjectsHomeScreen>
+    with WidgetsBindingObserver {
   final TextEditingController _searchController = TextEditingController();
+
+  /// Read from the window, not MediaQuery: the shell scaffold around this
+  /// screen already removed the keyboard inset from MediaQuery.
+  bool _keyboardOpen = false;
   final GitHubService _githubService = GitHubService();
 
   bool _didAutoLoadAfterLogin = false;
@@ -49,6 +54,7 @@ class _ProjectsHomeScreenState extends State<ProjectsHomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final provider = context.read<ProjectProvider>();
@@ -60,8 +66,16 @@ class _ProjectsHomeScreenState extends State<ProjectsHomeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _searchController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    final open = View.of(context).viewInsets.bottom > 0;
+    if (open != _keyboardOpen) setState(() => _keyboardOpen = open);
   }
 
   void _maybeLoadData() {
@@ -244,7 +258,10 @@ class _ProjectsHomeScreenState extends State<ProjectsHomeScreen> {
       ),
       // The empty state carries its own "create" button; a second one
       // floating over its text would only cover it.
-      floatingActionButton: user == null || _showsEmptyState(projects)
+      // Hidden while the keyboard is open (searching): it would float over
+      // the results right above the keyboard.
+      floatingActionButton:
+          user == null || _showsEmptyState(projects) || _keyboardOpen
           ? null
           : FloatingActionButton.extended(
               key: const ValueKey('projects-home-create'),

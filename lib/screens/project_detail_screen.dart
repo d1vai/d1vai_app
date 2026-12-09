@@ -1393,7 +1393,10 @@ class _ProjectSectionNavigationState extends State<_ProjectSectionNavigation> {
   Widget build(BuildContext context) {
     final tabPosition =
         _tabAnimation?.value ?? widget.controller.index.toDouble();
-    const indicatorWidth = 24.0;
+    // One Material 3 primary indicator: a 3dp bar under the label, the width
+    // of the label area. The tab itself has no tonal pill any more, so the
+    // two highlights can no longer drift apart.
+    final indicatorWidth = _itemWidth - (widget.compact ? 16 : 32);
     final indicatorLeft =
         _horizontalPadding +
         tabPosition * _itemWidth +
@@ -1429,20 +1432,16 @@ class _ProjectSectionNavigationState extends State<_ProjectSectionNavigation> {
         ),
         Positioned(
           left: indicatorLeft,
-          bottom: widget.compact ? 2 : 3,
+          bottom: 0,
           child: IgnorePointer(
             child: Container(
               width: indicatorWidth,
-              height: 2.5,
+              height: 3,
               decoration: BoxDecoration(
                 color: color,
-                borderRadius: BorderRadius.circular(99),
-                boxShadow: [
-                  BoxShadow(
-                    color: color.withValues(alpha: 0.22),
-                    blurRadius: 5,
-                  ),
-                ],
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(3),
+                ),
               ),
             ),
           ),
@@ -1498,12 +1497,6 @@ class _ProjectSectionButton extends StatelessWidget {
               scale: 0.985 + selectionProgress * 0.015,
               child: Container(
                 margin: const EdgeInsets.symmetric(vertical: 3),
-                decoration: BoxDecoration(
-                  color: colorScheme.primary.withValues(
-                    alpha: (compact ? 0.10 : 0.08) * selectionProgress,
-                  ),
-                  borderRadius: BorderRadius.circular(compact ? 8 : 10),
-                ),
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
@@ -1511,7 +1504,7 @@ class _ProjectSectionButton extends StatelessWidget {
                       padding: EdgeInsets.only(
                         left: compact ? 4 : 8,
                         right: compact ? 4 : 8,
-                        bottom: compact ? 7 : 8,
+                        bottom: 3,
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,

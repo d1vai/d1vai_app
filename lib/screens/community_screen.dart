@@ -346,7 +346,7 @@ class _CommunityScreenState extends State<CommunityScreen>
       if (!isDesktopLayout(context)) {
         return Column(
           children: [
-            _buildFilterBar(),
+            _buildMobileFilterBar(),
             Expanded(child: skills),
           ],
         );
@@ -548,7 +548,7 @@ class _CommunityScreenState extends State<CommunityScreen>
     if (!desktop) {
       return Column(
         children: [
-          _buildFilterBar(),
+          _buildMobileFilterBar(),
           Expanded(child: content),
         ],
       );
@@ -567,6 +567,12 @@ class _CommunityScreenState extends State<CommunityScreen>
       ),
     );
   }
+
+  /// The tabs inset from the screen edges like the cards below them.
+  Widget _buildMobileFilterBar() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+    child: _buildFilterBar(),
+  );
 
   Widget _buildFilterBar() {
     final auth = Provider.of<AuthProvider>(context, listen: false);
@@ -967,18 +973,25 @@ class _CommunityTabButton extends StatelessWidget {
           color: selected ? colorScheme.primary.withValues(alpha: 0.12) : null,
         ),
         alignment: Alignment.center,
-        child: Text(
-          label,
-          style:
-              LocaleFontHelper.localizedTitleStyle(
-                context,
-                theme.textTheme.labelLarge,
-              )?.copyWith(
-                color: selected
-                    ? colorScheme.primary
-                    : colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w700,
-              ),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        // Four equal tabs on a 360-412dp phone: shrink a long label
+        // ("Components", or longer translations) instead of clipping it.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            style:
+                LocaleFontHelper.localizedTitleStyle(
+                  context,
+                  theme.textTheme.labelLarge,
+                )?.copyWith(
+                  color: selected
+                      ? colorScheme.primary
+                      : colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
         ),
       ),
     );

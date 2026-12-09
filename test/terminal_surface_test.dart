@@ -558,7 +558,9 @@ void main() {
             find.byKey(const ValueKey('terminal-safe-insets')),
           )
           .padding,
-      const EdgeInsets.only(bottom: 76),
+      // The shell scaffold keeps the screen above its navigation bar; no
+      // extra clearance (it used to leave an empty strip under the keys).
+      EdgeInsets.zero,
     );
 
     tester.view.viewInsets = const FakeViewPadding(bottom: 300);

@@ -258,14 +258,13 @@ class _TerminalScreenState extends State<TerminalScreen>
     }
     final projects = context.watch<ProjectProvider>();
     final desktop = isDesktopLayout(context);
-    final view = View.of(context);
-    final keyboardInset = view.viewInsets.bottom / view.devicePixelRatio;
-    const mobileNavigationClearance = 76.0;
-    final bottomClearance = desktop
-        ? 0.0
-        : keyboardInset > 0
-        ? keyboardInset
-        : mobileNavigationClearance;
+    // The shell scaffold already lays this screen out above its navigation
+    // bar and, while the keyboard is up, above the keyboard (it then removes
+    // the inset from MediaQuery). A fixed 76dp "navigation clearance" on top
+    // of that left an empty strip under the key bar. Only pad for a keyboard
+    // nobody else has accounted for, e.g. when the screen is shown on its own.
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomClearance = desktop ? 0.0 : keyboardInset;
     final targetKey =
         '${_organizationId ?? 'personal'}:'
         '${_selectedProjectId ?? 'workspace'}';
@@ -480,12 +479,22 @@ class _TerminalStatusChip extends StatelessWidget {
                 )
               else if (ready)
                 const _OnlinePulse()
-              else
+              else ...[
                 Icon(
                   Icons.circle_outlined,
                   size: 10,
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
+                // A bare circle said nothing; name the state.
+                const SizedBox(width: 6),
+                Text(
+                  context.tr('terminal_status_offline', 'Offline'),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
               if (!compact && !pending && ready) ...[
                 const SizedBox(width: 6),
                 Text(

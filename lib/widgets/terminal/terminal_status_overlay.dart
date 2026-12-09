@@ -1180,12 +1180,15 @@ class _TerminalConnectPromptState extends State<_TerminalConnectPrompt>
                       ),
                       textAlign: TextAlign.center,
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      context.tr('terminal_action_open', 'Connect terminal'),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: scheme.primary,
-                        fontWeight: FontWeight.w700,
+                    const SizedBox(height: 16),
+                    // The primary action, so a real button rather than a
+                    // line of link-coloured text.
+                    FilledButton.icon(
+                      key: const ValueKey('terminal-connect-button'),
+                      onPressed: widget.onOpen == null ? null : _open,
+                      icon: const Icon(Icons.power_settings_new_rounded),
+                      label: Text(
+                        context.tr('terminal_action_open', 'Connect terminal'),
                       ),
                     ),
                   ],

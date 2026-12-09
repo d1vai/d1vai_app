@@ -202,12 +202,22 @@ void main() {
     expect(find.byType(LoginScreen), findsOneWidget);
     expect(find.text('Welcome back'), findsNothing);
     expect(find.text('d1v'), findsNothing);
+    // The app mark and a title head the form.
+    expect(find.byKey(const ValueKey('login_app_mark')), findsOneWidget);
+    expect(find.text('Sign in or create an account'), findsOneWidget);
+    expect(
+      find.text('New accounts are created automatically.'),
+      findsOneWidget,
+    );
+    // One consent line with Terms / Privacy links; no separate "Legal" link.
     expect(
       find.text(
-        'Continuing signs you in. New accounts are created automatically.',
+        'By continuing, you agree to our Terms and Privacy Policy.',
+        findRichText: true,
       ),
       findsOneWidget,
     );
+    expect(find.text('Legal'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
