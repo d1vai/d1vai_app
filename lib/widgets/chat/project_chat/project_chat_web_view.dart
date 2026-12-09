@@ -3,6 +3,8 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../../inapp_webview_settings.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class ProjectChatWebView extends StatefulWidget {
   final String url;
 
@@ -56,7 +58,7 @@ class _ProjectChatWebViewState extends State<ProjectChatWebView>
                   child: OutlinedButton.icon(
                     onPressed: () => _controller?.reload(),
                     icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Retry'),
+                    label: Text(context.tr('retry', 'Retry')),
                   ),
                 ),
               ),

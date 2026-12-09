@@ -6,6 +6,8 @@ import '../project_chat/code_tab/code_tab_file_detail_bottom_sheet.dart';
 import 'message_card_base.dart';
 import '../../snackbar_helper.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class ChatGitCommitCard extends StatelessWidget {
   final GitCommitMessageContent content;
   final String? fallbackProjectId;
@@ -44,8 +46,11 @@ class ChatGitCommitCard extends StatelessWidget {
       if (projectId.isEmpty) {
         SnackBarHelper.showError(
           context,
-          title: 'Missing project',
-          message: 'Cannot open file details without project_id.',
+          title: context.tr('chat_git_missing_project', 'Missing project'),
+          message: context.tr(
+            'chat_git_missing_project_message',
+            'Cannot open file details without a project.',
+          ),
           duration: const Duration(seconds: 2),
         );
         return;
@@ -84,12 +89,21 @@ class ChatGitCommitCard extends StatelessWidget {
           ChatCardHeader(
             icon: Icons.commit,
             iconColor: theme.colorScheme.primary,
-            title: content.message.isNotEmpty ? content.message : 'Commit',
+            title: content.message.isNotEmpty
+                ? content.message
+                : context.tr('chat_git_commit', 'Commit'),
           ),
           if (files.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
-              '${files.length} changed file${files.length == 1 ? '' : 's'}',
+              files.length == 1
+                  ? context.tr('chat_git_changed_files_one', '1 changed file')
+                  : context
+                        .tr(
+                          'chat_git_changed_files_count',
+                          '{count} changed files',
+                        )
+                        .replaceAll('{count}', '${files.length}'),
               style: theme.textTheme.labelSmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant.withValues(
                   alpha: 0.8,
@@ -128,7 +142,10 @@ class ChatGitCommitCard extends StatelessWidget {
                           children: [
                             if (sqlFiles.isNotEmpty) ...[
                               sectionLabel(
-                                'SQL migrations',
+                                context.tr(
+                                  'chat_git_sql_migrations',
+                                  'SQL migrations',
+                                ),
                                 color: Colors.amber.shade700,
                               ),
                               for (final f in sqlFiles)
@@ -144,7 +161,10 @@ class ChatGitCommitCard extends StatelessWidget {
                                       size: 18,
                                       color: Colors.amber.shade700,
                                     ),
-                                    tooltip: 'Run SQL migration',
+                                    tooltip: context.tr(
+                                      'chat_git_run_sql_migration',
+                                      'Run SQL migration',
+                                    ),
                                     onPressed: () =>
                                         openFile(f, autoOpenMigration: true),
                                   ),
@@ -162,7 +182,12 @@ class ChatGitCommitCard extends StatelessWidget {
                                 ),
                             ],
                             if (otherFiles.isNotEmpty) ...[
-                              sectionLabel('Other files'),
+                              sectionLabel(
+                                context.tr(
+                                  'chat_git_other_files',
+                                  'Other files',
+                                ),
+                              ),
                               for (final f in otherFiles)
                                 _FileRow(
                                   filePath: f,
@@ -285,15 +310,15 @@ class ChatGitPushRow extends StatelessWidget {
     if (isSuccess) {
       icon = Icons.check_circle;
       color = successTint;
-      label = 'Git push succeeded';
+      label = context.tr('chat_git_push_succeeded', 'Git push succeeded');
     } else if (isTimeout) {
       icon = Icons.schedule;
       color = warningTint;
-      label = 'Git push timeout';
+      label = context.tr('chat_git_push_timeout', 'Git push timed out');
     } else {
       icon = Icons.cancel;
       color = theme.colorScheme.error;
-      label = 'Git push failed';
+      label = context.tr('chat_git_push_failed', 'Git push failed');
     }
 
     return Padding(

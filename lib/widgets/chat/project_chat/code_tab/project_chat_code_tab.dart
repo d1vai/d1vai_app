@@ -22,6 +22,8 @@ import 'code_tab_types.dart';
 import 'code_workbench_controller.dart';
 import '../project_chat_top_bar.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class ProjectChatCodeTab extends StatefulWidget {
   final String? projectId;
   final ValueChanged<String> onAsk;
@@ -375,7 +377,7 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
       if (!mounted) return;
       SnackBarHelper.showError(
         context,
-        title: 'Failed to open file',
+        title: context.tr('code_tab_open_file_failed', 'Failed to open file'),
         message: e.toString(),
       );
     }
@@ -487,17 +489,17 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
             TextButton(
               onPressed: () =>
                   Navigator.of(context).pop(CodeTabEditLeaveAction.cancel),
-              child: const Text('Cancel'),
+              child: Text(context.tr('cancel', 'Cancel')),
             ),
             TextButton(
               onPressed: () =>
                   Navigator.of(context).pop(CodeTabEditLeaveAction.discard),
-              child: const Text('Discard'),
+              child: Text(context.tr('create_post_discard', 'Discard')),
             ),
             ElevatedButton(
               onPressed: () =>
                   Navigator.of(context).pop(CodeTabEditLeaveAction.save),
-              child: const Text('Save'),
+              child: Text(context.tr('save', 'Save')),
             ),
           ],
         );
@@ -546,10 +548,13 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
         if (!mounted) return false;
         SnackBarHelper.showSuccess(
           context,
-          title: 'Saved locally',
+          title: context.tr('project_chat_sync_saved_local', 'Saved locally'),
           message: cloudProjectId.isEmpty
-              ? 'Local workspace updated.'
-              : 'Local workspace updated. Syncing in the background.',
+              ? context.tr('code_tab_local_updated', 'Local workspace updated.')
+              : context.tr(
+                  'code_tab_local_updated_syncing',
+                  'Local workspace updated. Syncing in the background.',
+                ),
         );
         return true;
       }
@@ -564,17 +569,19 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
           : null;
       SnackBarHelper.showSuccess(
         context,
-        title: 'Saved',
+        title: context.tr('project_api_saved', 'Saved'),
         message: shortSha == null
-            ? 'Saved successfully'
-            : 'Saved (commit: $shortSha)',
+            ? context.tr('code_tab_saved_successfully', 'Saved successfully')
+            : context
+                  .tr('code_tab_saved_commit', 'Saved (commit: {sha})')
+                  .replaceAll('{sha}', shortSha),
       );
       return true;
     } catch (e) {
       if (!mounted) return false;
       SnackBarHelper.showError(
         context,
-        title: 'Save failed',
+        title: context.tr('code_tab_save_failed', 'Save failed'),
         message: e.toString(),
       );
       return false;
@@ -631,17 +638,19 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
           : null;
       SnackBarHelper.showSuccess(
         context,
-        title: 'Synced',
+        title: context.tr('project_chat_sync_synced', 'Synced'),
         message: shortSha == null
-            ? 'Synced to GitHub'
-            : 'Synced to GitHub ($shortSha)',
+            ? context.tr('code_tab_synced_github', 'Synced to GitHub')
+            : context
+                  .tr('code_tab_synced_github_sha', 'Synced to GitHub ({sha})')
+                  .replaceAll('{sha}', shortSha),
       );
     } catch (e) {
       if (!mounted) return;
       _workbench.markPathDirty(path);
       SnackBarHelper.showError(
         context,
-        title: 'Sync failed',
+        title: context.tr('project_chat_sync_failed', 'Sync failed'),
         message: e.toString(),
       );
     }
@@ -722,8 +731,11 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
       if (previewPath == null) return;
       final ok = await _confirmActionForPath(
         previewPath,
-        title: 'Unsaved changes',
-        message: 'Save changes before replacing the preview tab?',
+        title: context.tr('code_tab_unsaved_changes', 'Unsaved changes'),
+        message: context.tr(
+          'code_tab_save_before_replacing_preview',
+          'Save changes before replacing the preview tab?',
+        ),
       );
       if (!ok) return;
     }
@@ -805,8 +817,11 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
   Future<void> _closeEditor(String path) async {
     final ok = await _confirmActionForPath(
       path,
-      title: 'Unsaved changes',
-      message: 'Save changes before closing this file?',
+      title: context.tr('code_tab_unsaved_changes', 'Unsaved changes'),
+      message: context.tr(
+        'code_tab_save_before_closing',
+        'Save changes before closing this file?',
+      ),
     );
     if (!ok) return;
     _workbench.closeEditor(path);
@@ -821,25 +836,29 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
     final nextName = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(isDirectory ? 'Rename folder' : 'Rename file'),
+        title: Text(
+          isDirectory
+              ? context.tr('code_tab_rename_folder', 'Rename folder')
+              : context.tr('code_tab_rename_file', 'Rename file'),
+        ),
         content: TextField(
           controller: controller,
           autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Name',
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            labelText: context.tr('organization_name', 'Name'),
+            border: const OutlineInputBorder(),
           ),
           onSubmitted: (value) => Navigator.of(dialogContext).pop(value.trim()),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
+            child: Text(context.tr('cancel', 'Cancel')),
           ),
           FilledButton(
             onPressed: () =>
                 Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('Rename'),
+            child: Text(context.tr('code_tab_rename', 'Rename')),
           ),
         ],
       ),
@@ -863,14 +882,16 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
       if (!mounted) return;
       SnackBarHelper.showSuccess(
         context,
-        title: isDirectory ? 'Folder renamed' : 'File renamed',
+        title: isDirectory
+            ? context.tr('code_tab_folder_renamed', 'Folder renamed')
+            : context.tr('code_tab_file_renamed', 'File renamed'),
         message: trimmedName,
       );
     } catch (e) {
       if (!mounted) return;
       SnackBarHelper.showError(
         context,
-        title: 'Rename failed',
+        title: context.tr('code_tab_rename_failed', 'Rename failed'),
         message: e.toString(),
       );
     }
@@ -923,8 +944,11 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
     if (!mounted) return;
     SnackBarHelper.showSuccess(
       context,
-      title: 'Copied',
-      message: 'File content copied',
+      title: context.tr('copied', 'Copied'),
+      message: context.tr(
+        'code_tab_file_content_copied',
+        'File content copied',
+      ),
       duration: const Duration(seconds: 2),
     );
   }
@@ -936,8 +960,11 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
       if (!mounted) return;
       SnackBarHelper.showError(
         context,
-        title: 'Upload unavailable',
-        message: 'File upload is available only for cloud project files.',
+        title: context.tr('code_tab_upload_unavailable', 'Upload unavailable'),
+        message: context.tr(
+          'code_tab_upload_cloud_only',
+          'File upload is available only for cloud project files.',
+        ),
       );
       return;
     }
@@ -992,16 +1019,26 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
       if (!mounted) return;
       SnackBarHelper.showSuccess(
         context,
-        title: files.length == 1 ? 'Uploaded' : 'Uploads complete',
+        title: files.length == 1
+            ? context.tr('code_tab_uploaded', 'Uploaded')
+            : context.tr('code_tab_uploads_complete', 'Uploads complete'),
         message: files.length == 1
-            ? 'File uploaded successfully.'
-            : '${files.length} files uploaded successfully.',
+            ? context.tr(
+                'code_tab_upload_success_one',
+                'File uploaded successfully.',
+              )
+            : context
+                  .tr(
+                    'code_tab_upload_success_count',
+                    '{count} files uploaded successfully.',
+                  )
+                  .replaceAll('{count}', '${files.length}'),
       );
     } catch (e) {
       if (!mounted) return;
       SnackBarHelper.showError(
         context,
-        title: 'Upload failed',
+        title: context.tr('code_tab_upload_failed', 'Upload failed'),
         message: e.toString(),
       );
     } finally {
@@ -1194,9 +1231,14 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
                                     : () async {
                                         final ok = await _confirmActionForPath(
                                           activeEditor.path,
-                                          title: 'Unsaved changes',
-                                          message:
-                                              'Save changes before leaving edit mode?',
+                                          title: context.tr(
+                                            'code_tab_unsaved_changes',
+                                            'Unsaved changes',
+                                          ),
+                                          message: context.tr(
+                                            'code_tab_save_before_leaving_edit',
+                                            'Save changes before leaving edit mode?',
+                                          ),
                                         );
                                         if (!ok) return;
                                         await _workbench.cancelEdit(
@@ -1301,7 +1343,12 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
                       color: Theme.of(context).colorScheme.surface,
                       borderRadius: BorderRadius.circular(999),
                     ),
-                    child: const Text('Drop files to upload to project root'),
+                    child: Text(
+                      context.tr(
+                        'code_tab_drop_to_upload',
+                        'Drop files to upload to project root',
+                      ),
+                    ),
                   ),
                 ),
               ),

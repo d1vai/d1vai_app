@@ -36,6 +36,10 @@ abstract class _ProjectChatTabStateBase extends State<ProjectChatTab>
   DateTime? _lastSessionFinishedAt;
   Timer? _chatDraftPersistTimer;
   String _lastPersistedChatDraft = '';
+
+  /// Localized text that is safe to read from async callbacks.
+  String _l(String key, String fallback) =>
+      mounted ? context.tr(key, fallback) : fallback;
   Timer? _scrollToBottomTimer;
   DateTime? _lastScrollToBottomAt;
 

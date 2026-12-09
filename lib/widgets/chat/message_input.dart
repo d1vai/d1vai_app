@@ -219,7 +219,10 @@ class _MessageInputState extends State<MessageInput> {
                                 decoration: InputDecoration(
                                   hintText:
                                       widget.hintText ??
-                                      'Ask about your project…',
+                                      context.tr(
+                                        'chat_input_ask_your_project',
+                                        'Ask about your project…',
+                                      ),
                                   filled: false,
                                   enabledBorder: InputBorder.none,
                                   focusedBorder: InputBorder.none,

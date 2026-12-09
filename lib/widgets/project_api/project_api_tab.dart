@@ -16,6 +16,8 @@ import '../snackbar_helper.dart';
 import 'env_var_editor_dialog.dart';
 import 'env_var_loading_skeleton.dart';
 
+import '../project_detail_labels.dart';
+
 String _t(BuildContext context, String key, String fallback) {
   final value = AppLocalizations.of(context)?.translate(key);
   if (value == null || value == key) return fallback;
@@ -328,7 +330,13 @@ class _ProjectApiTabState extends State<ProjectApiTab> {
         context,
         title: _t('import_action', 'Import'),
         message:
-            'Created ${data['created'] ?? 0} · Updated ${data['updated'] ?? 0} · Skipped ${data['skipped'] ?? 0}',
+            _t(
+                  'project_api_import_summary',
+                  'Created {created} · Updated {updated} · Skipped {skipped}',
+                )
+                .replaceAll('{created}', '${data['created'] ?? 0}')
+                .replaceAll('{updated}', '${data['updated'] ?? 0}')
+                .replaceAll('{skipped}', '${data['skipped'] ?? 0}'),
       );
       unawaited(
         AppAnalyticsService.instance.trackEnvVarImported(
@@ -387,7 +395,12 @@ class _ProjectApiTabState extends State<ProjectApiTab> {
       final data = await service.syncEnvToVercel(widget.projectId);
       if (!mounted) return;
       final message =
-          (data['message'] ?? data['detail'] ?? 'Vercel sync completed')
+          (data['message'] ??
+                  data['detail'] ??
+                  _t(
+                    'project_api_vercel_sync_completed',
+                    'Vercel sync completed',
+                  ))
               .toString();
       SnackBarHelper.showSuccess(
         context,
@@ -483,7 +496,9 @@ class _ProjectApiTabState extends State<ProjectApiTab> {
               child: Row(
                 children: [
                   _EnvToolbarButton(
-                    tooltip: _showValues ? 'Hide values' : 'Show values',
+                    tooltip: _showValues
+                        ? _t('project_api_hide_values', 'Hide values')
+                        : _t('project_api_show_values', 'Show values'),
                     onPressed: _isLoadingEnvVars
                         ? null
                         : () => _toggleShowValues(!_showValues),
@@ -793,22 +808,22 @@ class _EnvVarDenseItem extends StatelessWidget {
                   onPressed: () => onCopy(value, envVar.key),
                   icon: const Icon(Icons.copy_rounded, size: 15),
                   visualDensity: VisualDensity.compact,
-                  tooltip: 'Copy',
+                  tooltip: _t(context, 'project_api_copy', 'Copy'),
                 ),
               ],
               const SizedBox(width: 2),
               AppMenuButton<String>(
-                tooltip: 'More',
+                tooltip: _t(context, 'chat_menu_more', 'More'),
                 useFilledBackground: true,
-                actions: const [
+                actions: [
                   AppMenuAction(
                     value: 'edit',
-                    label: 'Edit',
+                    label: _t(context, 'edit', 'Edit'),
                     icon: Icons.edit_outlined,
                   ),
                   AppMenuAction(
                     value: 'delete',
-                    label: 'Delete',
+                    label: _t(context, 'delete', 'Delete'),
                     icon: Icons.delete_outline,
                     destructive: true,
                   ),
@@ -848,12 +863,14 @@ class _EnvVarDenseItem extends StatelessWidget {
                   icon: envVar.isSensitive
                       ? Icons.lock_outline
                       : Icons.key_outlined,
-                  text: envVar.isSensitive ? 'Sensitive' : 'Plain',
+                  text: envVar.isSensitive
+                      ? _t(context, 'project_api_sensitive', 'Sensitive')
+                      : _t(context, 'project_api_plain', 'Plain'),
                   color: envVar.isSensitive ? cs.tertiary : cs.onSurfaceVariant,
                 ),
                 _BadgePill(
                   icon: Icons.layers_outlined,
-                  text: envVar.environmentLabel,
+                  text: localizedEnvVarEnvironment(context, envVar),
                   color: envVar.environmentColor,
                 ),
                 if (timestamp.isNotEmpty)
@@ -963,8 +980,11 @@ class _ImportEnvDialogState extends State<_ImportEnvDialog> {
                 'project_api_import',
                 'Import environment variables',
               ),
-              subtitle:
-                  'Paste .env content below. Each line should follow KEY=value.',
+              subtitle: _t(
+                context,
+                'project_api_import_subtitle',
+                'Paste .env content below. Each line should follow KEY=value.',
+              ),
               onClose: () => Navigator.of(context).pop(),
             ),
             TextField(
@@ -991,8 +1011,12 @@ class _ImportEnvDialogState extends State<_ImportEnvDialog> {
                   'Overwrite existing variables',
                 ),
               ),
-              subtitle: const Text(
-                'When enabled, imported keys replace existing values.',
+              subtitle: Text(
+                _t(
+                  context,
+                  'project_api_overwrite_hint',
+                  'When enabled, imported keys replace existing values.',
+                ),
               ),
             ),
             const SizedBox(height: 8),

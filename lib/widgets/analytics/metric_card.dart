@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import '../../models/analytics.dart';
 import '../card.dart';
 
+import '../../l10n/app_localizations.dart';
+
 /// KPI card widget displaying key metrics
 class MetricCard extends StatefulWidget {
   final RealtimeMetric metric;
@@ -214,7 +216,10 @@ class _MetricCardState extends State<MetricCard> with TickerProviderStateMixin {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            'vs previous period',
+                            context.tr(
+                              'analytics_vs_previous_period',
+                              'vs previous period',
+                            ),
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: colorScheme.onSurfaceVariant.withValues(
                                 alpha: 0.9,

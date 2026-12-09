@@ -344,97 +344,163 @@ mixin _ProjectChatTabUI on _ProjectChatTabStateBase {
 
   List<QuickActionItem> _quickActions() {
     if (_workspacePhase == WorkspacePhase.error) {
-      return const <QuickActionItem>[
+      return <QuickActionItem>[
         QuickActionItem(
-          label: 'Check workspace',
+          label: context.tr(
+            'project_chat_quick_check_workspace',
+            'Check workspace',
+          ),
           icon: Icons.memory_rounded,
-          prompt:
-              'Check the current workspace status and tell me what is wrong.',
+          prompt: context.tr(
+            'project_chat_quick_check_workspace_prompt',
+            'Check the current workspace status and tell me what is wrong.',
+          ),
         ),
         QuickActionItem(
-          label: 'Recover startup',
+          label: context.tr(
+            'project_chat_quick_recover_startup',
+            'Recover startup',
+          ),
           icon: Icons.build_circle_outlined,
-          prompt:
-              'Help me recover the workspace startup failure with the smallest safe fix.',
+          prompt: context.tr(
+            'project_chat_quick_recover_startup_prompt',
+            'Help me recover the workspace startup failure with the smallest safe fix.',
+          ),
         ),
         QuickActionItem(
-          label: 'Summarize errors',
+          label: context.tr(
+            'project_chat_quick_summarize_errors',
+            'Summarize errors',
+          ),
           icon: Icons.error_outline_rounded,
-          prompt: 'Summarize the latest errors and what I should do next.',
+          prompt: context.tr(
+            'project_chat_quick_summarize_errors_prompt',
+            'Summarize the latest errors and what I should do next.',
+          ),
         ),
       ];
     }
     if ((_previewUrl ?? '').trim().isEmpty) {
-      return const <QuickActionItem>[
+      return <QuickActionItem>[
         QuickActionItem(
-          label: 'Deploy preview',
+          label: context.tr(
+            'project_chat_quick_deploy_preview',
+            'Deploy preview',
+          ),
           icon: Icons.rocket_launch_outlined,
-          prompt: 'Help me get a preview deployed for this project.',
+          prompt: context.tr(
+            'project_chat_quick_deploy_preview_prompt',
+            'Help me get a preview deployed for this project.',
+          ),
         ),
         QuickActionItem(
-          label: 'Inspect project',
+          label: context.tr(
+            'project_chat_quick_inspect_project',
+            'Inspect project',
+          ),
           icon: Icons.search_rounded,
-          prompt:
-              'Inspect this project and tell me what it currently contains.',
+          prompt: context.tr(
+            'project_chat_quick_inspect_project_prompt',
+            'Inspect this project and tell me what it currently contains.',
+          ),
         ),
         QuickActionItem(
-          label: 'Suggest first step',
+          label: context.tr(
+            'project_chat_quick_suggest_first_step',
+            'Suggest first step',
+          ),
           icon: Icons.flag_outlined,
-          prompt: 'What is the best next step to make this project usable?',
+          prompt: context.tr(
+            'project_chat_quick_suggest_first_step_prompt',
+            'What is the best next step to make this project usable?',
+          ),
         ),
       ];
     }
     if (_outboxItems.isNotEmpty) {
-      return const <QuickActionItem>[
+      return <QuickActionItem>[
         QuickActionItem(
-          label: 'Review queue',
+          label: context.tr('project_chat_quick_review_queue', 'Review queue'),
           icon: Icons.queue_rounded,
-          prompt:
-              'Review the queued prompts and tell me if they can be merged.',
+          prompt: context.tr(
+            'project_chat_quick_review_queue_prompt',
+            'Review the queued prompts and tell me if they can be merged.',
+          ),
         ),
         QuickActionItem(
-          label: 'Refine request',
+          label: context.tr(
+            'project_chat_quick_refine_request',
+            'Refine request',
+          ),
           icon: Icons.edit_note_rounded,
-          prompt:
-              'Help me rewrite my next request so it is clearer and more specific.',
+          prompt: context.tr(
+            'project_chat_quick_refine_request_prompt',
+            'Help me rewrite my next request so it is clearer and more specific.',
+          ),
         ),
         QuickActionItem(
-          label: 'Summarize progress',
+          label: context.tr(
+            'project_chat_quick_summarize_progress',
+            'Summarize progress',
+          ),
           icon: Icons.splitscreen_rounded,
-          prompt:
-              'Summarize what has already finished and what is still queued.',
+          prompt: context.tr(
+            'project_chat_quick_summarize_progress_prompt',
+            'Summarize what has already finished and what is still queued.',
+          ),
         ),
       ];
     }
-    return const <QuickActionItem>[
+    return <QuickActionItem>[
       QuickActionItem(
-        label: 'Debug issue',
+        label: context.tr('project_chat_quick_debug_issue', 'Debug issue'),
         icon: Icons.bug_report_outlined,
-        prompt: 'Help me debug the current issue in this project.',
+        prompt: context.tr(
+          'project_chat_quick_debug_issue_prompt',
+          'Help me debug the current issue in this project.',
+        ),
       ),
       QuickActionItem(
-        label: 'Explain code',
+        label: context.tr('project_chat_quick_explain_code', 'Explain code'),
         icon: Icons.code_rounded,
-        prompt: 'Explain the relevant code in this project.',
+        prompt: context.tr(
+          'project_chat_quick_explain_code_prompt',
+          'Explain the relevant code in this project.',
+        ),
       ),
       QuickActionItem(
-        label: 'Review changes',
+        label: context.tr(
+          'project_chat_quick_review_changes',
+          'Review changes',
+        ),
         icon: Icons.rate_review_outlined,
-        prompt: 'Review the current project changes and point out risks.',
+        prompt: context.tr(
+          'project_chat_quick_review_changes_prompt',
+          'Review the current project changes and point out risks.',
+        ),
       ),
       QuickActionItem(
-        label: 'Improve UX',
+        label: context.tr('project_chat_quick_improve_ux', 'Improve UX'),
         icon: Icons.auto_awesome_rounded,
-        prompt: 'Suggest the most valuable UX improvements for this project.',
+        prompt: context.tr(
+          'project_chat_quick_improve_ux_prompt',
+          'Suggest the most valuable UX improvements for this project.',
+        ),
       ),
     ];
   }
 
   String _quickActionsTitle() {
-    if (_workspacePhase == WorkspacePhase.error) return 'Recovery';
-    if ((_previewUrl ?? '').trim().isEmpty) return 'Preview';
-    if (_outboxItems.isNotEmpty) return 'Queue';
-    return 'Shortcuts';
+    if (_workspacePhase == WorkspacePhase.error) {
+      return context.tr('project_chat_quick_title_recovery', 'Recovery');
+    }
+    if ((_previewUrl ?? '').trim().isEmpty) {
+      return context.tr('project_analytics_preview', 'Preview');
+    }
+    if (_outboxItems.isNotEmpty) {
+      return context.tr('project_chat_quick_title_queue', 'Queue');
+    }
+    return context.tr('project_chat_quick_title_shortcuts', 'Shortcuts');
   }
 
   void _openMobileChat() {
@@ -812,7 +878,10 @@ mixin _ProjectChatTabUI on _ProjectChatTabStateBase {
                         children: [
                           Expanded(
                             child: ChatBottomSheet(
-                              title: 'History',
+                              title: context.tr(
+                                'project_chat_history_title',
+                                'History',
+                              ),
                               compactChrome: true,
                               headerActions: [
                                 IconButton(
@@ -822,7 +891,10 @@ mixin _ProjectChatTabUI on _ProjectChatTabStateBase {
                                   onPressed: () =>
                                       _setDesktopChatPaneCollapsed(true),
                                   iconSize: 18,
-                                  tooltip: 'Collapse messages',
+                                  tooltip: context.tr(
+                                    'project_chat_collapse_messages',
+                                    'Collapse messages',
+                                  ),
                                   visualDensity: VisualDensity.compact,
                                 ),
                               ],
@@ -908,7 +980,10 @@ mixin _ProjectChatTabUI on _ProjectChatTabStateBase {
           child: Column(
             children: [
               Tooltip(
-                message: 'Show messages',
+                message: context.tr(
+                  'project_chat_show_messages',
+                  'Show messages',
+                ),
                 child: IconButton(
                   icon: const Icon(
                     Icons.keyboard_double_arrow_left_rounded,
@@ -1060,8 +1135,14 @@ mixin _ProjectChatTabUI on _ProjectChatTabStateBase {
     if (previewUrl == null || previewUrl.trim().isEmpty) {
       SnackBarHelper.showInfo(
         context,
-        title: 'No Preview URL',
-        message: 'Preview URL is not available',
+        title: context.tr(
+          'project_chat_no_preview_url_title',
+          'No Preview URL',
+        ),
+        message: context.tr(
+          'project_chat_no_preview_url_message',
+          'Preview URL is not available',
+        ),
       );
       return;
     }

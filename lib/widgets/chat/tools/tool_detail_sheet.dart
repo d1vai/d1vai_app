@@ -5,6 +5,8 @@ import '../code_highlight_block.dart';
 import 'tool_utils.dart';
 import '../../adaptive_modal.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class ToolDetailSheet {
   static Future<void> show(
     BuildContext context, {
@@ -13,7 +15,7 @@ class ToolDetailSheet {
     final status = coerceToolStatus(content.status, content.input);
     final toolName = content.name;
     final summary = toolSummary(toolName, content.input);
-    final details = _ToolDetails.from(toolName, content.input);
+    final details = _ToolDetails.from(toolName, content.input, context.tr);
 
     await showAdaptiveModal<void>(
       context: context,
@@ -29,7 +31,7 @@ class ToolDetailSheet {
                 const SizedBox(height: 12),
                 if (details.primaryLines.isNotEmpty)
                   _Section(
-                    title: 'Details',
+                    title: context.tr('chat_tool_detail_details', 'Details'),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -50,16 +52,28 @@ class ToolDetailSheet {
                   ),
                 if (details.primaryLines.isNotEmpty) const SizedBox(height: 12),
                 _Section(
-                  title: 'Input',
-                  subtitle: 'Parameters',
+                  title: context.tr('chat_tool_detail_input', 'Input'),
+                  subtitle: context.tr(
+                    'chat_tool_detail_parameters',
+                    'Parameters',
+                  ),
                   trailing: _CopyButton(
-                    label: 'Copy input',
+                    label: context.tr(
+                      'chat_tool_detail_copy_input',
+                      'Copy input',
+                    ),
                     onPressed: () async {
                       await Clipboard.setData(
                         ClipboardData(text: prettyJson(content.input)),
                       );
                       if (!context.mounted) return;
-                      _toast(context, 'Input copied');
+                      _toast(
+                        context,
+                        context.tr(
+                          'chat_tool_detail_input_copied',
+                          'Input copied',
+                        ),
+                      );
                     },
                   ),
                   child: _CodeBlock(
@@ -72,18 +86,32 @@ class ToolDetailSheet {
                 const SizedBox(height: 12),
                 _Section(
                   title: (content.output?.isError == true)
-                      ? 'Output (error)'
-                      : 'Output',
-                  subtitle: (status == 'processing') ? 'Running…' : 'Result',
+                      ? context.tr(
+                          'chat_tool_detail_output_error',
+                          'Output (error)',
+                        )
+                      : context.tr('chat_tool_detail_output', 'Output'),
+                  subtitle: (status == 'processing')
+                      ? context.tr('chat_tool_detail_running', 'Running…')
+                      : context.tr('chat_card_result', 'Result'),
                   trailing: (content.output?.text.trim().isNotEmpty ?? false)
                       ? _CopyButton(
-                          label: 'Copy output',
+                          label: context.tr(
+                            'chat_tool_detail_copy_output',
+                            'Copy output',
+                          ),
                           onPressed: () async {
                             await Clipboard.setData(
                               ClipboardData(text: content.output!.text),
                             );
                             if (!context.mounted) return;
-                            _toast(context, 'Output copied');
+                            _toast(
+                              context,
+                              context.tr(
+                                'chat_tool_detail_output_copied',
+                                'Output copied',
+                              ),
+                            );
                           },
                         )
                       : null,
@@ -131,7 +159,9 @@ class _Header extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                toolName.isEmpty ? 'Tool' : toolName,
+                toolName.isEmpty
+                    ? context.tr('chat_tool_generic', 'Tool')
+                    : toolName,
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -221,10 +251,10 @@ class _StatusChip extends StatelessWidget {
       _ => theme.colorScheme.onSurfaceVariant,
     };
     final label = switch (st) {
-      'processing' => 'Running',
-      'error' => 'Error',
-      'warning' => 'Warning',
-      _ => 'Done',
+      'processing' => context.tr('chat_tool_status_running', 'Running'),
+      'error' => context.tr('error', 'Error'),
+      'warning' => context.tr('alert_title_warning', 'Warning'),
+      _ => context.tr('chat_status_done', 'Done'),
     };
 
     Widget leading;
@@ -318,7 +348,7 @@ class _TodoList extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Todos',
+          context.tr('chat_tool_detail_todos', 'Todos'),
           style: theme.textTheme.labelLarge?.copyWith(
             fontWeight: FontWeight.w700,
           ),
@@ -514,7 +544,12 @@ class _EmptyOutput extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              isRunning ? 'Waiting for output…' : 'No output',
+              isRunning
+                  ? context.tr(
+                      'chat_tool_detail_waiting_output',
+                      'Waiting for output…',
+                    )
+                  : context.tr('chat_tool_detail_no_output', 'No output'),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
                 height: 1.2,
@@ -573,7 +608,11 @@ class _ToolDetails {
 
   const _ToolDetails({required this.primaryLines, this.todos});
 
-  static _ToolDetails from(String toolName, dynamic input) {
+  static _ToolDetails from(
+    String toolName,
+    dynamic input,
+    String Function(String key, String fallback) tr,
+  ) {
     final name = toolName.toLowerCase();
     final lines = <({String label, String value})>[];
 
@@ -594,29 +633,48 @@ class _ToolDetails {
       case 'multiedit':
         {
           final p = getStr('file_path');
-          if (p.isNotEmpty) lines.add((label: 'File', value: p));
+          if (p.isNotEmpty) {
+            lines.add((label: tr('chat_tool_detail_file', 'File'), value: p));
+          }
           break;
         }
       case 'bash':
         {
           final cmd = getStr('command');
-          if (cmd.isNotEmpty) lines.add((label: 'Command', value: cmd));
+          if (cmd.isNotEmpty) {
+            lines.add((
+              label: tr('chat_tool_detail_command', 'Command'),
+              value: cmd,
+            ));
+          }
           break;
         }
       case 'glob':
       case 'grep':
         {
           final pat = getStr('pattern');
-          if (pat.isNotEmpty) lines.add((label: 'Pattern', value: pat));
+          if (pat.isNotEmpty) {
+            lines.add((
+              label: tr('chat_tool_detail_pattern', 'Pattern'),
+              value: pat,
+            ));
+          }
           final path = getStr('path');
-          if (path.isNotEmpty) lines.add((label: 'Path', value: path));
+          if (path.isNotEmpty) {
+            lines.add((
+              label: tr('chat_tool_detail_path', 'Path'),
+              value: path,
+            ));
+          }
           break;
         }
       case 'websearch':
       case 'web_search':
         {
           final q = getStr('query');
-          if (q.isNotEmpty) lines.add((label: 'Query', value: q));
+          if (q.isNotEmpty) {
+            lines.add((label: tr('chat_tool_detail_query', 'Query'), value: q));
+          }
           break;
         }
       case 'webfetch':
@@ -631,15 +689,30 @@ class _ToolDetails {
         {
           final todoState = inferTodoWriteState(input);
           if (todoState != null) {
-            lines.add((label: 'Progress', value: todoState.progressText));
+            lines.add((
+              label: tr('chat_tool_detail_progress', 'Progress'),
+              value: todoState.progressText,
+            ));
             if (todoState.state == 'in_progress' &&
                 todoState.taskText.isNotEmpty) {
-              lines.add((label: 'Current', value: todoState.taskText));
+              lines.add((
+                label: tr('chat_tool_detail_current', 'Current'),
+                value: todoState.taskText,
+              ));
             }
             if (todoState.state == 'partial') {
-              lines.add((label: 'State', value: 'Partially complete'));
+              lines.add((
+                label: tr('chat_tool_detail_state', 'State'),
+                value: tr(
+                  'chat_tool_detail_partially_complete',
+                  'Partially complete',
+                ),
+              ));
             } else if (todoState.state == 'pending') {
-              lines.add((label: 'State', value: 'Pending'));
+              lines.add((
+                label: tr('chat_tool_detail_state', 'State'),
+                value: tr('chat_tool_detail_pending', 'Pending'),
+              ));
             }
           }
           final todos = <_TodoItem>[];
@@ -664,22 +737,40 @@ class _ToolDetails {
           final context = getStr('context').trim();
 
           if (taskType.isNotEmpty) {
-            lines.add((label: 'Type', value: taskType));
+            lines.add((
+              label: tr('chat_tool_detail_type', 'Type'),
+              value: taskType,
+            ));
           }
           if (title.isNotEmpty) {
-            lines.add((label: 'Title', value: title));
+            lines.add((
+              label: tr('chat_tool_detail_title', 'Title'),
+              value: title,
+            ));
           }
           if (description.isNotEmpty) {
-            lines.add((label: 'Description', value: description));
+            lines.add((
+              label: tr('chat_tool_detail_description', 'Description'),
+              value: description,
+            ));
           }
           if (goal.isNotEmpty) {
-            lines.add((label: 'Goal', value: goal));
+            lines.add((
+              label: tr('chat_tool_detail_goal', 'Goal'),
+              value: goal,
+            ));
           }
           if (prompt.isNotEmpty) {
-            lines.add((label: 'Prompt', value: prompt));
+            lines.add((
+              label: tr('chat_tool_detail_prompt', 'Prompt'),
+              value: prompt,
+            ));
           }
           if (context.isNotEmpty) {
-            lines.add((label: 'Context', value: context));
+            lines.add((
+              label: tr('chat_tool_detail_context', 'Context'),
+              value: context,
+            ));
           }
           break;
         }

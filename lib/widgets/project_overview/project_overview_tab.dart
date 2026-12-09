@@ -290,7 +290,10 @@ class _ProjectOverviewTabState extends State<ProjectOverviewTab> {
     SnackBarHelper.showSuccess(
       context,
       title: _t('copied', 'Copied'),
-      message: '$label copied',
+      message: _t(
+        'project_overview_value_copied',
+        '{label} copied',
+      ).replaceAll('{label}', label),
     );
   }
 }
@@ -482,8 +485,15 @@ class _OverviewHeroPanel extends StatelessWidget {
                 icon: Icons.alt_route,
                 text: branch,
                 monospace: true,
-                onTap: () => onCopyValue(branch, 'Branch'),
-                tooltip: 'Copy branch',
+                onTap: () => onCopyValue(
+                  branch,
+                  _t(context, 'project_overview_health_branch', 'Branch'),
+                ),
+                tooltip: _t(
+                  context,
+                  'project_overview_copy_branch',
+                  'Copy branch',
+                ),
               ),
             _OverviewInlineTag(
               icon: Icons.preview_outlined,
@@ -496,14 +506,18 @@ class _OverviewHeroPanel extends StatelessWidget {
                   : () => onOpenUrl(previewUrl),
               tooltip: previewUrl == null || previewUrl.isEmpty
                   ? null
-                  : 'Open preview',
+                  : _t(context, 'project_card_open_preview', 'Open preview'),
             ),
             if (prodUrl != null)
               _OverviewInlineTag(
                 icon: Icons.public,
                 text: getDeploymentLabel(context, prodUrl),
                 onTap: () => onOpenUrl(prodUrl),
-                tooltip: 'Open production',
+                tooltip: _t(
+                  context,
+                  'project_overview_open_production',
+                  'Open production',
+                ),
               ),
           ],
         ),
@@ -541,12 +555,15 @@ class _OverviewHeroPanel extends StatelessWidget {
                   owner ==
                       _t(context, 'project_overview_stats_unknown', 'Unknown')
                   ? null
-                  : () => onCopyValue(owner, 'Owner'),
+                  : () => onCopyValue(
+                      owner,
+                      _t(context, 'project_overview_stats_owner', 'Owner'),
+                    ),
               tooltip:
                   owner ==
                       _t(context, 'project_overview_stats_unknown', 'Unknown')
                   ? null
-                  : 'Copy owner',
+                  : _t(context, 'project_overview_copy_owner', 'Copy owner'),
             ),
             _OverviewMetricTile(
               label: _t(
@@ -570,7 +587,7 @@ class _OverviewHeroPanel extends StatelessWidget {
                   : () => onOpenUrl(previewUrl),
               tooltip: previewUrl == null || previewUrl.isEmpty
                   ? null
-                  : 'Open preview',
+                  : _t(context, 'project_card_open_preview', 'Open preview'),
             ),
           ],
         ),
@@ -642,14 +659,22 @@ class _OverviewQuickActionsCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Quick actions',
+                _t(
+                  context,
+                  'project_overview_quick_actions_title',
+                  'Quick actions',
+                ),
                 style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
               ),
               const SizedBox(height: 6),
               Text(
-                'Jump straight into the part of the project you want to operate on.',
+                _t(
+                  context,
+                  'project_overview_quick_actions_subtitle',
+                  'Jump straight into the part of the project you want to operate on.',
+                ),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                   height: 1.35,

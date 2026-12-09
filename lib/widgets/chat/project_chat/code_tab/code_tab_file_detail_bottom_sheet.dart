@@ -12,6 +12,8 @@ import 'code_tab_models.dart';
 import 'code_tab_run_migration_bottom_sheet.dart';
 import 'code_tab_views.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 Future<void> showProjectFileDetailBottomSheet(
   BuildContext context, {
   required String projectId,
@@ -175,7 +177,10 @@ class _ProjectFileDetailSheetState extends State<_ProjectFileDetailSheet> {
                     );
                   },
                   icon: const Icon(Icons.play_arrow),
-                  tooltip: 'Run SQL migration',
+                  tooltip: context.tr(
+                    'chat_git_run_sql_migration',
+                    'Run SQL migration',
+                  ),
                 ),
               if (canCopyCurrent)
                 IconButton(
@@ -186,18 +191,21 @@ class _ProjectFileDetailSheetState extends State<_ProjectFileDetailSheet> {
                     if (!context.mounted) return;
                     SnackBarHelper.showSuccess(
                       context,
-                      title: 'Copied',
-                      message: 'File content copied',
+                      title: context.tr('copied', 'Copied'),
+                      message: context.tr(
+                        'code_tab_file_content_copied',
+                        'File content copied',
+                      ),
                       duration: const Duration(seconds: 2),
                     );
                   },
                   icon: const Icon(Icons.copy),
-                  tooltip: 'Copy',
+                  tooltip: context.tr('copy', 'Copy'),
                 ),
               IconButton(
                 onPressed: () => Navigator.of(context).pop(),
                 icon: const Icon(Icons.close),
-                tooltip: 'Close',
+                tooltip: context.tr('close', 'Close'),
               ),
             ],
           ),
@@ -216,12 +224,17 @@ class _ProjectFileDetailSheetState extends State<_ProjectFileDetailSheet> {
                   ? const Center(child: CircularProgressIndicator())
                   : _error != null
                   ? CodeTabErrorView(
-                      title: 'Failed to open file',
+                      title: context.tr(
+                        'code_tab_open_file_failed',
+                        'Failed to open file',
+                      ),
                       message: _error!,
                       onRetry: _load,
                     )
                   : content == null
-                  ? const CodeTabEmptyView(text: 'No content')
+                  ? CodeTabEmptyView(
+                      text: context.tr('code_tab_no_content', 'No content'),
+                    )
                   : FilePreview(
                       path: widget.filePath,
                       content: content.content,

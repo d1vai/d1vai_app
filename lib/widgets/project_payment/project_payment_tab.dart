@@ -12,6 +12,8 @@ import '../project_activation_panel.dart';
 import '../select.dart';
 import '../snackbar_helper.dart';
 
+import '../project_detail_labels.dart';
+
 /// 项目详情页 - Payment Tab
 class ProjectPaymentTab extends StatefulWidget {
   final String projectId;
@@ -236,8 +238,14 @@ class _ProjectPaymentTabState extends State<ProjectPaymentTab> {
     final cs = theme.colorScheme;
     final activated = _isPaymentActivated;
     final subtitle = activated
-        ? 'Manage checkout surfaces, products, and successful orders.'
-        : 'Initialize payments before configuring products and transactions.';
+        ? _t(
+            'project_payment_header_subtitle_active',
+            'Manage checkout surfaces, products, and successful orders.',
+          )
+        : _t(
+            'project_payment_header_subtitle_inactive',
+            'Initialize payments before configuring products and transactions.',
+          );
 
     return Container(
       width: double.infinity,
@@ -256,7 +264,7 @@ class _ProjectPaymentTabState extends State<ProjectPaymentTab> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Payments',
+            _t('project_payment_header_title', 'Payments'),
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w800,
             ),
@@ -277,7 +285,9 @@ class _ProjectPaymentTabState extends State<ProjectPaymentTab> {
             children: [
               _countPill(
                 context,
-                activated ? 'ACTIVE' : 'SETUP',
+                activated
+                    ? _t('project_payment_badge_active', 'ACTIVE')
+                    : _t('project_payment_badge_setup', 'SETUP'),
                 tone: activated ? Colors.green : cs.primary,
               ),
               if (_payMetrics != null)
@@ -353,10 +363,13 @@ class _ProjectPaymentTabState extends State<ProjectPaymentTab> {
   }
 
   void _askAiAboutTransaction(PaymentTransaction tx) {
-    final question = _t(
-      'project_payment_ai_prompt_transaction',
-      'Can you analyze this payment transaction ({amount}, {status}) and provide insights about payment patterns or recommendations?',
-    ).replaceAll('{amount}', tx.formattedAmount).replaceAll('{status}', tx.statusLabel);
+    final question =
+        _t(
+              'project_payment_ai_prompt_transaction',
+              'Can you analyze this payment transaction ({amount}, {status}) and provide insights about payment patterns or recommendations?',
+            )
+            .replaceAll('{amount}', tx.formattedAmount)
+            .replaceAll('{status}', localizedTransactionStatus(context, tx));
     widget.onAskAi?.call(question);
   }
 
@@ -476,7 +489,9 @@ class _ProjectPaymentTabState extends State<ProjectPaymentTab> {
                         children: [
                           _countPill(
                             context,
-                            product.isActive ? 'ACTIVE' : 'PAUSED',
+                            product.isActive
+                                ? _t('project_payment_badge_active', 'ACTIVE')
+                                : _t('project_payment_badge_paused', 'PAUSED'),
                             tone: product.isActive
                                 ? Colors.green
                                 : cs.onSurfaceVariant,
@@ -541,14 +556,18 @@ class _ProjectPaymentTabState extends State<ProjectPaymentTab> {
                       children: [
                         _buildDetailTile(
                           context,
-                          'Product ID',
+                          _t('project_payment_product_id', 'Product ID'),
                           product.id.trim().isEmpty ? '—' : product.id.trim(),
                           monospace: true,
                         ),
-                        _buildDetailTile(context, 'Currency', product.currency),
                         _buildDetailTile(
                           context,
-                          'Created',
+                          _t('project_payment_currency', 'Currency'),
+                          product.currency,
+                        ),
+                        _buildDetailTile(
+                          context,
+                          _t('project_payment_created', 'Created'),
                           _formatTimestamp(product.createdAt),
                         ),
                       ],
@@ -565,7 +584,7 @@ class _ProjectPaymentTabState extends State<ProjectPaymentTab> {
                             Icons.auto_awesome_outlined,
                             size: 16,
                           ),
-                          label: const Text('Ask AI'),
+                          label: Text(_t('project_deploy_ask_ai', 'Ask AI')),
                         ),
                         TextButton.icon(
                           onPressed: () =>
@@ -670,7 +689,10 @@ class _ProjectPaymentTabState extends State<ProjectPaymentTab> {
                           const SizedBox(height: 8),
                           _countPill(
                             context,
-                            tx.statusLabel.toUpperCase(),
+                            localizedTransactionStatus(
+                              context,
+                              tx,
+                            ).toUpperCase(),
                             tone: tx.statusColor,
                           ),
                         ],
@@ -693,25 +715,28 @@ class _ProjectPaymentTabState extends State<ProjectPaymentTab> {
                       children: [
                         _buildDetailTile(
                           context,
-                          'Transaction ID',
+                          _t(
+                            'project_payment_transaction_id',
+                            'Transaction ID',
+                          ),
                           tx.id.trim().isEmpty ? '—' : tx.id.trim(),
                           monospace: true,
                         ),
                         _buildDetailTile(
                           context,
-                          'Payment method',
+                          _t('project_payment_method', 'Payment method'),
                           (tx.paymentMethod ?? '').trim().isEmpty
                               ? '—'
                               : tx.paymentMethod!.trim(),
                         ),
                         _buildDetailTile(
                           context,
-                          'Created',
+                          _t('project_payment_created', 'Created'),
                           _formatTimestamp(tx.createdAt),
                         ),
                         _buildDetailTile(
                           context,
-                          'Completed',
+                          _t('project_payment_completed', 'Completed'),
                           _formatTimestamp(tx.completedAt),
                         ),
                       ],
@@ -721,7 +746,7 @@ class _ProjectPaymentTabState extends State<ProjectPaymentTab> {
                       onPressed: () => _askAiAboutTransaction(tx),
                       style: _denseOutlineButtonStyle(context),
                       icon: const Icon(Icons.auto_awesome_outlined, size: 16),
-                      label: const Text('Ask AI'),
+                      label: Text(_t('project_deploy_ask_ai', 'Ask AI')),
                     ),
                   ],
                 ],
@@ -1237,7 +1262,10 @@ class _ProjectPaymentTabState extends State<ProjectPaymentTab> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Latest successful checkouts',
+                        _t(
+                          'project_payment_latest_checkouts',
+                          'Latest successful checkouts',
+                        ),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),

@@ -210,8 +210,10 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
     SnackBarHelper.showError(
       context,
       title: _t('error', 'Error'),
-      message:
-          'Production database editing is available only to the project or organization owner.',
+      message: _t(
+        'project_database_prod_owner_only',
+        'Production database editing is available only to the project or organization owner.',
+      ),
     );
     return false;
   }
@@ -1068,14 +1070,18 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
               Expanded(
                 child: SegmentedButton<DbEnvironment>(
                   segments: [
-                    const ButtonSegment(
+                    ButtonSegment(
                       value: DbEnvironment.dev,
-                      label: SegmentLabel('Development'),
+                      label: SegmentLabel(
+                        _t('project_database_env_development', 'Development'),
+                      ),
                     ),
                     ButtonSegment(
                       value: DbEnvironment.prod,
                       enabled: _productionStatus?.canOpen ?? false,
-                      label: const SegmentLabel('Production'),
+                      label: SegmentLabel(
+                        _t('project_database_env_production', 'Production'),
+                      ),
                     ),
                   ],
                   showSelectedIcon: segmentIconsFit(context, segments: 2),
@@ -1087,8 +1093,10 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
               if (_environment == DbEnvironment.dev &&
                   !(_productionStatus?.canOpen ?? false))
                 Tooltip(
-                  message:
-                      'Production becomes available after a successful release.',
+                  message: _t(
+                    'project_database_prod_after_release',
+                    'Production becomes available after a successful release.',
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.only(left: 8),
                     child: Icon(
@@ -1110,25 +1118,36 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
                 padding: const EdgeInsets.only(top: 8),
                 child: OutlinedButton(
                   onPressed: _openPromotionDialog,
-                  child: const Text('Migrate to production'),
+                  child: Text(
+                    _t(
+                      'project_database_migrate_to_production',
+                      'Migrate to production',
+                    ),
+                  ),
                 ),
               ),
             ),
           if (_environment == DbEnvironment.prod &&
               _productionStatus?.isLegacyShared == true)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
               child: Text(
-                'This project still shares its legacy development database. Production is read-only and migration is unavailable.',
+                _t(
+                  'project_database_legacy_shared',
+                  'This project still shares its legacy development database. Production is read-only and migration is unavailable.',
+                ),
               ),
             ),
           if (_environment == DbEnvironment.dev &&
               !(_productionStatus?.canOpen ?? false) &&
               !_isLoadingProductionStatus)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
               child: Text(
-                'Production becomes available after a successful release.',
+                _t(
+                  'project_database_prod_after_release',
+                  'Production becomes available after a successful release.',
+                ),
               ),
             ),
           const SizedBox(height: 10),
@@ -1456,7 +1475,10 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
                     .map(
                       (size) => CompactSelectorOption(
                         value: '$size',
-                        label: '$size / page',
+                        label: _t(
+                          'project_database_page_size',
+                          '{size} / page',
+                        ).replaceAll('{size}', '$size'),
                       ),
                     )
                     .toList(),
@@ -1873,7 +1895,12 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
               copyData &&
               (preflight?.tablesWithoutPrimaryKey.isNotEmpty ?? false);
           return AlertDialog(
-            title: const Text('Migrate to production'),
+            title: Text(
+              _t(
+                'project_database_migrate_to_production',
+                'Migrate to production',
+              ),
+            ),
             content: SizedBox(
               width: 520,
               child: SingleChildScrollView(
@@ -1881,13 +1908,19 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
-                      'Migrate database structure',
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                    Text(
+                      _t(
+                        'project_database_migrate_structure',
+                        'Migrate database structure',
+                      ),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
-                      'Required. Development schema changes are reviewed before production is changed.',
+                    Text(
+                      _t(
+                        'project_database_migrate_structure_hint',
+                        'Required. Development schema changes are reviewed before production is changed.',
+                      ),
                     ),
                     if (loading)
                       const Padding(
@@ -1904,7 +1937,19 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
                     else if (preflight != null) ...[
                       const SizedBox(height: 12),
                       Text(
-                        '${preflight.addedTables} tables added, ${preflight.changedTables} changed, ${preflight.removedTables} removed.',
+                        _t(
+                              'project_database_preflight_summary',
+                              '{added} tables added, {changed} changed, {removed} removed.',
+                            )
+                            .replaceAll('{added}', '${preflight.addedTables}')
+                            .replaceAll(
+                              '{changed}',
+                              '${preflight.changedTables}',
+                            )
+                            .replaceAll(
+                              '{removed}',
+                              '${preflight.removedTables}',
+                            ),
                       ),
                       if (preflight.destructive)
                         CheckboxListTile(
@@ -1913,11 +1958,17 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
                           onChanged: (value) => setDialogState(
                             () => destructiveConfirmed = value == true,
                           ),
-                          title: const Text(
-                            'I confirm destructive schema changes',
+                          title: Text(
+                            _t(
+                              'project_database_confirm_destructive',
+                              'I confirm destructive schema changes',
+                            ),
                           ),
-                          subtitle: const Text(
-                            'This includes dropped tables, columns, or narrowed types.',
+                          subtitle: Text(
+                            _t(
+                              'project_database_confirm_destructive_hint',
+                              'This includes dropped tables, columns, or narrowed types.',
+                            ),
                           ),
                         ),
                       CheckboxListTile(
@@ -1925,16 +1976,28 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
                         value: copyData,
                         onChanged: (value) =>
                             setDialogState(() => copyData = value == true),
-                        title: const Text(
-                          'Copy newly created development data',
+                        title: Text(
+                          _t(
+                            'project_database_copy_new_data',
+                            'Copy newly created development data',
+                          ),
                         ),
-                        subtitle: const Text(
-                          'Production rows are never overwritten. Missing primary keys or conflicts abort this data step.',
+                        subtitle: Text(
+                          _t(
+                            'project_database_copy_new_data_hint',
+                            'Production rows are never overwritten. Missing primary keys or conflicts abort this data step.',
+                          ),
                         ),
                       ),
                       if (blockedDataCopy)
                         Text(
-                          'Data copy is blocked: ${preflight.tablesWithoutPrimaryKey.join(', ')}',
+                          _t(
+                            'project_database_copy_blocked',
+                            'Data copy is blocked: {tables}',
+                          ).replaceAll(
+                            '{tables}',
+                            preflight.tablesWithoutPrimaryKey.join(', '),
+                          ),
                           style: TextStyle(
                             color: Theme.of(context).colorScheme.error,
                           ),
@@ -1974,7 +2037,9 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
                           setDialogState(() => error = humanizeError(cause));
                         }
                       },
-                child: const Text('Start migration'),
+                child: Text(
+                  _t('project_database_start_migration', 'Start migration'),
+                ),
               ),
             ],
           );
@@ -1991,8 +2056,11 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
         lastPhase = current.phase;
         SnackBarHelper.showInfo(
           context,
-          title: 'Database migration',
-          message: 'Working: ${current.phase.replaceAll('_', ' ')}',
+          title: _t('project_database_migration_title', 'Database migration'),
+          message: _t(
+            'project_database_migration_working',
+            'Working: {phase}',
+          ).replaceAll('{phase}', current.phase.replaceAll('_', ' ')),
         );
       }
       await Future<void>.delayed(const Duration(seconds: 2));
@@ -2012,8 +2080,15 @@ class _ProjectDatabaseTabState extends State<ProjectDatabaseTab> {
           ? _t('success', 'Success')
           : _t('error', 'Error'),
       message: current.isSucceeded
-          ? 'Database migration completed.'
-          : (current.errorMessage ?? 'Database migration did not finish.'),
+          ? _t(
+              'project_database_migration_completed',
+              'Database migration completed.',
+            )
+          : (current.errorMessage ??
+                _t(
+                  'project_database_migration_unfinished',
+                  'Database migration did not finish.',
+                )),
     );
     if (current.isSucceeded) await _refreshActiveTab();
   }
