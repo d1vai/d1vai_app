@@ -44,6 +44,7 @@ settings:
     # distribution variant from any configuration:
     #   xcodebuild ... D1V_DISTRIBUTION_FLAGS=DIRECT_DISTRIBUTION
     D1V_DISTRIBUTION_FLAGS: ""
+    D1V_PROVISIONING_PROFILE: ""
   configs:
     Debug:
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG $(D1V_DISTRIBUTION_FLAGS)"
@@ -79,6 +80,10 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
+        # Manual signing from the command line (scripts/archive_appstore.sh): set
+        # D1V_PROVISIONING_PROFILE instead of PROVISIONING_PROFILE_SPECIFIER, which would
+        # also be applied to the Swift package targets and fail the build.
+        PROVISIONING_PROFILE_SPECIFIER: "$(D1V_PROVISIONING_PROFILE)"
         "CODE_SIGN_ENTITLEMENTS[sdk=iphone*]": D1V/Resources/D1V-iOS.entitlements
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": D1V/Resources/D1V-macOS.entitlements
         ENABLE_HARDENED_RUNTIME: YES
