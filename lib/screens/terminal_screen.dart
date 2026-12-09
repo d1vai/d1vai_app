@@ -396,7 +396,7 @@ class _TerminalToolbar extends StatelessWidget {
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 620;
         const workspace = SizedBox(
-          width: 44,
+          width: 48,
           child: WorkspaceSwitcher(avatarOnly: true),
         );
         final project = TerminalProjectPicker(

@@ -49,9 +49,9 @@ class WorkspaceSwitcher extends StatelessWidget {
         onTap: () => _open(context),
         borderRadius: BorderRadius.circular(8),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           padding: avatarOnly
-              ? const EdgeInsets.all(7)
+              ? const EdgeInsets.all(9)
               : const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           decoration: BoxDecoration(
             color: scheme.surfaceContainerHigh.withValues(alpha: 0.62),
