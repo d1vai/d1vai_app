@@ -47,7 +47,7 @@ struct EnvVarsView: View {
                 }
             }
             .platformGroupedListStyle()
-            .refreshable { await reload() }
+            .refreshableOnCommand { await reload() }
         }
         .searchable(text: $query, prompt: Text("Search variables"))
         .toolbar { toolbar }
@@ -370,6 +370,10 @@ struct EnvVarEditor: View {
 
     private var isNew: Bool { variable == nil }
 
+    private var valueHint: LocalizedStringKey {
+        isNew || knownValue != nil ? "Value" : "Leave empty to keep the current value"
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -387,7 +391,8 @@ struct EnvVarEditor: View {
                     }
                 }
                 Section {
-                    TextField("API_KEY", text: $key)
+                    TextField("API_KEY", text: $key, prompt: Text("API_KEY"))
+                        .titleAsPlaceholder()
                         .font(.body.monospaced())
                         .autocorrectionDisabled()
                         #if os(iOS)
@@ -409,7 +414,8 @@ struct EnvVarEditor: View {
                     }
                 }
                 Section {
-                    TextField(isNew || knownValue != nil ? "Value" : "Leave empty to keep the current value", text: $value, axis: .vertical)
+                    TextField(valueHint, text: $value, prompt: Text(valueHint), axis: .vertical)
+                        .titleAsPlaceholder()
                         .font(.body.monospaced())
                         .lineLimit(1...8)
                         .autocorrectionDisabled()
@@ -422,7 +428,8 @@ struct EnvVarEditor: View {
                     Text("Value")
                 }
                 Section {
-                    TextField("What this is for (optional)", text: $summary)
+                    TextField("What this is for (optional)", text: $summary, prompt: Text("What this is for (optional)"))
+                        .titleAsPlaceholder()
                         .accessibilityLabel(Text("Description"))
                     Toggle("Sensitive", isOn: $isSensitive)
                 } footer: {

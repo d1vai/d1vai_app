@@ -118,7 +118,7 @@ struct StorageView: View {
             }
         }
         .platformGroupedListStyle()
-        .refreshable {
+        .refreshableOnCommand {
             await store.loadStorage(force: true)
             await loadFiles(force: true)
         }
@@ -454,7 +454,7 @@ struct PaymentsView: View {
             }
         }
         .platformGroupedListStyle()
-        .refreshable { await load(force: true) }
+        .refreshableOnCommand { await load(force: true) }
     }
 
     @ViewBuilder

@@ -9,6 +9,11 @@ struct AppCommands: Commands {
     let hasOpenProject: Bool
     let selection: AppRoute
 
+    /// The session on screen, when the Terminal screen is showing one.
+    let terminalSession: TerminalSession?
+    let terminalAcceptsInput: Bool
+    let terminalFontSize: CGFloat
+
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Project") { environment.startNewProject() }
@@ -44,8 +49,9 @@ struct AppCommands: Commands {
         }
 
         CommandMenu("Project") {
-            ForEach(ProjectMenuSection.allCases) { section in
+            ForEach(Array(ProjectMenuSection.allCases.enumerated()), id: \.element) { index, section in
                 Button(section.title) { environment.router.showProjectSection(section) }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command, .option])
                     .disabled(!hasOpenProject)
             }
             Divider()
@@ -55,6 +61,33 @@ struct AppCommands: Commands {
             }
             .keyboardShortcut("p", modifiers: [.command, .shift])
             .disabled(!isSignedIn)
+        }
+
+        // Shortcuts on the items of a toolbar menu only work after that menu has been opened once,
+        // so the terminal's commands live in the menu bar.
+        CommandMenu("Terminal") {
+            Button("New Workspace Session") {
+                environment.router.open(.terminal)
+                environment.terminal.open(.workspace)
+            }
+            .keyboardShortcut("t", modifiers: .command)
+            .disabled(!isSignedIn)
+            Divider()
+            Button("Clear") { terminalSession?.clear() }
+                .keyboardShortcut("k", modifiers: .command)
+                .disabled(terminalSession == nil)
+            Button("Send Ctrl-C") { terminalSession?.interrupt() }
+                .disabled(!terminalAcceptsInput)
+            Divider()
+            Button("Bigger Text") { environment.terminal.adjustFontSize(by: 1) }
+                .keyboardShortcut("+", modifiers: .command)
+                .disabled(terminalSession == nil || terminalFontSize >= TerminalStore.fontSizeRange.upperBound)
+            Button("Smaller Text") { environment.terminal.adjustFontSize(by: -1) }
+                .keyboardShortcut("-", modifiers: .command)
+                .disabled(terminalSession == nil || terminalFontSize <= TerminalStore.fontSizeRange.lowerBound)
+            Button("Default Text Size") { environment.terminal.resetFontSize() }
+                .keyboardShortcut("0", modifiers: .command)
+                .disabled(terminalSession == nil)
         }
 
         CommandGroup(replacing: .help) {

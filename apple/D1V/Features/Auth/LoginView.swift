@@ -20,8 +20,14 @@ struct LoginView: View {
         VStack(spacing: 0) {
             Spacer(minLength: DS.Spacing.xl)
             header
+            #if os(macOS)
+            // A Mac window is wide and short: keep the buttons under the title as one centred
+            // column instead of pinning them to the bottom edge like a phone screen.
+            Spacer().frame(height: DS.Spacing.xxl + DS.Spacing.s)
+            #else
             Spacer(minLength: DS.Spacing.xl)
             Spacer(minLength: 0)
+            #endif
             VStack(spacing: DS.Spacing.l) {
                 if auth.sessionExpired {
                     InlineBanner("Your session has expired. Please sign in again.", systemImage: "clock.badge.exclamationmark", tone: .warning)
@@ -33,6 +39,9 @@ struct LoginView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            #if os(macOS)
+            Spacer(minLength: DS.Spacing.xl)
+            #endif
         }
         .frame(maxWidth: DS.readableWidth)
         .padding(.horizontal, DS.Spacing.xl)

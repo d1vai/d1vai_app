@@ -39,6 +39,14 @@ struct RootView: View {
                 // `-demoRoute chat` opens a project's chat directly, for screenshots.
                 if environment.isDemo, let project = DemoChat.routeProject {
                     environment.router.open(project)
+                    // The chat's destination is registered by the project screen, so push it
+                    // once that screen is up.
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(600))
+                        if environment.router.projectsPath.count == 1 {
+                            environment.router.projectsPath.append(ProjectDetailRoute.chat)
+                        }
+                    }
                 }
                 #endif
                 await environment.membership.refresh()

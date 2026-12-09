@@ -264,7 +264,6 @@ struct TerminalSessionScreen: View {
                     } label: {
                         Label("Clear", systemImage: "eraser")
                     }
-                    .keyboardShortcut("k", modifiers: .command)
                 }
                 Section {
                     Button {
@@ -285,21 +284,18 @@ struct TerminalSessionScreen: View {
                     } label: {
                         Label("Bigger Text", systemImage: "textformat.size.larger")
                     }
-                    .keyboardShortcut("+", modifiers: .command)
                     .disabled(store.fontSize >= TerminalStore.fontSizeRange.upperBound)
                     Button {
                         store.adjustFontSize(by: -1)
                     } label: {
                         Label("Smaller Text", systemImage: "textformat.size.smaller")
                     }
-                    .keyboardShortcut("-", modifiers: .command)
                     .disabled(store.fontSize <= TerminalStore.fontSizeRange.lowerBound)
                     Button {
                         store.resetFontSize()
                     } label: {
                         Label("Default Text Size", systemImage: "textformat.size")
                     }
-                    .keyboardShortcut("0", modifiers: .command)
                 }
                 Section {
                     if case .failed = session.phase {
@@ -480,7 +476,6 @@ private struct TerminalTabStrip: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .keyboardShortcut("t", modifiers: .command)
             .help(Text("New Session"))
         }
         .background(.bar)

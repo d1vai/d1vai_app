@@ -83,7 +83,7 @@ struct AccountSettingsList: View {
             }
         }
         .formStyle(.grouped)
-        .refreshable { await load(force: true) }
+        .refreshableOnCommand { await load(force: true) }
         .task { await load(force: false) }
         .navigationDestination(item: $demoDestination) { destination in
             switch destination {

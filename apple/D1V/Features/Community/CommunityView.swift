@@ -11,6 +11,11 @@ struct CommunityView: View {
     @State private var showPublish = false
     @State private var errorMessage: String?
     @State private var demoPath: AnyHashable?
+    #if os(macOS)
+    @State private var pickerFitsToolbar = true
+    /// Detail-column width from which title, section picker, action and search field fit the toolbar.
+    private static let toolbarPickerMinWidth: CGFloat = 800
+    #endif
 
     init() {
         #if DEBUG
@@ -33,6 +38,12 @@ struct CommunityView: View {
             VStack(alignment: .leading, spacing: DS.Spacing.l) {
                 #if os(iOS)
                 sectionPicker
+                #else
+                if !pickerFitsToolbar {
+                    sectionPicker
+                        .frame(maxWidth: 420)
+                        .frame(maxWidth: .infinity)
+                }
                 #endif
                 content
             }
@@ -43,6 +54,9 @@ struct CommunityView: View {
             #endif
         }
         .background(Color.groupedBackground)
+        #if os(macOS)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= CommunityView.toolbarPickerMinWidth } action: { pickerFitsToolbar = $0 }
+        #endif
         .navigationTitle("Community")
         .searchable(text: $query, prompt: searchPrompt)
         .toolbar { toolbar }
@@ -107,8 +121,12 @@ struct CommunityView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         #if os(macOS)
-        ToolbarItem(placement: .principal) {
-            sectionPicker.frame(minWidth: 360)
+        // In a narrow window the toolbar would push the picker into its overflow menu, hiding the
+        // screen's main navigation. Below this width the picker moves into the content instead.
+        if pickerFitsToolbar {
+            ToolbarItem(placement: .principal) {
+                sectionPicker.frame(minWidth: 320)
+            }
         }
         #endif
         ToolbarItem(placement: .primaryAction) {
