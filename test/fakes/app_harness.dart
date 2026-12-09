@@ -6,9 +6,12 @@ import 'package:d1vai_app/l10n/app_localizations.dart';
 import 'package:d1vai_app/models/membership.dart';
 import 'package:d1vai_app/models/project.dart';
 import 'package:d1vai_app/providers/auth_provider.dart';
+import 'package:d1vai_app/providers/editor_preferences_provider.dart';
 import 'package:d1vai_app/providers/locale_provider.dart';
+import 'package:d1vai_app/providers/macos_menu_controller.dart';
 import 'package:d1vai_app/providers/membership_provider.dart';
 import 'package:d1vai_app/providers/organization_provider.dart';
+import 'package:d1vai_app/providers/profile_provider.dart';
 import 'package:d1vai_app/providers/project_provider.dart';
 import 'package:d1vai_app/providers/theme_provider.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +24,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_fakes.dart';
 
 const ValueKey<String> kHarnessBoundaryKey = ValueKey('harness-boundary');
+
+final MacosMenuController _menuController = MacosMenuController();
 
 class HarnessHandles {
   HarnessHandles({required this.membership, required this.projects});
@@ -41,7 +46,10 @@ Future<HarnessHandles> pumpHarness(
   Brightness brightness = Brightness.light,
   Size size = const Size(412, 915),
   double pixelRatio = 1,
+  double textScale = 1,
   bool realShadows = false,
+  bool membershipLoading = false,
+  bool projectsLoading = false,
 }) async {
   // Tests paint shadows as solid outlines unless told otherwise;
   // [captureHarness] restores the default.
@@ -51,11 +59,16 @@ Future<HarnessHandles> pumpHarness(
   tester.view.devicePixelRatio = pixelRatio;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
   final demo = membership ?? Membership.demo();
   final membershipProvider = MembershipProvider(fetcher: () async => demo)
-    ..debugSetMembership(signedIn ? demo : null);
-  final projectProvider = FakeProjectProvider(projects ?? const []);
+    ..debugSetMembership(signedIn && !membershipLoading ? demo : null);
+  final projectProvider = FakeProjectProvider(
+    projects ?? const [],
+    projectsLoading,
+  );
   final organizations = OrganizationProvider(
     service: FakeOrganizationService(),
   );
@@ -73,6 +86,10 @@ Future<HarnessHandles> pumpHarness(
         ChangeNotifierProvider.value(value: membershipProvider),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider.value(value: localeProvider),
+        ChangeNotifierProvider(create: (_) => ProfileProvider()),
+        ChangeNotifierProvider(create: (_) => EditorPreferencesProvider()),
+        // Not owned by the tree: it notifies from post-frame callbacks.
+        ChangeNotifierProvider.value(value: _menuController),
       ],
       child: RepaintBoundary(
         key: kHarnessBoundaryKey,

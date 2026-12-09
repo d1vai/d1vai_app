@@ -73,9 +73,10 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isCodeSent = false;
 
   // 倒计时相关
+  // Seconds until the code can be sent again. A notifier, so the once-a-second
+  // tick repaints the resend line only, not the whole screen.
   Timer? _countdownTimer;
-  int _countdownSeconds = 60;
-  String _countdownText = '';
+  final ValueNotifier<int> _countdown = ValueNotifier<int>(0);
 
   // OTP 码
   String _otpCode = '';
@@ -97,7 +98,6 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    _countdownText = '';
     _showSessionExpiredBanner = widget.sessionExpired;
   }
 
@@ -107,6 +107,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _passwordController.dispose();
     _countdownTimer?.cancel();
     _countdownTimer = null;
+    _countdown.dispose();
     super.dispose();
   }
 
@@ -115,38 +116,19 @@ class _LoginScreenState extends State<LoginScreen> {
     _countdownTimer?.cancel();
 
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) {
+      if (!mounted || _countdown.value <= 1) {
         timer.cancel();
         _countdownTimer = null;
+        if (mounted) _countdown.value = 0;
         return;
       }
-
-      if (_countdownSeconds == 0) {
-        timer.cancel();
-        _countdownTimer = null;
-        setState(() {
-          _countdownText = '';
-        });
-      } else {
-        final loc = AppLocalizations.of(context);
-        final suffix = loc?.translate('resend_after') ?? '秒后重发';
-        setState(() {
-          _countdownSeconds--;
-          _countdownText = '$_countdownSeconds$suffix';
-        });
-      }
+      _countdown.value--;
     });
   }
 
   /// 重置倒计时
   void _resetCountdown() {
-    _countdownTimer?.cancel();
-    _countdownSeconds = 60;
-    final loc = AppLocalizations.of(context);
-    final suffix = loc?.translate('resend_after') ?? '秒后重发';
-    setState(() {
-      _countdownText = '60$suffix';
-    });
+    _countdown.value = 60;
     _startCountdownTimer();
   }
 
@@ -305,6 +287,7 @@ class _LoginScreenState extends State<LoginScreen> {
         listen: false,
       ).sendVerifyCode(_emailController.text.trim());
 
+      if (!mounted) return;
       setState(() {
         _isCodeSent = true;
       });
@@ -342,9 +325,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (!_isCodeSent) {
       return FilledButton.icon(
-        onPressed: _isSendingCode || (_countdownSeconds < 60 && _isCodeSent)
-            ? null
-            : _sendCode,
+        onPressed: _isSendingCode ? null : _sendCode,
         icon: _isSendingCode
             ? SizedBox(
                 width: 16,
@@ -358,11 +339,7 @@ class _LoginScreenState extends State<LoginScreen> {
         label: Text(
           _isSendingCode
               ? loc?.translate('sending') ?? '发送中...'
-              : (_countdownSeconds < 60 && _isCodeSent
-                    ? _countdownText
-                    : (_isCodeSent
-                          ? loc?.translate('resend_code') ?? '重新发送验证码'
-                          : loc?.translate('login_continue') ?? 'Continue')),
+              : loc?.translate('login_continue') ?? 'Continue',
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
         style: _primaryButtonStyle(context),
@@ -414,22 +391,27 @@ class _LoginScreenState extends State<LoginScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            if (_countdownSeconds > 0)
-              Text(
-                _countdownText,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: cs.onSurfaceVariant,
-                ),
-              )
-            else
-              TextButton(
-                onPressed: _sendCode,
-                style: TextButton.styleFrom(
-                  foregroundColor: cs.primary,
-                  textStyle: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                child: Text(loc?.translate('resend_code') ?? '重新发送'),
-              ),
+            ValueListenableBuilder<int>(
+              valueListenable: _countdown,
+              builder: (context, seconds, _) {
+                if (seconds > 0) {
+                  return Text(
+                    '$seconds${loc?.translate('resend_after') ?? '秒后重发'}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  );
+                }
+                return TextButton(
+                  onPressed: _isSendingCode ? null : _sendCode,
+                  style: TextButton.styleFrom(
+                    foregroundColor: cs.primary,
+                    textStyle: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  child: Text(loc?.translate('resend_code') ?? '重新发送'),
+                );
+              },
+            ),
             const SizedBox(width: 8),
             Text(
               '|',

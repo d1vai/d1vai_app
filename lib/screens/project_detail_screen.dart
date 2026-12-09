@@ -394,27 +394,32 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen>
         context,
         isMacosDesktop: isMacosDesktop,
         body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.error_outline,
-                size: 64,
-                color: theme.colorScheme.error,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                _t(
-                  'project_detail_error_text',
-                  'Error: {error}',
-                ).replaceAll('{error}', _error ?? ''),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: _loadProject,
-                child: Text(_t('retry', 'Retry')),
-              ),
-            ],
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.error_outline,
+                  size: 64,
+                  color: theme.colorScheme.error,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  _t(
+                    'project_detail_error_text',
+                    'Error: {error}',
+                  ).replaceAll('{error}', _error ?? ''),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyLarge,
+                ),
+                const SizedBox(height: 16),
+                FilledButton.tonal(
+                  onPressed: _loadProject,
+                  child: Text(_t('retry', 'Retry')),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -524,13 +529,19 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen>
   ) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    // "Project not found" is a verdict: not while loading or after an error.
     final projectName = project?.projectName.trim().isNotEmpty == true
         ? project!.projectName.trim()
-        : _t('project_detail_not_found', 'Project');
+        : (_isLoading || _error != null
+              ? ''
+              : _t('project_detail_not_found', 'Project'));
+    // Without a back button (opened as the first route) the title would sit
+    // on the screen edge.
+    final hasLeading = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
 
     return AppBar(
       toolbarHeight: 54,
-      titleSpacing: 0,
+      titleSpacing: hasLeading ? 0 : 16,
       elevation: 0,
       scrolledUnderElevation: 0,
       backgroundColor: colorScheme.surface,
@@ -587,8 +598,8 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen>
         const SizedBox(width: 2),
       ],
       bottom: PreferredSize(
-        preferredSize: const Size.fromHeight(44),
-        child: SizedBox(height: 44, child: _buildProjectSectionNavigation()),
+        preferredSize: const Size.fromHeight(48),
+        child: SizedBox(height: 48, child: _buildProjectSectionNavigation()),
       ),
     );
   }
@@ -1299,7 +1310,13 @@ class _ProjectSectionNavigationState extends State<_ProjectSectionNavigation> {
   Animation<double>? _tabAnimation;
   int _focusedIndex = -1;
 
-  double get _itemWidth => widget.compact ? 76 : 96;
+  // Items have a fixed width (the indicator maths relies on it); let it grow
+  // with the user's font size so labels are not cut off.
+  double get _itemWidth {
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
+    return (widget.compact ? 76 : 116) * scale;
+  }
+
   double get _horizontalPadding => widget.compact ? 2 : 8;
 
   @override

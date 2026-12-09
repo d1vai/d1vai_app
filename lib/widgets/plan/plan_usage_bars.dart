@@ -69,19 +69,21 @@ class PlanUsageBar extends StatelessWidget {
                 Icon(icon, size: 18, color: scheme.onSurfaceVariant),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Row(
+                  // The tag drops to its own line when label + tag + value do
+                  // not fit (large fonts, narrow phones) instead of cutting
+                  // the label short.
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
+                      Text(
+                        label,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
-                      if (tag != null) ...[const SizedBox(width: 8), tag!],
+                      ?tag,
                     ],
                   ),
                 ),
