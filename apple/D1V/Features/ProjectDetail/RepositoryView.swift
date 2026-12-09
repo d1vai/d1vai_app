@@ -72,7 +72,7 @@ struct RepositoryView: View {
                     }
                 }
                 .platformGroupedListStyle()
-                .refreshable {
+                .refreshableOnCommand {
                     await store.loadBranches(force: true)
                     await loadCommits(force: true)
                 }

@@ -182,7 +182,7 @@ struct UsageHistoryView: View {
         .navigationTitle("AI Usage")
         .inlineNavigationTitle()
         .task(id: months) { await load() }
-        .refreshable { await load() }
+        .refreshableOnCommand { await load() }
     }
 
     @ViewBuilder

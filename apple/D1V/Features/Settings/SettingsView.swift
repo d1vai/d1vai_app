@@ -50,7 +50,8 @@ private struct MacSettingsTabs: View {
         .onAppear {
             #if DEBUG
             if let route = DemoRoute.current {
-                tab = Tab(rawValue: route == "delete" ? "profile" : route) ?? tab
+                let aliases = ["delete": "profile", "apikeys-new": "apikeys"]
+                tab = Tab(rawValue: aliases[route] ?? route) ?? tab
             }
             #endif
         }

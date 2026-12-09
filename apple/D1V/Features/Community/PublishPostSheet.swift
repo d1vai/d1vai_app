@@ -40,8 +40,10 @@ struct PublishPostSheet: View {
                 }
 
                 Section {
-                    TextField("Title", text: $title)
-                    TextField("What does it do, and who is it for?", text: $summary, axis: .vertical)
+                    TextField("Title", text: $title, prompt: Text("Title"))
+                        .titleAsPlaceholder()
+                    TextField("What does it do, and who is it for?", text: $summary, prompt: Text("What does it do, and who is it for?"), axis: .vertical)
+                        .titleAsPlaceholder()
                         .lineLimit(3...8)
                         .accessibilityLabel(Text("Summary"))
                 } header: {

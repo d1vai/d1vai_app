@@ -114,6 +114,11 @@ private struct ProjectDetailContainer: View {
 
     /// Jumps to the section picked in the Project menu (macOS) or by a keyboard shortcut.
     private func show(_ menu: ProjectMenuSection) {
+        // The menu also works from the chat, a log or a table: go back to this screen first, so
+        // the section is not selected underneath whatever is on top, and Chat is not pushed twice.
+        if router.projectsPath.count > 1 {
+            router.projectsPath.removeLast(router.projectsPath.count - 1)
+        }
         let section: ProjectSection
         switch menu {
         case .chat:
