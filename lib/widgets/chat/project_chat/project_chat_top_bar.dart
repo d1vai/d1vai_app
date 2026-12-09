@@ -721,7 +721,11 @@ class ProjectChatModelSelector extends StatelessWidget {
             )
             .toList(),
         value: selectedModelId.trim().isEmpty ? null : selectedModelId.trim(),
-        placeholder: placeholder == 'Model'
+        // While the list loads, say so; a bare "Model" next to the pulsing
+        // dot read like a broken control.
+        placeholder: isLoading && selectedModelId.trim().isEmpty
+            ? (loc?.translate('chat_status_loading_model') ?? 'Loading model')
+            : placeholder == 'Model'
             ? (loc?.translate('project_chat_model_placeholder') ?? 'Model')
             : placeholder,
         tooltip: tooltip == 'Select model'

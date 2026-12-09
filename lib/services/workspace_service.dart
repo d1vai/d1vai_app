@@ -257,10 +257,14 @@ class WorkspaceService implements WorkspaceReadinessService {
       final timeoutDuration = timeout ?? _defaultEnsureTimeout;
 
       WorkspaceConnection? readyFrom(WorkspaceStateInfo st) {
-        if (!st.isReady) return null;
+        // Cloud workspaces behind the backend proxy (access_mode
+        // "server_proxy") never report an ip/port, only a status such as
+        // "ACTIVE". Requiring an address kept this loop polling until the
+        // timeout even though the workspace was already running.
+        if (normalizeWorkspacePhase(st) != WorkspacePhase.ready) return null;
         return WorkspaceConnection(
-          ip: st.ip!,
-          port: st.port!,
+          ip: st.ip ?? '',
+          port: st.port ?? 0,
           rawStatus: st.status,
         );
       }

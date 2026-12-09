@@ -2130,5 +2130,14 @@
   "project_payment_badge_setup": "待设置",
   "project_payment_badge_paused": "已暂停",
   "project_deploy_files_count": "{count} 个文件",
-  "project_deploy_files_count_one": "1 个文件"
+  "project_deploy_files_count_one": "1 个文件",
+  "chat_model_load_failed": "模型列表加载失败。",
+  "error_workspace_restore_required": "当前工作区里还没有这个项目的文件。文件没有丢失：它们保存在项目仓库中，下次工作区启动时会自动恢复。请几分钟后重试。",
+  "code_tab_files_need_restore": "项目文件需要恢复",
+  "login_header_title": "登录或创建账号",
+  "login_header_subtitle": "新账号会自动创建。",
+  "login_legal_consent": "继续即表示您同意我们的{terms}和{privacy}。",
+  "login_legal_terms": "服务条款",
+  "login_legal_privacy": "隐私政策",
+  "terminal_status_offline": "未连接"
 }

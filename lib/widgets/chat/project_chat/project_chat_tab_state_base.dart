@@ -64,6 +64,7 @@ abstract class _ProjectChatTabStateBase extends State<ProjectChatTab>
   bool _hasLoadedModelConfig = false;
   String? _modelConfigError;
   Timer? _modelConfigRetryTimer;
+  int _modelConfigAutoRetries = 0;
 
   // WebSocket runtime (similar responsibilities to web's wsManager + useWebSocket)
   String? _activeWsSessionId;
@@ -297,6 +298,7 @@ abstract class _ProjectChatTabStateBase extends State<ProjectChatTab>
   Future<void> _loadChatHistory();
   Future<void> _retryMessage(ChatMessage message);
   Future<void> _handleModelChanged(String modelId);
+  void _retryModelConfig();
   Future<void> _handleEngineChanged(ChatEngineMode mode);
   Future<void> _persistChatDraft(String value);
   void _handleProjectFileLinkTap(ProjectFileLinkTarget target);

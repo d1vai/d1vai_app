@@ -45,6 +45,10 @@ class ChatBottomSheet extends StatefulWidget {
   final bool statusIsError;
   final bool isModelReady;
   final bool isModelLoading;
+
+  /// The model list could not be loaded; shows an error with [onRetryModelLoad].
+  final bool modelLoadFailed;
+  final VoidCallback? onRetryModelLoad;
   final List<ModelInfo> models;
   final String selectedModelId;
   final ChatEngineMode selectedEngineMode;
@@ -98,6 +102,8 @@ class ChatBottomSheet extends StatefulWidget {
     this.statusIsError = false,
     this.isModelReady = true,
     this.isModelLoading = false,
+    this.modelLoadFailed = false,
+    this.onRetryModelLoad,
     this.models = const <ModelInfo>[],
     this.selectedModelId = '',
     this.selectedEngineMode = ChatEngineMode.thinkHard,
@@ -547,6 +553,9 @@ class _ChatBottomSheetState extends State<ChatBottomSheet> {
             onOpen: _openOutbox,
           ),
 
+          if (widget.modelLoadFailed)
+            _ModelLoadErrorBar(onRetry: widget.onRetryModelLoad),
+
           // Input field
           MessageInput(
             onSend: _handleSubmitted,
@@ -709,6 +718,49 @@ class _ChatBottomSheetState extends State<ChatBottomSheet> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ModelLoadErrorBar extends StatelessWidget {
+  final VoidCallback? onRetry;
+
+  const _ModelLoadErrorBar({required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      key: const ValueKey('chat_model_load_error'),
+      margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+      decoration: BoxDecoration(
+        color: cs.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.error_outline_rounded,
+            size: 18,
+            color: cs.onErrorContainer,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              context.tr('chat_model_load_failed', "Couldn't load models."),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: cs.onErrorContainer),
+            ),
+          ),
+          TextButton(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(foregroundColor: cs.onErrorContainer),
+            child: Text(context.tr('retry', 'Retry')),
+          ),
+        ],
+      ),
     );
   }
 }
