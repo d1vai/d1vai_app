@@ -264,24 +264,25 @@ jobs:
           name: D1V
           path: dist
 
-      - name: Publish GitHub release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.build.outputs.release_tag }}
-          target_commitish: ${{ github.sha }}
-          name: ${{ needs.build.outputs.release_name }}
-          prerelease: false
-          make_latest: "true"
-          fail_on_unmatched_files: true
-          body: |
-            D1V for Android, built from `main` and signed with the upload keystore.
-
-            - Version: `${{ needs.build.outputs.version_name }}`
-            - Build: `${{ needs.build.outputs.build_number }}`
-            - Commit: `${{ github.sha }}`
-
-            ## Install
-            1. Download `D1V.apk` from this release.
-            2. Allow installation from this source on your Android device if asked.
-            3. Open the file to install.
-          files: dist/D1V.apk
+      # The website downloads `releases/latest/download/D1V.apk` and `.../D1V.dmg`, and "latest"
+      # is a single release, so the APK joins the release of its version (`v<version>`, where
+      # the Mac installer is published) instead of getting a release of its own.
+      - name: Publish D1V.apk to the version's release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.build.outputs.version_name }}
+          VERSION: ${{ needs.build.outputs.version_name }}
+        run: |
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/D1V.apk --clobber
+          else
+            gh release create "${TAG}" dist/D1V.apk \
+              --target "${GITHUB_SHA}" --title "D1V ${VERSION}" --latest \
+              --notes "D1V ${VERSION}. Android: download D1V.apk, allow installation from this source if asked, then open the file to install."
+          fi
+          if [ "$(gh release view "${TAG}" --json isPrerelease,isDraft -q '.isPrerelease or .isDraft')" != "false" ]; then
+            echo "::error::Release ${TAG} is a draft or prerelease, so releases/latest will not serve D1V.apk." >&2
+            exit 1
+          fi
