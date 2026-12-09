@@ -286,6 +286,24 @@ class ProjectChatTopBar extends StatelessWidget {
             _ => null,
           };
 
+          if (compact && currentIndex == 1 && trailingWidget != null) {
+            // The file tools are wider than a phone: let them scroll
+            // instead of squeezing the tabs out of view.
+            return Row(
+              children: [
+                tabRow,
+                const SizedBox(width: 6),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    reverse: true,
+                    child: trailingWidget,
+                  ),
+                ),
+              ],
+            );
+          }
+
           if (compact) {
             return Row(
               children: [
@@ -801,44 +819,54 @@ class ProjectChatEngineModeSegment extends StatelessWidget {
                     isFast ? ChatEngineMode.thinkHard : ChatEngineMode.fast,
                   ),
             borderRadius: BorderRadius.circular(999),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOut,
-              padding: const EdgeInsets.fromLTRB(4, 3, 7, 3),
-              decoration: BoxDecoration(
-                color: backgroundColor,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: borderColor, width: 1),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    curve: Curves.easeOut,
-                    width: 16,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      color: badgeColor,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      isFast
-                          ? Icons.flash_on_rounded
-                          : Icons.psychology_rounded,
-                      size: 10,
-                      color: isFast ? Colors.green.shade900 : Colors.white,
-                    ),
+            // The pill is small by design; the tappable area is 48dp.
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  padding: const EdgeInsets.fromLTRB(4, 3, 7, 3),
+                  decoration: BoxDecoration(
+                    color: backgroundColor,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: borderColor, width: 1),
                   ),
-                  const SizedBox(width: 5),
-                  Icon(
-                    isFast
-                        ? Icons.psychology_alt_rounded
-                        : Icons.flash_on_rounded,
-                    size: 13,
-                    color: iconColor.withValues(alpha: isFast ? 0.72 : 0.82),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOut,
+                        width: 16,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: badgeColor,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          isFast
+                              ? Icons.flash_on_rounded
+                              : Icons.psychology_rounded,
+                          size: 10,
+                          color: isFast ? Colors.green.shade900 : Colors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Icon(
+                        isFast
+                            ? Icons.psychology_alt_rounded
+                            : Icons.flash_on_rounded,
+                        size: 13,
+                        color: iconColor.withValues(
+                          alpha: isFast ? 0.72 : 0.82,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),

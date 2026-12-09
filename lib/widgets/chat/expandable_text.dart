@@ -68,40 +68,44 @@ class _ExpandableTextState extends State<ExpandableText> {
             ),
         ],
         if (shouldShowExpandButton) ...[
-          const SizedBox(height: 4),
-          GestureDetector(
+          // A 48dp-high button; the bare 16dp text line was hard to hit.
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
             onTap: () {
               setState(() {
                 _isExpanded = !_isExpanded;
               });
             },
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _isExpanded
-                      ? (widget.collapseText == 'Show less'
-                            ? (loc?.translate('expandable_show_less') ??
-                                  'Show less')
-                            : widget.collapseText)
-                      : (widget.expandText == 'Show more'
-                            ? (loc?.translate('expandable_show_more') ??
-                                  'Show more')
-                            : widget.expandText),
-                  style: TextStyle(
-                    color: theme.colorScheme.primary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _isExpanded
+                        ? (widget.collapseText == 'Show less'
+                              ? (loc?.translate('expandable_show_less') ??
+                                    'Show less')
+                              : widget.collapseText)
+                        : (widget.expandText == 'Show more'
+                              ? (loc?.translate('expandable_show_more') ??
+                                    'Show more')
+                              : widget.expandText),
+                    style: TextStyle(
+                      color: theme.colorScheme.primary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                ),
-                Icon(
-                  _isExpanded
-                      ? Icons.keyboard_arrow_up
-                      : Icons.keyboard_arrow_down,
-                  size: 16,
-                  color: theme.colorScheme.primary,
-                ),
-              ],
+                  Icon(
+                    _isExpanded
+                        ? Icons.keyboard_arrow_up
+                        : Icons.keyboard_arrow_down,
+                    size: 16,
+                    color: theme.colorScheme.primary,
+                  ),
+                ],
+              ),
             ),
           ),
         ],

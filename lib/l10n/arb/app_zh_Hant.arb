@@ -1709,5 +1709,13 @@
   "plan_limit_view_plans": "查看套餐",
   "plan_limit_later": "暫不升級",
   "plan_limit_projects_error": "項目數已達套餐上限，升級套餐後可創建更多項目。",
-  "plan_limit_workspace_error": "本月雲工作區小時已用完，升級套餐後可繼續使用。"
+  "plan_limit_workspace_error": "本月雲工作區小時已用完，升級套餐後可繼續使用。",
+  "chat_send": "傳送",
+  "chat_clear_draft": "清除草稿",
+  "chat_scroll_to_latest": "回到最新訊息",
+  "chat_load_older": "載入更早的訊息",
+  "chat_loading_older": "正在載入更早的訊息…",
+  "chat_history_start": "對話開始",
+  "chat_send_failed": "傳送失敗",
+  "chat_send_failed_message": "訊息傳送失敗：{error}"
 }

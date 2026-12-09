@@ -116,14 +116,19 @@ class _ProjectPaymentTabState extends State<ProjectPaymentTab> {
       String? counter,
     }) {
       final active = _activeWorkspaceTab == value;
-      return Expanded(
+      // Sized by its label inside a horizontally scrolling strip: three
+      // equal thirds of a phone cut every label down to "Pa…".
+      return Semantics(
+        button: true,
+        selected: active,
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
           onTap: () => setState(() => _activeWorkspaceTab = value),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               color: active
                   ? Color.alphaBlend(
@@ -139,6 +144,7 @@ class _ProjectPaymentTabState extends State<ProjectPaymentTab> {
               ),
             ),
             child: Row(
+              mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
@@ -147,16 +153,13 @@ class _ProjectPaymentTabState extends State<ProjectPaymentTab> {
                   color: active ? cs.primary : cs.onSurfaceVariant,
                 ),
                 const SizedBox(width: 7),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: active ? cs.primary : cs.onSurfaceVariant,
-                    ),
+                Text(
+                  label,
+                  maxLines: 1,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: active ? cs.primary : cs.onSurfaceVariant,
                   ),
                 ),
                 if (counter != null && counter.isNotEmpty) ...[
@@ -199,28 +202,31 @@ class _ProjectPaymentTabState extends State<ProjectPaymentTab> {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.28)),
       ),
-      child: Row(
-        children: [
-          tab(
-            _PaymentWorkspaceTab.overview,
-            Icons.space_dashboard_outlined,
-            _t('project_payment_overview', 'Overview'),
-          ),
-          const SizedBox(width: 8),
-          tab(
-            _PaymentWorkspaceTab.products,
-            Icons.sell_outlined,
-            _t('project_payment_products', 'Payment Products'),
-            counter: '${_payProducts.length}',
-          ),
-          const SizedBox(width: 8),
-          tab(
-            _PaymentWorkspaceTab.transactions,
-            Icons.receipt_long_outlined,
-            _t('project_payment_recent_transactions', 'Recent Transactions'),
-            counter: '${_paymentTransactions.length}',
-          ),
-        ],
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            tab(
+              _PaymentWorkspaceTab.overview,
+              Icons.space_dashboard_outlined,
+              _t('project_payment_overview', 'Overview'),
+            ),
+            const SizedBox(width: 8),
+            tab(
+              _PaymentWorkspaceTab.products,
+              Icons.sell_outlined,
+              _t('project_payment_products', 'Payment Products'),
+              counter: '${_payProducts.length}',
+            ),
+            const SizedBox(width: 8),
+            tab(
+              _PaymentWorkspaceTab.transactions,
+              Icons.receipt_long_outlined,
+              _t('project_payment_recent_transactions', 'Recent Transactions'),
+              counter: '${_paymentTransactions.length}',
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -244,35 +250,30 @@ class _ProjectPaymentTabState extends State<ProjectPaymentTab> {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.28)),
       ),
-      child: Row(
+      // Stacked: beside the status pills the description was squeezed into
+      // a column a few words wide on phones.
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Payments',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  subtitle,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                    height: 1.35,
-                  ),
-                ),
-              ],
+          Text(
+            'Payments',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(height: 6),
+          Text(
+            subtitle,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: cs.onSurfaceVariant,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _countPill(
                 context,

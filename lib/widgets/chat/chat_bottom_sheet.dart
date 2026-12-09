@@ -204,9 +204,12 @@ class _ChatBottomSheetState extends State<ChatBottomSheet> {
                   172.0,
                   constraints.maxWidth * 0.36,
                 );
+                // The selector has a fixed width, so it has to grow with the
+                // text size or the model name is cut to "GP…".
+                final textScale = MediaQuery.textScalerOf(context).scale(1);
                 final compactModelWidth = math.min(
-                  compactChrome ? 124.0 : 112.0,
-                  constraints.maxWidth * (compactChrome ? 0.34 : 0.32),
+                  (compactChrome ? 124.0 : 112.0) * textScale,
+                  constraints.maxWidth * (compactChrome ? 0.34 : 0.46),
                 );
                 final refreshButton = widget.onRefreshHistory == null
                     ? null
@@ -298,7 +301,10 @@ class _ChatBottomSheetState extends State<ChatBottomSheet> {
                     ),
                     const SizedBox(width: 8),
                     Flexible(
-                      flex: compactHeader ? 2 : 1,
+                      // A fixed small pill: on a phone it takes its own
+                      // width so the model name and the status share the
+                      // rest instead of being cut to "GP…".
+                      flex: compactHeader ? 0 : 1,
                       child: Align(
                         alignment: Alignment.centerLeft,
                         child: FittedBox(
