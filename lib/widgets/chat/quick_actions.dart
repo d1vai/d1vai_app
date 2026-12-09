@@ -118,11 +118,10 @@ class _QuickActionsState extends State<QuickActions>
           ),
         ];
     final actions = items.map((item) {
-      final label = widget.dense
-          ? item.label.split(' ').take(2).join(' ')
-          : item.label;
+      // Full labels: cutting to two words turned "Suggest first step" into
+      // "Suggest first".
       return _QuickActionChip(
-        label: label,
+        label: item.label,
         icon: item.icon,
         dense: widget.dense,
         enableBreathing: widget.enableBreathing,
@@ -142,38 +141,25 @@ class _QuickActionsState extends State<QuickActions>
           )
         : null;
 
-    final content = widget.dense
-        ? SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < actions.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  _StaggeredIn(
-                    controller: _controller,
-                    index: i,
-                    count: actions.length,
-                    child: actions[i],
-                  ),
-                ],
-              ],
+    // Chips wrap onto a second line instead of running off a phone's edge
+    // (the dense row used to scroll without padding and looked clipped).
+    final content = Padding(
+      padding: EdgeInsets.symmetric(horizontal: widget.dense ? 12.0 : 0.0),
+      child: Wrap(
+        spacing: 8.0,
+        runSpacing: 8.0,
+        alignment: WrapAlignment.center,
+        children: [
+          for (var i = 0; i < actions.length; i++)
+            _StaggeredIn(
+              controller: _controller,
+              index: i,
+              count: actions.length,
+              child: actions[i],
             ),
-          )
-        : Wrap(
-            spacing: 8.0,
-            runSpacing: 8.0,
-            alignment: WrapAlignment.center,
-            children: [
-              for (var i = 0; i < actions.length; i++)
-                _StaggeredIn(
-                  controller: _controller,
-                  index: i,
-                  count: actions.length,
-                  child: actions[i],
-                ),
-            ],
-          );
+        ],
+      ),
+    );
 
     return Container(
       padding: widget.padding,

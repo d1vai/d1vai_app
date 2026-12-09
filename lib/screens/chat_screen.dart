@@ -781,6 +781,8 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _bootstrapWorkspace() async {
+    // Models come from the backend and do not need a running workspace.
+    unawaited(_loadModelConfigIfPossible());
     await _refreshWorkspaceStatus(bypassCache: true);
     // Best-effort warmup in background to improve first-send UX.
     if (_workspacePhase != WorkspacePhase.ready) {
@@ -953,7 +955,6 @@ class _ChatScreenState extends State<ChatScreen> {
     _modelConfigRetryTimer?.cancel();
     _modelConfigRetryTimer = Timer(const Duration(seconds: 3), () {
       if (!mounted) return;
-      if (_workspacePhase != WorkspacePhase.ready) return;
       if (_hasLoadedModelConfig || _isLoadingModels) return;
       unawaited(_loadModelConfigIfPossible());
     });
@@ -961,7 +962,6 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _loadModelConfigIfPossible() async {
     if (!mounted) return;
-    if (_workspacePhase != WorkspacePhase.ready) return;
     if (_hasLoadedModelConfig || _isLoadingModels) return;
 
     setState(() {

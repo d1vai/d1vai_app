@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
@@ -801,6 +802,44 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  /// App mark and a one-line title so the screen says what it is.
+  Widget _buildBrandHeader(AppLocalizations? loc) {
+    final theme = Theme.of(context);
+    return Column(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Image.asset(
+            'assets/brand/app_icon.png',
+            key: const ValueKey('login_app_mark'),
+            width: 72,
+            height: 72,
+            cacheWidth: 216,
+            semanticLabel: 'd1v.ai',
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          loc?.translate('login_header_title') ??
+              'Sign in or create an account',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          loc?.translate('login_header_subtitle') ??
+              'New accounts are created automatically.',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildLoginForm(AppLocalizations? loc, {required bool desktop}) {
     return Form(
       key: _formKey,
@@ -825,6 +864,8 @@ class _LoginScreenState extends State<LoginScreen> {
             _buildInviteBanner(loc),
             const SizedBox(height: 16),
           ],
+          _buildBrandHeader(loc),
+          const SizedBox(height: 28),
           AuthTextInput(
             controller: _emailController,
             labelText: loc?.translate('email_address') ?? '邮箱地址',
@@ -861,21 +902,20 @@ class _LoginScreenState extends State<LoginScreen> {
           const SizedBox(height: 10),
           _buildSocialLoginSection(),
           const SizedBox(height: 24),
-          Text(
-            loc?.translate('login_auto_register_hint') ??
-                'Continuing signs you in. New accounts are created automatically.',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 4),
           LoginLegalLinks(
-            agreementText:
-                loc?.translate('agree_terms') ?? '登录即表示您同意我们的服务条款和隐私政策',
-            legalLabel: loc?.translate('account_data_legal') ?? 'Legal',
-            onOpenLegal: () => context.push(
+            template:
+                loc?.translate('login_legal_consent') ??
+                'By continuing, you agree to our {terms} and {privacy}.',
+            termsLabel: loc?.translate('login_legal_terms') ?? 'Terms',
+            privacyLabel:
+                loc?.translate('login_legal_privacy') ?? 'Privacy Policy',
+            onOpenTerms: () => context.push(
+              ShareLinks.docsBySlug(
+                'legal-restrictions',
+                hideHeader: true,
+              ).toString(),
+            ),
+            onOpenPrivacy: () => context.push(
               ShareLinks.docsBySlug(
                 'privacy-policy',
                 hideHeader: true,
@@ -917,21 +957,37 @@ class _LoginScreenState extends State<LoginScreen> {
                           final horizontalPadding = constraints.maxWidth < 360
                               ? 16.0
                               : 24.0;
+                          final topPadding = compact ? 56.0 : 64.0;
+                          final bottomPadding = compact ? 20.0 : 32.0;
                           return SingleChildScrollView(
                             keyboardDismissBehavior:
                                 ScrollViewKeyboardDismissBehavior.onDrag,
                             padding: EdgeInsets.fromLTRB(
                               horizontalPadding,
-                              compact ? 64 : 80,
+                              topPadding,
                               horizontalPadding,
-                              compact ? 20 : 32,
+                              bottomPadding,
                             ),
-                            child: Center(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 440,
+                            // On tall phones the form sits a little above
+                            // the middle instead of leaving the lower half
+                            // empty; short screens just scroll.
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: math.max(
+                                  0,
+                                  constraints.maxHeight -
+                                      topPadding -
+                                      bottomPadding,
                                 ),
-                                child: _buildLoginForm(loc, desktop: false),
+                              ),
+                              child: Align(
+                                alignment: const Alignment(0, -0.35),
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 440,
+                                  ),
+                                  child: _buildLoginForm(loc, desktop: false),
+                                ),
                               ),
                             ),
                           );

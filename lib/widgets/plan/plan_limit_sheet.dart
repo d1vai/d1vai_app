@@ -124,7 +124,7 @@ class PlanLimitSheet extends StatelessWidget {
           'plan_limit_projects_body',
           'The {plan} plan includes up to {limit} projects. Upgrade to create more, or delete projects you no longer need.',
         ),
-        {'plan': plan.displayName, 'limit': limit.toString()},
+        {'plan': plan.displayName, 'limit': PlanFormat.count(context, limit)},
       );
     } else {
       final seconds = membership?.limits.workspaceSecondsPerMonth;

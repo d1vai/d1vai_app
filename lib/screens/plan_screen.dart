@@ -797,7 +797,7 @@ class _PlanCard extends StatelessWidget {
       (
         text: PlanFormat.fill(
           context.tr('plan_feature_projects', 'Up to {count} projects'),
-          {'count': entry.maxProjects.toString()},
+          {'count': PlanFormat.count(context, entry.maxProjects)},
         ),
         limited: false,
       ),
@@ -848,9 +848,15 @@ class _PlanCard extends StatelessWidget {
               onPressed: onPressed,
               child: child,
             )
-          : FilledButton.tonal(
+          // Outlined, not tonal: the pale tonal fill made an enabled
+          // upgrade look disabled. The popular plan stays the filled one.
+          : OutlinedButton(
               key: ValueKey('plan-subscribe-${plan.name}'),
               onPressed: onPressed,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: scheme.primary,
+                side: BorderSide(color: scheme.primary, width: 1.5),
+              ),
               child: child,
             );
     }
@@ -1102,7 +1108,7 @@ class _ComparisonCard extends StatelessWidget {
         ),
       (
         context.tr('plan_usage_projects', 'Projects'),
-        [for (final p in plans) text(p.maxProjects.toString())],
+        [for (final p in plans) text(PlanFormat.count(context, p.maxProjects))],
       ),
       (
         context.tr(

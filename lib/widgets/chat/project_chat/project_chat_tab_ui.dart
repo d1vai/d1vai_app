@@ -5,6 +5,13 @@ mixin _ProjectChatTabUI on _ProjectChatTabStateBase {
     return MediaQuery.of(context).size.width < 768;
   }
 
+  ChatModelLoadState _modelLoadState() => resolveChatModelLoadState(
+    isLoadingModels: _isLoadingModels,
+    isSwitchingModel: _isSwitchingModel,
+    hasLoadedModelConfig: _hasLoadedModelConfig,
+    modelConfigError: _modelConfigError,
+  );
+
   List<String> _workspaceWarmupTips() {
     final loc = AppLocalizations.of(context);
     switch (_workspacePhase) {
@@ -658,11 +665,9 @@ mixin _ProjectChatTabUI on _ProjectChatTabStateBase {
               },
               onClose: _closeMobileChat,
               isModelReady: _selectedModelId.trim().isNotEmpty,
-              isModelLoading:
-                  _isLoadingModels ||
-                  _isSwitchingModel ||
-                  _workspacePhase != WorkspacePhase.ready ||
-                  !_hasLoadedModelConfig,
+              isModelLoading: _modelLoadState() == ChatModelLoadState.loading,
+              modelLoadFailed: _modelLoadState() == ChatModelLoadState.failed,
+              onRetryModelLoad: _retryModelConfig,
               models: _availableModels,
               selectedModelId: _selectedModelId,
               selectedEngineMode: _selectedEngineMode,
@@ -938,10 +943,12 @@ mixin _ProjectChatTabUI on _ProjectChatTabStateBase {
                               onSendMessage: _sendChatMessage,
                               isModelReady: _selectedModelId.trim().isNotEmpty,
                               isModelLoading:
-                                  _isLoadingModels ||
-                                  _isSwitchingModel ||
-                                  _workspacePhase != WorkspacePhase.ready ||
-                                  !_hasLoadedModelConfig,
+                                  _modelLoadState() ==
+                                  ChatModelLoadState.loading,
+                              modelLoadFailed:
+                                  _modelLoadState() ==
+                                  ChatModelLoadState.failed,
+                              onRetryModelLoad: _retryModelConfig,
                               models: _availableModels,
                               selectedModelId: _selectedModelId,
                               selectedEngineMode: _selectedEngineMode,

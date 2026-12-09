@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/message.dart';
 import '../core/api_client.dart';
 import '../utils/message_parser.dart';
+import '../core/app_log.dart';
 
 /// Opens the WebSocket of a running chat session.
 typedef ChatSocketConnector = Future<WebSocket> Function(String url);
@@ -112,14 +113,14 @@ class ChatService {
           }
         } catch (e) {
           debugPrint('Failed to parse history entry: $e');
-          debugPrint('Item: $item');
+          AppLog.v(() => 'Item: $item');
         }
       }
 
       return validEntries;
     } catch (e, stackTrace) {
       debugPrint('Failed to get chat history: $e');
-      debugPrint('Stack trace: $stackTrace');
+      AppLog.v(() => 'Stack trace: $stackTrace');
       throw ChatException('Failed to get chat history: $e');
     }
   }
