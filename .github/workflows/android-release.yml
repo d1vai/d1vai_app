@@ -1,30 +1,102 @@
-name: Build Android APK Release
+name: Build Android APK
+
+# Pushes to main build the APK and keep it as a workflow artifact only.
+# A GitHub release (non-prerelease, asset `D1V.apk`, served by
+# https://github.com/d1vai/d1vai_app/releases/latest/download/D1V.apk) is
+# published only from a manual run with "publish_release" ticked.
+#
+# Signing secrets (all four are required for a release):
+#   ANDROID_KEYSTORE_BASE64    base64 of the upload keystore (.jks)
+#   ANDROID_KEYSTORE_PASSWORD  keystore password
+#   ANDROID_KEY_ALIAS          key alias inside the keystore
+#   ANDROID_KEY_PASSWORD       key password
+# Without them a push still builds, but the APK is debug-signed and the
+# artifact is named `D1V-debug-signed` so it cannot be mistaken for a release.
+# Publishing without them fails before the build starts.
 
 on:
   push:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish D1V.apk as the latest GitHub release (needs the signing secrets)
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: android-release-main
-  cancel-in-progress: true
+  group: android-apk-${{ github.ref }}-${{ inputs.publish_release && 'release' || 'build' }}
+  cancel-in-progress: ${{ !inputs.publish_release }}
 
 jobs:
-  build-and-release:
+  build:
     runs-on: ubuntu-latest
     env:
+      PUBLISH_RELEASE: ${{ inputs.publish_release && 'true' || 'false' }}
       STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
       AMPLITUDE_API_KEY: ${{ secrets.AMPLITUDE_API_KEY }}
+    outputs:
+      signing: ${{ steps.signing.outputs.mode }}
+      version_name: ${{ steps.meta.outputs.version_name }}
+      build_number: ${{ steps.meta.outputs.build_number }}
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+      release_name: ${{ steps.meta.outputs.release_name }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
           submodules: recursive
+
+      - name: Configure release signing
+        id: signing
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=()
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              missing+=("${name}")
+            fi
+          done
+
+          if [ "${PUBLISH_RELEASE}" = "true" ] && [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "::error::Releases are published from main only (this run is on ${GITHUB_REF})."
+            exit 1
+          fi
+
+          if [ "${#missing[@]}" -eq 0 ]; then
+            keystore_path="${RUNNER_TEMP}/android-upload-keystore.jks"
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${keystore_path}"
+            # android/app/build.gradle.kts signs the release build type with
+            # this file when it exists. It is git-ignored.
+            {
+              printf 'storeFile=%s\n' "${keystore_path}"
+              printf 'storePassword=%s\n' "${ANDROID_KEYSTORE_PASSWORD}"
+              printf 'keyAlias=%s\n' "${ANDROID_KEY_ALIAS}"
+              printf 'keyPassword=%s\n' "${ANDROID_KEY_PASSWORD}"
+            } > android/key.properties
+            echo "mode=upload" >> "${GITHUB_OUTPUT}"
+            echo "artifact_name=D1V" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          if [ "${PUBLISH_RELEASE}" = "true" ]; then
+            echo "::error::Cannot publish a release without the upload keystore. Missing secrets: ${missing[*]}"
+            exit 1
+          fi
+
+          echo "::warning::Signing secrets missing (${missing[*]}). This APK is DEBUG-SIGNED and must not be distributed."
+          echo "mode=debug" >> "${GITHUB_OUTPUT}"
+          echo "artifact_name=D1V-debug-signed" >> "${GITHUB_OUTPUT}"
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -89,17 +161,12 @@ jobs:
           raw_version="$(awk '/^version:/ { print $2; exit }' pubspec.yaml)"
           version_name="${raw_version%%+*}"
           build_number="${GITHUB_RUN_NUMBER}"
-          short_sha="${GITHUB_SHA::7}"
-          artifact_name="d1vai-app-${version_name}+${build_number}-${short_sha}.apk"
-          release_tag="android-main-v${version_name}-build.${build_number}"
-          release_name="Android APK ${version_name} (build ${build_number})"
+          release_tag="android-v${version_name}-build.${build_number}"
+          release_name="D1V for Android ${version_name} (build ${build_number})"
 
           {
-            echo "raw_version=${raw_version}"
             echo "version_name=${version_name}"
             echo "build_number=${build_number}"
-            echo "short_sha=${short_sha}"
-            echo "artifact_name=${artifact_name}"
             echo "release_tag=${release_tag}"
             echo "release_name=${release_name}"
           } >> "${GITHUB_OUTPUT}"
@@ -127,34 +194,87 @@ jobs:
           --dart-define=STRIPE_PUBLISHABLE_KEY="${STRIPE_PUBLISHABLE_KEY}"
           --dart-define=AMPLITUDE_API_KEY="${AMPLITUDE_API_KEY}"
 
-      - name: Rename APK asset
-        run: >
-          mv build/app/outputs/flutter-apk/app-release.apk
-          build/app/outputs/flutter-apk/${{ steps.meta.outputs.artifact_name }}
+      - name: Name the APK and check its signature
+        shell: bash
+        env:
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
+        run: |
+          mkdir -p dist
+          if [ "${SIGNING_MODE}" = "upload" ]; then
+            apk_path="dist/D1V.apk"
+          else
+            apk_path="dist/D1V-debug-signed.apk"
+          fi
+          mv build/app/outputs/flutter-apk/app-release.apk "${apk_path}"
+
+          apksigner="${ANDROID_HOME}/build-tools/${{ steps.android-meta.outputs.build_tools_version }}/apksigner"
+          certs="$("${apksigner}" verify --print-certs "${apk_path}")"
+          grep -E 'certificate (DN|SHA-256 digest)' <<<"${certs}"
+
+          # Gradle falls back to the debug key when key.properties is absent
+          # or unreadable; never let that pass as an upload-signed build.
+          if [ "${SIGNING_MODE}" = "upload" ] && grep -q 'CN=Android Debug' <<<"${certs}"; then
+            echo "::error::APK was signed with the debug key although the upload keystore was configured."
+            exit 1
+          fi
+
+          {
+            echo "### Android APK"
+            echo "- File: \`$(basename "${apk_path}")\`"
+            echo "- Version: \`${{ steps.meta.outputs.version_name }}\` (build \`${{ steps.meta.outputs.build_number }}\`)"
+            if [ "${SIGNING_MODE}" = "upload" ]; then
+              echo "- Signing: upload keystore"
+            else
+              echo "- Signing: **debug key, not for distribution** (signing secrets are not configured)"
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Remove signing material
+        if: always()
+        shell: bash
+        run: rm -f "${RUNNER_TEMP}/android-upload-keystore.jks" android/key.properties
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.signing.outputs.artifact_name }}
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish GitHub release
+    needs: build
+    if: ${{ inputs.publish_release && needs.build.outputs.signing == 'upload' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: D1V
+          path: dist
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.meta.outputs.release_tag }}
+          tag_name: ${{ needs.build.outputs.release_tag }}
           target_commitish: ${{ github.sha }}
-          name: ${{ steps.meta.outputs.release_name }}
-          prerelease: true
+          name: ${{ needs.build.outputs.release_name }}
+          prerelease: false
+          make_latest: "true"
           fail_on_unmatched_files: true
           body: |
-            Direct Android release built from `main`.
+            D1V for Android, built from `main` and signed with the upload keystore.
 
-            ## Release snapshot
-            - Version: `${{ steps.meta.outputs.version_name }}`
-            - Build: `${{ steps.meta.outputs.build_number }}`
+            - Version: `${{ needs.build.outputs.version_name }}`
+            - Build: `${{ needs.build.outputs.build_number }}`
             - Commit: `${{ github.sha }}`
-            - APK: `${{ steps.meta.outputs.artifact_name }}`
 
             ## Install
-            1. Download the APK asset from this release.
-            2. Allow sideload installation on your Android device if needed.
-            3. Install and verify the latest mobile flow.
-
-            ## Notes
-            - This release is generated automatically by GitHub Actions.
-            - The web download page can read this release directly and stay in sync.
-          files: build/app/outputs/flutter-apk/${{ steps.meta.outputs.artifact_name }}
+            1. Download `D1V.apk` from this release.
+            2. Allow installation from this source on your Android device if asked.
+            3. Open the file to install.
+          files: dist/D1V.apk

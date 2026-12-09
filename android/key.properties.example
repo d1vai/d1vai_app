@@ -1,4 +1,6 @@
+# Copy to android/key.properties (git-ignored) and fill in the real values.
+# storeFile is resolved from android/app/, so this points at <repo>/secrets/.
 storePassword=CHANGE_ME
 keyPassword=CHANGE_ME
 keyAlias=upload
-storeFile=../secrets/android-upload-keystore.jks
+storeFile=../../secrets/android-upload-keystore.jks
