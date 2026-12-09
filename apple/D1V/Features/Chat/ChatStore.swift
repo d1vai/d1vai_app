@@ -93,7 +93,7 @@ final class ChatStore {
     @ObservationIgnored private var sessionId: String?
     @ObservationIgnored private var lastSessionModel: String?
     @ObservationIgnored private var lastSessionEngine: String?
-    @ObservationIgnored private var oldestLoaded: Date?
+    @ObservationIgnored private var oldestLoaded: ChatHistoryEntry?
     @ObservationIgnored private var streamTask: Task<Void, Never>?
     @ObservationIgnored private var streamGeneration = 0
     @ObservationIgnored private var warmupTask: Task<Void, Error>?
@@ -185,7 +185,7 @@ final class ChatStore {
             bump()
             historyPhase = .loaded
             hasMoreHistory = entries.count >= ChatService.historyPageSize
-            oldestLoaded = entries.first?.createdAt
+            oldestLoaded = entries.first
 
             let tail = ChatPayloadParser.historyTail(entries)
             if let session = tail.sessionId, !session.isEmpty {
@@ -209,22 +209,16 @@ final class ChatStore {
         isLoadingMore = true
         defer { isLoadingMore = false }
         do {
-            let entries = try await chat.history(projectId: project.id, before: ChatStore.timestamp(before))
+            let entries = try await chat.history(projectId: project.id, before: before)
             let existing = Set(messages.map(\.id))
             let older = ChatPayloadParser.prepareHistory(entries).filter { !existing.contains($0.id) }
             let merged = ChatPayloadParser.mergeToolResults(ChatPayloadParser.prependOlder(older, current: messages))
             transcript.replaceMessages(ChatPayloadParser.dedupeRepeatedResults(merged))
             hasMoreHistory = entries.count >= ChatService.historyPageSize
-            oldestLoaded = entries.first?.createdAt ?? oldestLoaded
+            oldestLoaded = entries.first ?? oldestLoaded
         } catch {
             hasMoreHistory = false
         }
-    }
-
-    static func timestamp(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.string(from: date)
     }
 
     /// Reattaches to a run that is still going on the server.
