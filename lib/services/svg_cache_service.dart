@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'dart:convert';
-import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:crypto/crypto.dart';
+import '../core/app_log.dart';
 
 /// SVG 缓存服务
 /// 负责 SVG 图片的本地磁盘缓存管理
@@ -22,7 +22,7 @@ class SvgCacheService {
       await _cacheDir!.create(recursive: true);
     }
 
-    debugPrint('SVG 缓存目录: ${_cacheDir!.path}');
+    AppLog.v(() => 'SVG 缓存目录: ${_cacheDir!.path}');
   }
 
   /// 根据 URL 生成缓存文件名
@@ -42,11 +42,11 @@ class SvgCacheService {
 
       if (await file.exists()) {
         final content = await file.readAsString();
-        debugPrint('从磁盘缓存读取 SVG: $url');
+        AppLog.v(() => '从磁盘缓存读取 SVG: $url');
         return content;
       }
     } catch (e) {
-      debugPrint('读取 SVG 缓存失败: $e');
+      AppLog.v(() => '读取 SVG 缓存失败: $e');
     }
 
     return null;
@@ -61,9 +61,9 @@ class SvgCacheService {
       final file = File('${_cacheDir!.path}/$fileName');
 
       await file.writeAsString(svgContent);
-      debugPrint('SVG 已保存到磁盘缓存: $url');
+      AppLog.v(() => 'SVG 已保存到磁盘缓存: $url');
     } catch (e) {
-      debugPrint('保存 SVG 缓存失败: $e');
+      AppLog.v(() => '保存 SVG 缓存失败: $e');
     }
   }
 
@@ -77,10 +77,10 @@ class SvgCacheService {
 
       if (await file.exists()) {
         await file.delete();
-        debugPrint('已删除 SVG 缓存: $url');
+        AppLog.v(() => '已删除 SVG 缓存: $url');
       }
     } catch (e) {
-      debugPrint('删除 SVG 缓存失败: $e');
+      AppLog.v(() => '删除 SVG 缓存失败: $e');
     }
   }
 
@@ -92,10 +92,10 @@ class SvgCacheService {
       if (await _cacheDir!.exists()) {
         await _cacheDir!.delete(recursive: true);
         await _cacheDir!.create(recursive: true);
-        debugPrint('已清空所有 SVG 缓存');
+        AppLog.v(() => '已清空所有 SVG 缓存');
       }
     } catch (e) {
-      debugPrint('清空 SVG 缓存失败: $e');
+      AppLog.v(() => '清空 SVG 缓存失败: $e');
     }
   }
 
@@ -116,7 +116,7 @@ class SvgCacheService {
 
       return totalSize;
     } catch (e) {
-      debugPrint('获取缓存大小失败: $e');
+      AppLog.v(() => '获取缓存大小失败: $e');
       return 0;
     }
   }

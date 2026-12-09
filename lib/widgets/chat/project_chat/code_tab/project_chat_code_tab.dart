@@ -8,8 +8,10 @@ import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/api_client.dart';
 import '../../../../services/d1vai_service.dart';
 import '../../../../services/local_workspace_service.dart';
+import '../../../../utils/error_utils.dart';
 import '../../../../utils/project_file_links.dart';
 import '../../../../providers/editor_preferences_provider.dart';
 import '../../../snackbar_helper.dart';
@@ -60,6 +62,7 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
 
   bool _loadingTree = false;
   String? _treeError;
+  String? _treeErrorTitle;
   CodeTabFileNode? _root;
   final Set<String> _expandedDirs = <String>{''};
   List<CodeTabFlatNode> _flat = const [];
@@ -266,6 +269,7 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
     setState(() {
       _loadingTree = true;
       _treeError = null;
+      _treeErrorTitle = null;
     });
     try {
       final cloudProjectId = (widget.projectId ?? '').trim();
@@ -306,8 +310,18 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
         'error=$e',
       );
       if (!mounted) return;
+      final restoreRequired =
+          e is ApiClientException &&
+          e.errorCode == 'workspace_restore_required';
       setState(() {
-        _treeError = e.toString();
+        // A friendly, localized sentence instead of "HTTP Error: 503 …".
+        _treeError = humanizeError(e);
+        _treeErrorTitle = restoreRequired
+            ? context.tr(
+                'code_tab_files_need_restore',
+                'Project files need restoring',
+              )
+            : null;
         _loadingTree = false;
       });
     }
@@ -1096,6 +1110,7 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
                         return CodeTabTreePanel(
                           loading: _loadingTree,
                           error: _treeError,
+                          errorTitle: _treeErrorTitle,
                           searchQuery: q,
                           list: _flat,
                           selectedPath: selectedPath,
@@ -1158,6 +1173,7 @@ class _ProjectChatCodeTabState extends State<ProjectChatCodeTab> {
                                   return CodeTabTreePanel(
                                     loading: _loadingTree,
                                     error: _treeError,
+                                    errorTitle: _treeErrorTitle,
                                     searchQuery: q,
                                     list: _flat,
                                     selectedPath: selectedPath,

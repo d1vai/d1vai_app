@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http_parser/http_parser.dart';
 import '../utils/image_compressor.dart';
 import '../l10n/app_localizations.dart';
+import 'app_log.dart';
 import 'auth_expiry_bus.dart';
 import 'locale_bus.dart';
 import 'plan_limit_bus.dart';
@@ -59,6 +60,21 @@ class ApiClientException implements Exception {
     this.data,
   });
 
+  /// Backend business error code such as `workspace_restore_required`,
+  /// read from `{data: {error_code}}`, `{detail: {error_code}}` or the top
+  /// level of the response body.
+  String? get errorCode {
+    final body = data;
+    if (body is! Map) return null;
+    for (final candidate in <Object?>[body['data'], body['detail'], body]) {
+      if (candidate is Map) {
+        final value = candidate['error_code'];
+        if (value is String && value.trim().isNotEmpty) return value.trim();
+      }
+    }
+    return null;
+  }
+
   @override
   String toString() {
     if (statusCode != null) {
@@ -67,6 +83,16 @@ class ApiClientException implements Exception {
     return 'ApiClientException: $message';
   }
 }
+
+/// Business error codes that describe a state, not a hiccup: retrying the
+/// same request a second later gets the same answer, so the client reports
+/// them at once instead of backing off for ~15 s.
+const Set<String> nonRetryableErrorCodes = <String>{
+  'workspace_restore_required',
+};
+
+bool isNonRetryableErrorCode(String? code) =>
+    code != null && nonRetryableErrorCodes.contains(code);
 
 /// Which plan limit was hit.
 enum PlanLimitKind { projects, workspace }
@@ -318,9 +344,9 @@ class ApiClient {
     if (kDebugMode) {
       final t = (token ?? '').trim();
       if (t.isEmpty) {
-        debugPrint('$_debugPrefix 🔐 Auth: missing');
+        AppLog.v(() => '$_debugPrefix 🔐 Auth: missing');
       } else {
-        debugPrint('$_debugPrefix 🔐 Auth: present');
+        AppLog.v(() => '$_debugPrefix 🔐 Auth: present');
       }
     }
 
@@ -358,7 +384,7 @@ class ApiClient {
       baseUrlOverride: baseUrlOverride,
     );
 
-    debugPrint('$_debugPrefix 🌐 API Request: GET $uri');
+    AppLog.v(() => '$_debugPrefix 🌐 API Request: GET $uri');
 
     return executeWithRetry<T>(
       () {
@@ -384,7 +410,7 @@ class ApiClient {
     final hasAuthToken = headers.containsKey('Authorization');
     final uri = _buildUri(endpoint, baseUrlOverride: baseUrlOverride);
 
-    debugPrint('$_debugPrefix 🌐 API Request: GET (bytes) $uri');
+    AppLog.v(() => '$_debugPrefix 🌐 API Request: GET (bytes) $uri');
     final future = client.get(uri, headers: headers);
     final response = timeout != null
         ? await future.timeout(timeout)
@@ -431,8 +457,8 @@ class ApiClient {
       baseUrlOverride: baseUrlOverride,
     );
 
-    debugPrint('$_debugPrefix 🌐 API Request: POST $uri');
-    debugPrint('📤 Request Body: ${jsonEncode(body)}');
+    AppLog.v(() => '$_debugPrefix 🌐 API Request: POST $uri');
+    AppLog.v(() => '📤 Request Body: ${jsonEncode(body)}');
 
     return executeWithRetry<T>(
       () {
@@ -461,8 +487,8 @@ class ApiClient {
     final hasAuthToken = headers.containsKey('Authorization');
     final uri = _buildUri(endpoint, baseUrlOverride: baseUrlOverride);
 
-    debugPrint('$_debugPrefix 🌐 API Request: POST $uri');
-    debugPrint('📤 Request Body: ${jsonEncode(body)}');
+    AppLog.v(() => '$_debugPrefix 🌐 API Request: POST $uri');
+    AppLog.v(() => '📤 Request Body: ${jsonEncode(body)}');
 
     return executeWithRetry<T>(
       () {
@@ -489,8 +515,8 @@ class ApiClient {
     final hasAuthToken = headers.containsKey('Authorization');
     final uri = _buildUri(endpoint, baseUrlOverride: baseUrlOverride);
 
-    debugPrint('$_debugPrefix 🌐 API Request: PUT $uri');
-    debugPrint('📤 Request Body: ${jsonEncode(body)}');
+    AppLog.v(() => '$_debugPrefix 🌐 API Request: PUT $uri');
+    AppLog.v(() => '📤 Request Body: ${jsonEncode(body)}');
 
     return executeWithRetry<T>(
       () {
@@ -518,8 +544,8 @@ class ApiClient {
     final hasAuthToken = headers.containsKey('Authorization');
     final uri = _buildUri(endpoint, baseUrlOverride: baseUrlOverride);
 
-    debugPrint('$_debugPrefix 🌐 API Request: PATCH $uri');
-    debugPrint('📤 Request Body: ${jsonEncode(body)}');
+    AppLog.v(() => '$_debugPrefix 🌐 API Request: PATCH $uri');
+    AppLog.v(() => '📤 Request Body: ${jsonEncode(body)}');
 
     return executeWithRetry<T>(
       () {
@@ -545,7 +571,7 @@ class ApiClient {
     final hasAuthToken = headers.containsKey('Authorization');
     final uri = _buildUri(endpoint, baseUrlOverride: baseUrlOverride);
 
-    debugPrint('$_debugPrefix 🌐 API Request: DELETE $uri');
+    AppLog.v(() => '$_debugPrefix 🌐 API Request: DELETE $uri');
 
     return executeWithRetry<T>(
       () {
@@ -588,11 +614,12 @@ class ApiClient {
           compressedSize,
         );
 
-        debugPrint(
-          'Image compressed: ${(ratio * 100).toStringAsFixed(1)}% reduction',
+        AppLog.v(
+          () =>
+              'Image compressed: ${(ratio * 100).toStringAsFixed(1)}% reduction',
         );
       } catch (e) {
-        debugPrint('Compression failed, using original file: $e');
+        AppLog.v(() => 'Compression failed, using original file: $e');
         finalBytes = fileBytes;
       }
     }
@@ -604,9 +631,9 @@ class ApiClient {
     const endpoint = '/api/upload/pic';
     final uri = _buildUri(endpoint);
 
-    debugPrint('$_debugPrefix 🌐 API Request: POST $uri');
-    debugPrint('📁 File Name: $fileName');
-    debugPrint('📏 File Size: ${finalBytes.length} bytes');
+    AppLog.v(() => '$_debugPrefix 🌐 API Request: POST $uri');
+    AppLog.v(() => '📁 File Name: $fileName');
+    AppLog.v(() => '📏 File Size: ${finalBytes.length} bytes');
 
     final request = http.MultipartRequest('POST', uri);
     request.headers.addAll(headers);
@@ -635,13 +662,13 @@ class ApiClient {
         AuthExpiryBus.trigger(endpoint: endpoint);
       }
       // 打印上传错误
-      debugPrint('═══════════════════════════════════════');
-      debugPrint('API Upload Error Detected');
-      debugPrint('═══════════════════════════════════════');
-      debugPrint('$_debugPrefix 📍 API Path: $endpoint');
-      debugPrint('🔢 HTTP Status Code: ${httpResponse.statusCode}');
-      debugPrint('📥 Response Body: $responseBody');
-      debugPrint('═══════════════════════════════════════');
+      AppLog.v(() => '═══════════════════════════════════════');
+      AppLog.v(() => 'API Upload Error Detected');
+      AppLog.v(() => '═══════════════════════════════════════');
+      AppLog.v(() => '$_debugPrefix 📍 API Path: $endpoint');
+      AppLog.v(() => '🔢 HTTP Status Code: ${httpResponse.statusCode}');
+      AppLog.v(() => '📥 Response Body: $responseBody');
+      AppLog.v(() => '═══════════════════════════════════════');
       throw Exception(
         'Upload failed: ${httpResponse.statusCode} ${httpResponse.body}',
       );
@@ -680,8 +707,8 @@ class ApiClient {
       ),
     );
 
-    debugPrint('$_debugPrefix 🌐 API Request: POST $uri');
-    debugPrint('📁 Multipart File: $fileName (${fileBytes.length} bytes)');
+    AppLog.v(() => '$_debugPrefix 🌐 API Request: POST $uri');
+    AppLog.v(() => '📁 Multipart File: $fileName (${fileBytes.length} bytes)');
 
     final sendFuture = request.send();
     final streamed = timeout != null
@@ -762,8 +789,8 @@ class ApiClient {
     request.headers.addAll(headers);
     request.body = jsonEncode(body);
 
-    debugPrint('$_debugPrefix 🌐 API Request: POST (Stream) $uri');
-    debugPrint('📤 Request Body: ${jsonEncode(body)}');
+    AppLog.v(() => '$_debugPrefix 🌐 API Request: POST (Stream) $uri');
+    AppLog.v(() => '📤 Request Body: ${jsonEncode(body)}');
 
     final streamedResponse = await client.send(request);
 
@@ -779,13 +806,13 @@ class ApiClient {
       }
 
       // 打印流式请求错误
-      debugPrint('═══════════════════════════════════════');
-      debugPrint('API Stream Error Detected');
-      debugPrint('═══════════════════════════════════════');
-      debugPrint('$_debugPrefix 📍 API Path: $endpoint');
-      debugPrint('🔢 HTTP Status Code: ${streamedResponse.statusCode}');
-      debugPrint('📥 Response Body: $responseBody');
-      debugPrint('═══════════════════════════════════════');
+      AppLog.v(() => '═══════════════════════════════════════');
+      AppLog.v(() => 'API Stream Error Detected');
+      AppLog.v(() => '═══════════════════════════════════════');
+      AppLog.v(() => '$_debugPrefix 📍 API Path: $endpoint');
+      AppLog.v(() => '🔢 HTTP Status Code: ${streamedResponse.statusCode}');
+      AppLog.v(() => '📥 Response Body: $responseBody');
+      AppLog.v(() => '═══════════════════════════════════════');
 
       throw Exception(
         'HTTP Error: ${streamedResponse.statusCode} $responseBody',
@@ -824,111 +851,125 @@ class ApiClient {
       } on SocketException catch (e) {
         // 网络错误，可以重试
         if (attempt == retries) {
-          debugPrint('═══════════════════════════════════════');
-          debugPrint('Network Error - Max Retries Exceeded');
-          debugPrint('═══════════════════════════════════════');
+          AppLog.v(() => '═══════════════════════════════════════');
+          AppLog.v(() => 'Network Error - Max Retries Exceeded');
+          AppLog.v(() => '═══════════════════════════════════════');
           if (endpoint != null) {
-            debugPrint('$_debugPrefix 📍 API Path: $endpoint');
+            AppLog.v(() => '$_debugPrefix 📍 API Path: $endpoint');
           }
-          debugPrint('🔢 Retry Count: $retries');
-          debugPrint('💥 Error: $e');
-          debugPrint('═══════════════════════════════════════');
+          AppLog.v(() => '🔢 Retry Count: $retries');
+          AppLog.v(() => '💥 Error: $e');
+          AppLog.v(() => '═══════════════════════════════════════');
+          _logFailureSummary(endpoint, 'network error');
           throw Exception('Network error after $retries retries: $e');
         }
-        debugPrint(
-          '$_debugPrefix 🔄 Network error on attempt ${attempt + 1}/$retries, retrying in ${delay.inMilliseconds}ms: $e',
+        AppLog.v(
+          () =>
+              '$_debugPrefix 🔄 Network error on attempt ${attempt + 1}/$retries, retrying in ${delay.inMilliseconds}ms: $e',
         );
         if (endpoint != null) {
-          debugPrint('$_debugPrefix 📍 API Path: $endpoint');
+          AppLog.v(() => '$_debugPrefix 📍 API Path: $endpoint');
         }
         await Future.delayed(delay);
         delay *= 2; // 指数退避
         attempt++;
       } on HttpException catch (e) {
         // HTTP 错误，通常不重试
-        debugPrint('═══════════════════════════════════════');
-        debugPrint('HTTP Exception');
-        debugPrint('═══════════════════════════════════════');
+        AppLog.v(() => '═══════════════════════════════════════');
+        AppLog.v(() => 'HTTP Exception');
+        AppLog.v(() => '═══════════════════════════════════════');
         if (endpoint != null) {
-          debugPrint('$_debugPrefix 📍 API Path: $endpoint');
+          AppLog.v(() => '$_debugPrefix 📍 API Path: $endpoint');
         }
-        debugPrint('💥 Error: $e');
+        AppLog.v(() => '💥 Error: $e');
         if (requestBody != null) {
-          debugPrint('📤 Request Body: ${jsonEncode(requestBody)}');
+          AppLog.v(() => '📤 Request Body: ${jsonEncode(requestBody)}');
         }
-        debugPrint('═══════════════════════════════════════');
+        AppLog.v(() => '═══════════════════════════════════════');
         rethrow;
       } on http.ClientException catch (e) {
         final retryable = _isTransientClientException(e);
         if (retryable && attempt < retries) {
-          debugPrint(
-            '$_debugPrefix 🔄 Transient client error on attempt ${attempt + 1}/$retries, retrying in ${delay.inMilliseconds}ms: $e',
+          AppLog.v(
+            () =>
+                '$_debugPrefix 🔄 Transient client error on attempt ${attempt + 1}/$retries, retrying in ${delay.inMilliseconds}ms: $e',
           );
           if (endpoint != null) {
-            debugPrint('$_debugPrefix 📍 API Path: $endpoint');
+            AppLog.v(() => '$_debugPrefix 📍 API Path: $endpoint');
           }
           await Future.delayed(delay);
           delay *= 2;
           attempt++;
           continue;
         }
-        debugPrint('═══════════════════════════════════════');
-        debugPrint('Client Exception');
-        debugPrint('═══════════════════════════════════════');
+        AppLog.v(() => '═══════════════════════════════════════');
+        AppLog.v(() => 'Client Exception');
+        AppLog.v(() => '═══════════════════════════════════════');
         if (endpoint != null) {
-          debugPrint('$_debugPrefix 📍 API Path: $endpoint');
+          AppLog.v(() => '$_debugPrefix 📍 API Path: $endpoint');
         }
-        debugPrint('🔢 Retry Count: $attempt/$retries');
-        debugPrint('💥 Error: $e');
+        AppLog.v(() => '🔢 Retry Count: $attempt/$retries');
+        AppLog.v(() => '💥 Error: $e');
         if (requestBody != null) {
-          debugPrint('📤 Request Body: ${jsonEncode(requestBody)}');
+          AppLog.v(() => '📤 Request Body: ${jsonEncode(requestBody)}');
         }
-        debugPrint('═══════════════════════════════════════');
+        AppLog.v(() => '═══════════════════════════════════════');
         rethrow;
       } catch (e) {
         // 其他错误，检查是否包含可重试的状态码
-        if (e.toString().contains('HTTP Error: 5')) {
+        final nonRetryable =
+            e is ApiClientException && isNonRetryableErrorCode(e.errorCode);
+        if (!nonRetryable && e.toString().contains('HTTP Error: 5')) {
           // 服务器错误，可以重试
           if (attempt == retries) {
-            debugPrint('═══════════════════════════════════════');
-            debugPrint('Server Error - Max Retries Exceeded');
-            debugPrint('═══════════════════════════════════════');
+            AppLog.v(() => '═══════════════════════════════════════');
+            AppLog.v(() => 'Server Error - Max Retries Exceeded');
+            AppLog.v(() => '═══════════════════════════════════════');
             if (endpoint != null) {
-              debugPrint('$_debugPrefix 📍 API Path: $endpoint');
+              AppLog.v(() => '$_debugPrefix 📍 API Path: $endpoint');
             }
-            debugPrint('🔢 Retry Count: $retries');
-            debugPrint('💥 Error: $e');
-            debugPrint('═══════════════════════════════════════');
+            AppLog.v(() => '🔢 Retry Count: $retries');
+            AppLog.v(() => '💥 Error: $e');
+            AppLog.v(() => '═══════════════════════════════════════');
             rethrow;
           }
-          debugPrint(
-            '$_debugPrefix 🔄 Server error on attempt ${attempt + 1}/$retries, retrying in ${delay.inMilliseconds}ms: $e',
+          AppLog.v(
+            () =>
+                '$_debugPrefix 🔄 Server error on attempt ${attempt + 1}/$retries, retrying in ${delay.inMilliseconds}ms: $e',
           );
           if (endpoint != null) {
-            debugPrint('$_debugPrefix 📍 API Path: $endpoint');
+            AppLog.v(() => '$_debugPrefix 📍 API Path: $endpoint');
           }
           await Future.delayed(delay);
           delay *= 2;
           attempt++;
         } else {
           // 客户端错误或其他错误，不重试
-          debugPrint('═══════════════════════════════════════');
-          debugPrint('Client Error or Other Exception');
-          debugPrint('═══════════════════════════════════════');
+          AppLog.v(() => '═══════════════════════════════════════');
+          AppLog.v(() => 'Client Error or Other Exception');
+          AppLog.v(() => '═══════════════════════════════════════');
           if (endpoint != null) {
-            debugPrint('$_debugPrefix 📍 API Path: $endpoint');
+            AppLog.v(() => '$_debugPrefix 📍 API Path: $endpoint');
           }
-          debugPrint('💥 Error: $e');
+          AppLog.v(() => '💥 Error: $e');
           if (requestBody != null) {
-            debugPrint('📤 Request Body: ${jsonEncode(requestBody)}');
+            AppLog.v(() => '📤 Request Body: ${jsonEncode(requestBody)}');
           }
-          debugPrint('═══════════════════════════════════════');
+          AppLog.v(() => '═══════════════════════════════════════');
           rethrow;
         }
       }
     }
 
     throw Exception('Max retries exceeded');
+  }
+
+  /// One line per failed request in builds without verbose logging: the
+  /// endpoint path and a status, never query strings or bodies.
+  void _logFailureSummary(String? endpoint, String what) {
+    if (AppLog.verbose) return; // The verbose block above already said it.
+    final path = (endpoint ?? '?').split('?').first;
+    AppLog.summary('$_debugPrefix $path failed: $what');
   }
 
   bool _isTransientClientException(http.ClientException e) {
@@ -969,24 +1010,25 @@ class ApiClient {
           throw AuthExpiredException(apiResponse.msg);
         }
         // 打印业务逻辑错误
-        debugPrint('═══════════════════════════════════════');
-        debugPrint('API Business Error Detected');
-        debugPrint('═══════════════════════════════════════');
+        AppLog.v(() => '═══════════════════════════════════════');
+        AppLog.v(() => 'API Business Error Detected');
+        AppLog.v(() => '═══════════════════════════════════════');
         if (endpoint != null) {
-          debugPrint('$_debugPrefix 📍 API Path: $endpoint');
+          AppLog.v(() => '$_debugPrefix 📍 API Path: $endpoint');
         }
-        debugPrint('🔢 Status Code: ${response.statusCode}');
-        debugPrint('📝 Error Message: ${apiResponse.msg}');
+        AppLog.v(() => '🔢 Status Code: ${response.statusCode}');
+        AppLog.v(() => '📝 Error Message: ${apiResponse.msg}');
         if (requestBody != null) {
-          debugPrint('📤 Request Body: ${jsonEncode(requestBody)}');
+          AppLog.v(() => '📤 Request Body: ${jsonEncode(requestBody)}');
         }
-        debugPrint('📥 Response Body: ${jsonEncode(json)}');
-        debugPrint('═══════════════════════════════════════');
+        AppLog.v(() => '📥 Response Body: ${jsonEncode(json)}');
+        AppLog.v(() => '═══════════════════════════════════════');
         _noteLastApiError(
           endpoint: endpoint,
           statusCode: response.statusCode,
           message: apiResponse.msg,
         );
+        _logFailureSummary(endpoint, 'code ${apiResponse.code}');
         throw _businessException(
           apiResponse.msg,
           statusCode: response.statusCode,
@@ -996,14 +1038,14 @@ class ApiClient {
       }
     } else {
       // 打印 HTTP 错误
-      debugPrint('═══════════════════════════════════════');
-      debugPrint('API HTTP Error Detected');
-      debugPrint('═══════════════════════════════════════');
+      AppLog.v(() => '═══════════════════════════════════════');
+      AppLog.v(() => 'API HTTP Error Detected');
+      AppLog.v(() => '═══════════════════════════════════════');
       if (endpoint != null) {
-        debugPrint('$_debugPrefix 📍 API Path: $endpoint');
+        AppLog.v(() => '$_debugPrefix 📍 API Path: $endpoint');
       }
-      debugPrint('🌍 API Base: $baseUrl');
-      debugPrint('🔢 HTTP Status Code: ${response.statusCode}');
+      AppLog.v(() => '🌍 API Base: $baseUrl');
+      AppLog.v(() => '🔢 HTTP Status Code: ${response.statusCode}');
 
       // 解析响应体
       String responseBodyForException = '';
@@ -1012,13 +1054,14 @@ class ApiClient {
       try {
         final responseBody = utf8.decode(response.bodyBytes);
         responseBodyForException = responseBody;
-        debugPrint('📥 Response Body: $responseBody');
+        AppLog.v(() => '📥 Response Body: $responseBody');
 
         // 尝试解析为 JSON
         try {
           final json = jsonDecode(responseBody);
-          debugPrint(
-            '📦 Parsed JSON: ${jsonEncode(json, toEncodable: (obj) => obj)}',
+          AppLog.v(
+            () =>
+                '📦 Parsed JSON: ${jsonEncode(json, toEncodable: (obj) => obj)}',
           );
 
           // Prefer backend error message fields when present.
@@ -1047,10 +1090,10 @@ class ApiClient {
             }
           }
         } catch (e) {
-          debugPrint('⚠️  Failed to parse response as JSON');
+          AppLog.v(() => '⚠️  Failed to parse response as JSON');
         }
       } catch (e) {
-        debugPrint('⚠️  Failed to decode response body');
+        AppLog.v(() => '⚠️  Failed to decode response body');
       }
 
       if (response.statusCode == 401 && !_isPublicEndpoint(endpoint)) {
@@ -1078,10 +1121,15 @@ class ApiClient {
       }
 
       if (requestBody != null) {
-        debugPrint('📤 Request Body: ${jsonEncode(requestBody)}');
+        AppLog.v(() => '📤 Request Body: ${jsonEncode(requestBody)}');
       }
 
-      debugPrint('═══════════════════════════════════════');
+      AppLog.v(() => '═══════════════════════════════════════');
+      _logFailureSummary(
+        endpoint,
+        'HTTP ${response.statusCode}'
+        '${parsedCode != null ? ' code $parsedCode' : ''}',
+      );
       _noteLastApiError(
         endpoint: endpoint,
         statusCode: response.statusCode,
