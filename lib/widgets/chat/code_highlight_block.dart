@@ -57,8 +57,9 @@ class CodeHighlightBlock extends StatelessWidget {
         : theme.colorScheme.outlineVariant.withValues(alpha: 0.7);
 
     final highlightTheme = Map<String, TextStyle>.from(
-      codeEditorThemePresetById(isDark ? 'vscode_dark' : 'vscode_light')
-          .highlightTheme,
+      codeEditorThemePresetById(
+        isDark ? 'vscode_dark' : 'vscode_light',
+      ).highlightTheme,
     );
     final root = highlightTheme['root'] ?? const TextStyle();
     highlightTheme['root'] = root.copyWith(
@@ -70,8 +71,10 @@ class CodeHighlightBlock extends StatelessWidget {
 
     final lineCount = '\n'.allMatches(text).length + 1;
     final visibleLines = lineCount.clamp(1, maxVisibleLines);
+    // The code text follows the system font size, and so must the box.
     final lineHeight =
-        (baseTextStyle.fontSize ?? 12.5) * (baseTextStyle.height ?? 1.3);
+        MediaQuery.textScalerOf(context).scale(baseTextStyle.fontSize ?? 12.5) *
+        (baseTextStyle.height ?? 1.3);
     final boxVerticalPadding = 12.0;
     final boxHorizontalPadding = 12.0;
     final targetHeight = (visibleLines * lineHeight) + (boxVerticalPadding * 2);

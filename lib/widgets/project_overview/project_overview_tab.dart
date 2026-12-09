@@ -582,11 +582,8 @@ class _OverviewHeroPanel extends StatelessWidget {
               onPressed: () => onOpenUrl(previewUrl),
               style: FilledButton.styleFrom(
                 minimumSize: const Size(0, 34),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                visualDensity: const VisualDensity(
-                  horizontal: -2,
-                  vertical: -2,
-                ),
+                tapTargetSize: MaterialTapTargetSize.padded,
+                visualDensity: const VisualDensity(horizontal: -2),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 8,
@@ -768,8 +765,8 @@ class _OverviewActionButton extends StatelessWidget {
       onPressed: onPressed,
       style: FilledButton.styleFrom(
         minimumSize: const Size(0, 34),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        visualDensity: const VisualDensity(horizontal: -2),
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
@@ -1598,8 +1595,8 @@ class _CommunityActionsCardState extends State<_CommunityActionsCard> {
       final cs = theme.colorScheme;
       final outlinedStyle = OutlinedButton.styleFrom(
         minimumSize: const Size(0, 42),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        visualDensity: const VisualDensity(horizontal: -2),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         alignment: Alignment.centerLeft,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -1659,11 +1656,15 @@ class _CommunityActionsCardState extends State<_CommunityActionsCard> {
               children: [
                 const Icon(Icons.public, size: 18),
                 const SizedBox(width: 8),
-                Text(
-                  _t('project_overview_community_title', 'Community'),
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                Expanded(
+                  child: Text(
+                    _t('project_overview_community_title', 'Community'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,

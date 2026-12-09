@@ -6,6 +6,17 @@ import '../models/message.dart';
 import '../core/api_client.dart';
 import '../utils/message_parser.dart';
 
+/// Opens the WebSocket of a running chat session.
+typedef ChatSocketConnector = Future<WebSocket> Function(String url);
+
+/// Tests replace this to feed a session's events without a network.
+@visibleForTesting
+ChatSocketConnector? debugChatSocketConnector;
+
+Future<WebSocket> connectChatSocket(String url) {
+  return (debugChatSocketConnector ?? WebSocket.connect)(url);
+}
+
 /// Chat service for managing chat operations
 class ChatService {
   final ApiClient _apiClient;
@@ -144,7 +155,7 @@ class ChatService {
   Future<WebSocket> connectWebSocket({required String websocketUrl}) async {
     try {
       final uri = Uri.parse(websocketUrl);
-      final webSocket = await WebSocket.connect(uri.toString());
+      final webSocket = await connectChatSocket(uri.toString());
 
       return webSocket;
     } catch (e) {

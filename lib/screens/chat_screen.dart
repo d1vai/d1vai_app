@@ -25,6 +25,7 @@ import 'package:d1vai_app/widgets/chat/outbox/outbox_widgets.dart';
 import 'package:d1vai_app/widgets/chat/chat_screen_states.dart';
 import 'package:d1vai_app/widgets/chat/floating_preview_dock.dart';
 import 'package:d1vai_app/widgets/insufficient_balance_dialog.dart';
+import 'package:d1vai_app/widgets/plan/plan_limit_sheet.dart';
 import 'package:d1vai_app/widgets/chat/status_pill.dart';
 import 'package:d1vai_app/widgets/alert.dart';
 import 'package:d1vai_app/widgets/app_menu_button.dart';
@@ -52,6 +53,11 @@ enum _ChatAppBarAction {
   redeployPreview,
   refresh,
   clearChat,
+}
+
+/// The plan's cloud workspace hours are used up: waiting cannot help.
+class _WorkspaceLimitReached implements Exception {
+  const _WorkspaceLimitReached();
 }
 
 class _PendingAppendItem {
@@ -136,6 +142,9 @@ class _ChatScreenState extends State<ChatScreen> {
   WorkspaceStateInfo? _workspaceState;
   WorkspacePhase _workspacePhase = WorkspacePhase.unknown;
   String? _workspaceError;
+
+  /// Set while the backend refuses the workspace with a plan limit (40302).
+  PlanLimitKind? _planLimit;
   Timer? _workspacePollTimer;
   bool _workspacePollInFlight = false;
   bool _workspaceWarmupInFlight = false;
@@ -235,6 +244,8 @@ class _ChatScreenState extends State<ChatScreen> {
     _modelConfigRetryTimer?.cancel();
     _deployStatusPollTimer?.cancel();
     _deployStatusPollRun += 1;
+    // Ends a drain loop that is still waiting for the workspace.
+    _outboxAbortToken += 1;
     _webSocketSubscription?.cancel();
     _outboxSignals.close();
     _inputController.dispose();
@@ -373,6 +384,9 @@ class _ChatScreenState extends State<ChatScreen> {
         await _ensureWorkspaceReadyForSend();
       } catch (_) {}
       if (_workspacePhase == WorkspacePhase.ready) return;
+      // Retrying every 700ms would only hammer a backend that keeps
+      // answering "hours used up".
+      if (_planLimit != null) throw const _WorkspaceLimitReached();
       try {
         await Future.any<void>([
           Future<void>.delayed(const Duration(milliseconds: 700)),
@@ -497,6 +511,22 @@ class _ChatScreenState extends State<ChatScreen> {
           await _sleepAbortable(const Duration(milliseconds: 1500), token);
         }
       } on _OutboxAborted {
+        return;
+      } on _WorkspaceLimitReached {
+        if (!mounted) return;
+        final loc = AppLocalizations.of(context);
+        setState(() {
+          final i = _outboxItems.indexWhere((x) => x.id == next.id);
+          if (i != -1) {
+            _outboxItems[i] = _outboxItems[i].copyWith(
+              status: OutboxItemStatus.failed,
+              error:
+                  loc?.translate('plan_limit_workspace_error') ??
+                  'Your cloud workspace hours for this month are used up.',
+            );
+          }
+        });
+        _showPlanLimit();
         return;
       }
       if (_outboxAbortToken != token) return;
@@ -710,11 +740,24 @@ class _ChatScreenState extends State<ChatScreen> {
       );
       if (!mounted) return;
       final phase = normalizeWorkspacePhase(st);
-      setState(() {
-        _workspaceState = st;
-        _workspacePhase = phase;
-        _workspaceError = null;
-      });
+      // Polls mostly repeat the last answer: rebuild only on a change.
+      final previous = _workspaceState;
+      final changed =
+          phase != _workspacePhase ||
+          _workspaceError != null ||
+          _planLimit != null ||
+          previous == null ||
+          previous.status != st.status ||
+          previous.ip != st.ip ||
+          previous.port != st.port;
+      if (changed) {
+        setState(() {
+          _workspaceState = st;
+          _workspacePhase = phase;
+          _workspaceError = null;
+          _planLimit = null;
+        });
+      }
       if (phase == WorkspacePhase.ready) {
         unawaited(_loadModelConfigIfPossible());
       }
@@ -727,6 +770,7 @@ class _ChatScreenState extends State<ChatScreen> {
       setState(() {
         _workspacePhase = WorkspacePhase.error;
         _workspaceError = humanizeError(e);
+        _planLimit = planLimitKindOf(e);
       });
       _signalOutbox();
       _workspacePollErrorStreak += 1;
@@ -759,6 +803,7 @@ class _ChatScreenState extends State<ChatScreen> {
         );
         _workspacePhase = WorkspacePhase.ready;
         _workspaceError = null;
+        _planLimit = null;
       });
       unawaited(_loadModelConfigIfPossible());
       _signalOutbox();
@@ -770,6 +815,7 @@ class _ChatScreenState extends State<ChatScreen> {
       setState(() {
         _workspacePhase = WorkspacePhase.error;
         _workspaceError = humanizeError(e);
+        _planLimit = planLimitKindOf(e);
       });
       _signalOutbox();
       _workspacePollErrorStreak += 1;
@@ -2177,7 +2223,7 @@ class _ChatScreenState extends State<ChatScreen> {
         sessionId: sessionId,
         websocketUrlOverride: _activeWsUrlOverride,
       );
-      final ws = await WebSocket.connect(wsUrl);
+      final ws = await connectChatSocket(wsUrl);
       if (!mounted) {
         await ws.close(1000, 'unmounted');
         return;
@@ -2257,6 +2303,15 @@ class _ChatScreenState extends State<ChatScreen> {
     final prompt = text.trim();
     if (prompt.isEmpty) return;
 
+    // Hours used up: queueing would wait for a workspace that cannot start.
+    // Explain, keep the draft, and re-check in case the plan just changed.
+    if (_planLimit == PlanLimitKind.workspace) {
+      _restoreDraft(prompt);
+      _showPlanLimit();
+      unawaited(_refreshWorkspaceStatus(bypassCache: true));
+      return;
+    }
+
     final shouldQueue =
         !forceNewSession &&
         (_outboxItems.isNotEmpty ||
@@ -2269,6 +2324,52 @@ class _ChatScreenState extends State<ChatScreen> {
     }
 
     await _dispatchPrompt(prompt, forceNewSession: forceNewSession);
+  }
+
+  void _showPlanLimit([PlanLimitKind? kind]) {
+    if (!mounted) return;
+    unawaited(
+      showPlanLimitSheet(
+        context,
+        kind ?? _planLimit ?? PlanLimitKind.workspace,
+      ),
+    );
+  }
+
+  /// Puts [prompt] back into the composer, which clears itself on send.
+  void _restoreDraft(String prompt) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _inputController.text.trim().isNotEmpty) return;
+      _inputController.value = TextEditingValue(
+        text: prompt,
+        selection: TextSelection.collapsed(offset: prompt.length),
+      );
+    });
+  }
+
+  /// Reports a failed send: the upgrade sheet for plan limits, the top-up
+  /// dialog for an empty wallet, otherwise a snack bar with the reason.
+  Future<void> _reportSendFailure(Object e, {required String prompt}) async {
+    final limit = planLimitKindOf(e) ?? _planLimit;
+    if (limit != null) {
+      _restoreDraft(prompt);
+      _showPlanLimit(limit);
+      return;
+    }
+    if (isInsufficientBalanceError(e)) {
+      await showInsufficientBalanceDialog(context);
+      return;
+    }
+    final loc = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          (loc?.translate('chat_send_failed_message') ??
+                  'Failed to send message: {error}')
+              .replaceAll('{error}', humanizeError(e)),
+        ),
+      ),
+    );
   }
 
   Future<void> _dispatchPrompt(
@@ -2296,7 +2397,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _messageStatuses[tempId] = MessageStatus.pending;
     });
 
-    _scrollToBottom();
+    _scrollToBottom(force: true);
 
     try {
       await _ensureWorkspaceReadyForSend();
@@ -2334,13 +2435,7 @@ class _ChatScreenState extends State<ChatScreen> {
         _isLoading = false;
         _messageStatuses[tempId] = MessageStatus.failed;
       });
-      if (isInsufficientBalanceError(e)) {
-        await showInsufficientBalanceDialog(context);
-      } else {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Failed to send message: $e')));
-      }
+      await _reportSendFailure(e, prompt: prompt);
       _signalOutbox();
       unawaited(_drainOutbox());
     }
@@ -2390,26 +2485,31 @@ class _ChatScreenState extends State<ChatScreen> {
         _isLoading = false;
         _messageStatuses[message.id] = MessageStatus.failed;
       });
-      if (isInsufficientBalanceError(e)) {
-        await showInsufficientBalanceDialog(context);
-      } else {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Retry failed: $e')));
-      }
+      await _reportSendFailure(e, prompt: '');
     }
   }
 
-  /// Scroll to bottom of messages
-  void _scrollToBottom() {
+  /// Brings the newest message into view.
+  ///
+  /// The list is reversed, so at offset 0 it stays pinned to the bottom on
+  /// its own while a reply streams in. Streaming updates therefore only
+  /// snap back when the reader is still near the bottom (no animation: one
+  /// started per chunk would overlap and stutter) and never pull back
+  /// someone who scrolled up to read. [force] is for the user's own send.
+  void _scrollToBottom({bool force = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (_scrollController.hasClients) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final position = _scrollController.position;
+      if (position.pixels <= 0) return;
+      if (force) {
         _scrollController.animateTo(
           0,
           duration: const Duration(milliseconds: 300),
           curve: Curves.easeOut,
         );
+      } else if (position.pixels <= 160 &&
+          !position.isScrollingNotifier.value) {
+        _scrollController.jumpTo(0);
       }
     });
   }
@@ -2490,17 +2590,71 @@ class _ChatScreenState extends State<ChatScreen> {
     final thinkHardHint =
         loc?.translate('project_chat_engine_think_hard_hint') ??
         'Think Hard mode uses Codex engine';
-    final desktopModelWidth = MediaQuery.of(context).size.width >= 900
-        ? 156.0
-        : 132.0;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final desktopModelWidth = screenWidth >= 900 ? 156.0 : 132.0;
+    // On a phone the model and engine controls get their own row: next to
+    // the back button and the menu they left the title about 40dp
+    // ("Ch…") and cut the status pill.
+    final compactBar = screenWidth < 600;
+
+    Widget modelSelector({required double minWidth, required double width}) {
+      return ProjectChatModelSelector(
+        models: _availableModels,
+        selectedModelId: _selectedModelId,
+        isLoading: _isLoadingModels || _isSwitchingModel,
+        minWidth: minWidth,
+        maxWidth: width,
+        width: width,
+        onChanged:
+            (_isLoadingModels || _isSwitchingModel || _availableModels.isEmpty)
+            ? null
+            : (value) => unawaited(_handleModelChanged(value)),
+      );
+    }
+
+    final engineSegment = ProjectChatEngineModeSegment(
+      value: _selectedEngineMode,
+      fastTooltip: fastHint,
+      thinkHardTooltip: thinkHardHint,
+      onChanged: (_isLoadingModels || _isSwitchingModel)
+          ? null
+          : (value) => unawaited(_handleEngineChanged(value)),
+    );
 
     return Scaffold(
       appBar: AppBar(
+        bottom: compactBar
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(52),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 8, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) => Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: modelSelector(
+                              minWidth: 104,
+                              width: constraints.maxWidth.clamp(104.0, 320.0),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      engineSegment,
+                    ],
+                  ),
+                ),
+              )
+            : null,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               loc?.translate('chat_with_ai_title') ?? 'Chat with AI',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleMedium,
             ),
             AnimatedSwitcher(
@@ -2529,38 +2683,18 @@ class _ChatScreenState extends State<ChatScreen> {
           ],
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: Center(
-              child: ProjectChatModelSelector(
-                models: _availableModels,
-                selectedModelId: _selectedModelId,
-                isLoading: _isLoadingModels || _isSwitchingModel,
-                minWidth: 104,
-                maxWidth: desktopModelWidth,
-                width: desktopModelWidth,
-                onChanged:
-                    (_isLoadingModels ||
-                        _isSwitchingModel ||
-                        _availableModels.isEmpty)
-                    ? null
-                    : (value) => unawaited(_handleModelChanged(value)),
+          if (!compactBar) ...[
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Center(
+                child: modelSelector(minWidth: 104, width: desktopModelWidth),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: Center(
-              child: ProjectChatEngineModeSegment(
-                value: _selectedEngineMode,
-                fastTooltip: fastHint,
-                thinkHardTooltip: thinkHardHint,
-                onChanged: (_isLoadingModels || _isSwitchingModel)
-                    ? null
-                    : (value) => unawaited(_handleEngineChanged(value)),
-              ),
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Center(child: engineSegment),
             ),
-          ),
+          ],
           AppMenuButton<_ChatAppBarAction>(
             tooltip: loc?.translate('chat_menu_more') ?? 'More',
             actions: [
@@ -2656,6 +2790,8 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                 ),
               ),
+              if (_planLimit == PlanLimitKind.workspace)
+                _PlanLimitBanner(onUpgrade: _showPlanLimit),
               OutboxBar(
                 count: _outboxItems.length,
                 mode: _outboxMode,
@@ -2747,3 +2883,52 @@ class _ChatScreenState extends State<ChatScreen> {
 }
 
 enum _WsConnectionState { idle, connecting, connected, failed }
+
+/// Shown above the composer while the plan's cloud workspace hours are used
+/// up, so the reason nothing can be sent is on screen before the user tries.
+class _PlanLimitBanner extends StatelessWidget {
+  final VoidCallback onUpgrade;
+
+  const _PlanLimitBanner({required this.onUpgrade});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      key: const ValueKey('chat-plan-limit-banner'),
+      color: scheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 8, 4),
+        child: Row(
+          children: [
+            Icon(
+              Icons.hourglass_disabled_outlined,
+              size: 20,
+              color: scheme.onErrorContainer,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                context.tr(
+                  'plan_limit_workspace_title',
+                  'Cloud workspace hours used up',
+                ),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: scheme.onErrorContainer,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: onUpgrade,
+              style: TextButton.styleFrom(
+                foregroundColor: scheme.onErrorContainer,
+              ),
+              child: Text(context.tr('plan_action_upgrade', 'Upgrade')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -242,10 +242,12 @@ class _HealthMetricItem extends StatelessWidget {
                       children: [
                         Icon(icon, size: 16, color: theme.colorScheme.primary),
                         const SizedBox(width: 7),
-                        Text(
-                          title,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w700,
+                        Flexible(
+                          child: Text(
+                            title,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],

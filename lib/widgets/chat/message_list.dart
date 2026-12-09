@@ -1,5 +1,7 @@
 // ignore_for_file: unused_field
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../l10n/app_localizations.dart';
 import '../../models/message.dart';
 import '../../utils/project_file_links.dart';
 import 'message_bubble.dart';
@@ -50,6 +52,12 @@ class _MessageListState extends State<MessageList> {
   double? _loadMoreStartPixels;
   int? _loadMoreStartCount;
 
+  /// Built rows by key. While a reply streams in, the parent rebuilds this
+  /// list for every chunk although only the last message changed; handing
+  /// Flutter the identical widget for the other rows lets it skip them
+  /// (no markdown parsing, no layout).
+  final Map<String, _CachedRow> _rowCache = <String, _CachedRow>{};
+
   @override
   void initState() {
     super.initState();
@@ -60,6 +68,14 @@ class _MessageListState extends State<MessageList> {
   @override
   void didUpdateWidget(MessageList oldWidget) {
     super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.projectId != widget.projectId ||
+        oldWidget.showTimestamps != widget.showTimestamps ||
+        oldWidget.onRetry != widget.onRetry ||
+        oldWidget.onMessageTap != widget.onMessageTap ||
+        oldWidget.onProjectFileTap != widget.onProjectFileTap) {
+      _rowCache.clear();
+    }
 
     if (oldWidget.isLoadingMore && !widget.isLoadingMore) {
       _loadMoreRequested = false;
@@ -178,12 +194,101 @@ class _MessageListState extends State<MessageList> {
     return items;
   }
 
+  Widget _buildRow(_RenderItem item, Set<String> recentThinkingMessageIds) {
+    final key = item.key;
+    final group = item.toolGroup;
+    if (group != null) {
+      final cached = _rowCache[key];
+      if (cached != null && listEquals(cached.group, group)) {
+        return cached.widget;
+      }
+      final row = RepaintBoundary(
+        key: ValueKey<String>(key),
+        child: ToolCallGroup(messages: group),
+      );
+      _rowCache[key] = _CachedRow(widget: row, group: group);
+      return row;
+    }
+
+    final message = item.message!;
+    final isUser = message.role == 'user';
+    final messageStatus =
+        widget.messageStatuses?[message.id] ?? MessageStatus.sent;
+    final highlight = recentThinkingMessageIds.contains(message.id);
+    final cached = _rowCache[key];
+    if (cached != null &&
+        identical(cached.message, message) &&
+        cached.status == messageStatus &&
+        cached.highlight == highlight) {
+      return cached.widget;
+    }
+
+    final userAccessory = (isUser && messageStatus != MessageStatus.sent)
+        ? _UserSendAccessory(
+            status: messageStatus,
+            onRetry:
+                messageStatus == MessageStatus.failed && widget.onRetry != null
+                ? () => widget.onRetry!(message)
+                : null,
+          )
+        : null;
+
+    final row = RepaintBoundary(
+      key: ValueKey<String>(key),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          MessageBubble(
+            message: message,
+            isUser: isUser,
+            projectId: widget.projectId,
+            highlightThinking: highlight,
+            userAccessory: userAccessory,
+            onProjectFileTap: widget.onProjectFileTap,
+            onTap: widget.onMessageTap != null
+                ? () => widget.onMessageTap!(message)
+                : null,
+          ),
+          if (widget.showTimestamps) ...[
+            const SizedBox(height: 1),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: MessageMetadata(
+                role: message.role,
+                createdAt: message.createdAt,
+                showTimestamp: true,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+    _rowCache[key] = _CachedRow(
+      widget: row,
+      message: message,
+      status: messageStatus,
+      highlight: highlight,
+    );
+    return row;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final controller = widget.scrollController ?? _scrollController;
     final renderItems = _buildRenderItems();
     final recentThinkingMessageIds = _recentThinkingMessageIds(renderItems);
+
+    // Rows are keyed: the list is reversed, so every new message shifts the
+    // index of all older ones, and index-matched rows would hand their state
+    // (an expanded answer, an open tool group) to the neighbouring message.
+    final indexByKey = <String, int>{
+      for (var i = 0; i < renderItems.length; i++)
+        renderItems[i].key: renderItems.length - 1 - i,
+    };
+    if (_rowCache.length > renderItems.length + 32) {
+      _rowCache.removeWhere((key, _) => !indexByKey.containsKey(key));
+    }
 
     return Stack(
       children: [
@@ -217,6 +322,10 @@ class _MessageListState extends State<MessageList> {
             addRepaintBoundaries: false,
             padding: const EdgeInsets.only(bottom: 16.0),
             itemCount: renderItems.isEmpty ? 0 : (renderItems.length + 1),
+            findChildIndexCallback: (key) {
+              if (key is ValueKey<String>) return indexByKey[key.value];
+              return null;
+            },
             itemBuilder: (context, index) {
               if (index == renderItems.length) {
                 return _HistoryHeader(
@@ -227,102 +336,26 @@ class _MessageListState extends State<MessageList> {
                       : null,
                 );
               }
-              final item = renderItems[renderItems.length - 1 - index];
-              if (item.toolGroup != null) {
-                return RepaintBoundary(
-                  child: ToolCallGroup(messages: item.toolGroup!),
-                );
-              }
-
-              final message = item.message!;
-              final isUser = message.role == 'user';
-              final messageStatus =
-                  widget.messageStatuses?[message.id] ?? MessageStatus.sent;
-              final userAccessory =
-                  (isUser && messageStatus != MessageStatus.sent)
-                  ? _UserSendAccessory(
-                      status: messageStatus,
-                      onRetry:
-                          messageStatus == MessageStatus.failed &&
-                              widget.onRetry != null
-                          ? () => widget.onRetry!(message)
-                          : null,
-                    )
-                  : null;
-
-              return RepaintBoundary(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    MessageBubble(
-                      message: message,
-                      isUser: isUser,
-                      projectId: widget.projectId,
-                      highlightThinking: recentThinkingMessageIds.contains(
-                        message.id,
-                      ),
-                      userAccessory: userAccessory,
-                      onProjectFileTap: widget.onProjectFileTap,
-                      onTap: widget.onMessageTap != null
-                          ? () => widget.onMessageTap!(message)
-                          : null,
-                    ),
-                    if (widget.showTimestamps) ...[
-                      const SizedBox(height: 1),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: MessageMetadata(
-                          role: message.role,
-                          createdAt: message.createdAt,
-                          showTimestamp: true,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 0),
-                  ],
-                ),
+              return _buildRow(
+                renderItems[renderItems.length - 1 - index],
+                recentThinkingMessageIds,
               );
             },
           ),
         ),
 
-        // Scroll to bottom button with unseen count
         if (!_isAtBottom && widget.messages.isNotEmpty)
           Positioned(
             key: const ValueKey('scroll_to_bottom_button'),
-            bottom: 80,
+            bottom: 16,
             right: 16,
-            child: GestureDetector(
-              onTap: () {
-                _scrollToBottom();
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primary,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.2),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.arrow_downward,
-                      color: Colors.white,
-                      size: 16,
-                    ),
-                  ],
-                ),
-              ),
+            child: FloatingActionButton.small(
+              heroTag: null,
+              tooltip: context.tr('chat_scroll_to_latest', 'Scroll to latest'),
+              backgroundColor: theme.colorScheme.primary,
+              foregroundColor: theme.colorScheme.onPrimary,
+              onPressed: _scrollToBottom,
+              child: const Icon(Icons.arrow_downward),
             ),
           ),
       ],
@@ -363,12 +396,31 @@ class _MessageListState extends State<MessageList> {
   }
 }
 
+class _CachedRow {
+  final Widget widget;
+  final ChatMessage? message;
+  final List<ChatMessage>? group;
+  final MessageStatus status;
+  final bool highlight;
+
+  const _CachedRow({
+    required this.widget,
+    this.message,
+    this.group,
+    this.status = MessageStatus.sent,
+    this.highlight = false,
+  });
+}
+
 class _RenderItem {
   final ChatMessage? message;
   final List<ChatMessage>? toolGroup;
   final String type;
 
   const _RenderItem._({required this.type, this.message, this.toolGroup});
+
+  /// Stable identity of the row across rebuilds.
+  String get key => toolGroup != null ? 'g:$type' : 'm:${message!.id}';
 
   factory _RenderItem.message(ChatMessage message) =>
       _RenderItem._(type: 'message', message: message);
@@ -439,7 +491,7 @@ class _HistoryHeader extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(
-            'Loading older messages…',
+            context.tr('chat_loading_older', 'Loading older messages…'),
             style: theme.textTheme.labelSmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.9),
               fontWeight: FontWeight.w700,
@@ -458,7 +510,7 @@ class _HistoryHeader extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Text(
-            'Load older messages',
+            context.tr('chat_load_older', 'Load older messages'),
             style: theme.textTheme.labelSmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.9),
               fontWeight: FontWeight.w700,
@@ -477,7 +529,7 @@ class _HistoryHeader extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Text(
-            'Start of conversation',
+            context.tr('chat_history_start', 'Start of conversation'),
             style: theme.textTheme.labelSmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.9),
               fontWeight: FontWeight.w700,
@@ -493,16 +545,28 @@ class _HistoryHeader extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(999),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: border),
+          // The pill stays small; while it is a button its tappable area
+          // is 48dp high.
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: onTap == null ? 0 : 48),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: border),
+                ),
+                child: child,
+              ),
             ),
-            child: child,
           ),
         ),
       ),
@@ -547,26 +611,35 @@ class _UserSendAccessory extends StatelessWidget {
       child: InkWell(
         onTap: canRetry ? onRetry : null,
         borderRadius: BorderRadius.circular(999),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.error_outline, size: 16, color: fg),
-              const SizedBox(width: 6),
-              Text(
-                canRetry ? 'Retry' : 'Failed',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: fg,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.2,
-                ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: canRetry ? 48 : 0),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(999),
               ),
-            ],
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.error_outline, size: 16, color: fg),
+                  const SizedBox(width: 6),
+                  Text(
+                    canRetry
+                        ? context.tr('retry', 'Retry')
+                        : context.tr('chat_send_failed', 'Failed'),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: fg,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
