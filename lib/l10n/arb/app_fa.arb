@@ -2130,5 +2130,14 @@
   "project_payment_badge_setup": "SETUP",
   "project_payment_badge_paused": "PAUSED",
   "project_deploy_files_count": "{count} files",
-  "project_deploy_files_count_one": "1 file"
+  "project_deploy_files_count_one": "1 file",
+  "chat_model_load_failed": "Couldn't load models.",
+  "error_workspace_restore_required": "Project files aren't on the current workspace yet. Nothing is lost: they are kept in the project's repository and are restored automatically the next time the workspace starts. Try again in a few minutes.",
+  "code_tab_files_need_restore": "Project files need restoring",
+  "login_header_title": "Sign in or create an account",
+  "login_header_subtitle": "New accounts are created automatically.",
+  "login_legal_consent": "By continuing, you agree to our {terms} and {privacy}.",
+  "login_legal_terms": "Terms",
+  "login_legal_privacy": "Privacy Policy",
+  "terminal_status_offline": "Offline"
 }

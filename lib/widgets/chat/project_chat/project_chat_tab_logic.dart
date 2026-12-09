@@ -356,9 +356,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
       if (_modelConfigError != null && _isAuthError(_modelConfigError!)) {
         throw Exception('Model loading failed due to authentication.');
       }
-      if (_workspacePhase == WorkspacePhase.ready &&
-          !_isLoadingModels &&
-          !_hasLoadedModelConfig) {
+      if (!_isLoadingModels && !_hasLoadedModelConfig) {
         unawaited(_loadModelConfigIfPossible());
       }
       try {
@@ -618,6 +616,8 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
     unawaited(_loadDesktopChatPaneWidth());
     unawaited(_loadDesktopChatPaneCollapsed());
     unawaited(_bootstrapWorkspace());
+    // Models come from the backend and do not need a running workspace.
+    unawaited(_loadModelConfigIfPossible());
     unawaited(_initializeChat());
   }
 
@@ -657,6 +657,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
         _isSwitchingModel = false;
         _hasLoadedModelConfig = false;
         _modelConfigError = null;
+        _modelConfigAutoRetries = 0;
         _historyLoaded = false;
         _chatMessages.clear();
         _messageStatuses.clear();
@@ -673,6 +674,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
       unawaited(_loadDesktopChatPaneWidth());
       unawaited(_loadDesktopChatPaneCollapsed());
       unawaited(_bootstrapWorkspace());
+      unawaited(_loadModelConfigIfPossible());
       unawaited(_initializeChat());
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -872,6 +874,16 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
     if (_workspaceWarmupInFlight) return;
     if (_workspacePhase == WorkspacePhase.ready) return;
     _workspaceWarmupInFlight = true;
+    // Waking a sleeping workspace: say so instead of "Sleeping until needed"
+    // while the start request is running.
+    if (mounted &&
+        (_workspacePhase == WorkspacePhase.standby ||
+            _workspacePhase == WorkspacePhase.archived ||
+            _workspacePhase == WorkspacePhase.unknown)) {
+      setState(() {
+        _workspacePhase = WorkspacePhase.starting;
+      });
+    }
     try {
       final conn = await _workspaceService.ensureWorkspaceReady();
       if (!mounted) return;
@@ -933,17 +945,28 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
 
   void _scheduleModelConfigRetry() {
     _modelConfigRetryTimer?.cancel();
+    // A couple of quiet retries for blips; after that the composer shows the
+    // error with a retry button instead of loading forever.
+    if (_modelConfigAutoRetries >= 2) return;
+    _modelConfigAutoRetries += 1;
     _modelConfigRetryTimer = Timer(const Duration(seconds: 3), () {
       if (!mounted) return;
-      if (_workspacePhase != WorkspacePhase.ready) return;
       if (_hasLoadedModelConfig || _isLoadingModels) return;
       unawaited(_loadModelConfigIfPossible());
     });
   }
 
+  @override
+  void _retryModelConfig() {
+    _modelConfigRetryTimer?.cancel();
+    _modelConfigAutoRetries = 0;
+    unawaited(_loadModelConfigIfPossible());
+  }
+
+  /// Loads the model list from the backend. This does not need the workspace
+  /// to be running, so it is not gated on the workspace phase.
   Future<void> _loadModelConfigIfPossible() async {
     if (!mounted) return;
-    if (_workspacePhase != WorkspacePhase.ready) return;
     if (_hasLoadedModelConfig || _isLoadingModels) return;
 
     setState(() {
@@ -993,6 +1016,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
         }
       }
       _modelConfigRetryTimer?.cancel();
+      _modelConfigAutoRetries = 0;
       _signalOutbox();
       unawaited(_drainOutbox());
     } catch (e) {
