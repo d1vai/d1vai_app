@@ -17,8 +17,11 @@ Future<void> showRunSqlMigrationBottomSheet(
   if (sql.trim().isEmpty) {
     SnackBarHelper.showError(
       context,
-      title: 'SQL is empty',
-      message: 'This SQL file has no content to run.',
+      title: context.tr('migration_sql_empty_title', 'SQL is empty'),
+      message: context.tr(
+        'migration_sql_empty_message',
+        'This SQL file has no content to run.',
+      ),
       duration: const Duration(seconds: 2),
     );
     return;
@@ -82,29 +85,49 @@ class _RunSqlMigrationSheetState extends State<_RunSqlMigrationSheet> {
 
   Map<String, dynamic>? _autoReviewStatus;
 
-  List<_StepInfo> get _steps => const [
-    _StepInfo(_MigrationStep.plan, 'Plan'),
-    _StepInfo(_MigrationStep.validate, 'Validate'),
-    _StepInfo(_MigrationStep.approval, 'Create Approval'),
-    _StepInfo(_MigrationStep.autoReview, 'Auto Review'),
-    _StepInfo(_MigrationStep.execute, 'Execute'),
+  List<_StepInfo> get _steps => [
+    _StepInfo(_MigrationStep.plan, context.tr('migration_step_plan', 'Plan')),
+    _StepInfo(
+      _MigrationStep.validate,
+      context.tr('migration_step_validate', 'Validate'),
+    ),
+    _StepInfo(
+      _MigrationStep.approval,
+      context.tr('migration_step_approval', 'Create Approval'),
+    ),
+    _StepInfo(
+      _MigrationStep.autoReview,
+      context.tr('migration_step_auto_review', 'Auto Review'),
+    ),
+    _StepInfo(
+      _MigrationStep.execute,
+      context.tr('migration_step_execute', 'Execute'),
+    ),
   ];
 
   String _tipText() {
     final s = _step;
-    if (_completed) return 'Done.';
-    if (!_running || s == null) return 'Review the steps before running.';
+    if (_completed) return context.tr('migration_tip_done', 'Done.');
+    if (!_running || s == null) {
+      return context.tr(
+        'migration_tip_review',
+        'Review the steps before running.',
+      );
+    }
     switch (s) {
       case _MigrationStep.plan:
-        return 'Planning migration…';
+        return context.tr('migration_tip_planning', 'Planning migration…');
       case _MigrationStep.validate:
-        return 'Validating on shadow DB…';
+        return context.tr(
+          'migration_tip_validating',
+          'Validating on shadow DB…',
+        );
       case _MigrationStep.approval:
-        return 'Creating approval…';
+        return context.tr('migration_tip_approval', 'Creating approval…');
       case _MigrationStep.autoReview:
-        return 'Running safety checks…';
+        return context.tr('migration_tip_safety', 'Running safety checks…');
       case _MigrationStep.execute:
-        return 'Executing changes…';
+        return context.tr('migration_tip_executing', 'Executing changes…');
     }
   }
 
@@ -205,8 +228,11 @@ class _RunSqlMigrationSheetState extends State<_RunSqlMigrationSheet> {
       });
       SnackBarHelper.showSuccess(
         context,
-        title: 'Migration executed',
-        message: 'SQL migration executed successfully.',
+        title: context.tr('migration_executed_title', 'Migration executed'),
+        message: context.tr(
+          'migration_executed_message',
+          'SQL migration executed successfully.',
+        ),
         duration: const Duration(seconds: 2),
       );
     } catch (e) {
@@ -216,7 +242,7 @@ class _RunSqlMigrationSheetState extends State<_RunSqlMigrationSheet> {
       });
       SnackBarHelper.showError(
         context,
-        title: 'Migration failed',
+        title: context.tr('migration_failed_title', 'Migration failed'),
         message: e.toString(),
         duration: const Duration(seconds: 3),
       );
@@ -254,8 +280,11 @@ class _RunSqlMigrationSheetState extends State<_RunSqlMigrationSheet> {
       if (!mounted) return;
       SnackBarHelper.showSuccess(
         context,
-        title: 'Migration executed',
-        message: 'SQL migration executed successfully.',
+        title: context.tr('migration_executed_title', 'Migration executed'),
+        message: context.tr(
+          'migration_executed_message',
+          'SQL migration executed successfully.',
+        ),
         duration: const Duration(seconds: 2),
       );
     } catch (e) {
@@ -265,7 +294,7 @@ class _RunSqlMigrationSheetState extends State<_RunSqlMigrationSheet> {
       });
       SnackBarHelper.showError(
         context,
-        title: 'Migration failed',
+        title: context.tr('migration_failed_title', 'Migration failed'),
         message: e.toString(),
         duration: const Duration(seconds: 3),
       );
@@ -305,8 +334,11 @@ class _RunSqlMigrationSheetState extends State<_RunSqlMigrationSheet> {
     if (cb == null) {
       SnackBarHelper.showError(
         context,
-        title: 'Send to chat',
-        message: 'Chat is not available from this screen.',
+        title: context.tr('migration_send_to_chat', 'Send to chat'),
+        message: context.tr(
+          'migration_chat_unavailable',
+          'Chat is not available from this screen.',
+        ),
         duration: const Duration(seconds: 2),
       );
       return;
@@ -338,7 +370,11 @@ class _RunSqlMigrationSheetState extends State<_RunSqlMigrationSheet> {
     final status = (_autoReviewStatus?['status'] ?? '').toString();
     final rejected = !_running && !_completed && status == 'rejected';
     final showRetry = _hasAttempted && !_running && !_completed;
-    final primaryLabel = _completed ? 'Done' : (showRetry ? 'Retry' : 'Run');
+    final primaryLabel = _completed
+        ? context.tr('chat_status_done', 'Done')
+        : (showRetry
+              ? context.tr('retry', 'Retry')
+              : context.tr('migration_run', 'Run'));
     final primaryBg = _completed
         ? (theme.brightness == Brightness.dark
               ? Colors.green.shade500
@@ -371,7 +407,7 @@ class _RunSqlMigrationSheetState extends State<_RunSqlMigrationSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Run SQL Migration',
+                      context.tr('migration_sheet_title', 'Run SQL Migration'),
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
@@ -394,7 +430,7 @@ class _RunSqlMigrationSheetState extends State<_RunSqlMigrationSheet> {
               IconButton(
                 onPressed: _running ? null : () => Navigator.of(context).pop(),
                 icon: const Icon(Icons.close),
-                tooltip: 'Close',
+                tooltip: context.tr('close', 'Close'),
               ),
             ],
           ),
@@ -436,7 +472,10 @@ class _RunSqlMigrationSheetState extends State<_RunSqlMigrationSheet> {
                   ],
                 ] else ...[
                   Text(
-                    'This will run the following steps:',
+                    context.tr(
+                      'migration_steps_intro',
+                      'This will run the following steps:',
+                    ),
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant.withValues(
                         alpha: 0.9,
@@ -497,7 +536,7 @@ class _RunSqlMigrationSheetState extends State<_RunSqlMigrationSheet> {
                         : () => Navigator.of(context).pop(),
                     child: Text(
                       _completed
-                          ? 'Close'
+                          ? context.tr('close', 'Close')
                           : (AppLocalizations.of(
                                   context,
                                 )?.translate('cancel') ??
@@ -521,16 +560,21 @@ class _RunSqlMigrationSheetState extends State<_RunSqlMigrationSheet> {
                         ? Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             mainAxisSize: MainAxisSize.min,
-                            children: const [
-                              SizedBox(
+                            children: [
+                              const SizedBox(
                                 width: 18,
                                 height: 18,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                 ),
                               ),
-                              SizedBox(width: 10),
-                              Text('Running'),
+                              const SizedBox(width: 10),
+                              Text(
+                                context.tr(
+                                  'chat_tool_status_running',
+                                  'Running',
+                                ),
+                              ),
                             ],
                           )
                         : Row(
@@ -750,7 +794,10 @@ class _RejectedBox extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Auto-review rejected',
+            context.tr(
+              'migration_auto_review_rejected',
+              'Auto-review rejected',
+            ),
             style: theme.textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w800,
               color: theme.brightness == Brightness.dark
@@ -761,7 +808,9 @@ class _RejectedBox extends StatelessWidget {
           if (score != null) ...[
             const SizedBox(height: 6),
             Text(
-              'Risk score: ${score.toStringAsFixed(2)}',
+              context
+                  .tr('migration_risk_score', 'Risk score: {score}')
+                  .replaceAll('{score}', score.toStringAsFixed(2)),
               style: theme.textTheme.labelSmall?.copyWith(
                 color: theme.brightness == Brightness.dark
                     ? Colors.amber.shade200.withValues(alpha: 0.9)
@@ -808,14 +857,18 @@ class _RejectedBox extends StatelessWidget {
                       ),
                     ),
                   ),
-                  child: const Text('Run it anyway'),
+                  child: Text(
+                    context.tr('migration_run_anyway', 'Run it anyway'),
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: OutlinedButton(
                   onPressed: onSendToChat,
-                  child: const Text('Send to chat'),
+                  child: Text(
+                    context.tr('migration_send_to_chat', 'Send to chat'),
+                  ),
                 ),
               ),
             ],

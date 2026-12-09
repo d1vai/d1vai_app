@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../expandable_text.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class ChatThinkingCard extends StatefulWidget {
   final String text;
   final bool highlight;
@@ -76,8 +78,8 @@ class _ChatThinkingCardState extends State<ChatThinkingCard>
                 text: '💭 ${widget.text}',
                 maxLines: 4,
                 isMarkdown: false,
-                expandText: 'Show more',
-                collapseText: 'Show less',
+                expandText: context.tr('expandable_show_more', 'Show more'),
+                collapseText: context.tr('expandable_show_less', 'Show less'),
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontStyle: FontStyle.italic,
                   height: 1.35,

@@ -3,6 +3,8 @@ import '../../../models/message.dart';
 import 'tool_detail_sheet.dart';
 import 'tool_utils.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 /// Enhanced tool message renderer with specialized components for different tool types
 class EnhancedToolMessage extends StatelessWidget {
   final ToolMessageContent content;
@@ -19,6 +21,7 @@ class EnhancedToolMessage extends StatelessWidget {
     final normalized = name.toLowerCase().trim();
     final title = _toolTitle(normalized, fallback: name);
     final subtitle = _toolSubtitle(
+      context,
       normalized,
       content.input,
       summaryFallback: summary,
@@ -171,13 +174,13 @@ class _StatusRight extends StatelessWidget {
         ),
       );
       showLabel = true;
-      label = 'Running';
+      label = context.tr('chat_tool_status_running', 'Running');
     } else if (st == 'error') {
       fg = theme.colorScheme.error;
       bg = theme.colorScheme.error.withValues(alpha: 0.12);
       icon = Icon(Icons.error_outline, size: 14, color: fg);
       showLabel = true;
-      label = 'Error';
+      label = context.tr('error', 'Error');
     } else if (st == 'warning') {
       fg = _warningTint(theme);
       bg = _warningTint(
@@ -185,7 +188,7 @@ class _StatusRight extends StatelessWidget {
       ).withValues(alpha: theme.brightness == Brightness.dark ? 0.18 : 0.14);
       icon = Icon(Icons.warning_amber_rounded, size: 14, color: fg);
       showLabel = true;
-      label = 'Warn';
+      label = context.tr('chat_tool_status_warn', 'Warn');
     } else {
       fg = theme.colorScheme.onSurfaceVariant;
       bg = theme.colorScheme.surfaceContainerHighest;
@@ -263,6 +266,7 @@ String _toolTitle(String normalized, {required String fallback}) {
 }
 
 String _toolSubtitle(
+  BuildContext context,
   String normalized,
   dynamic input, {
   required String summaryFallback,
@@ -293,7 +297,13 @@ String _toolSubtitle(
             final n = edits is List ? edits.length : null;
             final base = shortenToolFilePath(p, maxSegments: 4);
             final left = base.isNotEmpty ? base : '(unknown)';
-            return n != null ? '$left · $n edits' : left;
+            if (n == null) return left;
+            return (n == 1
+                    ? context.tr('chat_tool_edits_one', '{file} · 1 edit')
+                    : context
+                          .tr('chat_tool_edits_count', '{file} · {count} edits')
+                          .replaceAll('{count}', '$n'))
+                .replaceAll('{file}', left);
           }
         case 'glob':
         case 'grep':
@@ -323,17 +333,26 @@ String _toolSubtitle(
             final header = todoWriteHeader(input);
             if (header == null) return summaryFallback;
             if (header.state == 'done_all') {
-              return 'Done · ${header.progressText}';
+              return context
+                  .tr('chat_tool_todo_done', 'Done · {progress}')
+                  .replaceAll('{progress}', header.progressText);
             }
             if (header.state == 'pending') {
-              return 'Pending · ${header.progressText}';
+              return context
+                  .tr('chat_tool_todo_pending', 'Pending · {progress}')
+                  .replaceAll('{progress}', header.progressText);
             }
             if (header.state == 'partial') {
-              return '${header.progressText} complete';
+              return context
+                  .tr('chat_tool_todo_partial', '{progress} complete')
+                  .replaceAll('{progress}', header.progressText);
             }
+            final inProgress = context
+                .tr('chat_tool_todo_in_progress', 'In progress · {progress}')
+                .replaceAll('{progress}', header.progressText);
             return header.taskText.isNotEmpty
-                ? 'In progress · ${header.progressText} · ${header.taskText}'
-                : 'In progress · ${header.progressText}';
+                ? '$inProgress · ${header.taskText}'
+                : inProgress;
           }
         case 'task':
           {

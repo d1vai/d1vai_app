@@ -4,6 +4,8 @@ import '../../models/message.dart';
 import 'message_bubble.dart';
 import 'tools/tool_utils.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class ToolCallGroup extends StatefulWidget {
   final List<ChatMessage> messages;
 
@@ -56,12 +58,32 @@ class _ToolCallGroupState extends State<ToolCallGroup> {
         toolMessageHasProcessing,
       ),
     );
-    final latestTool = _latestToolMeta(visibleMessages);
+    final latestTool = _latestToolMeta(context, visibleMessages);
     final summaryText = toolCount > 0
         ? (hasProcessing
-              ? 'Running $completedToolCount/$toolCount tools'
-              : 'Completed $toolCount tools')
-        : 'Tool results · $renderableCount items';
+              ? context
+                    .tr(
+                      'chat_tools_running_progress',
+                      'Running {done}/{total} tools',
+                    )
+                    .replaceAll('{done}', '$completedToolCount')
+                    .replaceAll('{total}', '$toolCount')
+              : (toolCount == 1
+                    ? context.tr('chat_tools_completed_one', 'Completed 1 tool')
+                    : context
+                          .tr(
+                            'chat_tools_completed_count',
+                            'Completed {count} tools',
+                          )
+                          .replaceAll('{count}', '$toolCount')))
+        : (renderableCount == 1
+              ? context.tr('chat_tools_results_one', 'Tool results · 1 item')
+              : context
+                    .tr(
+                      'chat_tools_results_count',
+                      'Tool results · {count} items',
+                    )
+                    .replaceAll('{count}', '$renderableCount'));
 
     return Container(
       margin: const EdgeInsets.fromLTRB(8, 2, 8, 4),
@@ -268,7 +290,7 @@ class _ToolMeta {
   });
 }
 
-_ToolMeta? _latestToolMeta(List<ChatMessage> messages) {
+_ToolMeta? _latestToolMeta(BuildContext context, List<ChatMessage> messages) {
   for (var mi = messages.length - 1; mi >= 0; mi--) {
     final contents = messages[mi].contents;
     for (var ci = contents.length - 1; ci >= 0; ci--) {
@@ -278,7 +300,7 @@ _ToolMeta? _latestToolMeta(List<ChatMessage> messages) {
       return _ToolMeta(
         key:
             '${messages[mi].id}:${content.id ?? ci}:${content.status ?? 'done'}',
-        title: _toolHeadline(content),
+        title: _toolHeadline(context, content),
         icon: _toolIcon(normalized),
         iconColor: _toolIconColor(normalized),
         monospace: _toolUsesMonospace(normalized),
@@ -288,7 +310,15 @@ _ToolMeta? _latestToolMeta(List<ChatMessage> messages) {
   return null;
 }
 
-String _toolHeadline(ToolMessageContent content) {
+String _toolHeadline(BuildContext context, ToolMessageContent content) {
+  final readFile = context.tr('chat_tool_read_file', 'Read file');
+  final editFile = context.tr('chat_tool_edit_file', 'Edit file');
+  final writeFile = context.tr('chat_tool_write_file', 'Write file');
+  final batchEdit = context.tr('chat_tool_batch_edit', 'Batch edit');
+  final runCommand = context.tr('chat_tool_run_command', 'Run command');
+  final todo = context.tr('chat_tool_todo', 'Todo');
+  final task = context.tr('chat_tool_task', 'Task');
+  final tool = context.tr('chat_tool_generic', 'Tool');
   final normalized = content.name.toLowerCase().trim();
   final input = content.input;
   switch (normalized) {
@@ -304,8 +334,8 @@ String _toolHeadline(ToolMessageContent content) {
                       input['file_path']?.toString() ?? '',
                       maxSegments: 4,
                     )
-                  : 'Read file')
-            : 'Read file',
+                  : readFile)
+            : readFile,
       );
     case 'edit':
       return _truncateToolTitle(
@@ -318,8 +348,8 @@ String _toolHeadline(ToolMessageContent content) {
                       input['file_path']?.toString() ?? '',
                       maxSegments: 4,
                     )
-                  : 'Edit file')
-            : 'Edit file',
+                  : editFile)
+            : editFile,
       );
     case 'multiedit':
     case 'multi_edit':
@@ -331,10 +361,10 @@ String _toolHeadline(ToolMessageContent content) {
         final edits = input['edits'];
         final count = edits is List ? edits.length : null;
         final title =
-            '${file.isNotEmpty ? file : 'Batch edit'}${count != null ? ' ($count)' : ''}';
+            '${file.isNotEmpty ? file : batchEdit}${count != null ? ' ($count)' : ''}';
         return _truncateToolTitle(title);
       }
-      return 'Batch edit';
+      return batchEdit;
     case 'write':
     case 'write_file':
       return _truncateToolTitle(
@@ -347,16 +377,16 @@ String _toolHeadline(ToolMessageContent content) {
                       input['file_path']?.toString() ?? '',
                       maxSegments: 4,
                     )
-                  : 'Write file')
-            : 'Write file',
+                  : writeFile)
+            : writeFile,
       );
     case 'bash':
     case 'exec_command':
     case 'functions.exec_command':
       return _truncateToolTitle(
         input is Map
-            ? (input['command'] ?? input['cmd'] ?? 'Run command').toString()
-            : 'Run command',
+            ? (input['command'] ?? input['cmd'] ?? runCommand).toString()
+            : runCommand,
       );
     case 'glob':
     case 'grep':
@@ -368,11 +398,11 @@ String _toolHeadline(ToolMessageContent content) {
     case 'todowrite':
     case 'todo_write':
       final header = todoWriteHeader(input);
-      if (header == null) return 'Todo';
+      if (header == null) return todo;
       return _truncateToolTitle(
         header.taskText.isNotEmpty
             ? header.taskText
-            : 'Todo · ${header.progressText}',
+            : '$todo · ${header.progressText}',
       );
     case 'task':
       if (input is Map) {
@@ -382,13 +412,13 @@ String _toolHeadline(ToolMessageContent content) {
           input['title']?.toString().trim() ?? '',
           input['prompt']?.toString().trim() ?? '',
           input['task_type']?.toString().trim() ?? '',
-        ].firstWhere((value) => value.isNotEmpty, orElse: () => 'Task');
+        ].firstWhere((value) => value.isNotEmpty, orElse: () => task);
         return _truncateToolTitle(desc);
       }
-      return 'Task';
+      return task;
     default:
       return _truncateToolTitle(
-        content.name.trim().isNotEmpty ? content.name.trim() : 'Tool',
+        content.name.trim().isNotEmpty ? content.name.trim() : tool,
       );
   }
 }

@@ -1275,14 +1275,17 @@ class _ProjectAnalyticsTabState extends State<ProjectAnalyticsTab>
           // Stacked: in a row the three buttons took the whole width of a
           // phone and left the title one letter per line.
           Text(
-            'Analytics workspace',
+            _t('project_analytics_workspace_title', 'Analytics workspace'),
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w800,
             ),
           ),
           const SizedBox(height: 6),
           Text(
-            'Track traffic, compare recent windows, and jump from overview metrics into the exact slice you want to inspect.',
+            _t(
+              'project_analytics_workspace_subtitle',
+              'Track traffic, compare recent windows, and jump from overview metrics into the exact slice you want to inspect.',
+            ),
             style: theme.textTheme.bodySmall?.copyWith(
               color: cs.onSurfaceVariant,
               height: 1.35,
@@ -1666,7 +1669,12 @@ class _ProjectAnalyticsTabState extends State<ProjectAnalyticsTab>
                 children: [
                   const Icon(Icons.error_outline, size: 42),
                   const SizedBox(height: 8),
-                  Text(humanizeError(snapshot.error ?? 'Unknown error')),
+                  Text(
+                    humanizeError(
+                      snapshot.error ??
+                          _t('dashboard_unknown_error', 'Unknown error'),
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   OutlinedButton(
                     onPressed: () => setState(() {}),
@@ -1845,7 +1853,12 @@ class _ProjectAnalyticsTabState extends State<ProjectAnalyticsTab>
         }
         if (snapshot.hasError) {
           return Center(
-            child: Text(humanizeError(snapshot.error ?? 'Unknown error')),
+            child: Text(
+              humanizeError(
+                snapshot.error ??
+                    _t('dashboard_unknown_error', 'Unknown error'),
+              ),
+            ),
           );
         }
         final payload = snapshot.data ?? const <String, dynamic>{};
@@ -1962,7 +1975,12 @@ class _ProjectAnalyticsTabState extends State<ProjectAnalyticsTab>
         }
         if (snapshot.hasError) {
           return Center(
-            child: Text(humanizeError(snapshot.error ?? 'Unknown error')),
+            child: Text(
+              humanizeError(
+                snapshot.error ??
+                    _t('dashboard_unknown_error', 'Unknown error'),
+              ),
+            ),
           );
         }
         final payload = snapshot.data ?? const <String, dynamic>{};
@@ -2117,7 +2135,12 @@ class _ProjectAnalyticsTabState extends State<ProjectAnalyticsTab>
         }
         if (snapshot.hasError) {
           return Center(
-            child: Text(humanizeError(snapshot.error ?? 'Unknown error')),
+            child: Text(
+              humanizeError(
+                snapshot.error ??
+                    _t('dashboard_unknown_error', 'Unknown error'),
+              ),
+            ),
           );
         }
         final payload = snapshot.data ?? const <String, dynamic>{};

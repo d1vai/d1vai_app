@@ -1142,7 +1142,11 @@ class _ChatScreenState extends State<ChatScreen> {
 
   String _modelLabelFor(String modelId) {
     final id = modelId.trim();
-    if (id.isEmpty) return 'Model';
+    if (id.isEmpty) {
+      return mounted
+          ? context.tr('project_chat_model_placeholder', 'Model')
+          : 'Model';
+    }
     for (final model in _availableModels) {
       if (model.id.trim() == id) {
         final name = model.name.trim();
@@ -1745,8 +1749,11 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _appendCancelledNotice() {
-    const text = 'Request cancelled by user.';
     if (!mounted) return;
+    final text = context.tr(
+      'chat_request_cancelled',
+      'Request cancelled by user.',
+    );
     if (_messages.isNotEmpty) {
       final last = _messages.last;
       if (last.role == 'warning' &&
@@ -1762,7 +1769,7 @@ class _ChatScreenState extends State<ChatScreen> {
         id: 'cancelled-${DateTime.now().millisecondsSinceEpoch}',
         role: 'warning',
         createdAt: DateTime.now(),
-        contents: const [TextMessageContent(text: text)],
+        contents: [TextMessageContent(text: text)],
       ),
       wsKey: 'cancelled_notice',
     );
@@ -2119,7 +2126,8 @@ class _ChatScreenState extends State<ChatScreen> {
             title: loc?.translate('redeploy_failed_title') ?? 'Redeploy failed',
             message: message.isNotEmpty
                 ? message
-                : 'Preview deployment did not complete successfully',
+                : (loc?.translate('chat_preview_deploy_incomplete') ??
+                      'Preview deployment did not complete successfully'),
             position: SnackBarPosition.top,
           );
           return;
@@ -2136,6 +2144,7 @@ class _ChatScreenState extends State<ChatScreen> {
           _stableUiContext,
           title: loc?.translate('redeploy_started_title') ?? 'Redeploy started',
           message:
+              loc?.translate('chat_preview_deploy_building') ??
               'Preview deployment is still building. Check back in a moment.',
           position: SnackBarPosition.top,
           duration: const Duration(seconds: 3),
@@ -2586,10 +2595,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
     final fastHint =
         loc?.translate('project_chat_engine_fast_hint') ??
-        'Fast mode uses Claude engine';
+        'Use Claude for quicker responses';
     final thinkHardHint =
         loc?.translate('project_chat_engine_think_hard_hint') ??
-        'Think Hard mode uses Codex engine';
+        'Use Codex for deeper reasoning';
     final screenWidth = MediaQuery.sizeOf(context).width;
     final desktopModelWidth = screenWidth >= 900 ? 156.0 : 132.0;
     // On a phone the model and engine controls get their own row: next to

@@ -374,7 +374,7 @@ class _PreviewInlineMeta extends StatelessWidget {
             const SizedBox(width: 5),
             Flexible(
               child: Text(
-                _previewHost(url),
+                _previewHost(context, url),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelSmall?.copyWith(
@@ -668,8 +668,8 @@ class _FilesSyncChip extends StatelessWidget {
   }
 }
 
-String _previewHost(String url) {
-  if (url.isEmpty) return 'Preview';
+String _previewHost(BuildContext context, String url) {
+  if (url.isEmpty) return context.tr('project_analytics_preview', 'Preview');
   try {
     return Uri.parse(url).host;
   } catch (_) {

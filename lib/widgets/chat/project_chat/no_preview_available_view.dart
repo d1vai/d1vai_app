@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class NoPreviewAvailableView extends StatelessWidget {
   final VoidCallback? onRedeploy;
   final VoidCallback? onOpenCode;
@@ -42,14 +44,17 @@ class NoPreviewAvailableView extends StatelessWidget {
               ),
               const SizedBox(height: 18),
               Text(
-                'No Preview',
+                context.tr('project_chat_no_preview_title', 'No Preview'),
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
               ),
               const SizedBox(height: 8),
               Text(
-                'Deploy a build or open code. The preview will appear here when ready.',
+                context.tr(
+                  'project_chat_no_preview_message',
+                  'Deploy a build or open code. The preview will appear here when ready.',
+                ),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant.withValues(
@@ -73,12 +78,18 @@ class NoPreviewAvailableView extends StatelessWidget {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.rocket_launch_outlined),
-                    label: Text(isDeploying ? 'Deploying…' : 'Deploy'),
+                    label: Text(
+                      isDeploying
+                          ? context.tr('project_chat_deploying', 'Deploying…')
+                          : context.tr('project_detail_tab_deploy', 'Deploy'),
+                    ),
                   ),
                   OutlinedButton.icon(
                     onPressed: onOpenCode,
                     icon: const Icon(Icons.code_rounded),
-                    label: const Text('Open Code'),
+                    label: Text(
+                      context.tr('project_chat_open_code', 'Open Code'),
+                    ),
                   ),
                 ],
               ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class ProjectChatPreviewHeader extends StatelessWidget {
   final String previewUrl;
   final VoidCallback onRefreshPreview;
@@ -16,7 +18,7 @@ class ProjectChatPreviewHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final host = _getDeploymentLabel(previewUrl);
+    final host = _getDeploymentLabel(context, previewUrl);
 
     return Container(
       width: double.infinity,
@@ -38,7 +40,7 @@ class ProjectChatPreviewHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Preview',
+                  context.tr('project_analytics_preview', 'Preview'),
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -76,27 +78,29 @@ class ProjectChatPreviewHeader extends StatelessWidget {
           IconButton(
             onPressed: onRefreshPreview,
             icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh',
+            tooltip: context.tr('refresh', 'Refresh'),
           ),
           IconButton(
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: previewUrl));
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Link copied'),
-                    duration: Duration(seconds: 2),
+                  SnackBar(
+                    content: Text(
+                      context.tr('project_chat_link_copied', 'Link copied'),
+                    ),
+                    duration: const Duration(seconds: 2),
                   ),
                 );
               }
             },
             icon: const Icon(Icons.copy_rounded),
-            tooltip: 'Copy link',
+            tooltip: context.tr('share_sheet_copy_link', 'Copy link'),
           ),
           IconButton(
             onPressed: onOpenInNewTab,
             icon: const Icon(Icons.open_in_new),
-            tooltip: 'Open in Browser',
+            tooltip: context.tr('docs_open_in_browser', 'Open in browser'),
           ),
         ],
       ),
@@ -104,8 +108,10 @@ class ProjectChatPreviewHeader extends StatelessWidget {
   }
 }
 
-String _getDeploymentLabel(String url) {
-  if (url.isEmpty) return 'Configure later';
+String _getDeploymentLabel(BuildContext context, String url) {
+  if (url.isEmpty) {
+    return context.tr('project_chat_configure_later', 'Configure later');
+  }
   try {
     final uri = Uri.parse(url);
     return uri.host;

@@ -4,6 +4,8 @@ import '../../app_highlight_view.dart';
 import 'code_editor_theme_presets.dart';
 import 'code_tab_editor_language.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class CodeTabCodeBlock extends StatelessWidget {
   final String? filePath;
   final String text;
@@ -35,8 +37,9 @@ class CodeTabCodeBlock extends StatelessWidget {
     final enableHighlight =
         !isBinary && highlightLanguage != null && text.length <= 200000;
     final highlightTheme = Map<String, TextStyle>.from(
-      codeEditorThemePresetById(isDark ? 'vscode_dark' : 'vscode_light')
-          .highlightTheme,
+      codeEditorThemePresetById(
+        isDark ? 'vscode_dark' : 'vscode_light',
+      ).highlightTheme,
     );
     final root = highlightTheme['root'];
     highlightTheme['root'] = (root ?? const TextStyle()).copyWith(
@@ -59,7 +62,12 @@ class CodeTabCodeBlock extends StatelessWidget {
                 ),
               ),
               child: Text(
-                'Binary file ($sizeBytes bytes). Showing placeholder content.',
+                context
+                    .tr(
+                      'code_tab_binary_placeholder',
+                      'Binary file ({bytes} bytes). Showing placeholder content.',
+                    )
+                    .replaceAll('{bytes}', '$sizeBytes'),
                 style: TextStyle(
                   fontSize: 12,
                   color: theme.colorScheme.onTertiaryContainer,

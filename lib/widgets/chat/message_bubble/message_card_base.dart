@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class ChatMessageCard extends StatelessWidget {
   final Widget child;
   final Color backgroundColor;
@@ -88,7 +90,7 @@ class ChatCardHeader extends StatelessWidget {
                 Icons.copy,
                 size: 14,
                 color: theme.colorScheme.onSurfaceVariant,
-                semanticLabel: copyLabel ?? 'Copy',
+                semanticLabel: copyLabel ?? context.tr('copy', 'Copy'),
               ),
             ),
           ),
@@ -154,7 +156,9 @@ class _ChatExpandableSelectableBlockState
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    _expanded ? 'Show less' : 'Show more',
+                    _expanded
+                        ? context.tr('expandable_show_less', 'Show less')
+                        : context.tr('expandable_show_more', 'Show more'),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.primary,
                       fontWeight: FontWeight.w700,

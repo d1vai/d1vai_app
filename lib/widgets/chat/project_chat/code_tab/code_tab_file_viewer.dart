@@ -8,6 +8,8 @@ import 'code_tab_editor_tabs.dart';
 import 'code_tab_views.dart';
 import 'code_workbench_controller.dart';
 
+import 'package:d1vai_app/l10n/app_localizations.dart';
+
 class CodeTabFileViewer extends StatelessWidget {
   final ThemeData theme;
   final List<CodeWorkbenchEditorState> editors;
@@ -75,7 +77,12 @@ class CodeTabFileViewer extends StatelessWidget {
           ),
           Expanded(
             child: activeIndex < 0
-                ? const CodeTabEmptyView(text: 'Pick a file from the tree')
+                ? CodeTabEmptyView(
+                    text: context.tr(
+                      'code_tab_pick_file',
+                      'Pick a file from the tree',
+                    ),
+                  )
                 : IndexedStack(
                     index: activeIndex,
                     children: editors
@@ -142,14 +149,16 @@ class _EditorSurface extends StatelessWidget {
 
     if (error != null) {
       return CodeTabErrorView(
-        title: 'Failed to open file',
+        title: context.tr('code_tab_open_file_failed', 'Failed to open file'),
         message: error,
         onRetry: null,
       );
     }
 
     if (content == null) {
-      return const CodeTabEmptyView(text: 'Pick a file from the tree');
+      return CodeTabEmptyView(
+        text: context.tr('code_tab_pick_file', 'Pick a file from the tree'),
+      );
     }
 
     final useMonacoPreview =

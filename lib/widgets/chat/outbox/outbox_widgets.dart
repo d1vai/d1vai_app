@@ -353,29 +353,57 @@ class OutboxBar extends StatelessWidget {
     }
 
     String label() {
-      if (mode == OutboxMode.dispatching) return 'Sending next';
-      if (mode == OutboxMode.waitingWorkspace) return 'Waiting for workspace';
-      if (mode == OutboxMode.waitingModel) return 'Waiting for model';
-      if (mode == OutboxMode.waitingTask) return 'Waiting for run';
-      if (mode == OutboxMode.pausedError) return 'Queue paused';
-      return count > 1 ? '$count queued prompts' : '1 queued prompt';
+      if (mode == OutboxMode.dispatching) {
+        return context.tr('chat_banner_sending_next', 'Sending next');
+      }
+      if (mode == OutboxMode.waitingWorkspace) {
+        return context.tr(
+          'chat_outbox_waiting_workspace',
+          'Waiting for workspace',
+        );
+      }
+      if (mode == OutboxMode.waitingModel) {
+        return context.tr('chat_outbox_waiting_model', 'Waiting for model');
+      }
+      if (mode == OutboxMode.waitingTask) {
+        return context.tr('chat_outbox_waiting_run', 'Waiting for run');
+      }
+      if (mode == OutboxMode.pausedError) {
+        return context.tr('chat_status_queue_paused', 'Queue paused');
+      }
+      return count > 1
+          ? context
+                .tr(
+                  'chat_outbox_queued_prompts_count',
+                  '{count} queued prompts',
+                )
+                .replaceAll('{count}', '$count')
+          : context.tr('chat_outbox_queued_prompts_one', '1 queued prompt');
     }
 
     String? detail() {
       if (mode == OutboxMode.dispatching) {
         return count > 1
-            ? '${count - 1} left after this'
-            : 'Dispatch in progress';
+            ? context
+                  .tr('chat_outbox_left_after_this', '{count} left after this')
+                  .replaceAll('{count}', '${count - 1}')
+            : context.tr('chat_outbox_dispatching', 'Dispatch in progress');
       }
       if (mode == OutboxMode.pausedError) {
-        return 'Open queue to retry or edit';
+        return context.tr(
+          'chat_outbox_open_to_retry',
+          'Open queue to retry or edit',
+        );
       }
       if (mode == OutboxMode.waitingWorkspace ||
           mode == OutboxMode.waitingModel ||
           mode == OutboxMode.waitingTask) {
-        return 'Resumes automatically';
+        return context.tr(
+          'chat_outbox_resumes_automatically',
+          'Resumes automatically',
+        );
       }
-      return 'Tap to review queue';
+      return context.tr('chat_outbox_tap_to_review', 'Tap to review queue');
     }
 
     final hint = detail();
@@ -884,7 +912,7 @@ class _OutboxSheetState extends State<_OutboxSheet> {
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    'Edit',
+                                    context.tr('edit', 'Edit'),
                                     style: theme.textTheme.bodyMedium?.copyWith(
                                       color: theme.colorScheme.primary,
                                       fontWeight: FontWeight.w700,
@@ -905,7 +933,7 @@ class _OutboxSheetState extends State<_OutboxSheet> {
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
                                   Text(
-                                    'Delete',
+                                    context.tr('delete', 'Delete'),
                                     style: theme.textTheme.bodyMedium?.copyWith(
                                       color: theme.colorScheme.error,
                                       fontWeight: FontWeight.w700,
@@ -953,8 +981,11 @@ class _OutboxSheetState extends State<_OutboxSheet> {
                                                         leading: const Icon(
                                                           Icons.edit,
                                                         ),
-                                                        title: const Text(
-                                                          'Edit',
+                                                        title: Text(
+                                                          context.tr(
+                                                            'edit',
+                                                            'Edit',
+                                                          ),
                                                         ),
                                                         enabled: canEdit,
                                                         onTap: !canEdit
@@ -972,8 +1003,11 @@ class _OutboxSheetState extends State<_OutboxSheet> {
                                                         leading: const Icon(
                                                           Icons.delete,
                                                         ),
-                                                        title: const Text(
-                                                          'Delete',
+                                                        title: Text(
+                                                          context.tr(
+                                                            'delete',
+                                                            'Delete',
+                                                          ),
                                                         ),
                                                         enabled: canEdit,
                                                         onTap: !canEdit
@@ -997,8 +1031,11 @@ class _OutboxSheetState extends State<_OutboxSheet> {
                                                         leading: const Icon(
                                                           Icons.close,
                                                         ),
-                                                        title: const Text(
-                                                          'Cancel',
+                                                        title: Text(
+                                                          context.tr(
+                                                            'cancel',
+                                                            'Cancel',
+                                                          ),
                                                         ),
                                                         onTap: () =>
                                                             Navigator.pop(
