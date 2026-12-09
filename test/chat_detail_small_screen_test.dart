@@ -1,3 +1,5 @@
+import 'dart:io';
+
 // Layout, tap-target and rebuild guards for the chat screen, the loaded
 // project detail tabs and the Android login screen on a small phone
 // (360x800) with large text (1.3x), in English and Chinese.
@@ -269,8 +271,14 @@ void main() {
             // releases, so match by `is` rather than by exact type.
             matching: find.byWidgetPredicate((w) => w is OutlinedButton),
           );
-          expect(apple, findsOneWidget);
-          _expectTarget(tester, apple);
+          // The screen decides whether to offer Apple sign-in from the host OS
+          // (`dart:io`), so the button only exists when the tests run on macOS.
+          if (Platform.isMacOS || Platform.isIOS) {
+            expect(apple, findsOneWidget);
+            _expectTarget(tester, apple);
+          } else {
+            expect(find.byIcon(Icons.apple), findsNothing);
+          }
           await disposeHarness(tester);
         });
       });
