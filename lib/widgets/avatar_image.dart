@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import '../services/svg_cache_service.dart';
+import '../core/app_log.dart';
 
 /// 通用头像显示组件
 /// 自动检测 SVG 和普通图片格式，并支持缓存
@@ -148,7 +149,7 @@ class _AvatarImageState extends State<AvatarImage> {
     // 2. 从网络加载
     try {
       if (kDebugMode) {
-        debugPrint('从网络加载 SVG: $url');
+        AppLog.v(() => '从网络加载 SVG: $url');
       }
       final response = await http.get(Uri.parse(url));
       if (response.statusCode == 200) {
@@ -165,7 +166,7 @@ class _AvatarImageState extends State<AvatarImage> {
     } catch (e) {
       // 静默处理错误，返回空 SVG
       if (kDebugMode) {
-        debugPrint('SVG 加载失败: $e');
+        AppLog.v(() => 'SVG 加载失败: $e');
       }
     }
 

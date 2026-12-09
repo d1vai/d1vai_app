@@ -5,6 +5,7 @@ import '../core/api_client.dart';
 import '../core/avatar_generator.dart';
 import '../models/user.dart';
 import '../services/d1vai_service.dart';
+import '../utils/avatar_seed.dart';
 
 /// Profile Provider - 管理个人资料状态和编辑
 class ProfileProvider extends ChangeNotifier {
@@ -142,8 +143,11 @@ class ProfileProvider extends ChangeNotifier {
       notifyListeners();
       // 与 web 端保持一致：基于用户信息生成种子，并使用
       // DeveloperAvatarGenerator 生成多风格 AI 头像卡片
-      final baseSeed =
-          _user?.email ?? _user?.sub ?? 'user-${_user?.id ?? 'guest'}';
+      // Hashed: the seed travels to DiceBear and into the saved picture URL,
+      // so it must not contain the email address.
+      final baseSeed = privateAvatarSeed(
+        _user?.email ?? _user?.sub ?? 'user-${_user?.id ?? 'guest'}',
+      );
       final random = Random(baseSeed.hashCode);
 
       final count = 6; // 固定生成 6 个头像

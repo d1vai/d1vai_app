@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../models/message.dart';
+import '../core/app_log.dart';
 
 /// Unified message parser for converting payload data to ChatMessage
 /// Based on d1vai frontend implementation in messages.ts
@@ -1932,8 +1933,8 @@ class MessageParser {
       );
     } catch (e, stackTrace) {
       debugPrint('Failed to parse WebSocket message: $e');
-      debugPrint('Stack trace: $stackTrace');
-      debugPrint('Message content: $message');
+      AppLog.v(() => 'Stack trace: $stackTrace');
+      AppLog.v(() => 'Message content: $message');
       return null;
     }
   }
