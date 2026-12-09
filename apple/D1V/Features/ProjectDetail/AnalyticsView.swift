@@ -75,7 +75,7 @@ struct AnalyticsView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(Color.groupedBackground)
-            .refreshable { await load(force: true) }
+            .refreshableOnCommand { await load(force: true) }
             .opacity(snapshot.isRefreshing ? 0.6 : 1)
             .animation(.default, value: snapshot.isRefreshing)
         }

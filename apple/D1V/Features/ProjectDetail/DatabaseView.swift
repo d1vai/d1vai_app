@@ -92,7 +92,7 @@ struct DatabaseView: View {
                 }
             }
             .platformGroupedListStyle()
-            .refreshable { await load(force: true) }
+            .refreshableOnCommand { await load(force: true) }
         }
         .task(id: scope) {
             await load(force: false)

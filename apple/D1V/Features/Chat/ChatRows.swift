@@ -40,6 +40,8 @@ enum ChatRow: Identifiable, Equatable {
             pendingTools.removeAll()
         }
 
+        // Runs on every streamed chunk: `allSatisfy` stops at the first visible character instead of
+        // copying each message to trim it.
         for message in messages {
             if message.role == .user {
                 flushTools()
@@ -52,9 +54,9 @@ enum ChatRow: Identifiable, Equatable {
                 case .tool(let call):
                     if pendingTools.isEmpty { pendingID = rowID }
                     pendingTools.append(call)
-                case .text(let text) where text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
+                case .text(let text) where text.allSatisfy(\.isWhitespace):
                     continue
-                case .code(let code, _) where code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
+                case .code(let code, _) where code.allSatisfy(\.isWhitespace):
                     continue
                 default:
                     flushTools()

@@ -66,6 +66,18 @@ extension View {
         #endif
     }
 
+    /// For a form text field whose title is a hint ("name@example.com") rather than a name; pass
+    /// the same text as the field's `prompt`. A grouped form on the Mac draws the title as a label
+    /// beside an empty, right-aligned field; this leaves only the hint inside the field, as on iOS.
+    @ViewBuilder
+    public func titleAsPlaceholder() -> some View {
+        #if os(macOS)
+        labelsHidden().multilineTextAlignment(.leading)
+        #else
+        self
+        #endif
+    }
+
     /// Inline navigation title on iOS; no effect on macOS.
     @ViewBuilder
     public func inlineNavigationTitle() -> some View {

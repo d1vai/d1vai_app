@@ -120,7 +120,7 @@ struct ProjectOverviewView: View {
         }
         .formStyle(.grouped)
         .readableContentWidth()
-        .refreshable { await reload() }
+        .refreshableOnCommand { await reload() }
         .toolbar { toolbar }
         .task {
             await store.loadDeployments()
@@ -185,66 +185,84 @@ struct ProjectOverviewView: View {
     @ViewBuilder
     private var actions: some View {
         if openSection == nil {
-            // iPhone: one full-width primary button above three equal secondary ones.
-            VStack(spacing: DS.Spacing.m) {
-                // A button, not a NavigationLink: inside a form a link is drawn as a plain row.
-                Button(action: openChat) {
-                    Label("Open Chat", systemImage: "bubble.left.and.text.bubble.right.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, DS.Spacing.xs)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-
-                HStack(spacing: DS.Spacing.m) {
-                    tile("Deploy Preview", systemImage: "paperplane", isBusy: store.previewDeploy.isRunning) {
-                        store.deployPreview()
-                    }
-                    tile("Release", systemImage: "shippingbox.and.arrow.backward", isBusy: store.isReleasing) {
-                        showRelease = true
-                    }
-                    tile("Open Preview", systemImage: "safari", isBusy: false, isDisabled: project.preferredPreviewURL == nil) {
-                        if let url = project.preferredPreviewURL { openURL(url) }
-                    }
-                }
+            #if os(macOS)
+            // A narrow Mac window still gets regular push buttons when they fit; the phone-style
+            // tiles are only the fallback.
+            ViewThatFits(in: .horizontal) {
+                buttonRow
+                tileStack
             }
+            #else
+            tileStack
+            #endif
         } else {
-            HStack(spacing: DS.Spacing.m) {
-                Button(action: openChat) {
-                    Label("Open Chat", systemImage: "bubble.left.and.text.bubble.right.fill")
-                }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.return, modifiers: .command)
-
-                Button {
-                    store.deployPreview()
-                } label: {
-                    Label("Deploy Preview", systemImage: "paperplane")
-                }
-                .disabled(store.previewDeploy.isRunning)
-
-                Button {
-                    showRelease = true
-                } label: {
-                    Label("Release", systemImage: "shippingbox.and.arrow.backward")
-                }
-                .help(Text("Release to Production"))
-
-                if let url = project.preferredPreviewURL {
-                    Button {
-                        openURL(url)
-                    } label: {
-                        Label("Open Preview", systemImage: "safari")
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .lineLimit(1)
-            .fixedSize(horizontal: false, vertical: true)
+            buttonRow
         }
+    }
+
+    /// iPhone: one full-width primary button above three equal secondary ones.
+    private var tileStack: some View {
+        VStack(spacing: DS.Spacing.m) {
+            // A button, not a NavigationLink: inside a form a link is drawn as a plain row.
+            Button(action: openChat) {
+                Label("Open Chat", systemImage: "bubble.left.and.text.bubble.right.fill")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, DS.Spacing.xs)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+
+            HStack(spacing: DS.Spacing.m) {
+                tile("Deploy Preview", systemImage: "paperplane", isBusy: store.previewDeploy.isRunning) {
+                    store.deployPreview()
+                }
+                tile("Release", systemImage: "shippingbox.and.arrow.backward", isBusy: store.isReleasing) {
+                    showRelease = true
+                }
+                tile("Open Preview", systemImage: "safari", isBusy: false, isDisabled: project.preferredPreviewURL == nil) {
+                    if let url = project.preferredPreviewURL { openURL(url) }
+                }
+            }
+        }
+    }
+
+    /// iPad and Mac: a row of regular buttons.
+    private var buttonRow: some View {
+        HStack(spacing: DS.Spacing.m) {
+            Button(action: openChat) {
+                Label("Open Chat", systemImage: "bubble.left.and.text.bubble.right.fill")
+            }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.return, modifiers: .command)
+
+            Button {
+                store.deployPreview()
+            } label: {
+                Label("Deploy Preview", systemImage: "paperplane")
+            }
+            .disabled(store.previewDeploy.isRunning)
+
+            Button {
+                showRelease = true
+            } label: {
+                Label("Release", systemImage: "shippingbox.and.arrow.backward")
+            }
+            .help(Text("Release to Production"))
+
+            if let url = project.preferredPreviewURL {
+                Button {
+                    openURL(url)
+                } label: {
+                    Label("Open Preview", systemImage: "safari")
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .lineLimit(1)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func tile(_ title: LocalizedStringKey, systemImage: String, isBusy: Bool, isDisabled: Bool = false, action: @escaping () -> Void) -> some View {
@@ -532,11 +550,13 @@ struct ProjectEditSheet: View {
         NavigationStack {
             Form {
                 Section("Name") {
-                    TextField("Project name", text: $name)
+                    TextField("Project name", text: $name, prompt: Text("Project name"))
+                        .titleAsPlaceholder()
                         .accessibilityLabel(Text("Project name"))
                 }
                 Section("Description") {
-                    TextField("What this project is for", text: $summary, axis: .vertical)
+                    TextField("What this project is for", text: $summary, prompt: Text("What this project is for"), axis: .vertical)
+                        .titleAsPlaceholder()
                         .lineLimit(3...8)
                         .accessibilityLabel(Text("Project description"))
                 }
@@ -647,7 +667,8 @@ struct ProjectTransferSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("name@example.com", text: $email)
+                    TextField("name@example.com", text: $email, prompt: Text(verbatim: "name@example.com"))
+                        .titleAsPlaceholder()
                         .textContentType(.emailAddress)
                         .autocorrectionDisabled()
                         #if os(iOS)

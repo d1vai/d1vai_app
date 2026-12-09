@@ -24,7 +24,9 @@ struct DeploymentsView: View {
     @State private var selection: ProjectDeployment.ID?
     @State private var showRelease = false
 
-    private var usesTable: Bool { width >= DetailLayout.tableMinWidth }
+    /// The five columns open at their ideal widths (about 700 points with padding); anything
+    /// narrower would cut off the last column, so it gets the list instead.
+    private var usesTable: Bool { width >= 700 }
 
     var body: some View {
         LoadStateView(state: store.deployments.state, retry: { Task { await store.loadDeployments(force: true) } }) { all in
@@ -48,7 +50,7 @@ struct DeploymentsView: View {
                     list(visible)
                 }
             }
-            .refreshable { await store.loadDeployments(force: true) }
+            .refreshableOnCommand { await store.loadDeployments(force: true) }
         }
         .safeAreaInset(edge: .top, spacing: 0) { banners }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -119,27 +121,27 @@ struct DeploymentsView: View {
                     }
                 }
             }
-            .width(min: 180, ideal: 280)
+            .width(min: 180, ideal: 220)
             TableColumn("Status") { deployment in
                 DeploymentStatusPill(status: deployment.status)
             }
-            .width(min: 90, ideal: 110, max: 140)
+            .width(min: 84, ideal: 96, max: 140)
             TableColumn("Environment") { deployment in
                 EnvironmentPill(isProduction: deployment.isProduction)
             }
-            .width(min: 96, ideal: 116, max: 140)
+            .width(min: 96, ideal: 108, max: 140)
             TableColumn("Branch") { deployment in
                 Text(verbatim: deployment.gitBranch ?? "—")
                     .lineLimit(1)
                     .foregroundStyle(.secondary)
             }
-            .width(min: 70, ideal: 110, max: 180)
+            .width(min: 64, ideal: 84, max: 180)
             TableColumn("Deployed") { deployment in
                 Text(verbatim: Format.relative(deployment.date) ?? "—")
                     .lineLimit(1)
                     .foregroundStyle(.secondary)
             }
-            .width(min: 90, ideal: 120, max: 160)
+            .width(min: 90, ideal: 100, max: 160)
         }
         .contextMenu(forSelectionType: ProjectDeployment.ID.self) { ids in
             if let deployment = deployments.first(where: { ids.contains($0.id) }) {

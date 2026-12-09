@@ -47,7 +47,7 @@ struct DomainsView: View {
                 }
             }
             .platformGroupedListStyle()
-            .refreshable { await store.loadDomains(force: true) }
+            .refreshableOnCommand { await store.loadDomains(force: true) }
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

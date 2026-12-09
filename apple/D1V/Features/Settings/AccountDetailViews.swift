@@ -51,7 +51,7 @@ struct APIKeysView: View {
         .platformGroupedListStyle()
         .navigationTitle("API Keys")
         .inlineNavigationTitle()
-        .refreshable { await load(force: true) }
+        .refreshableOnCommand { await load(force: true) }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(action: startCreate) {
@@ -305,7 +305,7 @@ struct GitHubConnectionView: View {
         .formStyle(.grouped)
         .navigationTitle("Connected Accounts")
         .inlineNavigationTitle()
-        .refreshable { await load() }
+        .refreshableOnCommand { await load() }
         .task { await load() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, awaitingReturn {
@@ -437,7 +437,7 @@ struct InvitesView: View {
         .formStyle(.grouped)
         .navigationTitle("Invites")
         .inlineNavigationTitle()
-        .refreshable { await load(force: true) }
+        .refreshableOnCommand { await load(force: true) }
         .task { await load(force: false) }
     }
 
