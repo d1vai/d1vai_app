@@ -26,7 +26,8 @@ struct CommunityView: View {
     }
 
     private var store: CommunityStore { environment.communityStore }
-    private let columns = [GridItem(.adaptive(minimum: 270, maximum: 420), spacing: DS.Spacing.l, alignment: .top)]
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private var columns: [GridItem] { CommunityLayout.columns(for: dynamicTypeSize) }
 
     var body: some View {
         ScrollView {

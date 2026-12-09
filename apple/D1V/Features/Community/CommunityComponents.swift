@@ -1,5 +1,18 @@
 import SwiftUI
 
+enum CommunityLayout {
+    /// Narrowest a card may get. Two columns fit next to the open sidebar on an 11-inch iPad in
+    /// portrait (about 480 points of content); every iPhone in portrait still gets one column.
+    static let cardMinWidth: CGFloat = 228
+
+    /// Card grid columns. At accessibility text sizes a 228-point card breaks its pills and
+    /// counts mid-word, so cards get wide enough to fall back to a single column on that iPad.
+    static func columns(for size: DynamicTypeSize) -> [GridItem] {
+        let minimum = size.isAccessibilitySize ? 340 : cardMinWidth
+        return [GridItem(.adaptive(minimum: minimum, maximum: size.isAccessibilitySize ? 640 : 420), spacing: DS.Spacing.l, alignment: .top)]
+    }
+}
+
 /// A remote cover image, or a tinted placeholder derived from the title while it loads or is missing.
 struct CoverImage: View {
     let url: URL?
