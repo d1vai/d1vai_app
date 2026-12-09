@@ -94,14 +94,25 @@ struct MetricTile: View {
     }
 }
 
-/// Lays metric tiles out in as many columns as fit.
+/// Lays four metric tiles out in one row when they fit, otherwise two by two. (An adaptive grid
+/// leaves a single tile on its own row at in-between widths, such as an iPad with the sidebar open.)
 struct MetricGrid<Content: View>: View {
     @ViewBuilder let content: Content
+    @State private var width: CGFloat = 0
+
+    private static var minTileWidth: CGFloat { 132 }
+    private static var spacing: CGFloat { DS.Spacing.m }
+
+    private var columns: [GridItem] {
+        let fitsFour = width >= MetricGrid.minTileWidth * 4 + MetricGrid.spacing * 3
+        return Array(repeating: GridItem(.flexible(minimum: 0), spacing: MetricGrid.spacing), count: fitsFour ? 4 : 2)
+    }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: DS.Spacing.m)], spacing: DS.Spacing.m) {
+        LazyVGrid(columns: columns, spacing: MetricGrid.spacing) {
             content
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)

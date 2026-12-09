@@ -133,6 +133,7 @@ struct ChatComposer: View {
                 .font(.body.weight(.medium))
                 .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
+                .expandedHitArea(8)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -183,6 +184,7 @@ struct ChatComposer: View {
             .foregroundStyle(.secondary)
             .padding(.vertical, 5)
             .contentShape(Rectangle())
+            .expandedHitArea(8)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -203,6 +205,7 @@ struct ChatComposer: View {
                     .foregroundStyle(.white)
                     .frame(width: 30, height: 30)
                     .background(Color.primary.opacity(store.isStopping ? 0.35 : 0.85), in: Circle())
+                    .expandedHitArea(7)
             }
             .buttonStyle(.plain)
             .disabled(store.isStopping)
@@ -225,6 +228,7 @@ struct ChatComposer: View {
                     .foregroundStyle(.white)
                     .frame(width: 30, height: 30)
                     .background(store.canSend ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color.secondary.opacity(0.35)), in: Circle())
+                    .expandedHitArea(7)
             }
             .buttonStyle(.plain)
             .disabled(!store.canSend)
@@ -277,6 +281,7 @@ private struct AttachmentThumbnail: View {
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(.white, .black.opacity(0.6))
                     .font(.body)
+                    .expandedHitArea(10)
             }
             .buttonStyle(.plain)
             .offset(x: 5, y: -5)

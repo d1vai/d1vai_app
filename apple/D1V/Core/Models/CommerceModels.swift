@@ -21,20 +21,18 @@ public struct PlanFeatures: Equatable, Sendable {
     public let hoursAreLimitedTime: Bool
     public let workspaceProfile: String
     public let storageGib: Int
-    public let customDomains: Bool
-    public let prioritySupport: Bool
 
     public static func features(for plan: Plan) -> PlanFeatures {
         switch plan {
         case .free:
             return PlanFeatures(plan: .free, maxProjects: 10, workspaceHoursPerMonth: 3, hoursAreLimitedTime: true,
-                                workspaceProfile: "basic", storageGib: 5, customDomains: false, prioritySupport: false)
+                                workspaceProfile: "basic", storageGib: 5)
         case .build:
             return PlanFeatures(plan: .build, maxProjects: 200, workspaceHoursPerMonth: 50, hoursAreLimitedTime: true,
-                                workspaceProfile: "standard", storageGib: 15, customDomains: true, prioritySupport: false)
+                                workspaceProfile: "standard", storageGib: 15)
         case .launch:
             return PlanFeatures(plan: .launch, maxProjects: 2000, workspaceHoursPerMonth: nil, hoursAreLimitedTime: false,
-                                workspaceProfile: "performance", storageGib: 50, customDomains: true, prioritySupport: true)
+                                workspaceProfile: "performance", storageGib: 50)
         }
     }
 }

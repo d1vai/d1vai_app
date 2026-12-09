@@ -78,6 +78,18 @@ extension View {
         #endif
     }
 
+    /// Grows the tappable area of a small control by `inset` points on each side without changing
+    /// its layout, so compact icon buttons still reach a 44-point touch target. No effect on macOS.
+    /// Apply it to a button's label.
+    @ViewBuilder
+    public func expandedHitArea(_ inset: CGFloat) -> some View {
+        #if os(iOS)
+        padding(inset).contentShape(Rectangle()).padding(-inset)
+        #else
+        self
+        #endif
+    }
+
     /// Inline navigation title on iOS; no effect on macOS.
     @ViewBuilder
     public func inlineNavigationTitle() -> some View {

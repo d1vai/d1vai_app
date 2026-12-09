@@ -139,6 +139,11 @@ private struct ProjectDetailContainer: View {
     /// DEBUG: `-demoDetail <section>[/<sub>]` opens a section directly, for screenshots.
     private func applyLaunchRoute() {
         #if DEBUG
+        // `-demoRoute chat` / `chat-empty`: the root view opened the project; continue into its chat.
+        if DemoChat.routeProject?.id == store.project.id, DemoRoute.once("chat-pushed") {
+            router.projectsPath.append(ProjectDetailRoute.chat)
+            return
+        }
         guard let section = DemoLaunch.takeSection() else { return }
         if isCompact {
             if section != .overview { router.projectsPath.append(ProjectDetailRoute.section(section)) }
