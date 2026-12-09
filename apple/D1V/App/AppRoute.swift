@@ -141,3 +141,24 @@ extension Notification.Name {
     /// Posted by `AppRouter.showProjectSection(_:)`; `userInfo["section"]` is a `ProjectMenuSection` raw value.
     public static let d1vShowProjectSection = Notification.Name("ai.d1v.showProjectSection")
 }
+
+extension View {
+    /// `refreshable` that also reloads on File > Refresh (⌘R). Lists have no pull-to-refresh on the
+    /// Mac, so the menu command is the only way to ask a screen for fresh data there.
+    public func refreshableOnCommand(_ action: @escaping @MainActor @Sendable () async -> Void) -> some View {
+        modifier(RefreshOnCommand(action: action))
+    }
+}
+
+private struct RefreshOnCommand: ViewModifier {
+    @Environment(AppRouter.self) private var router
+    let action: @MainActor @Sendable () async -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .refreshable { await action() }
+            .onChange(of: router.refreshToken) { _, _ in
+                Task { await action() }
+            }
+    }
+}

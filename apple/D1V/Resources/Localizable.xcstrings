@@ -6633,6 +6633,22 @@
         }
       }
     },
+    "New Workspace Session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Workspace Session"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建工作区会话"
+          }
+        }
+      }
+    },
     "New email address" : {
       "localizations" : {
         "en" : {

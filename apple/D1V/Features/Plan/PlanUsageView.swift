@@ -92,7 +92,7 @@ struct PlanUsageView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Plan & Usage")
-        .refreshable { await reload(force: true) }
+        .refreshableOnCommand { await reload(force: true) }
         .toolbar {
             #if os(macOS)
             ToolbarItem {

@@ -17,7 +17,8 @@ struct NewProjectView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("An online shop for my bakery with pickup times…", text: $prompt, axis: .vertical)
+                    TextField("An online shop for my bakery with pickup times…", text: $prompt, prompt: Text("An online shop for my bakery with pickup times…"), axis: .vertical)
+                        .titleAsPlaceholder()
                         .lineLimit(4...10)
                         .focused($promptFocused)
                         .accessibilityLabel(Text("Project description"))

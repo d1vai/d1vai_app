@@ -59,7 +59,7 @@ struct PublicUserView: View {
                 ShareLink(item: CommunityLinks.user(slug: slug))
             }
         }
-        .refreshable { await load(force: true) }
+        .refreshableOnCommand { await load(force: true) }
         .task { await load(force: false) }
     }
 

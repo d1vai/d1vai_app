@@ -37,7 +37,10 @@ struct D1VApp: App {
     }
 
     private var commands: AppCommands {
-        AppCommands(environment: environment, isSignedIn: environment.auth.isSignedIn,
-                    hasOpenProject: environment.router.hasOpenProject, selection: environment.router.selection)
+        let session = environment.auth.isSignedIn && environment.router.selection == .terminal ? environment.terminal.selected : nil
+        return AppCommands(environment: environment, isSignedIn: environment.auth.isSignedIn,
+                           hasOpenProject: environment.router.hasOpenProject, selection: environment.router.selection,
+                           terminalSession: session, terminalAcceptsInput: session?.acceptsInput ?? false,
+                           terminalFontSize: environment.terminal.fontSize)
     }
 }

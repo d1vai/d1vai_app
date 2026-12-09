@@ -67,7 +67,9 @@ struct PaywallView: View {
             }
         }
         #if os(macOS)
-        .frame(minWidth: 880, idealWidth: 920, minHeight: 640, idealHeight: 720)
+        // The minimum still fits three plan cards side by side, and stays inside the main window
+        // at its smallest size (820 × 540) instead of hanging over its edges.
+        .frame(minWidth: 780, idealWidth: 920, minHeight: 520, idealHeight: 720)
         #else
         .modifier(PageSizedSheet())
         #endif
@@ -114,7 +116,7 @@ struct PaywallView: View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: DS.Spacing.l) {
                 ForEach([Plan.free, .build, .launch], id: \.self) { plan in
-                    card(plan, offers: offers).frame(minWidth: 230, idealWidth: 250, maxWidth: 320)
+                    card(plan, offers: offers).frame(minWidth: 220, idealWidth: 236, maxWidth: 320)
                 }
             }
             VStack(spacing: DS.Spacing.l) {

@@ -162,7 +162,7 @@ private struct FileTreeView: View {
                     }
                 }
                 .listStyle(.plain)
-                .refreshable { await store.loadTree(force: true) }
+                .refreshableOnCommand { await store.loadTree(force: true) }
             }
         }
     }

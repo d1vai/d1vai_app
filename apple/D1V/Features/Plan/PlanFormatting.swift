@@ -124,6 +124,7 @@ struct CommerceLifecycle: ViewModifier {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.system.rawValue
+    @State private var lastEntitlementSync = Date.distantPast
 
     func body(content: Content) -> some View {
         content
@@ -131,6 +132,7 @@ struct CommerceLifecycle: ViewModifier {
             .task { environment.purchases.start() }
             .task(id: environment.auth.phase) {
                 guard environment.auth.phase == .signedIn else { return }
+                lastEntitlementSync = Date()
                 await environment.purchases.syncEntitlements()
                 #if DEBUG
                 openDemoRoute()
@@ -138,6 +140,10 @@ struct CommerceLifecycle: ViewModifier {
             }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active, environment.auth.isSignedIn else { return }
+                // A Mac window becomes active every time it is clicked or switched to, and each
+                // sync reports to the server, so it runs at most once a minute.
+                guard Date().timeIntervalSince(lastEntitlementSync) >= 60 else { return }
+                lastEntitlementSync = Date()
                 Task { await environment.purchases.syncEntitlements() }
             }
     }
@@ -150,8 +156,16 @@ struct CommerceLifecycle: ViewModifier {
             environment.router.open(.plan)
         case "settings":
             environment.router.open(.settings)
+        case "apikeys-new":
+            environment.router.open(.account)
         default:
-            environment.router.open(AppRoute(rawValue: route) ?? .account)
+            // Only the account screens belong here; `chat`, `terminal-…`, `community-…` and the
+            // shell sheets are opened by their own features and must not be sent to Settings.
+            if AccountDestination(rawValue: route) != nil {
+                environment.router.open(.account)
+            } else if let destination = AppRoute(rawValue: route) {
+                environment.router.open(destination)
+            }
         }
     }
     #endif
