@@ -265,7 +265,9 @@ void main() {
           // included (the package's own button is 44pt and clips its label).
           final apple = find.ancestor(
             of: find.byIcon(Icons.apple),
-            matching: find.byType(OutlinedButton),
+            // `OutlinedButton.icon` returns a private subclass on older Flutter
+            // releases, so match by `is` rather than by exact type.
+            matching: find.byWidgetPredicate((w) => w is OutlinedButton),
           );
           expect(apple, findsOneWidget);
           _expectTarget(tester, apple);
