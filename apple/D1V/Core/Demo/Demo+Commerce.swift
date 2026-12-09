@@ -56,18 +56,18 @@ public enum DemoCommerce {
 
         server.register(.get, "/api/package_info/package_info", json: """
         [
-          {"id": 20, "name": "build-monthly", "price": 1900, "credit_cents": 2000, "interval": "month", "interval_count": 1, "catalog_group": "build", "marketing_tag": "", "ios_product_id": ""},
-          {"id": 21, "name": "build-yearly", "price": 19000, "credit_cents": 24000, "interval": "year", "interval_count": 1, "catalog_group": "build", "marketing_tag": "save", "ios_product_id": ""},
-          {"id": 22, "name": "launch-monthly", "price": 4900, "credit_cents": 6000, "interval": "month", "interval_count": 1, "catalog_group": "launch", "marketing_tag": "popular", "ios_product_id": ""},
-          {"id": 23, "name": "launch-yearly", "price": 49000, "credit_cents": 72000, "interval": "year", "interval_count": 1, "catalog_group": "launch", "marketing_tag": "save", "ios_product_id": ""}
+          {"id": 20, "name": "build-monthly", "price": 1900, "credit_cents": 1900, "interval": "month", "interval_count": 1, "catalog_group": "build", "marketing_tag": "", "ios_product_id": ""},
+          {"id": 21, "name": "build-yearly", "price": 19000, "credit_cents": 22800, "interval": "year", "interval_count": 1, "catalog_group": "build", "marketing_tag": "save", "ios_product_id": ""},
+          {"id": 22, "name": "launch-monthly", "price": 4900, "credit_cents": 4900, "interval": "month", "interval_count": 1, "catalog_group": "launch", "marketing_tag": "popular", "ios_product_id": ""},
+          {"id": 23, "name": "launch-yearly", "price": 49000, "credit_cents": 58800, "interval": "year", "interval_count": 1, "catalog_group": "launch", "marketing_tag": "save", "ios_product_id": ""}
         ]
         """)
 
         server.register(.get, "/api/wallet/credit-issuances") { _ in
             [
-                ["id": 5, "amount_usd": 20, "direction": "credit", "bucket": "expiring", "source": "subscription", "issued_at": .string(iso(daysAgo: 8)), "expires_at": "2027-01-01T00:00:00Z"],
+                ["id": 5, "amount_usd": 19, "direction": "credit", "bucket": "expiring", "source": "subscription", "issued_at": .string(iso(daysAgo: 8)), "expires_at": "2027-01-01T00:00:00Z"],
                 ["id": 4, "amount_usd": 5, "direction": "credit", "bucket": "nonexpiring", "source": "admin_grant", "issued_at": .string(iso(daysAgo: 21)), "expires_at": nil],
-                ["id": 3, "amount_usd": 20, "direction": "credit", "bucket": "expiring", "source": "subscription", "issued_at": .string(iso(daysAgo: 38)), "expires_at": .string(iso(daysAgo: 8))],
+                ["id": 3, "amount_usd": 19, "direction": "credit", "bucket": "expiring", "source": "subscription", "issued_at": .string(iso(daysAgo: 38)), "expires_at": .string(iso(daysAgo: 8))],
                 ["id": 2, "amount_usd": 25, "direction": "credit", "bucket": "nonexpiring", "source": "topup", "issued_at": .string(iso(daysAgo: 60)), "expires_at": nil],
                 ["id": 1, "amount_usd": 2, "direction": "credit", "bucket": "nonexpiring", "source": "signup_bonus", "issued_at": .string(iso(daysAgo: 92)), "expires_at": nil],
             ]

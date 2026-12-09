@@ -37,12 +37,12 @@
           "introductoryOffer": null,
           "localizations": [
             {
-              "description": "2,000 projects, unlimited cloud workspace hours, $720 wallet credit a year.",
+              "description": "2,000 projects, unlimited cloud workspace hours, $588 wallet credit a year.",
               "displayName": "Launch (Yearly)",
               "locale": "en_US"
             },
             {
-              "description": "2000 个项目，云工作区时长不限，每年含 $720 钱包额度。",
+              "description": "2000 个项目，云工作区时长不限，每年含 $588 钱包额度。",
               "displayName": "Launch（年付）",
               "locale": "zh_Hans"
             }
@@ -63,12 +63,12 @@
           "introductoryOffer": null,
           "localizations": [
             {
-              "description": "2,000 projects, unlimited cloud workspace hours, $60 wallet credit a month.",
+              "description": "2,000 projects, unlimited cloud workspace hours, $49 wallet credit a month.",
               "displayName": "Launch (Monthly)",
               "locale": "en_US"
             },
             {
-              "description": "2000 个项目，云工作区时长不限，每月含 $60 钱包额度。",
+              "description": "2000 个项目，云工作区时长不限，每月含 $49 钱包额度。",
               "displayName": "Launch（月付）",
               "locale": "zh_Hans"
             }
@@ -89,12 +89,12 @@
           "introductoryOffer": null,
           "localizations": [
             {
-              "description": "200 projects, 50 cloud workspace hours a month, $240 wallet credit a year.",
+              "description": "200 projects, 50 cloud workspace hours a month, $228 wallet credit a year.",
               "displayName": "Build (Yearly)",
               "locale": "en_US"
             },
             {
-              "description": "200 个项目，每月 50 小时云工作区，每年含 $240 钱包额度。",
+              "description": "200 个项目，每月 50 小时云工作区，每年含 $228 钱包额度。",
               "displayName": "Build（年付）",
               "locale": "zh_Hans"
             }
@@ -115,12 +115,12 @@
           "introductoryOffer": null,
           "localizations": [
             {
-              "description": "200 projects, 50 cloud workspace hours a month, $20 wallet credit a month.",
+              "description": "200 projects, 50 cloud workspace hours a month, $19 wallet credit a month.",
               "displayName": "Build (Monthly)",
               "locale": "en_US"
             },
             {
-              "description": "200 个项目，每月 50 小时云工作区，每月含 $20 钱包额度。",
+              "description": "200 个项目，每月 50 小时云工作区，每月含 $19 钱包额度。",
               "displayName": "Build（月付）",
               "locale": "zh_Hans"
             }
