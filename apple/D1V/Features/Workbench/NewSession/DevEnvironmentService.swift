@@ -69,11 +69,16 @@ public struct DevEnvironmentRequest: Encodable, Equatable, Sendable {
     public var projectName: String
     public var services: Set<DevEnvironmentService>
     public var organizationId: Int?
+    /// Marks a device's default project (PAI only, personal): the server keeps one per device
+    /// and does not count it toward the plan's project limit.
+    public var deviceTag: String?
 
-    public init(projectName: String, services: Set<DevEnvironmentService>, organizationId: Int? = nil) {
+    public init(projectName: String, services: Set<DevEnvironmentService>, organizationId: Int? = nil,
+                deviceTag: String? = nil) {
         self.projectName = projectName.trimmingCharacters(in: .whitespacesAndNewlines)
         self.services = services
         self.organizationId = organizationId
+        self.deviceTag = deviceTag
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -91,6 +96,7 @@ public struct DevEnvironmentRequest: Encodable, Equatable, Sendable {
         case enableDatabase = "enable_database"
         case enableResend = "enable_resend"
         case enableD1vLogin = "enable_d1v_login"
+        case deviceTag = "device_tag"
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -109,6 +115,7 @@ public struct DevEnvironmentRequest: Encodable, Equatable, Sendable {
         try c.encode(services.contains(.database), forKey: .enableDatabase)
         try c.encode(services.contains(.emailLogin), forKey: .enableResend)
         try c.encode(services.contains(.d1vLogin), forKey: .enableD1vLogin)
+        try c.encodeIfPresent(deviceTag, forKey: .deviceTag)
     }
 }
 

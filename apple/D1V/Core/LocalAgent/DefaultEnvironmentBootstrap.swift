@@ -87,8 +87,10 @@ final class DefaultEnvironmentBootstrap {
         projectNamePrefix + separator + deviceName + separator + tag
     }
 
-    /// True when `project` is the default project of the device with `tag` (by name).
+    /// True when `project` is the default project of the device with `tag`: by the server's
+    /// `device_tag` when it reports one, else by the name (older servers, older projects).
     static func matches(_ project: Project, tag: String) -> Bool {
+        if let deviceTag = project.deviceTag, !deviceTag.isEmpty { return deviceTag == tag }
         guard project.kind == nil || project.isDevEnvironment else { return false }
         let name = project.name.trimmingCharacters(in: .whitespacesAndNewlines)
         return name.hasSuffix(separator + tag) || name.hasSuffix("·" + tag)
@@ -252,7 +254,8 @@ final class DefaultEnvironmentBootstrap {
         try Task.checkCancellation()
         let device = self.device
         let deviceName = await Task.detached { device.displayName }.value
-        let request = DevEnvironmentRequest(projectName: Self.projectName(deviceName: deviceName, tag: tag), services: [.pai])
+        let request = DevEnvironmentRequest(projectName: Self.projectName(deviceName: deviceName, tag: tag), services: [.pai],
+                                            deviceTag: tag)
         let result = try await DevEnvironmentClient(api: api).create(request)
         // Remembered at once, so a failure later in the run does not create a second project.
         remember(result.project.id, userId: userId)
