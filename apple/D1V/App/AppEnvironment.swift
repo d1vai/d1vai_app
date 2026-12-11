@@ -44,6 +44,14 @@ public final class AppEnvironment {
     public var localAgent: LocalAgentStore {
         if let localAgentStore { return localAgentStore }
         let store: LocalAgentStore
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            // Unit tests drive daemons of their own. The test host must neither start nor reach
+            // the real one: it would share global state (the New Session draft) with them.
+            store = .scripted { try await Task.sleep(for: .seconds(86_400)); throw CancellationError() }
+            localAgentAcceptsDefaultEnvironment = false
+            localAgentStore = store
+            return store
+        }
         #if DEBUG
         if isDemo, UserDefaults.standard.string(forKey: "demoLocalDaemon") == "live" {
             // `-demoLocalDaemon live`: demo account, real daemon (at `$D1V_LOCAL_HOME`), for
