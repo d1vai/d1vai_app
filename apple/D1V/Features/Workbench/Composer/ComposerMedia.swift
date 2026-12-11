@@ -35,8 +35,11 @@ struct ComposerAttachment: Identifiable, Equatable {
 /// Where encoded images wait until the daemon copies them: `<daemon home>/attachments/outbox`.
 enum ComposerOutbox {
     static func directory() -> URL {
-        LocalDaemonPaths.root().appendingPathComponent("attachments/outbox", isDirectory: true)
+        overrideDirectory ?? LocalDaemonPaths.root().appendingPathComponent("attachments/outbox", isDirectory: true)
     }
+
+    /// Another folder for the outbox (tests, so they never write into the daemon's home).
+    nonisolated(unsafe) static var overrideDirectory: URL?
 
     /// A new file name in the outbox.
     static func newFile(extension ext: String) throws -> URL {
@@ -122,7 +125,9 @@ enum ComposerImageEncoder {
         }()
         if hasAlpha || sourceType == UTType.png.identifier {
             let png = try encode(image, type: .png, quality: nil)
-            if hasAlpha || png.count <= ComposerImageRules.maxPNGBytes {
+            // Transparency keeps PNG, unless the PNG is over the size limit (a photo copied with an
+            // unused alpha channel): then JPEG on white, rather than an image that cannot be sent.
+            if png.count <= ComposerImageRules.maxPNGBytes || (hasAlpha && UInt64(png.count) <= LocalAttachment.maxInlineBytes) {
                 return try write(png, ext: "png", mime: "image/png", image: image, folder: folder)
             }
         }
@@ -211,15 +216,21 @@ final class ComposerThumbnails {
 final class ComposerQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
     static let shared = ComposerQuickLook()
 
-    private var urls: [URL] = []
+    /// The files the panel shows, and the one it opened on.
+    private(set) var urls: [URL] = []
+    private(set) var selectedIndex = 0
+    /// False keeps the panel closed and only records the files (tests).
+    var showsPanel = true
 
     func preview(_ urls: [URL], selecting index: Int = 0) {
-        guard !urls.isEmpty, let panel = QLPreviewPanel.shared() else { return }
+        guard !urls.isEmpty else { return }
         self.urls = urls
+        selectedIndex = min(max(index, 0), urls.count - 1)
+        guard showsPanel, let panel = QLPreviewPanel.shared() else { return }
         panel.dataSource = self
         panel.delegate = self
         panel.reloadData()
-        panel.currentPreviewItemIndex = min(max(index, 0), urls.count - 1)
+        panel.currentPreviewItemIndex = selectedIndex
         if panel.isVisible {
             panel.reloadData()
         } else {
@@ -229,7 +240,7 @@ final class ComposerQuickLook: NSObject, QLPreviewPanelDataSource, QLPreviewPane
 
     /// Toggles the panel (Space on a selected attachment).
     func toggle(_ urls: [URL], selecting index: Int = 0) {
-        if let panel = QLPreviewPanel.shared(), panel.isVisible, panel.dataSource === self {
+        if QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(), panel.isVisible, panel.dataSource === self {
             panel.orderOut(nil)
         } else {
             preview(urls, selecting: index)

@@ -63,11 +63,12 @@ extension ComposerSessionState {
                 error = String(localized: "There is no reply to copy yet.")
                 return
             }
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(reply, forType: .string)
+            center.pasteboard.clearContents()
+            center.pasteboard.setString(reply, forType: .string)
             show(ComposerNotice(text: String(localized: "Copied the last reply."), systemImage: "doc.on.doc"))
         case .export:
-            ComposerTranscriptExport.save(session: session, items: store.transcriptItems(for: session.id), window: textView?.window)
+            ComposerTranscriptExport.save(session: session, items: store.transcriptItems(for: session.id), window: textView?.window,
+                                          handler: center.exportHandler)
         case .interrupt:
             store.interrupt(session.id)
         case .archive:
@@ -155,12 +156,15 @@ enum ComposerTranscriptExport {
     }
 
     @MainActor
-    static func save(session: LocalSessionInfo, items: [LocalTranscriptItem], window: NSWindow?) {
+    static func save(session: LocalSessionInfo, items: [LocalTranscriptItem], window: NSWindow?,
+                     handler: ((String, String, NSWindow?) -> Void)? = nil) {
         let text = markdown(title: session.title, items: items)
+        let safe = session.title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        let fileName = (safe.isEmpty ? "Session" : safe) + ".md"
+        if let handler { return handler(text, fileName, window) }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
-        let safe = session.title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        panel.nameFieldStringValue = (safe.isEmpty ? "Session" : safe) + ".md"
+        panel.nameFieldStringValue = fileName
         let write: (NSApplication.ModalResponse) -> Void = { response in
             guard response == .OK, let url = panel.url else { return }
             do {

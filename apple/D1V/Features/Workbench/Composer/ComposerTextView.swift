@@ -18,6 +18,8 @@ protocol ComposerTextViewHandler: AnyObject {
     func composerDropTargeted(_ targeted: Bool)
     /// The text height changed (points, without insets).
     func composerHeightDidChange(_ height: CGFloat)
+    /// The pasteboard Paste reads (the general one; tests give their own).
+    var composerPasteboard: NSPasteboard { get }
 }
 
 /// The keys the composer handles beyond plain editing.
@@ -43,6 +45,10 @@ final class ComposerNSTextView: NSTextView {
     var placeholder: String = "" { didSet { needsDisplay = true } }
     /// Pasted text longer than this becomes a `.txt` attachment.
     static let longPasteLimit = 10_000
+
+    /// The key event being handled, so key commands read its modifiers even when it did not come
+    /// through the application's event loop (`NSApp.currentEvent` is that loop's event).
+    private var handlingKeyEvent: NSEvent?
 
     private var dropTargeted = false {
         didSet { if dropTargeted != oldValue { handler?.composerDropTargeted(dropTargeted) } }
@@ -77,7 +83,7 @@ final class ComposerNSTextView: NSTextView {
         switch selector {
         case #selector(insertNewline(_:)):
             // Shift+Return arrives as insertNewline: too; it inserts a newline.
-            if NSApp.currentEvent?.modifierFlags.contains(.shift) == true { return nil }
+            if (handlingKeyEvent ?? NSApp.currentEvent)?.modifierFlags.contains(.shift) == true { return nil }
             return .submit
         case #selector(moveUp(_:)): return .up(atBoundary: caretIsOnFirstLine)
         case #selector(moveDown(_:)): return .down(atBoundary: caretIsOnLastLine)
@@ -98,6 +104,8 @@ final class ComposerNSTextView: NSTextView {
         if isReturn, event.modifierFlags.contains(.command), !hasMarkedText() {
             if handler?.composerHandle(.forceSubmit, in: self) == true { return }
         }
+        handlingKeyEvent = event
+        defer { handlingKeyEvent = nil }
         super.keyDown(with: event)
     }
 
@@ -197,12 +205,12 @@ final class ComposerNSTextView: NSTextView {
     // MARK: Pasteboard
 
     override func paste(_ sender: Any?) {
-        let pasteboard = NSPasteboard.general
+        let pasteboard = handler?.composerPasteboard ?? .general
         if ComposerPasteboard.hasAttachments(pasteboard), handler?.composerAccept(pasteboard: pasteboard, in: self, isDrop: false) == true { return }
-        if let text = pasteboard.string(forType: .string), text.count > Self.longPasteLimit,
-           handler?.composerAcceptLongText(text, in: self) == true { return }
+        guard let text = pasteboard.string(forType: .string), !text.isEmpty else { return }
+        if text.count > Self.longPasteLimit, handler?.composerAcceptLongText(text, in: self) == true { return }
         // Rich text from other apps pastes as plain text in the composer's own style.
-        pasteAsPlainText(sender)
+        insertText(NSAttributedString(string: text, attributes: typingAttributes), replacementRange: selectedRange())
     }
 
     override func pasteAsRichText(_ sender: Any?) {

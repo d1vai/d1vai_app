@@ -131,7 +131,8 @@ private struct TranscriptRow: View {
                     store.selectedSessionId = notice.sessionId
                 }
             } else {
-                MessageBubble(source: source, text: text, sessions: store, extras: item.extras)
+                MessageBubble(source: source, text: text, sessions: store, extras: item.extras,
+                              typedCommand: ComposerCenter.shared.typedCommand(for: text, in: sessionId))
             }
         case let .assistant(_, text):
             MarkdownView(text: text)
@@ -174,6 +175,8 @@ private struct MessageBubble: View {
     let sessions: LocalAgentStore
     /// Attachments and mentions sent with the message.
     var extras: LocalMessageExtras?
+    /// The custom command the user typed when `text` is what it expanded to.
+    var typedCommand: String?
 
     var body: some View {
         switch source {
@@ -189,13 +192,16 @@ private struct MessageBubble: View {
                 }
                 // A message can be attachments only.
                 if !text.isEmpty {
-                    Text(verbatim: text)
+                    // A custom command shows as typed; what it expanded to is one hover away.
+                    Text(verbatim: typedCommand ?? text)
                         .font(WorkbenchTheme.Fonts.body)
                         .foregroundStyle(WorkbenchTheme.text)
                         .textSelection(.enabled)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(WorkbenchTheme.fill))
+                        .help(typedCommand == nil ? Text(verbatim: "") : Text(verbatim: text))
+                        .accessibilityHint(typedCommand == nil ? Text(verbatim: "") : Text(verbatim: text))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)

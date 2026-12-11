@@ -24,7 +24,11 @@ struct WorkbenchComposer: View {
                 noticeRow(notice, state: state)
             }
             if !state.attachments.isEmpty {
-                ComposerAttachmentStrip(attachments: state.attachments) { state.removeAttachment($0) }
+                ComposerAttachmentStrip(attachments: state.attachments) {
+                    state.removeAttachment($0)
+                    // The removed chip had the focus: give it back to the field.
+                    state.requestFocus()
+                }
             }
             ComposerTextView(state: state, placeholder: placeholder, font: state.font, focusRequest: state.focusRequest)
                 .frame(height: min(max(state.textHeight, 17), Self.maxTextHeight))
@@ -139,7 +143,7 @@ struct WorkbenchComposer: View {
             Button("Add Files or Photos…") { chooseFiles(state) }
             if clipboardHasAttachment {
                 Button("Paste from Clipboard") {
-                    if !state.acceptPasteboard(.general) { state.error = String(localized: "The clipboard has no image or file.") }
+                    if !state.acceptPasteboard(center.pasteboard) { state.error = String(localized: "The clipboard has no image or file.") }
                 }
             }
             if !ComposerSandbox.isSandboxed {
@@ -158,8 +162,8 @@ struct WorkbenchComposer: View {
         .help(Text("Add attachments"))
         .accessibilityLabel(Text("Add Attachments"))
         // The menu is built before it opens: look at the clipboard when the pointer arrives.
-        .onHover { if $0 { clipboardHasAttachment = ComposerPasteboard.hasAttachments(.general) } }
-        .onAppear { clipboardHasAttachment = ComposerPasteboard.hasAttachments(.general) }
+        .onHover { if $0 { clipboardHasAttachment = ComposerPasteboard.hasAttachments(center.pasteboard) } }
+        .onAppear { clipboardHasAttachment = ComposerPasteboard.hasAttachments(center.pasteboard) }
     }
 
     private func chooseFiles(_ state: ComposerSessionState) {
@@ -220,9 +224,15 @@ struct ComposerDropTarget: ViewModifier {
                         .strokeBorder(WorkbenchTheme.accent, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                         .background(WorkbenchTheme.accent.opacity(0.05))
                         .overlay {
+                            // On a pill of its own, so the transcript under it does not show through.
                             Label("Drop to attach", systemImage: "paperclip")
                                 .font(WorkbenchTheme.Fonts.rowTitle)
                                 .foregroundStyle(WorkbenchTheme.accent)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(Capsule().fill(WorkbenchTheme.surface))
+                                .overlay(Capsule().strokeBorder(WorkbenchTheme.accent.opacity(0.5)))
+                                .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
                         }
                         .padding(8)
                         .allowsHitTesting(false)

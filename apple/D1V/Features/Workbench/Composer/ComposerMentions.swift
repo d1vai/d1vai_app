@@ -14,8 +14,9 @@ final class ComposerMentionAttachment: NSTextAttachment {
         super.init(data: nil, ofType: nil)
         let chip = ComposerMentionAttachment.chipImage(text: self.display, symbol: ComposerMentionAttachment.symbol(mention), font: font)
         image = chip
-        // Sit on the baseline like the text around it.
-        bounds = CGRect(x: 0, y: font.descender + 1, width: chip.size.width, height: chip.size.height)
+        // From the descender to the ascender of the text around it: the chip's label shares its
+        // baseline, and the line does not grow.
+        bounds = CGRect(x: 0, y: font.descender, width: chip.size.width, height: chip.size.height)
     }
 
     required init?(coder: NSCoder) {
@@ -50,7 +51,9 @@ final class ComposerMentionAttachment: NSTextAttachment {
         let label = text.count > 40 ? String(text.prefix(18)) + "…" + String(text.suffix(18)) : text
         let textSize = (label as NSString).size(withAttributes: [.font: chipFont])
         let symbolSize: CGFloat = chipFont.pointSize
-        let height = ceil(font.ascender - font.descender) + 1
+        let height = ceil(font.ascender - font.descender)
+        // The baseline of the surrounding text, from the chip's bottom edge.
+        let baseline = -font.descender
         let width = ceil(6 + symbolSize + 4 + textSize.width + 7)
         return NSImage(size: NSSize(width: width, height: height), flipped: false) { rect in
             let path = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 5, yRadius: 5)
@@ -62,8 +65,8 @@ final class ComposerMentionAttachment: NSTextAttachment {
                 let y = (rect.height - tinted.size.height) / 2
                 tinted.draw(in: NSRect(x: 6, y: y, width: tinted.size.width, height: tinted.size.height))
             }
-            let y = (rect.height - textSize.height) / 2
-            (label as NSString).draw(at: NSPoint(x: 6 + symbolSize + 4, y: y),
+            // `draw(at:)` places the line's bottom (the descender) at `y`.
+            (label as NSString).draw(at: NSPoint(x: 6 + symbolSize + 4, y: baseline + chipFont.descender),
                                      withAttributes: [.font: chipFont, .foregroundColor: NSColor.labelColor])
             return true
         }

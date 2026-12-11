@@ -32,6 +32,8 @@ public final class DemoLocalDaemon: @unchecked Sendable {
     private var envFiles: [String: [String: String]] = [:]
     /// The account's default environment (`account.*`); only whether a key was given is kept.
     private var defaultEnv: LocalDefaultEnv?
+    /// Every request received, in order (method and the whole frame), for tests.
+    private var received: [(method: String, frame: Data)] = []
     private let stepDelay: TimeInterval
     private let tickInterval: TimeInterval?
     private let titleDelay: TimeInterval
@@ -69,6 +71,11 @@ public final class DemoLocalDaemon: @unchecked Sendable {
             return connections
         }
         dropped.forEach { $0.disconnect() }
+    }
+
+    /// The params of every `method` request received so far, oldest first.
+    public func receivedParams<P: Decodable>(_ method: String, as type: P.Type) -> [P] {
+        queue.sync { received.filter { $0.method == method }.compactMap { try? LocalParams<P>.decode($0.frame) } }
     }
 
     static func now() -> LocalMillis { LocalMillis(Date().timeIntervalSince1970 * 1000) }
@@ -284,6 +291,7 @@ public final class DemoLocalDaemon: @unchecked Sendable {
     private func handle(_ line: String, from transport: ScriptedLocalTransport) -> [String] {
         let data = Data(line.utf8)
         guard case let .request(id, method)? = try? LocalFrame.classify(data) else { return [] }
+        received.append((method, data))
         func reply<R: Encodable>(_ result: R) -> [String] { (try? LocalFrameEncoder.response(id: id, result: result)).map { [$0] } ?? [] }
         func fail(_ code: LocalErrorCode, _ message: String) -> [String] {
             (try? LocalFrameEncoder.errorResponse(id: id, error: LocalRPCError(code: code, message: message))).map { [$0] } ?? []
