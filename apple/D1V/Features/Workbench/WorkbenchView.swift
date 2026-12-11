@@ -42,11 +42,21 @@ struct WorkbenchSessionDetail: View {
                 .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
                 .layoutPriority(1)
             if inspectorVisible {
-                WorkbenchInspector(store: store, session: session, pane: pane)
+                WorkbenchInspector(store: store, session: session, pane: $pane)
                     .frame(minWidth: 260, idealWidth: 320, maxWidth: 400, maxHeight: .infinity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Slash commands (`/tasks`, `/btw` ...) ask for a pane: show it.
+        .onChange(of: ComposerCenter.shared.paneRequest) { _, request in
+            guard let request, request.sessionId == session.id else { return }
+            pane = request.pane
+            if !inspectorVisible { withAnimation(.snappy(duration: 0.2)) { inspectorVisible = true } }
+        }
+        .onChange(of: session.id) { _, _ in
+            // Another session may have no side chats: fall back to Changes.
+            if pane == .sideChat, !WorkbenchInspector.showsSideChat(store: store, sessionId: session.id) { pane = .changes }
+        }
         // The session's title lives in the window toolbar, once: the window title itself is kept
         // for the Window menu and Mission Control but not drawn a second time.
         .toolbarTitleHidden()
@@ -72,7 +82,8 @@ struct WorkbenchSessionDetail: View {
             if showsAccessories {
                 WorkbenchSessionHeader(store: store, session: session, part: .accessories)
             }
-            WorkbenchInspectorTabs(pane: $pane, isVisible: $inspectorVisible)
+            WorkbenchInspectorTabs(pane: $pane, isVisible: $inspectorVisible,
+                                   showsSideChat: WorkbenchInspector.showsSideChat(store: store, sessionId: session.id))
         }
         .padding(.horizontal, 4)
     }
@@ -135,6 +146,8 @@ struct WorkbenchSessionView: View {
             WorkbenchTranscriptView(store: store, session: session, transcript: transcript)
             WorkbenchComposer(store: store, session: session, isRunning: isRunning(transcript))
         }
+        // Files dropped anywhere on the session become attachments of its composer.
+        .modifier(ComposerDropTarget(state: ComposerCenter.shared.state(for: session.id, store: store)))
     }
 
     private func isRunning(_ transcript: LocalTranscript) -> Bool {

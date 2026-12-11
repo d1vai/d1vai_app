@@ -314,17 +314,23 @@ public final class DemoLocalDaemon: @unchecked Sendable {
                                            color: UInt8((sessions.count * 5) % 12), lastSeq: 0, createdAt: now, updatedAt: now,
                                            titleSource: create.title == nil ? .placeholder : .user, projectRoot: create.cwd,
                                            branch: create.worktree == true ? "d1v/ses-\(counter)" : (isGitRepository(create.cwd) ? "main" : nil),
-                                           effort: create.effort, worktree: create.worktree == true)
+                                           effort: create.effort, worktree: create.worktree == true, reportTo: create.reportTo)
             sessions.append(session)
             events[session.id] = []
-            broadcast(LocalNotificationMethod.sessionChanged, session)
+            if let parent = create.reportTo {
+                // A linked subtask starts with a note for the model, as with the daemon.
+                events[session.id] = [LocalEvent(sessionId: session.id, seq: 1, at: now, body: .message(
+                    source: .system, text: "You were started by session \(parent) as a subtask. Send your result there with session_send when done."))]
+                sessions[sessions.count - 1].lastSeq = 1
+            }
+            broadcast(LocalNotificationMethod.sessionChanged, sessions[sessions.count - 1])
             if create.title == nil {
                 // Placeholder, then a quick guess from the folder, then the generated title.
                 let generation = nextTitleGeneration(session.id)
                 retitle(session.id, generation: generation, after: titleDelay / 3, to: "Work in \(folder)", emoji: nil)
                 retitle(session.id, generation: generation, after: titleDelay, to: "Get \(folder) running", emoji: "🚀")
             }
-            return reply(session)
+            return reply(sessions[sessions.count - 1])
         case LocalMethod.sessionsSend:
             guard let send = params(LocalSessionsSendParams.self), sessions.contains(where: { $0.id == send.sessionId }) else { return fail(.notFound, "no such session") }
             queue.async { self.runReply(to: send) }
@@ -458,6 +464,44 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         case LocalMethod.accountClearDefaultEnv:
             defaultEnv = nil
             return reply(LocalAccountEmptyParams())
+        case LocalMethod.filesSearch:
+            guard let search = params(LocalFilesSearchParams.self) else { return fail(.invalidParams, "cwd is required") }
+            return reply(Self.searchFiles(search))
+        case LocalMethod.commandsList:
+            return reply(LocalCommandsListResult(commands: Self.customCommands))
+        case LocalMethod.commandsExpand:
+            guard let expand = params(LocalCommandsExpandParams.self) else { return fail(.invalidParams, "name is required") }
+            guard let text = Self.expand(expand) else { return fail(.notFound, "no command /\(expand.name)") }
+            return reply(LocalCommandsExpandResult(text: text))
+        case LocalMethod.sessionsFork:
+            guard let fork = params(LocalSessionsForkParams.self), let source = sessions.first(where: { $0.id == fork.sessionId }) else {
+                return fail(.notFound, "no such session")
+            }
+            return reply(derive(from: source, title: fork.title ?? "\(source.title) (fork)", now: now,
+                                note: "This session was forked from \(source.id) \"\(source.title)\". You can message it with session_send.") {
+                $0.forkedFrom = source.id
+            })
+        case LocalMethod.sessionsSide:
+            guard let side = params(LocalSessionsSideParams.self), let parent = sessions.first(where: { $0.id == side.sessionId }) else {
+                return fail(.notFound, "no such session")
+            }
+            let question = side.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !question.isEmpty else { return fail(.invalidParams, "text is empty") }
+            let session = derive(from: parent, title: String(question.prefix(60)), now: now,
+                                 note: "This is a side question about session \(parent.id) \"\(parent.title)\". Answer it; you cannot change files.") {
+                $0.sideOf = parent.id
+                $0.preset = .readOnly
+            }
+            queue.async { self.runReply(to: LocalSessionsSendParams(sessionId: session.id, text: question), answer: Self.sideAnswer) }
+            return reply(session)
+        case LocalMethod.sessionsCompact:
+            guard let ref = params(LocalSessionRef.self), sessions.contains(where: { $0.id == ref.sessionId }) else { return fail(.notFound, "no such session") }
+            let through = UInt64(events[ref.sessionId]?.count ?? 0)
+            guard through > 0 else { return fail(.conflict, "nothing to compact") }
+            queue.async {
+                self.emit(ref.sessionId, .compacted(throughSeq: through, summary: "The conversation so far, summarized: Apple Pay was added to checkout and the payment tests pass."))
+            }
+            return reply(LocalEmpty())
         default:
             return fail(.methodNotFound, method)
         }
@@ -599,7 +643,90 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         return "✨"
     }
 
-    private func runReply(to send: LocalSessionsSendParams) {
+    /// A new session made from `source` (a fork or a side question), announced and returned.
+    /// The source's history is copied (`seeded_through`), then `note` follows as a system message, as the daemon does.
+    private func derive(from source: LocalSessionInfo, title: String, now: LocalMillis, note: String,
+                        _ change: (inout LocalSessionInfo) -> Void) -> LocalSessionInfo {
+        counter += 1
+        var session = source
+        session.id = "ses_\(counter)"
+        session.title = title
+        session.titleSource = .user
+        session.state = .idle
+        session.parentId = nil
+        session.lastSeq = 0
+        session.createdAt = now
+        session.updatedAt = now
+        session.color = UInt8((sessions.count * 5) % 12)
+        change(&session)
+        var history: [LocalEvent] = []
+        for event in events[source.id] ?? [] where event.agentPath.count <= 1 {
+            history.append(LocalEvent(sessionId: session.id, seq: UInt64(history.count + 1), at: event.at, agentPath: event.agentPath, body: event.body))
+        }
+        session.seededThrough = UInt64(history.count)
+        history.append(LocalEvent(sessionId: session.id, seq: UInt64(history.count + 1), at: now, body: .message(source: .system, text: note)))
+        session.lastSeq = UInt64(history.count)
+        sessions.append(session)
+        events[session.id] = history
+        broadcast(LocalNotificationMethod.sessionChanged, session)
+        return session
+    }
+
+    /// The canned answer of a side question.
+    static let sideAnswer = "Short answer: SQLite keeps the session log in one file next to the project, needs no server, and its write-ahead log lets the daemon append events while clients read them. Nothing in the current task changes that."
+
+    /// Files the demo's `files.search` knows, for every folder.
+    static let demoFiles: [LocalFileHit] = [
+        LocalFileHit(path: "docs/", kind: .dir), LocalFileHit(path: "src/", kind: .dir), LocalFileHit(path: "tests/", kind: .dir),
+        LocalFileHit(path: "README.md", kind: .file), LocalFileHit(path: "package.json", kind: .file),
+        LocalFileHit(path: "docs/payments.md", kind: .file),
+        LocalFileHit(path: "src/lib/", kind: .dir), LocalFileHit(path: "src/routes/", kind: .dir),
+        LocalFileHit(path: "src/lib/payments/", kind: .dir), LocalFileHit(path: "src/lib/components/", kind: .dir),
+        LocalFileHit(path: "src/lib/payments/intent.ts", kind: .file), LocalFileHit(path: "src/lib/payments/parser.ts", kind: .file),
+        LocalFileHit(path: "src/lib/components/PayButtons.svelte", kind: .file),
+        LocalFileHit(path: "src/routes/checkout/", kind: .dir), LocalFileHit(path: "src/routes/checkout/+page.svelte", kind: .file),
+        LocalFileHit(path: "tests/payments.test.ts", kind: .file),
+    ]
+
+    /// `files.search` over `demoFiles`: a folder's entries for an empty query or one ending in
+    /// `/`, else the paths containing the query, file-name matches first.
+    static func searchFiles(_ params: LocalFilesSearchParams) -> LocalFilesSearchResult {
+        let query = params.query.lowercased()
+        let limit = Int(min(params.limit ?? 50, 200))
+        var hits: [LocalFileHit]
+        if query.isEmpty || query.hasSuffix("/") {
+            hits = demoFiles.filter { $0.parent == query }.sorted { ($0.isDirectory ? 0 : 1, $0.path) < ($1.isDirectory ? 0 : 1, $1.path) }
+        } else {
+            hits = demoFiles.filter { $0.path.lowercased().contains(query) }.sorted {
+                let a = $0.name.lowercased().contains(query), b = $1.name.lowercased().contains(query)
+                return a != b ? a : ($0.path.count, $0.path) < ($1.path.count, $1.path)
+            }
+        }
+        return LocalFilesSearchResult(items: Array(hits.prefix(limit)), truncated: hits.count > limit)
+    }
+
+    /// Two custom commands: one of the project, one of the user.
+    static let customCommands: [LocalCustomCommand] = [
+        LocalCustomCommand(name: "review", description: "Review the uncommitted changes", argumentHint: "[path]", source: .project,
+                           path: "/Users/avery/code/bloom-shop/.claude/commands/review.md"),
+        LocalCustomCommand(name: "release:notes", description: "Draft release notes from the recent commits", source: .user,
+                           path: "/Users/avery/.d1v/commands/release/notes.md"),
+    ]
+
+    static func expand(_ params: LocalCommandsExpandParams) -> String? {
+        let arguments = params.arguments.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch params.name {
+        case "review":
+            return "Review the uncommitted changes in \(arguments.isEmpty ? "the repository" : arguments). List bugs first, then style issues, with file and line."
+        case "release:notes":
+            let body = "Draft release notes from the commits since the last tag, grouped by feature, fix and chore."
+            return arguments.isEmpty ? body : body + "\n\n" + arguments
+        default:
+            return nil
+        }
+    }
+
+    private func runReply(to send: LocalSessionsSendParams, answer cannedAnswer: String? = nil) {
         let sessionId = send.sessionId
         if let session = sessions.first(where: { $0.id == sessionId }), session.titleSource != .user,
            !(events[sessionId] ?? []).contains(where: { if case .message = $0.body { return true }; return false }) {
@@ -613,8 +740,15 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         let running = sessions.first(where: { $0.id == sessionId })?.state == .running
         counter += 1
         let turnId = running ? currentTurn(sessionId) : "t\(counter)"
-        let answer = "On it. I read your note (“\(send.text.prefix(60))”) and checked the project: nothing else is blocking, so I'll keep the current plan and report back when the checks pass."
-        var steps: [() -> Void] = [{ self.emit(sessionId, .message(source: .user, text: send.text)) }]
+        let answer = cannedAnswer ?? "On it. I read your note (“\(send.text.prefix(60))”) and checked the project: nothing else is blocking, so I'll keep the current plan and report back when the checks pass."
+        // Attachments are echoed with their size, as the daemon does after copying them.
+        let attachments = send.attachments.map { attachment -> LocalAttachment in
+            var echoed = attachment
+            echoed.size = (try? FileManager.default.attributesOfItem(atPath: attachment.path)[.size] as? NSNumber)?.uint64Value
+            return echoed
+        }
+        let extras = LocalMessageExtras(attachments: attachments, mentions: send.mentions)
+        var steps: [() -> Void] = [{ self.emit(sessionId, .message(source: .user, text: send.text, extras: extras)) }]
         if !running {
             steps.append { self.emit(sessionId, .turnStarted(turnId: turnId)); self.setState(sessionId, .running) }
         }

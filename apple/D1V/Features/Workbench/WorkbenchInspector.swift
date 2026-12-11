@@ -2,17 +2,23 @@
 import AppKit
 import SwiftUI
 
-/// Right pane of the workbench: the session's file changes, a terminal, and its tasks.
+/// Right pane of the workbench: the session's file changes, a terminal, its tasks, and its side
+/// chats (`/btw`).
 struct WorkbenchInspector: View {
     enum Pane: String, CaseIterable, Identifiable {
-        case changes, terminal, tasks
+        case changes, terminal, tasks, sideChat
         var id: String { rawValue }
     }
 
     let store: LocalAgentStore
     let session: LocalSessionInfo
     /// Chosen by the tabs in the window toolbar (`WorkbenchInspectorTabs`).
-    let pane: Pane
+    @Binding var pane: Pane
+
+    /// The Side Chat tab is offered while the session has side chats or one is being asked.
+    static func showsSideChat(store: LocalAgentStore, sessionId: LocalSessionID) -> Bool {
+        ComposerCenter.shared.openingSide.contains(sessionId) || !store.directory.sideSessions(of: sessionId).isEmpty
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,6 +27,7 @@ struct WorkbenchInspector: View {
                 case .changes: ChangesPane(changes: store.transcriptChanges(for: session.id))
                 case .terminal: TerminalPlaceholderPane(cwd: session.cwd)
                 case .tasks: SessionTasksPane(store: store, session: session)
+                case .sideChat: SideChatPane(store: store, parent: session) { pane = .changes }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -34,6 +41,7 @@ struct WorkbenchInspector: View {
 struct WorkbenchInspectorTabs: View {
     @Binding var pane: WorkbenchInspector.Pane
     @Binding var isVisible: Bool
+    var showsSideChat = false
 
     var body: some View {
         HStack(spacing: DS.Spacing.s) {
@@ -42,6 +50,9 @@ struct WorkbenchInspectorTabs: View {
                     Text("Changes").tag(WorkbenchInspector.Pane.changes)
                     Text("Terminal").tag(WorkbenchInspector.Pane.terminal)
                     Text("Tasks").tag(WorkbenchInspector.Pane.tasks)
+                    if showsSideChat || pane == .sideChat {
+                        Text("Side Chat").tag(WorkbenchInspector.Pane.sideChat)
+                    }
                 } label: {
                     Text("Side Panel")
                 }

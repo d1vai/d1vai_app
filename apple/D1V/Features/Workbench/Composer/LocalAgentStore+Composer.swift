@@ -1,0 +1,79 @@
+#if os(macOS)
+import Foundation
+
+/// The composer's calls on the store: messages with attachments and mentions, file search,
+/// custom commands, forks, side questions, subtasks and compaction.
+extension LocalAgentStore {
+    /// Sends a message with its attachments and mentions. Throws, so the composer can give the
+    /// draft back when the daemon refused it.
+    func sendMessage(_ text: String, attachments: [LocalAttachment] = [], mentions: [LocalMention] = [],
+                     to sessionId: LocalSessionID, delivery: LocalDelivery = .queue) async throws {
+        try await client.send(LocalSessionsSendParams(sessionId: sessionId, text: text, delivery: delivery,
+                                                      attachments: attachments, mentions: mentions))
+    }
+
+    func searchFiles(cwd: String, query: String, limit: UInt32 = 50) async throws -> LocalFilesSearchResult {
+        try await client.searchFiles(LocalFilesSearchParams(cwd: cwd, query: query, limit: limit))
+    }
+
+    func listCommands(cwd: String) async throws -> [LocalCustomCommand] {
+        try await client.listCommands(cwd: cwd)
+    }
+
+    func expandCommand(cwd: String, name: String, arguments: String) async throws -> String {
+        try await client.expandCommand(LocalCommandsExpandParams(cwd: cwd, name: name, arguments: arguments))
+    }
+
+    /// Forks a session and selects the fork.
+    @discardableResult
+    func forkSession(_ sessionId: LocalSessionID) async throws -> LocalSessionInfo {
+        let fork = try await client.forkSession(LocalSessionsForkParams(sessionId: sessionId))
+        directory.upsert(fork)
+        refreshDerived()
+        selectedSessionId = fork.id
+        return fork
+    }
+
+    /// Asks a side question; the side session is subscribed to, not selected.
+    func askSide(_ text: String, in sessionId: LocalSessionID) async throws -> LocalSessionInfo {
+        let side = try await client.sideSession(LocalSessionsSideParams(sessionId: sessionId, text: text))
+        directory.upsert(side)
+        refreshDerived()
+        open(side.id)
+        return side
+    }
+
+    /// Starts a linked subtask of `parent` in the same folder, with the same options, and sends
+    /// it `prompt`. The current selection does not change.
+    func startSubtask(of parent: LocalSessionInfo, prompt: String) async throws -> LocalSessionInfo {
+        let params = LocalSessionsCreateParams(cwd: parent.cwd, preset: parent.preset, engine: parent.engine, provider: parent.provider,
+                                               model: parent.model.isEmpty ? nil : parent.model, effort: parent.effort,
+                                               reportTo: parent.id)
+        let session = try await client.createSession(params)
+        directory.upsert(session)
+        refreshDerived()
+        try await client.send(LocalSessionsSendParams(sessionId: session.id, text: prompt))
+        return session
+    }
+
+    func compactSession(_ sessionId: LocalSessionID) async throws {
+        try await client.compactSession(sessionId)
+    }
+
+    /// The user's messages of a session, oldest first (the composer's prompt history).
+    func userMessages(of sessionId: LocalSessionID) -> [String] {
+        transcriptItems(for: sessionId).compactMap { item in
+            if case let .message(.user, text) = item.kind { return text }
+            return nil
+        }
+    }
+
+    /// The text of the latest assistant reply of the main agent.
+    func lastAssistantText(of sessionId: LocalSessionID) -> String? {
+        for item in transcriptItems(for: sessionId).reversed() where !item.isFromSubagent {
+            if case let .assistant(_, text) = item.kind, !text.isEmpty { return text }
+        }
+        return nil
+    }
+}
+#endif

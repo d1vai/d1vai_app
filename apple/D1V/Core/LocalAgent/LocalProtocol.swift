@@ -279,12 +279,23 @@ public struct LocalSessionInfo: Codable, Equatable, Identifiable, Sendable {
     public var effort: LocalEffort?
     /// True when the session works in a git worktree of its own.
     public var worktree: Bool
+    /// The session this one was forked from (`sessions.fork`).
+    public var forkedFrom: LocalSessionID?
+    /// The session this side question (`sessions.side`, `/btw`) belongs to. Side sessions are
+    /// never listed as sessions of their own.
+    public var sideOf: LocalSessionID?
+    /// The session this subtask reports to (`sessions.create` with `report_to`).
+    public var reportTo: LocalSessionID?
+    /// Fork and side sessions: events with `seq` up to this one are the copy of the source's
+    /// history; the system note for the model follows at `seededThrough + 1`.
+    public var seededThrough: UInt64?
 
     public init(id: LocalSessionID, title: String, cwd: String, parentId: LocalSessionID? = nil, state: LocalSessionState,
                 preset: LocalPermissionPreset = .ask, engine: LocalEngine = .native, provider: String? = nil, model: String,
                 color: UInt8, lastSeq: UInt64, createdAt: LocalMillis, updatedAt: LocalMillis, emoji: String? = nil,
                 titleSource: LocalTitleSource = .placeholder, projectRoot: String? = nil, branch: String? = nil,
-                effort: LocalEffort? = nil, worktree: Bool = false) {
+                effort: LocalEffort? = nil, worktree: Bool = false, forkedFrom: LocalSessionID? = nil,
+                sideOf: LocalSessionID? = nil, reportTo: LocalSessionID? = nil, seededThrough: UInt64? = nil) {
         self.id = id
         self.title = title
         self.cwd = cwd
@@ -304,6 +315,10 @@ public struct LocalSessionInfo: Codable, Equatable, Identifiable, Sendable {
         self.branch = branch
         self.effort = effort
         self.worktree = worktree
+        self.forkedFrom = forkedFrom
+        self.sideOf = sideOf
+        self.reportTo = reportTo
+        self.seededThrough = seededThrough
     }
 
     enum CodingKeys: String, CodingKey {
@@ -314,6 +329,10 @@ public struct LocalSessionInfo: Codable, Equatable, Identifiable, Sendable {
         case updatedAt = "updated_at"
         case titleSource = "title_source"
         case projectRoot = "project_root"
+        case forkedFrom = "forked_from"
+        case sideOf = "side_of"
+        case reportTo = "report_to"
+        case seededThrough = "seeded_through"
     }
 
     public init(from decoder: Decoder) throws {
@@ -338,7 +357,21 @@ public struct LocalSessionInfo: Codable, Equatable, Identifiable, Sendable {
         branch = try c.decodeIfPresent(String.self, forKey: .branch)
         effort = try c.decodeIfPresent(LocalEffort.self, forKey: .effort)
         worktree = try c.decodeIfPresent(Bool.self, forKey: .worktree) ?? false
+        forkedFrom = try c.decodeIfPresent(String.self, forKey: .forkedFrom)
+        sideOf = try c.decodeIfPresent(String.self, forKey: .sideOf)
+        reportTo = try c.decodeIfPresent(String.self, forKey: .reportTo)
+        seededThrough = try c.decodeIfPresent(UInt64.self, forKey: .seededThrough)
     }
+
+    /// The system note a fork, side session or linked subtask starts with (for the model): its
+    /// seq, or nil for other sessions.
+    public var originNoteSeq: UInt64? {
+        if let seededThrough { return seededThrough + 1 }
+        return reportTo != nil ? 1 : nil
+    }
+
+    /// True for a side question's session (`/btw`), which only shows in its parent's side panel.
+    public var isSide: Bool { sideOf != nil }
 
     /// The folder the session is grouped under in the sidebar: the project root, else `cwd`.
     public var folder: String { projectRoot ?? cwd }
@@ -768,8 +801,8 @@ public struct LocalEvent: Codable, Equatable, Sendable {
 
 /// The body of an event (`EventBody`, tagged by `type`).
 public enum LocalEventBody: Codable, Equatable, Sendable {
-    /// A message taken from the inbox and shown to the model.
-    case message(source: LocalMessageSource, text: String)
+    /// A message taken from the inbox and shown to the model, with the files and mentions sent with it.
+    case message(source: LocalMessageSource, text: String, extras: LocalMessageExtras = LocalMessageExtras())
     case turnStarted(turnId: LocalTurnID)
     /// Complete assistant text of one step. Live deltas are not events.
     case assistantText(turnId: LocalTurnID, text: String)
@@ -796,6 +829,7 @@ public enum LocalEventBody: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case type, source, text, approval, decision, by, items, summary, outcome, usage, message, status, output, detail, name, arguments
+        case attachments, mentions
         case turnId = "turn_id"
         case callId = "call_id"
         case approvalId = "approval_id"
@@ -834,7 +868,10 @@ public enum LocalEventBody: Codable, Equatable, Sendable {
         }
         switch type {
         case "message":
-            self = .message(source: try c.decode(LocalMessageSource.self, forKey: .source), text: try c.decode(String.self, forKey: .text))
+            let extras = LocalMessageExtras(attachments: try c.decodeIfPresent([LocalAttachment].self, forKey: .attachments) ?? [],
+                                            mentions: try c.decodeIfPresent([LocalMention].self, forKey: .mentions) ?? [])
+            self = .message(source: try c.decode(LocalMessageSource.self, forKey: .source), text: try c.decode(String.self, forKey: .text),
+                            extras: extras)
         case "turn_started":
             self = .turnStarted(turnId: try c.decode(String.self, forKey: .turnId))
         case "assistant_text":
@@ -877,9 +914,12 @@ public enum LocalEventBody: Codable, Equatable, Sendable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(type, forKey: .type)
         switch self {
-        case let .message(source, text):
+        case let .message(source, text, extras):
             try c.encode(source, forKey: .source)
             try c.encode(text, forKey: .text)
+            // Both are omitted when empty, as the daemon does.
+            if !extras.attachments.isEmpty { try c.encode(extras.attachments, forKey: .attachments) }
+            if !extras.mentions.isEmpty { try c.encode(extras.mentions, forKey: .mentions) }
         case let .turnStarted(turnId):
             try c.encode(turnId, forKey: .turnId)
         case let .assistantText(turnId, text), let .reasoning(turnId, text):
@@ -1217,9 +1257,12 @@ public struct LocalSessionsCreateParams: Codable, Equatable, Sendable {
     public var effort: LocalEffort?
     /// A git worktree of its own; only sent when true. The daemon rejects it outside a repository.
     public var worktree: Bool?
+    /// A linked subtask: the session that the new one reports its result to. Left out when nil.
+    public var reportTo: LocalSessionID?
 
     public init(cwd: String, title: String? = nil, preset: LocalPermissionPreset = .ask, engine: LocalEngine = .native,
-                provider: String? = nil, model: String? = nil, effort: LocalEffort? = nil, worktree: Bool = false) {
+                provider: String? = nil, model: String? = nil, effort: LocalEffort? = nil, worktree: Bool = false,
+                reportTo: LocalSessionID? = nil) {
         self.cwd = cwd
         self.title = title
         self.preset = preset
@@ -1228,6 +1271,12 @@ public struct LocalSessionsCreateParams: Codable, Equatable, Sendable {
         self.model = model
         self.effort = effort
         self.worktree = worktree ? true : nil
+        self.reportTo = reportTo
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case cwd, title, preset, engine, provider, model, effort, worktree
+        case reportTo = "report_to"
     }
 }
 
@@ -1264,18 +1313,45 @@ public struct LocalSessionsGetResult: Codable, Equatable, Sendable {
 /// `SessionsSendParams`.
 public struct LocalSessionsSendParams: Codable, Equatable, Sendable {
     public var sessionId: LocalSessionID
+    /// May be empty when there is at least one attachment.
     public var text: String
     public var delivery: LocalDelivery
+    /// Files sent with the message, by path (at most `LocalAttachment.maxCount`). Left out when empty.
+    public var attachments: [LocalAttachment]
+    /// Files and sessions named with `@` in `text`. Left out when empty.
+    public var mentions: [LocalMention]
 
-    public init(sessionId: LocalSessionID, text: String, delivery: LocalDelivery = .queue) {
+    public init(sessionId: LocalSessionID, text: String, delivery: LocalDelivery = .queue,
+                attachments: [LocalAttachment] = [], mentions: [LocalMention] = []) {
         self.sessionId = sessionId
         self.text = text
         self.delivery = delivery
+        self.attachments = attachments
+        self.mentions = mentions
     }
 
     enum CodingKeys: String, CodingKey {
-        case text, delivery
+        case text, delivery, attachments, mentions
         case sessionId = "session_id"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sessionId = try c.decode(String.self, forKey: .sessionId)
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        delivery = try c.decodeIfPresent(LocalDelivery.self, forKey: .delivery) ?? .queue
+        attachments = try c.decodeIfPresent([LocalAttachment].self, forKey: .attachments) ?? []
+        mentions = try c.decodeIfPresent([LocalMention].self, forKey: .mentions) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(sessionId, forKey: .sessionId)
+        try c.encode(text, forKey: .text)
+        try c.encode(delivery, forKey: .delivery)
+        // Left out when empty, so an older daemon reads the same request as before.
+        if !attachments.isEmpty { try c.encode(attachments, forKey: .attachments) }
+        if !mentions.isEmpty { try c.encode(mentions, forKey: .mentions) }
     }
 }
 
