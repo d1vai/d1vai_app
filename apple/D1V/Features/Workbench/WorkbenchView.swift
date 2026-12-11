@@ -34,8 +34,9 @@ struct WorkbenchSessionDetail: View {
         HSplitView {
             WorkbenchSessionView(store: store, session: session)
                 .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+                .layoutPriority(1)
             WorkbenchInspector(store: store, session: session)
-                .frame(minWidth: 260, idealWidth: 320, maxWidth: 480, maxHeight: .infinity)
+                .frame(minWidth: 260, idealWidth: 320, maxWidth: 400, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -169,6 +170,7 @@ private struct WorkbenchSessionHeader: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .workbenchChipBackground()
+                .fixedSize()
                 .help(Text("Branch"))
             }
             Text(verbatim: (session.folder as NSString).abbreviatingWithTildeInPath)
