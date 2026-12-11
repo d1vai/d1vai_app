@@ -160,6 +160,129 @@ final class LocalDaemonIntegrationTests: XCTestCase {
         await client.stop()
     }
 
+    /// A model that answers by content, since two sessions share it: "ask the helper <id>" sends
+    /// that session a message with `notify_when_idle`; a tool result gets "Done."; anything else
+    /// (the helper's turn, the idle notice) gets "It is 4.".
+    private static let busModel = #"""
+    import http.server, json, re
+    def text(t):
+        return [{"choices": [{"index": 0, "delta": {"role": "assistant", "content": t}}]},
+                {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 9, "completion_tokens": 3}}]
+    def call(name, args):
+        return [{"choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": [{"index": 0, "id": "call_bus", "type": "function",
+                  "function": {"name": name, "arguments": json.dumps(args)}}]}}]},
+                {"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 9, "completion_tokens": 3}}]
+    def content(message):
+        c = message.get("content") or ""
+        return c if isinstance(c, str) else " ".join(part.get("text", "") for part in c if isinstance(part, dict))
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+            messages = body.get("messages", [])
+            users = [content(m) for m in messages if m.get("role") == "user"]
+            user = users[-1] if users else ""
+            target = re.search(r"ses_[A-Za-z0-9_]+", user)
+            if messages and messages[-1].get("role") == "tool":
+                chunks = text("Done.")
+            elif "ask the helper" in user and target:
+                chunks = call("session_send", {"to": target.group(0), "message": "What is 2+2?", "notify_when_idle": True})
+            else:
+                chunks = text("It is 4.")
+            out = "".join("data: " + json.dumps(c) + "\n\n" for c in chunks) + "data: [DONE]\n\n"
+            self.send_response(200)
+            self.send_header("content-type", "text/event-stream")
+            self.send_header("connection", "close")
+            self.end_headers()
+            self.wfile.write(out.encode())
+        def log_message(self, *args):
+            pass
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    print(server.server_address[1], flush=True)
+    server.serve_forever()
+    """#
+
+    /// One session messages another through the daemon's session bus: the message reaches the
+    /// other session with its sender and title, and the sender hears when it goes idle.
+    func testOneSessionsMessageReachesAnother() async throws {
+        guard let daemon = ProcessInfo.processInfo.environment["D1VD_BIN"], FileManager.default.isExecutableFile(atPath: daemon) else {
+            throw XCTSkip("Set D1VD_BIN to a built d1vd to run this test.")
+        }
+        root = URL(fileURLWithPath: "/tmp/d1v-it-\(UUID().uuidString.prefix(8))")
+        let project = root.appendingPathComponent("project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+
+        let (_, modelOutput) = try spawn("/usr/bin/python3", ["-c", Self.busModel])
+        var portText = ""
+        while !portText.contains("\n") {
+            let chunk = modelOutput.fileHandleForReading.availableData
+            guard !chunk.isEmpty else { break }
+            portText += String(decoding: chunk, as: UTF8.self)
+        }
+        let port = try XCTUnwrap(Int(portText.trimmingCharacters(in: .whitespacesAndNewlines)))
+        let providers: [String: Any] = [
+            "default": "fake",
+            "profiles": [["id": "fake", "name": "Fake", "base_url": "http://127.0.0.1:\(port)/v1", "api_key": "k", "models": ["fake-model"]]],
+        ]
+        try JSONSerialization.data(withJSONObject: providers).write(to: root.appendingPathComponent("providers.json"))
+        _ = try spawn(daemon, [], environment: ["D1V_LOCAL_HOME": root.path, "D1V_LOCAL_MODEL": "fake-model"])
+
+        let socket = root.appendingPathComponent("run/d1vd.sock").path
+        for _ in 0..<100 where !UnixSocketTransport.isListening(path: socket) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let client = LocalClient(connector: { try await UnixSocketTransport.connect(path: socket) }, clientVersion: "test")
+        let events = Recorder()
+        let pump = Task {
+            for await note in client.notifications { await events.add(note) }
+        }
+        defer { pump.cancel() }
+        await client.start()
+        _ = try await events.first { note -> Bool? in
+            if case .connection(.connected) = note { return true }
+            return nil
+        }
+
+        let lead = try await client.createSession(LocalSessionsCreateParams(cwd: project.path, title: "Lead"))
+        let helper = try await client.createSession(LocalSessionsCreateParams(cwd: project.path, title: "Helper"))
+        try await client.subscribe(sessionId: lead.id)
+        try await client.subscribe(sessionId: helper.id)
+        try await client.send(LocalSessionsSendParams(sessionId: lead.id, text: "ask the helper \(helper.id) what 2+2 is"))
+
+        let leadId = lead.id
+        let helperId = helper.id
+        let received = try await events.first { note -> (LocalMessageSource, String)? in
+            if case .event(let event) = note, event.sessionId == helperId, case let .message(source, text) = event.body,
+               case .session = source {
+                return (source, text)
+            }
+            return nil
+        }
+        XCTAssertEqual(received.0, .session(sessionId: leadId, title: "Lead"))
+        XCTAssertFalse(received.0.canAuthorize)
+        XCTAssertEqual(received.1, "What is 2+2?")
+
+        let notice = try await events.first { note -> LocalSessionIdleNotice? in
+            if case .event(let event) = note, event.sessionId == leadId, case let .message(.system, text) = event.body {
+                return LocalSessionIdleNotice.parse(text)
+            }
+            return nil
+        }
+        XCTAssertEqual(notice.sessionId, helperId)
+        XCTAssertEqual(notice.title, "Helper")
+        XCTAssertEqual(notice.state, .idle)
+
+        // The sender's row reads as a delivered send to the helper.
+        let page = try await client.listEvents(LocalEventsListParams(sessionId: leadId))
+        var transcript = LocalTranscript(sessionId: leadId)
+        transcript.apply(page.events)
+        let sends = transcript.items.compactMap { item -> LocalSessionBusCall? in
+            if case .tool(let call) = item.kind { return call.sessionBus }
+            return nil
+        }
+        XCTAssertEqual(sends, [.send(to: helperId, title: "Helper", delivery: .delivered, message: "What is 2+2?")])
+        await client.stop()
+    }
+
     /// With no provider and no key in the folder, the account's default project carries a turn.
     func testAccountDefaultProjectCarriesAFolderWithoutAKey() async throws {
         guard let daemon = ProcessInfo.processInfo.environment["D1VD_BIN"], FileManager.default.isExecutableFile(atPath: daemon) else {

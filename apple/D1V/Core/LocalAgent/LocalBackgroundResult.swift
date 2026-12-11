@@ -134,4 +134,45 @@ public struct LocalBackgroundResult: Equatable, Sendable {
             .replacingOccurrences(of: "&amp;", with: "&")
     }
 }
+
+/// The notice a session gets after asking `session_send` to tell it when another session goes
+/// idle: a system message `<session-idle session="…" title="…" state="idle|deleted" outcome="…">`.
+public struct LocalSessionIdleNotice: Equatable, Sendable {
+    public enum State: String, Equatable, Sendable {
+        /// The session ended a turn.
+        case idle
+        /// The session was archived and will not reply.
+        case deleted
+    }
+
+    public var sessionId: LocalSessionID
+    /// The session's title when the notice was written.
+    public var title: String?
+    public var state: State
+    /// How the turn ended (`completed`, `failed`, `interrupted`, `step_limit`), for `idle`.
+    public var outcome: String?
+
+    public init(sessionId: LocalSessionID, title: String? = nil, state: State, outcome: String? = nil) {
+        self.sessionId = sessionId
+        self.title = title
+        self.state = state
+        self.outcome = outcome
+    }
+
+    static let tag = "session-idle"
+
+    /// Parses a notice; nil when the text is not one or names no session.
+    public static func parse(_ text: String) -> LocalSessionIdleNotice? {
+        let trimmed = text.drop { $0.isWhitespace }
+        guard trimmed.hasPrefix("<" + tag) else { return nil }
+        let next = trimmed.dropFirst(tag.count + 1).first
+        guard next == ">" || next?.isWhitespace == true, let openEnd = trimmed.firstIndex(of: ">") else { return nil }
+        let attributes = LocalBackgroundResult.attributes(in: String(trimmed[trimmed.index(trimmed.startIndex, offsetBy: tag.count + 1)..<openEnd]))
+        guard let sessionId = attributes["session"], !sessionId.isEmpty else { return nil }
+        let title = attributes["title"].flatMap { $0.isEmpty ? nil : $0 }
+        let state = attributes["state"].flatMap(State.init(rawValue:)) ?? .idle
+        return LocalSessionIdleNotice(sessionId: sessionId, title: title, state: state,
+                                      outcome: state == .idle ? attributes["outcome"] : nil)
+    }
+}
 #endif

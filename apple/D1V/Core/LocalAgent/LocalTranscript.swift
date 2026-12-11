@@ -41,6 +41,60 @@ public struct LocalToolCallEntry: Equatable, Sendable {
     public var taskId: LocalTaskID? { result?.detail?["task_id"]?.stringValue }
 }
 
+/// A call of the session bus tools (`sessions_list`, `session_send`), read for a readable row
+/// title. The daemon puts the target's title and the delivery into `detail`.
+public enum LocalSessionBusCall: Equatable, Sendable {
+    public enum Delivery: String, Equatable, Sendable {
+        /// The call has no result yet.
+        case pending
+        /// The target was idle and started a turn on the message.
+        case delivered
+        /// The target was busy and reads the message when its turn ends.
+        case queued
+        /// No message: only a `notify_when_idle` subscription.
+        case subscribed
+        /// Refused (unknown or own session, a limit).
+        case failed
+    }
+
+    /// `count` is the number of sessions listed, nil until the result arrives.
+    case list(count: Int?)
+    /// `title` is the target's title from the result, nil until it arrives.
+    case send(to: LocalSessionID, title: String?, delivery: Delivery, message: String?)
+
+    public static let listTool = "sessions_list"
+    public static let sendTool = "session_send"
+
+    public init?(_ call: LocalToolCallEntry) {
+        switch call.name {
+        case Self.listTool:
+            let count = call.result.flatMap { result -> Int? in
+                if case .array(let sessions)? = result.detail?["sessions"] { return sessions.count }
+                return result.status == .ok ? 0 : nil
+            }
+            self = .list(count: count)
+        case Self.sendTool:
+            let detail = call.result?.detail
+            let to = detail?["to"]?.stringValue ?? call.arguments["to"]?.stringValue ?? ""
+            let message = call.arguments["message"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+            let delivery: Delivery
+            switch call.result {
+            case nil: delivery = .pending
+            case let result? where result.status != .ok: delivery = .failed
+            case let result?: delivery = result.detail?["delivery"]?.stringValue.flatMap(Delivery.init(rawValue:)) ?? .delivered
+            }
+            self = .send(to: to, title: detail?["to_title"]?.stringValue, delivery: delivery, message: message)
+        default:
+            return nil
+        }
+    }
+}
+
+extension LocalToolCallEntry {
+    /// Set for `sessions_list` and `session_send` calls.
+    public var sessionBus: LocalSessionBusCall? { LocalSessionBusCall(self) }
+}
+
 /// An approval card, pending until `decision` is set.
 public struct LocalApprovalEntry: Equatable, Sendable {
     public var turnId: LocalTurnID

@@ -24,6 +24,55 @@ final class LocalTranscriptTests: XCTestCase {
         ]
     }
 
+    /// A message from another session keeps its sender and title; an idle notice stays a system
+    /// message the view shows compactly; bus tool calls read as "sent to" rows.
+    func testSessionBusMessagesAndCalls() throws {
+        var transcript = LocalTranscript(sessionId: sid)
+        let notice = #"<session-idle session="s2" title="Helper" state="idle" outcome="completed">\nidle\n</session-idle>"#
+        transcript.apply([
+            ev(1, .message(source: .session(sessionId: "s2", title: "Helper"), text: "What is 2+2?")),
+            ev(2, .turnStarted(turnId: "t1")),
+            ev(3, .toolCall(turnId: "t1", callId: "c1", name: "sessions_list", arguments: [:])),
+            ev(4, .toolResult(turnId: "t1", callId: "c1", status: .ok, output: "1 other session:",
+                              detail: ["sessions": [["id": "s2", "title": "Helper", "state": "idle"]]])),
+            ev(5, .toolCall(turnId: "t1", callId: "c2", name: "session_send", arguments: ["to": "s2", "message": "It is 4."])),
+        ])
+        XCTAssertEqual(transcript.items.map(\.seq), [1, 3, 5])
+        guard case let .message(source, text) = transcript.items[0].kind else { return XCTFail("expected message") }
+        XCTAssertEqual(source, .session(sessionId: "s2", title: "Helper"))
+        XCTAssertFalse(source.canAuthorize)
+        XCTAssertEqual(text, "What is 2+2?")
+        XCTAssertNil(LocalSessionIdleNotice.parse(text))
+
+        guard case .tool(let list) = transcript.items[1].kind else { return XCTFail("expected tool row") }
+        XCTAssertEqual(list.sessionBus, .list(count: 1))
+        guard case .tool(let pending) = transcript.items[2].kind else { return XCTFail("expected tool row") }
+        XCTAssertEqual(pending.sessionBus, .send(to: "s2", title: nil, delivery: .pending, message: "It is 4."))
+
+        transcript.apply([
+            ev(6, .toolResult(turnId: "t1", callId: "c2", status: .ok, output: "Delivered",
+                              detail: ["to": "s2", "to_title": "Helper", "delivery": "queued", "notify_when_idle": true])),
+            ev(7, .turnFinished(turnId: "t1", outcome: .completed, wrapUp: nil, usage: LocalUsage())),
+            ev(8, .message(source: .system, text: notice)),
+        ])
+        guard case .tool(let sent) = transcript.items[2].kind else { return XCTFail("expected tool row") }
+        XCTAssertEqual(sent.sessionBus, .send(to: "s2", title: "Helper", delivery: .queued, message: "It is 4."))
+        guard case let .message(.system, noticeText) = transcript.items.last?.kind else { return XCTFail("expected notice") }
+        XCTAssertEqual(LocalSessionIdleNotice.parse(noticeText), LocalSessionIdleNotice(sessionId: "s2", title: "Helper", state: .idle, outcome: "completed"))
+    }
+
+    func testSessionBusCallsWithoutAMessageOrThatFailed() {
+        let subscribe = LocalToolCallEntry(callId: "c", turnId: "t", name: "session_send", arguments: ["to": "s3", "notify_when_idle": true],
+                                           result: .init(status: .ok, output: "ok", detail: ["to": "s3", "to_title": "Build", "delivery": "subscribed"]))
+        XCTAssertEqual(subscribe.sessionBus, .send(to: "s3", title: "Build", delivery: .subscribed, message: nil))
+        let refused = LocalToolCallEntry(callId: "c", turnId: "t", name: "session_send", arguments: ["to": "ses_nope", "message": "hi"],
+                                         result: .init(status: .error, output: "No session", detail: nil))
+        XCTAssertEqual(refused.sessionBus, .send(to: "ses_nope", title: nil, delivery: .failed, message: "hi"))
+        let other = LocalToolCallEntry(callId: "c", turnId: "t", name: "read", arguments: [:], result: nil)
+        XCTAssertNil(other.sessionBus)
+        XCTAssertEqual(LocalToolCallEntry(callId: "c", turnId: "t", name: "sessions_list", arguments: [:], result: nil).sessionBus, .list(count: nil))
+    }
+
     func testReducesATurn() {
         var transcript = LocalTranscript(sessionId: sid)
         transcript.apply(turn())

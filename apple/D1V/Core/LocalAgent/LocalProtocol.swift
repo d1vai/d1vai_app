@@ -394,12 +394,14 @@ public enum LocalEngine: String, LocalWireEnum, CaseIterable {
 public enum LocalMessageSource: Codable, Equatable, Hashable, Sendable {
     case user
     case remoteUser
-    case session(sessionId: LocalSessionID)
+    /// Another agent session of the same user (its `session_send` tool). `title` is the sender's
+    /// title when it sent the message; older daemons leave it out. Never authorizes anything.
+    case session(sessionId: LocalSessionID, title: String? = nil)
     case system
     case unknown(kind: String)
 
     enum CodingKeys: String, CodingKey {
-        case kind
+        case kind, title
         case sessionId = "session_id"
     }
 
@@ -409,7 +411,9 @@ public enum LocalMessageSource: Codable, Equatable, Hashable, Sendable {
         switch kind {
         case "user": self = .user
         case "remote_user": self = .remoteUser
-        case "session": self = .session(sessionId: try container.decode(String.self, forKey: .sessionId))
+        case "session":
+            self = .session(sessionId: try container.decode(String.self, forKey: .sessionId),
+                            title: try container.decodeIfPresent(String.self, forKey: .title))
         case "system": self = .system
         default: self = .unknown(kind: kind)
         }
@@ -420,9 +424,10 @@ public enum LocalMessageSource: Codable, Equatable, Hashable, Sendable {
         switch self {
         case .user: try container.encode("user", forKey: .kind)
         case .remoteUser: try container.encode("remote_user", forKey: .kind)
-        case .session(let sessionId):
+        case let .session(sessionId, title):
             try container.encode("session", forKey: .kind)
             try container.encode(sessionId, forKey: .sessionId)
+            try container.encodeIfPresent(title, forKey: .title)
         case .system: try container.encode("system", forKey: .kind)
         case .unknown(let kind): try container.encode(kind, forKey: .kind)
         }

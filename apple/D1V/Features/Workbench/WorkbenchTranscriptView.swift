@@ -106,6 +106,10 @@ private struct TranscriptRow: View {
                     store.selectedTaskId = task.id
                     router.selection = .tasks
                 }
+            } else if source == .system, let notice = LocalSessionIdleNotice.parse(text) {
+                SessionIdleRow(notice: notice, session: store.session(notice.sessionId)) {
+                    store.selectedSessionId = notice.sessionId
+                }
             } else {
                 MessageBubble(source: source, text: text, sessions: store)
             }
@@ -115,7 +119,7 @@ private struct TranscriptRow: View {
         case let .reasoning(_, text):
             ReasoningRow(text: text)
         case .tool(let call):
-            ToolCallRow(call: call)
+            ToolCallRow(call: call) { store.session($0)?.title }
         case .approval(let entry):
             ApprovalCard(entry: entry) { decision, feedback in
                 Task { _ = await store.respondAuthenticated(to: entry.approval, in: sessionId, with: decision, feedback: feedback) }
@@ -168,14 +172,98 @@ private struct MessageBubble: View {
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.leading, 60)
-        case .session(let sessionId):
-            VStack(alignment: .leading, spacing: 4) {
-                SessionTag(session: sessions.session(sessionId), sessionId: sessionId) { sessions.selectedSessionId = sessionId }
-                Text(verbatim: text).font(WorkbenchTheme.Fonts.body).foregroundStyle(WorkbenchTheme.secondaryText).textSelection(.enabled)
+        case let .session(sessionId, title):
+            SessionMessageRow(sessionId: sessionId, sentTitle: title, session: sessions.session(sessionId), text: text) {
+                sessions.selectedSessionId = sessionId
             }
         case .system, .unknown:
             MarkerRow(systemImage: "gearshape", text: text, detail: nil)
         }
+    }
+}
+
+/// A message another session sent with `session_send`: a teammate's request, not the user's.
+/// The header opens the sending session.
+private struct SessionMessageRow: View {
+    let sessionId: LocalSessionID
+    /// The sender's title when it sent the message.
+    let sentTitle: String?
+    let session: LocalSessionInfo?
+    let text: String
+    let open: () -> Void
+
+    private var title: String { LocalAgentStyle.sessionTitle(sessionId, session: session, fallback: sentTitle) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button(action: open) {
+                HStack(spacing: 6) {
+                    Image(systemName: "bubble.left.and.bubble.right")
+                        .font(.system(size: 11))
+                        .foregroundStyle(WorkbenchTheme.sessionColor(session?.color ?? 11))
+                    Text("From \(title)")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(WorkbenchTheme.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(WorkbenchTheme.tertiaryText)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(Text("Open this session"))
+            .accessibilityLabel(Text("From \(title)"))
+            Text(verbatim: text)
+                .font(WorkbenchTheme.Fonts.body)
+                .foregroundStyle(WorkbenchTheme.text)
+                .textSelection(.enabled)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(WorkbenchTheme.sessionColor(session?.color ?? 11).opacity(0.5), lineWidth: 1)
+        )
+        .padding(.trailing, 60)
+    }
+}
+
+/// The `<session-idle>` notice: one compact line, like a background result; opens that session.
+struct SessionIdleRow: View {
+    let notice: LocalSessionIdleNotice
+    let session: LocalSessionInfo?
+    let open: () -> Void
+
+    var body: some View {
+        let title = LocalAgentStyle.sessionTitle(notice.sessionId, session: session, fallback: notice.title)
+        Button(action: open) {
+            HStack(spacing: 8) {
+                Image(systemName: notice.state == .deleted ? "archivebox" : "moon.zzz")
+                    .font(.system(size: 11))
+                    .foregroundStyle(WorkbenchTheme.secondaryText)
+                    .frame(width: 14)
+                Text(notice.state == .deleted ? "\(title) was archived" : "\(title) is idle")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(WorkbenchTheme.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let outcome = notice.outcome, outcome != "completed" {
+                    Text(verbatim: "· \(outcome)")
+                        .font(WorkbenchTheme.Fonts.caption)
+                        .foregroundStyle(WorkbenchTheme.tertiaryText)
+                }
+                Spacer(minLength: 4)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hoverHighlight()
+        .help(Text("Open this session"))
     }
 }
 
@@ -210,7 +298,14 @@ private struct ReasoningRow: View {
 /// A tool call as a collapsible row: name and subject, then arguments, output and diff.
 struct ToolCallRow: View {
     let call: LocalToolCallEntry
+    /// Title of a session by id, for the session bus tools' rows.
+    let sessionTitle: (LocalSessionID) -> String?
     @State private var expanded = false
+
+    init(call: LocalToolCallEntry, sessionTitle: @escaping (LocalSessionID) -> String? = { _ in nil }) {
+        self.call = call
+        self.sessionTitle = sessionTitle
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -219,10 +314,17 @@ struct ToolCallRow: View {
             } label: {
                 HStack(spacing: 8) {
                     statusIcon.frame(width: 14)
-                    Text(verbatim: call.name ?? String(localized: "Tool"))
-                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(WorkbenchTheme.text)
-                    if let subject = call.subject {
+                    if let bus = call.sessionBus {
+                        Text(verbatim: LocalAgentStyle.busTitle(bus, sessionTitle: sessionTitle))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(WorkbenchTheme.text)
+                            .lineLimit(1)
+                    } else {
+                        Text(verbatim: call.name ?? String(localized: "Tool"))
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(WorkbenchTheme.text)
+                    }
+                    if let subject = call.sessionBus.map(LocalAgentStyle.busSubject) ?? call.subject {
                         Text(verbatim: subject)
                             .font(WorkbenchTheme.Fonts.mono)
                             .foregroundStyle(WorkbenchTheme.secondaryText)
