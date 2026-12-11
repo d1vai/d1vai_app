@@ -82,6 +82,7 @@ struct ModelEffortMenu: View {
     let onPick: (LocalModelChoice) -> Void
 
     private let memory = ModelChoiceMemory()
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         if let catalog, !catalog.providers.isEmpty {
@@ -120,6 +121,12 @@ struct ModelEffortMenu: View {
                 }
                 .pickerStyle(.menu)
                 .disabled(currentModel(catalog)?.supportsEffort != true)
+                Button {
+                    SettingsTabRequest.providers()
+                    openSettings()
+                } label: {
+                    Label("Add Model Provider…", systemImage: "plus")
+                }
             } label: {
                 Label {
                     Text(verbatim: title(catalog))

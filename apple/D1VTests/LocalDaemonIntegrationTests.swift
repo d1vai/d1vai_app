@@ -37,6 +37,14 @@ final class LocalDaemonIntegrationTests: XCTestCase {
             self.send_header("connection", "close")
             self.end_headers()
             self.wfile.write(body.encode())
+        def do_GET(self):
+            body = json.dumps({"data": [{"id": "fake-model"}, {"id": "fake-model-mini"}]}).encode()
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body)))
+            self.send_header("connection", "close")
+            self.end_headers()
+            self.wfile.write(body)
         def log_message(self, *args):
             pass
     replies_done = [{"choices": [{"index": 0, "delta": {"content": "done"}, "finish_reason": "stop"}]}]
@@ -338,6 +346,79 @@ final class LocalDaemonIntegrationTests: XCTestCase {
         try await client.clearDefaultEnv()
         let cleared = try await client.accountStatus()
         XCTAssertNil(cleared.defaultEnv)
+        await client.stop()
+    }
+}
+
+extension LocalDaemonIntegrationTests {
+    /// The user's own provider: added, listed, tested with its saved key, used by a session, then
+    /// removed, all through a real `d1vd` and a fake OpenAI-compatible endpoint.
+    func testAProviderTheUserAddsRunsASessionAndCanBeRemoved() async throws {
+        guard let daemon = ProcessInfo.processInfo.environment["D1VD_BIN"], FileManager.default.isExecutableFile(atPath: daemon) else {
+            throw XCTSkip("Set D1VD_BIN to a built d1vd to run this test.")
+        }
+        root = URL(fileURLWithPath: "/tmp/d1v-it-\(UUID().uuidString.prefix(8))")
+        let project = root.appendingPathComponent("project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let (_, modelOutput) = try spawn("/usr/bin/python3", ["-c", Self.fakeModel])
+        var portText = ""
+        while !portText.contains("\n") {
+            let chunk = modelOutput.fileHandleForReading.availableData
+            guard !chunk.isEmpty else { break }
+            portText += String(decoding: chunk, as: UTF8.self)
+        }
+        let port = try XCTUnwrap(Int(portText.trimmingCharacters(in: .whitespacesAndNewlines)))
+        _ = try spawn(daemon, [], environment: ["D1V_LOCAL_HOME": root.path])
+        let socket = root.appendingPathComponent("run/d1vd.sock").path
+        for _ in 0..<100 where !UnixSocketTransport.isListening(path: socket) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let client = LocalClient(connector: { try await UnixSocketTransport.connect(path: socket) }, clientVersion: "test")
+        let events = Recorder()
+        let pump = Task {
+            for await note in client.notifications { await events.add(note) }
+        }
+        defer { pump.cancel() }
+        await client.start()
+        _ = try await events.first { note -> Bool? in
+            if case .connection(.connected) = note { return true }
+            return nil
+        }
+
+        let base = "http://127.0.0.1:\(port)/v1"
+        let id = try await client.saveProvider(LocalProvidersSaveParams(name: "My Endpoint", baseURL: base,
+                                                                        apiKey: "test-key", makeDefault: true))
+        let listed = try await client.listModels(cwd: project.path).provider(id)
+        XCTAssertEqual(listed?.baseURL, base)
+        XCTAssertEqual(listed?.isDefault, true)
+        XCTAssertEqual(listed?.models.map(\.id), ["fake-model", "fake-model-mini"])
+        // The key never comes back.
+        let raw = try await client.call(LocalMethod.modelsList, LocalModelsListParams(cwd: nil), as: JSONValue.self)
+        XCTAssertFalse(String(describing: raw).contains("test-key"))
+
+        let tested = try await client.testProvider(LocalProvidersTestParams(baseURL: base, id: id))
+        XCTAssertTrue(tested.ok, tested.error ?? "")
+        XCTAssertEqual(tested.models.count, 2)
+
+        // Another host needs the key again.
+        do {
+            try await client.saveProvider(LocalProvidersSaveParams(id: id, name: "Moved", baseURL: "https://elsewhere.example/v1"))
+            XCTFail("saving a new host without a key should fail")
+        } catch {}
+
+        let session = try await client.createSession(LocalSessionsCreateParams(cwd: project.path, title: "Own key", preset: .fullAccess,
+                                                                               provider: id, model: "fake-model"))
+        try await client.subscribe(sessionId: session.id)
+        try await client.send(LocalSessionsSendParams(sessionId: session.id, text: "write the file"))
+        let outcome = try await events.first { note -> LocalTurnOutcome? in
+            if case .event(let event) = note, case .turnFinished(_, let outcome, _, _) = event.body { return outcome }
+            return nil
+        }
+        XCTAssertEqual(outcome, .completed)
+
+        try await client.removeProvider(id: id)
+        let after = try await client.listModels(cwd: project.path)
+        XCTAssertNil(after.provider(id))
         await client.stop()
     }
 }

@@ -19,11 +19,13 @@ struct SettingsView: View {
 
 #if os(macOS)
 private struct MacSettingsTabs: View {
-    private enum Tab: String, Hashable {
-        case general, profile, apiKeys = "apikeys", gitHub = "github", invites, localWorkbench = "local", about
+    fileprivate enum Tab: String, Hashable {
+        case general, profile, apiKeys = "apikeys", gitHub = "github", invites, localWorkbench = "local",
+             providers, about
     }
 
-    @State private var tab: Tab = .general
+    /// Remembered, and set by "Add Model Provider…" in the model menu before it opens Settings.
+    @AppStorage(SettingsTabRequest.key) private var tab: Tab = .general
 
     var body: some View {
         TabView(selection: $tab) {
@@ -46,6 +48,9 @@ private struct MacSettingsTabs: View {
                 LocalWorkbenchSettingsView()
                     .tabItem { Label("Local Workbench", systemImage: "laptopcomputer") }
                     .tag(Tab.localWorkbench)
+                ProvidersSettingsView()
+                    .tabItem { Label("Model Providers", systemImage: "cpu") }
+                    .tag(Tab.providers)
             }
             AboutView()
                 .tabItem { Label("About", systemImage: "info.circle") }
@@ -60,6 +65,16 @@ private struct MacSettingsTabs: View {
             }
             #endif
         }
+    }
+}
+
+/// Opens Settings on a given tab.
+enum SettingsTabRequest {
+    static let key = "settings.selectedTab"
+
+    /// Settings > Model Providers.
+    static func providers() {
+        UserDefaults.standard.set(MacSettingsTabs.Tab.providers.rawValue, forKey: key)
     }
 }
 
