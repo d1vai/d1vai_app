@@ -4,12 +4,17 @@ import SwiftUI
 ///
 /// On macOS, runs of text (headings, paragraphs, lists, quotes) are one TextKit view each, so
 /// a selection can span them; code blocks, tables and images are their own views between them.
-/// On iOS every block is a SwiftUI view. Parsed and styled results are cached by text, and the
-/// view is `Equatable`, so a row that re-renders with the same text does no work, and while a
-/// reply streams only the changed tail is built again.
+/// On iOS every block is a SwiftUI view.
+///
+/// Each view keeps what it rendered (`MarkdownRenderState`), so while it shows the same text it
+/// never parses, styles or lays out again, whatever happens to the shared cache: the settled part
+/// of a streaming reply stays the same objects until the cut moves. The shared cache only saves
+/// work for a view that is created again (a row scrolled back into view). The view is also
+/// `Equatable`, so a parent re-rendering with the same text does not evaluate its body.
 struct MarkdownView: View, Equatable {
     let text: String
     @Environment(\.markdownStyle) private var style
+    @State private var rendered = MarkdownRenderState()
 
     init(text: String) {
         self.text = text
@@ -19,11 +24,48 @@ struct MarkdownView: View, Equatable {
 
     var body: some View {
         #if os(macOS)
-        MarkdownSegmentsView(segments: MarkdownRenderCache.segments(for: text, style: style), style: style)
+        MarkdownSegmentsView(segments: rendered.segments(for: text, style: style), style: style)
         #else
-        MarkdownBlocksView(blocks: MarkdownRenderCache.blocks(for: text), style: style)
+        MarkdownBlocksView(blocks: rendered.blocks(for: text), style: style)
         #endif
     }
+}
+
+/// What one `MarkdownView` rendered last, kept for as long as the view lives. Returns the same
+/// objects while the text and style are unchanged; only a new text or style builds again (through
+/// `MarkdownRenderCache`, which may or may not still hold it). Not observable: reading it never
+/// invalidates a view.
+final class MarkdownRenderState {
+    private var text: String?
+    private var styleId: String?
+    private var blocks: [MarkdownBlock] = []
+    #if os(macOS)
+    private var segments: [MarkdownSegment] = []
+    #endif
+    /// How many times this view built its content, for tests.
+    private(set) var builds = 0
+
+    func blocks(for text: String) -> [MarkdownBlock] {
+        if self.text != text || styleId != nil {
+            blocks = MarkdownRenderCache.blocks(for: text)
+            self.text = text
+            styleId = nil
+            builds += 1
+        }
+        return blocks
+    }
+
+    #if os(macOS)
+    func segments(for text: String, style: MarkdownStyle) -> [MarkdownSegment] {
+        if self.text != text || styleId != style.id {
+            segments = MarkdownRenderCache.segments(for: text, style: style)
+            self.text = text
+            styleId = style.id
+            builds += 1
+        }
+        return segments
+    }
+    #endif
 }
 
 /// Parsed blocks, laid-out segments and highlighted code by their text, so a row that scrolls back
@@ -45,6 +87,15 @@ enum MarkdownRenderCache {
         cache.totalCostLimit = 2_000_000
         return cache
     }()
+
+    /// Drops everything (tests use it to show that views do not depend on the cache).
+    static func removeAll() {
+        blockCache.removeAllObjects()
+        codeCache.removeAllObjects()
+        #if os(macOS)
+        segmentCache.removeAllObjects()
+        #endif
+    }
 
     static func blocks(for text: String) -> [MarkdownBlock] {
         let key = text as NSString

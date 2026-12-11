@@ -31,6 +31,8 @@ struct MarkdownTextRun: NSViewRepresentable {
 final class MarkdownTextNSView: NSTextView {
     private(set) var source: MarkdownRichText?
     private var measured: (width: CGFloat, size: CGSize)?
+    /// How many times a text was put in the view (each one is laid out again), for tests.
+    private(set) var loads = 0
 
     static func make(style: MarkdownStyle) -> MarkdownTextNSView {
         let storage = NSTextStorage()
@@ -69,6 +71,7 @@ final class MarkdownTextNSView: NSTextView {
         }
         guard source !== text else { return }
         source = text
+        loads += 1
         measured = nil
         textStorage?.setAttributedString(text.string)
         invalidateIntrinsicContentSize()
