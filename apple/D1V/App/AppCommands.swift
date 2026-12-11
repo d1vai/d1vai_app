@@ -1,5 +1,11 @@
 import SwiftUI
 
+/// The local-workbench session on screen, as far as the menus need it.
+struct LocalSessionSummary: Equatable {
+    var id: String
+    var isRunning: Bool
+}
+
 /// Menu bar on the Mac; the same commands are the hardware-keyboard shortcuts on iPad.
 ///
 /// State is passed in from `D1VApp.body` so the menus update when it changes.
@@ -13,11 +19,29 @@ struct AppCommands: Commands {
     let terminalSession: TerminalSession?
     let terminalAcceptsInput: Bool
     let terminalFontSize: CGFloat
+    /// The local session shown in the workbench (direct macOS build only).
+    var localSession: LocalSessionSummary?
+
+    /// True in the build with the local workbench: ⌘N starts a local session there.
+    private var hasWorkbench: Bool {
+        #if os(macOS)
+        LocalWorkbench.isAvailable
+        #else
+        false
+        #endif
+    }
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
+            #if os(macOS)
+            if hasWorkbench {
+                Button("New Session…") { SystemIntegrationCenter.shared.newSession() }
+                    .keyboardShortcut("n", modifiers: .command)
+                    .disabled(!isSignedIn)
+            }
+            #endif
             Button("New Project") { environment.startNewProject() }
-                .keyboardShortcut("n", modifiers: .command)
+                .keyboardShortcut("n", modifiers: hasWorkbench ? [.command, .shift] : .command)
                 .disabled(!isSignedIn)
             #if os(macOS)
             Button("Open Folder…") { environment.router.shellSheet = .openFolder }
@@ -62,6 +86,30 @@ struct AppCommands: Commands {
             .keyboardShortcut("p", modifiers: [.command, .shift])
             .disabled(!isSignedIn)
         }
+
+        #if os(macOS)
+        if hasWorkbench {
+            CommandMenu("Session") {
+                Button("Local Workbench") { SystemIntegrationCenter.shared.openWorkbench() }
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
+                    .disabled(!isSignedIn)
+                Button("Background Tasks") { SystemIntegrationCenter.shared.showBackgroundTasks() }
+                    .keyboardShortcut("b", modifiers: [.command, .shift])
+                    .disabled(!isSignedIn)
+                Divider()
+                Button("Interrupt Session") {
+                    if let localSession { environment.localAgent.interrupt(localSession.id) }
+                }
+                .keyboardShortcut(".", modifiers: .command)
+                .disabled(localSession?.isRunning != true)
+                Button("Stop All Background Tasks of This Session") {
+                    if let localSession { SystemIntegrationCenter.shared.stopAllTasks(of: localSession.id) }
+                }
+                .keyboardShortcut(".", modifiers: [.command, .shift])
+                .disabled(localSession == nil)
+            }
+        }
+        #endif
 
         // Shortcuts on the items of a toolbar menu only work after that menu has been opened once,
         // so the terminal's commands live in the menu bar.

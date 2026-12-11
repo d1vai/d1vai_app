@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Launch agent for the local daemon, registered with SMAppService.agent(plistName: "ai.d1v.d1vd.plist")
+  when "Keep sessions running when D1V is closed" is on (direct macOS build only).
+  Packaging: copy this file to D1V.app/Contents/Library/LaunchAgents/ and the daemon binary to
+  D1V.app/Contents/Helpers/d1vd before signing. Neither is done by the Xcode build yet.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>ai.d1v.d1vd</string>
+	<key>BundleProgram</key>
+	<string>Contents/Helpers/d1vd</string>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>ai.d1v.d1vaiapp</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+	<key>ThrottleInterval</key>
+	<integer>10</integer>
+</dict>
+</plist>

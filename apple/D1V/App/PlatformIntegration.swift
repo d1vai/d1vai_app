@@ -103,6 +103,22 @@ struct SafariView: UIViewControllerRepresentable {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
+        let center = SystemIntegrationCenter.shared
+        if center.isEnabled {
+            // Recent local sessions, then New Session.
+            let recent = DockModel.recentSessions(center.snapshot)
+            for session in recent {
+                let item = NSMenuItem(title: SystemSessionLabel.text(session), action: #selector(openSession(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = session.id
+                item.toolTip = session.projectRoot ?? session.cwd
+                menu.addItem(item)
+            }
+            if !recent.isEmpty { menu.addItem(.separator()) }
+            let newSession = NSMenuItem(title: String(localized: "New Session…"), action: #selector(newSession), keyEquivalent: "")
+            newSession.target = self
+            menu.addItem(newSession)
+        }
         let newProject = NSMenuItem(title: String(localized: "New Project"), action: #selector(newProject), keyEquivalent: "")
         newProject.target = self
         menu.addItem(newProject)
@@ -110,6 +126,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         openFolder.target = self
         menu.addItem(openFolder)
         return menu
+    }
+
+    @objc private func openSession(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        SystemIntegrationCenter.shared.openSession(id)
+    }
+
+    @objc private func newSession() {
+        SystemIntegrationCenter.shared.newSession()
     }
 
     @objc private func newProject() {
