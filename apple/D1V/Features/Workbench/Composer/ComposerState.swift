@@ -140,7 +140,7 @@ final class ComposerCenter {
     @ObservationIgnored var exportHandler: ((String, String, NSWindow?) -> Void)?
 
     @ObservationIgnored private var daemonVersion: String?
-    @ObservationIgnored private var loadingCommands: Set<String> = []
+    @ObservationIgnored private var loadingCommands: [String: Task<Bool, Never>] = [:]
     @ObservationIgnored private var paneNonce = 0
 
     private init() {}
@@ -210,21 +210,26 @@ final class ComposerCenter {
     func customCommands(cwd: String) -> [LocalCustomCommand] { commands[cwd] ?? [] }
 
     /// Reads a folder's custom commands again (each time a `/` menu opens). Returns whether the list changed.
+    /// A call while the folder's list is already being read waits for that read.
     @discardableResult
     func refreshCommands(cwd: String, store: LocalAgentStore) async -> Bool {
         noteConnection(store.connection)
-        guard supports(LocalMethod.commandsList), store.connection.isConnected, !loadingCommands.contains(cwd) else { return false }
-        loadingCommands.insert(cwd)
-        defer { loadingCommands.remove(cwd) }
-        do {
-            let list = try await store.listCommands(cwd: cwd)
-            guard list != commands[cwd] else { return false }
-            commands[cwd] = list
-            return true
-        } catch {
-            noteFailure(error, method: LocalMethod.commandsList)
-            return false
+        if let loading = loadingCommands[cwd] { return await loading.value }
+        guard supports(LocalMethod.commandsList), store.connection.isConnected else { return false }
+        let task = Task { [weak self] () -> Bool in
+            do {
+                let list = try await store.listCommands(cwd: cwd)
+                guard let self, list != self.commands[cwd] else { return false }
+                self.commands[cwd] = list
+                return true
+            } catch {
+                self?.noteFailure(error, method: LocalMethod.commandsList)
+                return false
+            }
         }
+        loadingCommands[cwd] = task
+        defer { loadingCommands[cwd] = nil }
+        return await task.value
     }
 
     // MARK: Side panel
@@ -472,8 +477,12 @@ final class ComposerSessionState {
         // Custom commands are cached per folder and read again each time the menu opens.
         commandsTask?.cancel()
         commandsTask = Task { [weak self] in
-            guard let self, await self.center.refreshCommands(cwd: cwd, store: self.store), !Task.isCancelled,
-                  let trigger = self.tracker.current, trigger.kind == .slash else { return }
+            // Shown again even when this call found the list unchanged: a read already under
+            // way (from an earlier `/`) may have brought the commands this menu lacks.
+            guard let self else { return }
+            await self.center.refreshCommands(cwd: cwd, store: self.store)
+            // Not when the menu was closed meanwhile (Esc).
+            guard !Task.isCancelled, self.menu?.mode == .slash, let trigger = self.tracker.current, trigger.kind == .slash else { return }
             self.showSlashMenu(query: trigger.query, refreshCommands: false)
         }
     }
