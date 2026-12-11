@@ -183,6 +183,75 @@ final class LocalAgentStoreTests: XCTestCase {
         XCTAssertEqual(store.defaultFolder?.path, "/Users/avery/code/bloom-cli")
     }
 
+    /// A stale `session.changed` (the echo of an earlier `sessions.update`) arriving after a
+    /// newer local change must not put the earlier values back on screen.
+    func testStaleSessionEchoDoesNotUndoANewerLocalChange() async throws {
+        let daemon = DemoLocalDaemon(stepDelay: 0.01, tickInterval: nil)
+        let gate = UpdateGate(daemon: daemon)
+        let store = LocalAgentStore.scripted { gate.connect() }
+        store.connect(launchDaemon: false)
+        await eventually { store.connection.isConnected && store.session("ses_docs") != nil }
+        let original = try XCTUnwrap(store.session("ses_docs"))
+        var shown: [LocalSessionInfo] = []
+        func look() { if let session = store.session("ses_docs") { shown.append(session) } }
+
+        // Two changes in a row; neither request has an answer yet.
+        store.setModel(LocalModelChoice(provider: "openrouter", model: "qwen/qwen3-coder"), for: "ses_docs")
+        store.setModel(LocalModelChoice(provider: "openrouter", model: "openai/gpt-5.1", effort: .medium), for: "ses_docs")
+        await eventually("updates not sent") { gate.held.count == 2 }
+        look()
+
+        // The first update's echo arrives after the second change.
+        var echo1 = original
+        echo1.provider = "openrouter"
+        echo1.model = "qwen/qwen3-coder"
+        echo1.updatedAt += 1
+        store.apply(.sessionChanged(echo1))
+        look()
+        gate.answer(0)
+        await eventually("first reply not handled") { gate.answered == 1 }
+        try? await Task.sleep(for: .milliseconds(50))
+        look()
+
+        var echo2 = echo1
+        echo2.model = "openai/gpt-5.1"
+        echo2.effort = .medium
+        echo2.updatedAt += 1
+        store.apply(.sessionChanged(echo2))
+        gate.answer(1)
+        try? await Task.sleep(for: .milliseconds(50))
+        look()
+        XCTAssertFalse(shown.isEmpty)
+        for session in shown {
+            XCTAssertEqual(session.provider, "openrouter")
+            XCTAssertEqual(session.model, "openai/gpt-5.1", "the stale echo put the earlier model back")
+            XCTAssertEqual(session.effort, .medium)
+        }
+
+        // Settled: the daemon decides again.
+        var later = echo2
+        later.model = "deepseek-v3.2"
+        later.provider = nil
+        later.updatedAt += 1
+        store.apply(.sessionChanged(later))
+        XCTAssertEqual(store.session("ses_docs")?.model, "deepseek-v3.2")
+
+        // A failed update goes back to the daemon's value; other fields the daemon changed meanwhile stay.
+        store.setPreset(.readOnly, for: "ses_docs")
+        XCTAssertEqual(store.session("ses_docs")?.preset, .readOnly, "shown at once")
+        await eventually("update not sent") { gate.held.count == 3 }
+        var renamed = later
+        renamed.title = "Docs links, renamed elsewhere"
+        renamed.updatedAt += 1
+        store.apply(.sessionChanged(renamed))
+        XCTAssertEqual(store.session("ses_docs")?.preset, .readOnly, "still pending")
+        XCTAssertEqual(store.session("ses_docs")?.title, "Docs links, renamed elsewhere")
+        gate.answer(2, failing: "preset rejected")
+        await eventually("not rolled back") { store.session("ses_docs")?.preset == original.preset }
+        XCTAssertEqual(store.session("ses_docs")?.title, "Docs links, renamed elsewhere")
+        XCTAssertEqual(store.lastError, "preset rejected")
+    }
+
     func testAppliesNotificationsDirectly() {
         let store = LocalAgentStore.scripted { ScriptedLocalTransport() }
         let task = LocalTaskInfo(id: "k", kind: .shell, title: "t", origin: LocalOrigin(sessionId: "s"), state: .running, createdAt: 0)
@@ -195,5 +264,75 @@ final class LocalAgentStoreTests: XCTestCase {
         XCTAssertEqual(store.transcript(for: "s").items.count, 1)
         XCTAssertEqual(store.transcript(for: "s").live.first?.text, "x")
     }
+}
+/// Passes every request to the demo daemon except `sessions.update`, which it holds until the
+/// test answers it. Held updates never reach the daemon, so it sends no `session.changed` for
+/// them either: the test delivers those itself, in the order it wants.
+private final class UpdateGate: @unchecked Sendable {
+    private let daemon: DemoLocalDaemon
+    private let lock = NSLock()
+    private var requests: [UInt64] = []
+    private var answers = 0
+    private var transport: GateTransport?
+
+    init(daemon: DemoLocalDaemon) { self.daemon = daemon }
+
+    var held: [UInt64] { lock.lock(); defer { lock.unlock() }; return requests }
+    var answered: Int { lock.lock(); defer { lock.unlock() }; return answers }
+
+    func connect() -> LocalTransport {
+        let transport = GateTransport(inner: daemon.connect(), gate: self)
+        lock.lock(); self.transport = transport; lock.unlock()
+        return transport
+    }
+
+    fileprivate func hold(_ id: UInt64) { lock.lock(); requests.append(id); lock.unlock() }
+
+    func answer(_ index: Int, failing message: String? = nil) {
+        lock.lock()
+        let id = requests[index]
+        let transport = self.transport
+        answers += 1
+        lock.unlock()
+        let line = message.map { try? LocalFrameEncoder.errorResponse(id: id, error: LocalRPCError(code: .internal, message: $0)) }
+            ?? (try? LocalFrameEncoder.response(id: id, result: LocalEmpty()))
+        if let line { transport?.inject(line) }
+    }
+}
+
+private final class GateTransport: LocalTransport, @unchecked Sendable {
+    private let inner: ScriptedLocalTransport
+    private weak var gate: UpdateGate?
+    private let stream: AsyncThrowingStream<String, Error>
+    private let continuation: AsyncThrowingStream<String, Error>.Continuation
+
+    init(inner: ScriptedLocalTransport, gate: UpdateGate) {
+        self.inner = inner
+        self.gate = gate
+        (stream, continuation) = AsyncThrowingStream.makeStream(of: String.self, throwing: Error.self)
+        let continuation = self.continuation
+        Task {
+            do {
+                for try await line in inner.lines() { continuation.yield(line) }
+                continuation.finish()
+            } catch {
+                continuation.finish(throwing: error)
+            }
+        }
+    }
+
+    func inject(_ line: String) { continuation.yield(line) }
+
+    func send(_ line: String) async throws {
+        if case let .request(id, method)? = try? LocalFrame.classify(Data(line.utf8)), method == LocalMethod.sessionsUpdate {
+            gate?.hold(id)
+            return
+        }
+        try await inner.send(line)
+    }
+
+    func lines() -> AsyncThrowingStream<String, Error> { stream }
+
+    func close() { inner.close() }
 }
 #endif
