@@ -8,7 +8,44 @@ struct MarkdownView: View, Equatable {
     let text: String
 
     var body: some View {
-        MarkdownBlocksView(blocks: MarkdownDocument.parse(text))
+        MarkdownBlocksView(blocks: MarkdownRenderCache.blocks(for: text))
+    }
+}
+
+/// Parsed blocks and highlighted code by their text, so a row that scrolls back into view or is
+/// evaluated again does not parse or highlight again. Bounded by total text length.
+enum MarkdownRenderCache {
+    private final class Box<Value>: NSObject {
+        let value: Value
+        init(_ value: Value) { self.value = value }
+    }
+
+    private static let blockCache: NSCache<NSString, Box<[MarkdownBlock]>> = {
+        let cache = NSCache<NSString, Box<[MarkdownBlock]>>()
+        cache.totalCostLimit = 4_000_000
+        return cache
+    }()
+
+    private static let codeCache: NSCache<NSString, Box<AttributedString>> = {
+        let cache = NSCache<NSString, Box<AttributedString>>()
+        cache.totalCostLimit = 2_000_000
+        return cache
+    }()
+
+    static func blocks(for text: String) -> [MarkdownBlock] {
+        let key = text as NSString
+        if let hit = blockCache.object(forKey: key) { return hit.value }
+        let blocks = MarkdownDocument.parse(text)
+        blockCache.setObject(Box(blocks), forKey: key, cost: key.length)
+        return blocks
+    }
+
+    static func highlighted(_ code: String, language: String?) -> AttributedString {
+        let key = "\(language ?? "")\u{0}\(code)" as NSString
+        if let hit = codeCache.object(forKey: key) { return hit.value }
+        let attributed = CodeHighlighting.attributed(code, language: language)
+        codeCache.setObject(Box(attributed), forKey: key, cost: key.length)
+        return attributed
     }
 }
 
@@ -181,7 +218,7 @@ struct CodeBlockView: View {
             Divider()
 
             ScrollView(.horizontal, showsIndicators: false) {
-                Text(CodeHighlighting.attributed(code, language: language))
+                Text(MarkdownRenderCache.highlighted(code, language: language))
                     .font(.system(.footnote, design: .monospaced))
                     .textSelection(.enabled)
                     .padding(12)

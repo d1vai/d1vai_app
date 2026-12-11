@@ -171,20 +171,12 @@ private struct MenuBarTaskRow: View {
                 Text(verbatim: task.title)
                     .font(.callout)
                     .lineLimit(1)
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    HStack(spacing: 8) {
-                        if task.origin.agentPath.count > 1 {
-                            Text(verbatim: TaskBoardModel.agentLabel(task.origin.agentPath))
-                        }
-                        Text(verbatim: TaskBoardModel.statusText(task, now: context.date))
-                        if task.state == .running {
-                            Text(verbatim: TaskBoardModel.cpu(task.cpu))
-                            Text(verbatim: TaskBoardModel.memory(task.rss))
-                        }
+                if TaskBoardModel.statusTicks(task) {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        status(now: context.date)
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+                } else {
+                    status(now: .now)
                 }
                 if !task.ports.isEmpty {
                     HStack(spacing: 4) {
@@ -210,6 +202,22 @@ private struct MenuBarTaskRow: View {
             .buttonStyle(.borderless)
             .help(Text("Stop"))
         }
+    }
+
+    private func status(now: Date) -> some View {
+        HStack(spacing: 8) {
+            if task.origin.agentPath.count > 1 {
+                Text(verbatim: TaskBoardModel.agentLabel(task.origin.agentPath))
+            }
+            Text(verbatim: TaskBoardModel.statusText(task, now: now))
+            if task.state == .running {
+                Text(verbatim: TaskBoardModel.cpu(task.cpu))
+                Text(verbatim: TaskBoardModel.memory(task.rss))
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .monospacedDigit()
     }
 }
 #endif

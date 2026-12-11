@@ -47,10 +47,15 @@ struct TaskRowView: View {
                 resources
                     .frame(width: 112, alignment: .trailing)
             }
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text(verbatim: TaskBoardModel.statusText(task, now: context.date))
-                    .font(WorkbenchTheme.Fonts.caption.monospacedDigit())
-                    .foregroundStyle(task.state == .failed ? WorkbenchTheme.Status.failure : WorkbenchTheme.secondaryText)
+            Group {
+                // Only a running task's clock ticks; finished and queued rows do not redraw every second.
+                if TaskBoardModel.statusTicks(task) {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        statusLabel(now: context.date)
+                    }
+                } else {
+                    statusLabel(now: .now)
+                }
             }
             .frame(width: compact ? 58 : 70, alignment: .trailing)
             if !compact {
@@ -69,6 +74,12 @@ struct TaskRowView: View {
         .onTapGesture(perform: select)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: "\(task.title), \(TaskBoardModel.stateTitle(task.state))"))
+    }
+
+    private func statusLabel(now: Date) -> some View {
+        Text(verbatim: TaskBoardModel.statusText(task, now: now))
+            .font(WorkbenchTheme.Fonts.caption.monospacedDigit())
+            .foregroundStyle(task.state == .failed ? WorkbenchTheme.Status.failure : WorkbenchTheme.secondaryText)
     }
 
     private func openSession() {

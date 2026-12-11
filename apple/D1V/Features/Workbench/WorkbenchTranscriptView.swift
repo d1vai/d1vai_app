@@ -19,11 +19,8 @@ struct WorkbenchTranscriptView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.top, 60)
                     }
-                    ForEach(transcript.items) { item in
-                        TranscriptRow(store: store, session: session, item: item,
-                                      isLatestTurnEnd: item.seq == latestTurnEndSeq)
-                            .padding(.leading, item.isFromSubagent ? 22 : 0)
-                    }
+                    // Reads the rows itself, so live text streaming in does not evaluate or diff them.
+                    TranscriptItemRows(store: store, sessionId: session.id)
                     ForEach(transcript.live) { stream in
                         LiveStreamRow(stream: stream)
                             .padding(.leading, stream.key.agentPath.count > 1 ? 22 : 0)
@@ -53,19 +50,32 @@ struct WorkbenchTranscriptView: View {
 
     private let bottomID = "transcript-bottom"
 
-    /// Only the latest recap offers its action buttons.
-    private var latestTurnEndSeq: UInt64? {
-        transcript.items.last { item in
+}
+
+/// The transcript's rows. Observes only the rows (`LocalAgentStore.transcriptItems`), not the
+/// live text, so its body runs when events arrive rather than on every delta.
+private struct TranscriptItemRows: View {
+    let store: LocalAgentStore
+    let sessionId: LocalSessionID
+
+    var body: some View {
+        let items = store.transcriptItems(for: sessionId)
+        // Only the latest recap offers its action buttons.
+        let latestTurnEndSeq = items.last { item in
             if case .turnFinished = item.kind { return true }
             return false
         }?.seq
+        ForEach(items) { item in
+            TranscriptRow(store: store, sessionId: sessionId, item: item, isLatestTurnEnd: item.seq == latestTurnEndSeq)
+                .padding(.leading, item.isFromSubagent ? 22 : 0)
+        }
     }
 }
 
 private struct TranscriptRow: View {
     @Environment(AppRouter.self) private var router
     let store: LocalAgentStore
-    let session: LocalSessionInfo
+    let sessionId: LocalSessionID
     let item: LocalTranscriptItem
     let isLatestTurnEnd: Bool
 
@@ -99,12 +109,12 @@ private struct TranscriptRow: View {
             ToolCallRow(call: call)
         case .approval(let entry):
             ApprovalCard(entry: entry) { decision in
-                Task { _ = await store.respondAuthenticated(to: entry.approval, in: session.id, with: decision) }
+                Task { _ = await store.respondAuthenticated(to: entry.approval, in: sessionId, with: decision) }
             }
         case let .turnFinished(_, outcome, wrapUp, usage):
             if let wrapUp {
                 WrapUpBox(wrapUp: wrapUp, showsActions: isLatestTurnEnd) { label in
-                    store.send(label, to: session.id)
+                    store.send(label, to: sessionId)
                 }
             } else {
                 MarkerRow(systemImage: outcome == .completed ? "checkmark.circle" : "exclamationmark.circle",
@@ -412,6 +422,13 @@ private struct LiveStreamRow: View {
                 Text(verbatim: stream.text)
                     .font(WorkbenchTheme.Fonts.caption)
                     .foregroundStyle(WorkbenchTheme.secondaryText)
+            } else if stream.settledLength > 0 {
+                // The settled part renders the same on its own and is not parsed again while the
+                // rest streams in; 10 points apart, like the blocks inside one `MarkdownView`.
+                VStack(alignment: .leading, spacing: 10) {
+                    MarkdownView(text: String(stream.settledText)).equatable()
+                    MarkdownView(text: String(stream.unsettledText)).equatable()
+                }
             } else {
                 MarkdownView(text: stream.text)
             }

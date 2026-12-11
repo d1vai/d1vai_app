@@ -10,16 +10,17 @@ extension LocalAgentStore {
         }
         var approvals: [SystemPendingApproval] = []
         var recaps: [LocalSessionID: String] = [:]
-        for (sessionId, transcript) in transcripts.sorted(by: { $0.key < $1.key }) {
-            approvals += transcript.pendingApprovals.map { SystemPendingApproval(sessionId: sessionId, approval: $0.approval) }
-            if let recap = transcript.latestWrapUp?.recap { recaps[sessionId] = recap }
+        // The states' copied-out approvals and recaps: streaming text does not invalidate them.
+        for (sessionId, state) in transcriptStates.sorted(by: { $0.key < $1.key }) {
+            approvals += state.pendingApprovals.map { SystemPendingApproval(sessionId: sessionId, approval: $0.approval) }
+            if let recap = state.latestWrapUp?.recap { recaps[sessionId] = recap }
         }
         return SystemSnapshot(sessions: sessions, tasks: tasks, approvals: approvals, recaps: recaps, isConnected: connection.isConnected)
     }
 
     /// The pending approval with this id, if this client has seen it.
     func pendingApproval(_ approvalId: String, in sessionId: LocalSessionID) -> LocalApproval? {
-        transcript(for: sessionId).pendingApprovals.first { $0.approval.id == approvalId }?.approval
+        transcriptStates[sessionId]?.pendingApprovals.first { $0.approval.id == approvalId }?.approval
     }
 
     /// Connects (starting the daemon when `launchDaemon`) and waits until the connection is up.

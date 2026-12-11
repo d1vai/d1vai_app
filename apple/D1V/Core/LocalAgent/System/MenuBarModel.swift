@@ -42,10 +42,11 @@ public struct MenuBarModel: Equatable, Sendable {
         let tasksBySession = Dictionary(grouping: active, by: { $0.origin.sessionId })
         let approvalsBySession = Dictionary(grouping: snapshot.approvals, by: { $0.sessionId })
         let ids = Set(tasksBySession.keys).union(approvalsBySession.keys)
-        let order = Dictionary(uniqueKeysWithValues: snapshot.sessions.enumerated().map { ($1.id, $0) })
+        let order = Dictionary(snapshot.sessions.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         let groups = ids.map { id -> MenuBarSessionGroup in
-            let session = snapshot.session(id)
+            // The first session with this id, as `snapshot.session(id)` returns, without a linear search.
+            let session = order[id].map { snapshot.sessions[$0] }
             return MenuBarSessionGroup(id: id, label: SystemSessionLabel.text(session, id: id), color: session?.color,
                                        isKnown: session != nil, tasks: sortedTasks(tasksBySession[id] ?? []),
                                        approvals: approvalsBySession[id] ?? [])

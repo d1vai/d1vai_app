@@ -87,8 +87,137 @@ public struct LocalLiveStream: Equatable, Sendable, Identifiable {
     }
 
     public var key: Key
-    public var text: String
+    public private(set) var text: String
     public var id: Key { key }
+    /// UTF-8 length of the leading part of `text` that is settled: it ends where Markdown blocks
+    /// cannot run on into what follows, so it renders the same on its own and only the rest has to
+    /// be parsed again as deltas arrive. Zero until such a point is far enough back.
+    public private(set) var settledLength = 0
+    private var splitter = LiveMarkdownSplitter()
+
+    public init(key: Key, text: String) {
+        self.key = key
+        self.text = ""
+        append(text)
+    }
+
+    mutating func append(_ delta: String) {
+        text += delta
+        if let settled = splitter.advance(text, settled: settledLength) { settledLength = settled }
+    }
+
+    /// `text` up to `settledLength`, and the rest.
+    public var settledText: Substring { text[..<splitIndex] }
+    public var unsettledText: Substring { text[splitIndex...] }
+
+    private var splitIndex: String.Index { text.utf8.index(text.utf8.startIndex, offsetBy: settledLength) }
+}
+
+/// Finds where streaming Markdown can be cut so `MarkdownDocument.parse(prefix) + parse(rest)`
+/// equals `parse(prefix + rest)`: at the start of a line that follows a blank line, outside a code
+/// fence, not indented and not a list item, with something other than blank lines before it.
+/// After a blank line, a paragraph, quote or table has ended, and a list only goes on with an
+/// indented line or another item. Scans each complete line once, as text is appended.
+struct LiveMarkdownSplitter: Equatable, Sendable {
+    /// Unsettled text shorter than this is re-parsed as a whole rather than moving the cut, so
+    /// the settled part (parsed again whenever it moves) changes rarely.
+    static let minimumTail = 2_048
+
+    /// UTF-8 offset of the next line to classify.
+    private var scanned = 0
+    /// UTF-8 length already searched for a newline.
+    private var searched = 0
+    private var fence: (character: Character, count: Int)?
+    private var blankBefore = false
+    private var sawContent = false
+    /// The latest safe cut found.
+    private var candidate = 0
+    /// Carriage returns and tabs are rewritten by the parser; such text is never cut.
+    private var disabled = false
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.scanned == rhs.scanned && lhs.candidate == rhs.candidate && lhs.blankBefore == rhs.blankBefore
+            && lhs.sawContent == rhs.sawContent && lhs.disabled == rhs.disabled
+            && lhs.fence?.character == rhs.fence?.character && lhs.fence?.count == rhs.fence?.count
+    }
+
+    /// Classifies the lines `text` completed since the last call. Returns a new settled length
+    /// when the cut should move forward.
+    mutating func advance(_ text: String, settled: Int) -> Int? {
+        guard !disabled else { return nil }
+        // Integer offsets into the contiguous bytes: only the bytes after `scanned` are read.
+        var text = text
+        let lines: [(line: String, offset: Int)] = text.withUTF8 { bytes in
+            var found: [(String, Int)] = []
+            var start = scanned
+            // Bytes of an unfinished line were already searched for a newline.
+            var index = max(scanned, searched)
+            defer { searched = bytes.count }
+            while index < bytes.count {
+                if bytes[index] == 0x0A {
+                    found.append((String(decoding: UnsafeBufferPointer(rebasing: bytes[start..<index]), as: UTF8.self), start))
+                    start = index + 1
+                }
+                index += 1
+            }
+            return found
+        }
+        for (line, offset) in lines {
+            scanned = offset + line.utf8.count + 1
+            if line.contains("\r") || line.contains("\t") {
+                disabled = true
+                return nil
+            }
+            classify(line, at: offset)
+        }
+        let total = text.utf8.count
+        guard candidate > settled, total - settled > Self.minimumTail else { return nil }
+        return candidate
+    }
+
+    private mutating func classify(_ line: String, at offset: Int) {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        if let open = fence {
+            if trimmed.count >= open.count, trimmed.allSatisfy({ $0 == open.character }) { fence = nil }
+            blankBefore = false
+            return
+        }
+        if trimmed.isEmpty {
+            blankBefore = true
+            return
+        }
+        if blankBefore, sawContent, line.first != " ", !Self.isListItem(line) {
+            candidate = offset
+        }
+        blankBefore = false
+        sawContent = true
+        fence = Self.fenceOpening(trimmed)
+        // An indented fence may belong to a list item, which the parser can end before the
+        // fence closes; this scanner does not follow that, so it stops cutting.
+        if fence != nil, line.first == " " { disabled = true }
+    }
+
+    /// The parser's `fenceMarker`: three or more backticks or tildes; a backtick fence's info
+    /// string may not contain a backtick.
+    private static func fenceOpening(_ trimmed: String) -> (character: Character, count: Int)? {
+        for character in ["`", "~"] as [Character] {
+            let run = trimmed.prefix { $0 == character }.count
+            guard run >= 3 else { continue }
+            if character == "`", trimmed.dropFirst(run).contains("`") { return nil }
+            return (character, run)
+        }
+        return nil
+    }
+
+    /// `-`, `*` or `+` and a space, or digits, `.` or `)` and a space, at the start of the line.
+    private static func isListItem(_ line: String) -> Bool {
+        guard let first = line.first else { return false }
+        if "-*+".contains(first) { return line.dropFirst().first == " " }
+        let digits = line.prefix { $0.isASCII && $0.isNumber }
+        guard !digits.isEmpty else { return false }
+        let rest = line.dropFirst(digits.count)
+        return (rest.first == "." || rest.first == ")") && rest.dropFirst().first == " "
+    }
 }
 
 /// The pinned step list of a turn.
@@ -146,6 +275,10 @@ public struct LocalTranscript: Equatable, Sendable {
     private var buffered: [UInt64: LocalEvent] = [:]
     private var toolRows: [String: Int] = [:]
     private var approvalRows: [String: Int] = [:]
+    /// Rows of approvals still waiting, so `pendingApprovals` does not scan the whole transcript.
+    private var pendingApprovalRows: Set<Int> = []
+    /// Rows of tool calls whose result carries a diff, for `changes`.
+    private var diffRows: Set<Int> = []
 
     /// Largest number of out-of-order events kept while waiting for a gap to fill.
     public static let maxBuffered = 2_000
@@ -157,17 +290,18 @@ public struct LocalTranscript: Equatable, Sendable {
     /// True while events are waiting for earlier ones; the store backfills with `events.list`.
     public var hasGap: Bool { !buffered.isEmpty }
 
-    /// Approvals not answered yet.
+    /// Approvals not answered yet. Read from the rows that hold one, not from every row.
     public var pendingApprovals: [LocalApprovalEntry] {
-        items.compactMap { item in
-            if case .approval(let entry) = item.kind, entry.isPending { return entry }
+        pendingApprovalRows.sorted().compactMap { row in
+            if case .approval(let entry) = items[row].kind, entry.isPending { return entry }
             return nil
         }
     }
 
     /// Diffs of file edits, newest first; a later edit of the same path comes first.
     public var changes: [LocalFileChange] {
-        items.reversed().compactMap { item in
+        diffRows.sorted(by: >).compactMap { row in
+            let item = items[row]
             guard case .tool(let call) = item.kind, let diff = call.diff, !diff.isEmpty else { return nil }
             return LocalFileChange(callId: call.callId, path: call.path ?? call.name ?? "", diff: diff, seq: item.seq)
         }
@@ -206,11 +340,13 @@ public struct LocalTranscript: Equatable, Sendable {
         }
         reduce(event)
         lastSeq = event.seq
-        while let next = buffered.removeValue(forKey: lastSeq + 1) {
-            reduce(next)
-            lastSeq = next.seq
+        if !buffered.isEmpty {
+            while let next = buffered.removeValue(forKey: lastSeq + 1) {
+                reduce(next)
+                lastSeq = next.seq
+            }
+            buffered = buffered.filter { $0.key > lastSeq }
         }
-        buffered = buffered.filter { $0.key > lastSeq }
         return true
     }
 
@@ -246,19 +382,24 @@ public struct LocalTranscript: Equatable, Sendable {
             }
         case let .toolResult(turnId, callId, status, output, detail):
             let outcome = LocalToolCallEntry.Outcome(status: status, output: output, detail: detail)
-            if let row = toolRows[callId], case .tool(var call) = items[row].kind {
+            let row: Int
+            if let existing = toolRows[callId], case .tool(var call) = items[existing].kind {
+                row = existing
                 call.result = outcome
                 items[row].kind = .tool(call)
             } else {
-                toolRows[callId] = items.count
+                row = items.count
+                toolRows[callId] = row
                 append(event, .tool(LocalToolCallEntry(callId: callId, turnId: turnId, name: nil, arguments: .null, result: outcome)))
             }
+            if let diff = detail?["diff"]?.stringValue, !diff.isEmpty { diffRows.insert(row) } else { diffRows.remove(row) }
         case let .approvalRequested(turnId, approval):
             if let row = approvalRows[approval.id], case .approval(var entry) = items[row].kind {
                 entry.approval = approval
                 items[row].kind = .approval(entry)
             } else {
                 approvalRows[approval.id] = items.count
+                pendingApprovalRows.insert(items.count)
                 append(event, .approval(LocalApprovalEntry(turnId: turnId, approval: approval)))
             }
         case let .approvalResolved(approvalId, decision, by):
@@ -266,6 +407,7 @@ public struct LocalTranscript: Equatable, Sendable {
                 entry.decision = decision
                 entry.decidedBy = by
                 items[row].kind = .approval(entry)
+                pendingApprovalRows.remove(row)
             }
         case let .todo(turnId, todoItems):
             todo = LocalTodoList(turnId: turnId, agentPath: event.agentPath, items: todoItems)
@@ -299,12 +441,12 @@ public struct LocalTranscript: Equatable, Sendable {
         guard delta.sessionId == sessionId, !delta.text.isEmpty else { return }
         let key = LocalLiveStream.Key(turnId: delta.turnId, agentPath: delta.agentPath, channel: delta.channel)
         if let index = live.firstIndex(where: { $0.key == key }) {
-            live[index].text += delta.text
+            live[index].append(delta.text)
         } else if delta.channel == .text, delta.agentPath.count <= 1,
                   let index = live.firstIndex(where: { $0.key.turnId.isEmpty && $0.key.channel == .text }) {
             // The snapshot read after a reconnect continues with this turn's deltas.
             live[index].key = key
-            live[index].text += delta.text
+            live[index].append(delta.text)
         } else {
             live.append(LocalLiveStream(key: key, text: delta.text))
         }
