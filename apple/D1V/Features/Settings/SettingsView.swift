@@ -20,7 +20,7 @@ struct SettingsView: View {
 #if os(macOS)
 private struct MacSettingsTabs: View {
     private enum Tab: String, Hashable {
-        case general, profile, apiKeys = "apikeys", gitHub = "github", invites, about
+        case general, profile, apiKeys = "apikeys", gitHub = "github", invites, localWorkbench = "local", about
     }
 
     @State private var tab: Tab = .general
@@ -42,6 +42,11 @@ private struct MacSettingsTabs: View {
             InvitesView()
                 .tabItem { Label("Invites", systemImage: "person.badge.plus") }
                 .tag(Tab.invites)
+            if LocalWorkbench.isAvailable {
+                LocalWorkbenchSettingsView()
+                    .tabItem { Label("Local Workbench", systemImage: "laptopcomputer") }
+                    .tag(Tab.localWorkbench)
+            }
             AboutView()
                 .tabItem { Label("About", systemImage: "info.circle") }
                 .tag(Tab.about)

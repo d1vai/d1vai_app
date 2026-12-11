@@ -99,7 +99,7 @@ private struct TranscriptRow: View {
             ToolCallRow(call: call)
         case .approval(let entry):
             ApprovalCard(entry: entry) { decision in
-                store.respond(to: entry.approval, in: session.id, with: decision)
+                Task { _ = await store.respondAuthenticated(to: entry.approval, in: session.id, with: decision) }
             }
         case let .turnFinished(_, outcome, wrapUp, usage):
             if let wrapUp {
