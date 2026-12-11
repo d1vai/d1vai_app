@@ -231,17 +231,41 @@ struct AppearancePicker: View {
     }
 }
 
-/// Shows the app's language and opens the system's per-app language setting.
+/// The app's language. On the Mac it is picked here and applied by reopening the app; on iOS the
+/// row opens the system's per-app language setting, which is where that choice lives.
 struct LanguageRow: View {
     @Environment(\.openURL) private var openURL
+    #if os(macOS)
+    @State private var selection = AppLanguage.override ?? AppLanguage.system
+    @State private var confirmRelaunch = false
+    #endif
 
     var body: some View {
+        #if os(macOS)
+        Picker(selection: $selection) {
+            Text("System Default").tag(AppLanguage.system)
+            Divider()
+            ForEach(AppLanguage.available, id: \.self) { code in
+                // Each language under its own name, so it can be found whatever the current one is.
+                Text(verbatim: AppLanguage.name(of: code)).tag(code)
+            }
+        } label: {
+            Label("Language", systemImage: "globe")
+        }
+        .onChange(of: selection) { _, code in
+            guard code != (AppLanguage.override ?? AppLanguage.system) else { return }
+            AppLanguage.override = code == AppLanguage.system ? nil : code
+            confirmRelaunch = true
+        }
+        .alert("Reopen D1V to change the language?", isPresented: $confirmRelaunch) {
+            Button("Reopen Now") { AppLanguage.relaunch() }
+            Button("Later", role: .cancel) {}
+        } message: {
+            Text("The new language is used the next time D1V opens. Local sessions keep running in the background.")
+        }
+        #else
         Button {
-            #if os(iOS)
             if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-            #else
-            if let url = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension") { openURL(url) }
-            #endif
         } label: {
             HStack {
                 Label("Language", systemImage: "globe")
@@ -257,6 +281,7 @@ struct LanguageRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint(Text("Opens system settings"))
+        #endif
     }
 
     private var currentLanguage: String {

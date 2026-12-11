@@ -7753,6 +7753,16 @@
         }
       }
     },
+    "Later" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "稍后"
+          }
+        }
+      }
+    },
     "Latest Deployment" : {
       "localizations" : {
         "en" : {
@@ -12361,6 +12371,26 @@
         }
       }
     },
+    "Reopen D1V to change the language?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新打开 D1V 以切换语言？"
+          }
+        }
+      }
+    },
+    "Reopen Now" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立即重新打开"
+          }
+        }
+      }
+    },
     "Replace cloud keys" : {
       "localizations" : {
         "en" : {
@@ -14185,6 +14215,16 @@
         }
       }
     },
+    "Side Panel" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "侧边面板"
+          }
+        }
+      }
+    },
     "Side panel" : {
       "localizations" : {
         "en" : {
@@ -15273,6 +15313,16 @@
         }
       }
     },
+    "System Default" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跟随系统"
+          }
+        }
+      }
+    },
     "Tab" : {
       "localizations" : {
         "en" : {
@@ -15909,6 +15959,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本地智能体会在登录时启动，退出 D1V 后后台任务仍会继续运行。"
+          }
+        }
+      }
+    },
+    "The new language is used the next time D1V opens. Local sessions keep running in the background." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新语言将在下次打开 D1V 时生效。本地会话会继续在后台运行。"
           }
         }
       }

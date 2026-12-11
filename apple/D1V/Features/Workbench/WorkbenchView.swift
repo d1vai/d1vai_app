@@ -33,15 +33,48 @@ struct WorkbenchSessionDetail: View {
     let store: LocalAgentStore
     let session: LocalSessionInfo
 
+    @State private var pane: WorkbenchInspector.Pane = .changes
+    @AppStorage("localWorkbench.inspectorVisible") private var inspectorVisible = true
+
     var body: some View {
         HSplitView {
             WorkbenchSessionView(store: store, session: session)
                 .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
                 .layoutPriority(1)
-            WorkbenchInspector(store: store, session: session)
-                .frame(minWidth: 260, idealWidth: 320, maxWidth: 400, maxHeight: .infinity)
+            if inspectorVisible {
+                WorkbenchInspector(store: store, session: session, pane: pane)
+                    .frame(minWidth: 260, idealWidth: 320, maxWidth: 400, maxHeight: .infinity)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The session's title lives in the window toolbar, once: the window title itself is kept
+        // for the Window menu and Mission Control but not drawn a second time.
+        .toolbarTitleHidden()
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                // Its own identity per session, so an edit in progress never lands on the next one.
+                WorkbenchSessionHeader(store: store, session: session, part: .title)
+                    .id(session.id)
+            }
+            ToolbarItem { Spacer() }
+            // One item, so the pieces share a row and give way in order as the window narrows.
+            ToolbarItem(placement: .primaryAction) {
+                ViewThatFits(in: .horizontal) {
+                    trailing(showsAccessories: true)
+                    trailing(showsAccessories: false)
+                }
+            }
+        }
+    }
+
+    private func trailing(showsAccessories: Bool) -> some View {
+        HStack(spacing: DS.Spacing.m) {
+            if showsAccessories {
+                WorkbenchSessionHeader(store: store, session: session, part: .accessories)
+            }
+            WorkbenchInspectorTabs(pane: $pane, isVisible: $inspectorVisible)
+        }
+        .padding(.horizontal, 4)
     }
 }
 
@@ -101,19 +134,6 @@ struct WorkbenchSessionView: View {
             }
             WorkbenchTranscriptView(store: store, session: session, transcript: transcript)
             WorkbenchComposer(store: store, session: session, isRunning: isRunning(transcript))
-        }
-        // The session's title lives in the window toolbar, once: the window title itself is kept
-        // for the Window menu and Mission Control but not drawn a second time.
-        .toolbarTitleHidden()
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                // Its own identity per session, so an edit in progress never lands on the next one.
-                WorkbenchSessionHeader(store: store, session: session, part: .title)
-                    .id(session.id)
-            }
-            ToolbarItem(placement: .primaryAction) {
-                WorkbenchSessionHeader(store: store, session: session, part: .accessories)
-            }
         }
     }
 
@@ -181,7 +201,7 @@ private struct WorkbenchSessionHeader: View {
                 .help(Text("Rename"))
                 .layoutPriority(1)
         }
-        .frame(minWidth: 220, idealWidth: 420, maxWidth: 520, alignment: .leading)
+        .frame(minWidth: 160, idealWidth: 300, maxWidth: 380, alignment: .leading)
     }
 
     private var accessories: some View {
@@ -227,13 +247,15 @@ private struct WorkbenchSessionHeader: View {
 }
 
 extension View {
-    /// Keeps the window title out of the toolbar where the system allows it (macOS 15 and later).
+    /// Keeps the window title out of the toolbar: the view draws its own there. The title stays
+    /// set, for the Window menu and Mission Control.
     @ViewBuilder
     func toolbarTitleHidden() -> some View {
         if #available(macOS 15.0, *) {
             toolbar(removing: .title)
         } else {
-            self
+            // macOS 14 has no SwiftUI call for this; AppKit's own switch does the same.
+            background(WindowTitleHider())
         }
     }
 
@@ -246,5 +268,29 @@ extension View {
             background(.regularMaterial, in: Capsule())
         }
     }
+}
+/// Hides the title text of the window this view is in, and shows it again when the view leaves.
+private struct WindowTitleHider: NSViewRepresentable {
+    final class Probe: NSView {
+        private weak var hiddenIn: NSWindow?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            restore()
+            if let window {
+                window.titleVisibility = .hidden
+                hiddenIn = window
+            }
+        }
+
+        func restore() {
+            hiddenIn?.titleVisibility = .visible
+            hiddenIn = nil
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ nsView: Probe, context: Context) {}
+    static func dismantleNSView(_ nsView: Probe, coordinator: ()) { nsView.restore() }
 }
 #endif

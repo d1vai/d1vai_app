@@ -11,21 +11,11 @@ struct WorkbenchInspector: View {
 
     let store: LocalAgentStore
     let session: LocalSessionInfo
-    @State private var pane: Pane = .changes
+    /// Chosen by the tabs in the window toolbar (`WorkbenchInspectorTabs`).
+    let pane: Pane
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker(selection: $pane) {
-                Text("Changes").tag(Pane.changes)
-                Text("Terminal").tag(Pane.terminal)
-                Text("Tasks").tag(Pane.tasks)
-            } label: {
-                EmptyView()
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(DS.Spacing.s)
-            Rectangle().fill(WorkbenchTheme.divider).frame(height: 1)
             Group {
                 switch pane {
                 case .changes: ChangesPane(changes: store.transcript(for: session.id).changes)
@@ -37,6 +27,36 @@ struct WorkbenchInspector: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(WorkbenchTheme.sidebar)
+    }
+}
+
+/// The inspector's tabs and its show/hide button, at the trailing end of the window toolbar.
+struct WorkbenchInspectorTabs: View {
+    @Binding var pane: WorkbenchInspector.Pane
+    @Binding var isVisible: Bool
+
+    var body: some View {
+        HStack(spacing: DS.Spacing.s) {
+            if isVisible {
+                Picker(selection: $pane) {
+                    Text("Changes").tag(WorkbenchInspector.Pane.changes)
+                    Text("Terminal").tag(WorkbenchInspector.Pane.terminal)
+                    Text("Tasks").tag(WorkbenchInspector.Pane.tasks)
+                } label: {
+                    Text("Side Panel")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+            Button {
+                withAnimation(.snappy(duration: 0.2)) { isVisible.toggle() }
+            } label: {
+                Image(systemName: "sidebar.trailing")
+            }
+            .help(isVisible ? Text("Hide Side Panel") : Text("Show Side Panel"))
+            .accessibilityLabel(isVisible ? Text("Hide Side Panel") : Text("Show Side Panel"))
+        }
     }
 }
 
