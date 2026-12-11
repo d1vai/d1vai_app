@@ -203,8 +203,21 @@ final class DefaultEnvironmentBootstrap {
                 return .unsupported
             }
             let current = status.defaultEnv?.projectId
-            let remembered = rememberedProjectId(userId: context.userId)
-            if let remembered, current == remembered { return .alreadySet(projectId: remembered) }
+            var remembered = rememberedProjectId(userId: context.userId)
+            if let id = remembered, current == id {
+                // Still there? The project may have been deleted elsewhere (web, another
+                // device); its key then no longer works, so make a new default project.
+                // Offline or another error: keep using what the daemon has.
+                do {
+                    _ = try await ProjectService(api: api).project(id: id)
+                    return .alreadySet(projectId: id)
+                } catch let error as APIError where Self.isGone(error) {
+                    remember(nil, userId: context.userId)
+                    remembered = nil
+                } catch {
+                    return .alreadySet(projectId: id)
+                }
+            }
 
             let found = try await findOrCreate(userId: context.userId, remembered: remembered)
             guard isCurrent(generation) else { return .cancelled }

@@ -16773,6 +16773,16 @@
         }
       }
     },
+    "This is a device's default project: D1V on that device uses its PAI key for the local agent. If the device is still in use, D1V creates a new default project there the next time it opens." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这是某台设备的默认项目：该设备上的 D1V 用它的 PAI key 运行本地 agent。如果那台设备仍在使用，下次打开 D1V 时会自动重新创建一个默认项目。"
+          }
+        }
+      }
+    },
     "This is the first release. D1V creates a separate production database for it." : {
       "localizations" : {
         "en" : {

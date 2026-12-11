@@ -149,6 +149,9 @@ public struct Project: Codable, Hashable, Identifiable, Sendable {
     }
 
     public var isDevEnvironment: Bool { kind == Project.devEnvironmentKind }
+
+    /// A device's default project: the local agent on that Mac uses its PAI key.
+    public var isDeviceDefault: Bool { !(deviceTag ?? "").isEmpty }
     public var isLive: Bool { productionURL != nil }
     public var hasDatabase: Bool { !(databaseId ?? "").isEmpty && databaseId != "0" }
     public var hasPayments: Bool { !(payId ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
