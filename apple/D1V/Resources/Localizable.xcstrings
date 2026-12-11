@@ -5077,6 +5077,16 @@
         }
       }
     },
+    "Copying the selection" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在复制选中的文本"
+          }
+        }
+      }
+    },
     "Cost" : {
       "localizations" : {
         "en" : {

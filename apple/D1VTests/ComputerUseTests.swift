@@ -70,6 +70,16 @@ final class ComputerUseTests: XCTestCase {
         }
     }
 
+    func testCopyReadsWithoutActingAndTheToolSteersAwayFromKeys() throws {
+        let copy = try ComputerAction.parse(["app": "Notes", "action": "copy"])
+        XCTAssertEqual(copy.map(\.kind), [.copy])
+        XCTAssertFalse(copy[0].acts, "copying only reads")
+        let act = try XCTUnwrap(ComputerUseRules.descriptors.first { $0.name == ComputerUseRules.act })
+        XCTAssertTrue(act.description.contains("prefer click on a `ref`, set_value and menu"))
+        XCTAssertTrue(act.description.contains("There is no paste"))
+        XCTAssertTrue(act.description.contains("clipboard is never used"))
+    }
+
     func testKeyChords() throws {
         let save = try KeyChord("cmd+s")
         XCTAssertEqual(save.keyCode, 1)
