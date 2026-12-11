@@ -15,7 +15,8 @@ public enum AppRoute: String, CaseIterable, Identifiable, Hashable, Sendable {
     public static let tabs: [AppRoute] = [.projects, .terminal, .community, .account]
     /// Sidebar rows on iPad and Mac.
     public static let sidebar: [AppRoute] = [.projects, .terminal, .community, .plan, .settings]
-    /// Sidebar rows of the "On This Mac" section: the local workbench, when this build offers it.
+    /// Routes of the local workbench, when this build offers it. The main sidebar lists local
+    /// sessions (which show `.workbench`) and a row for `.tasks` instead of a row per route.
     public static var localSidebar: [AppRoute] {
         #if os(macOS)
         LocalWorkbench.isAvailable ? [.workbench, .tasks] : []
@@ -60,6 +61,14 @@ public enum AppRoute: String, CaseIterable, Identifiable, Hashable, Sendable {
 
     /// The sidebar row that stands in for this route (Account lives under Settings there).
     var sidebarEquivalent: AppRoute { self == .account ? .settings : self }
+}
+
+/// A selectable row of the iPad / Mac sidebar: a route, or (direct macOS build) a local session,
+/// which shows the workbench with that session.
+public enum SidebarItem: Hashable, Sendable {
+    case route(AppRoute)
+    /// A local session's id (`LocalSessionID`).
+    case session(String)
 }
 
 /// Navigation state shared by the whole app.

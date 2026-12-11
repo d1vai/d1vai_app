@@ -4,10 +4,12 @@ import Foundation
 /// A scripted stand-in for the local daemon `d1vd`, for demo mode and tests.
 ///
 /// Speaks the real wire protocol over `ScriptedLocalTransport`: answers every client → daemon
-/// method, replays events on `events.subscribe`, and pushes notifications. The scenario has two
-/// sessions (one with an `explore#2` subagent and a pending approval, one finished with a recap),
-/// six tasks of mixed kinds and states whose CPU, memory and output tick every two seconds, and a
-/// scripted agent that answers messages and approvals with streamed text.
+/// method, replays events on `events.subscribe`, and pushes notifications. The scenario has five
+/// sessions in three project folders (one with an `explore#2` subagent, a pending approval and a
+/// nested child session; one finished with a recap; one interrupted), six tasks of mixed kinds and
+/// states whose CPU, memory and output tick every two seconds, and a scripted agent that answers
+/// messages and approvals with streamed text. New sessions start with a placeholder title that is
+/// replaced by a quick heuristic one, then by a generated one with an emoji, `titleDelay` later.
 public final class DemoLocalDaemon: @unchecked Sendable {
     public static let shared = DemoLocalDaemon()
 
@@ -20,13 +22,18 @@ public final class DemoLocalDaemon: @unchecked Sendable {
     private var timer: DispatchSourceTimer?
     private var tick = 0
     private var counter = 100
+    /// Bumped whenever a session's titles are scheduled, so an older schedule gives way to a newer one.
+    private var titleGenerations: [LocalSessionID: Int] = [:]
     private let stepDelay: TimeInterval
     private let tickInterval: TimeInterval?
+    private let titleDelay: TimeInterval
 
-    /// `stepDelay` paces the scripted agent; `tickInterval` nil turns resource ticks off (tests).
-    public init(stepDelay: TimeInterval = 0.35, tickInterval: TimeInterval? = 2) {
+    /// `stepDelay` paces the scripted agent; `tickInterval` nil turns resource ticks off (tests);
+    /// `titleDelay` is how long a generated title takes.
+    public init(stepDelay: TimeInterval = 0.35, tickInterval: TimeInterval? = 2, titleDelay: TimeInterval = 1.5) {
         self.stepDelay = stepDelay
         self.tickInterval = tickInterval
+        self.titleDelay = titleDelay
         seed(now: Self.now())
     }
 
@@ -61,14 +68,35 @@ public final class DemoLocalDaemon: @unchecked Sendable {
 
     static let checkoutSession = "ses_checkout"
     static let docsSession = "ses_docs"
+    /// Started by the checkout session to map payment code; nested under it in the sidebar.
+    static let exploreSession = "ses_explore"
+    static let releaseSession = "ses_release"
+    static let emailsSession = "ses_emails"
+    /// Title of a session nobody has named yet.
+    static let placeholderTitle = "New session"
 
     private func seed(now: LocalMillis) {
         let minute: LocalMillis = 60_000
+        let shop = "/Users/avery/code/bloom-shop"
+        let docsRoot = "/Users/avery/code/bloom-docs"
+        let cli = "/Users/avery/code/bloom-cli"
         sessions = [
-            LocalSessionInfo(id: Self.checkoutSession, title: "Apple Pay in checkout", cwd: "/Users/avery/code/bloom-shop", state: .waiting,
-                             preset: .ask, model: "d1v-coder", color: 6, lastSeq: 0, createdAt: now - 42 * minute, updatedAt: now - 1 * minute),
-            LocalSessionInfo(id: Self.docsSession, title: "Fix docs links", cwd: "/Users/avery/code/bloom-docs", state: .idle,
-                             preset: .acceptEdits, model: "d1v-coder", color: 1, lastSeq: 0, createdAt: now - 180 * minute, updatedAt: now - 25 * minute),
+            LocalSessionInfo(id: Self.checkoutSession, title: "Apple Pay in checkout", cwd: shop, state: .waiting,
+                             preset: .ask, model: "d1v-coder", color: 6, lastSeq: 0, createdAt: now - 42 * minute, updatedAt: now - 1 * minute,
+                             emoji: "🛒", titleSource: .auto, projectRoot: shop, branch: "feature/apple-pay"),
+            LocalSessionInfo(id: Self.docsSession, title: "Fix docs links", cwd: docsRoot, state: .idle,
+                             preset: .acceptEdits, model: "d1v-coder", color: 1, lastSeq: 0, createdAt: now - 180 * minute, updatedAt: now - 25 * minute,
+                             emoji: "📝", titleSource: .user, projectRoot: docsRoot, branch: "main"),
+            LocalSessionInfo(id: Self.exploreSession, title: "Map payment intents", cwd: shop + "/.d1v/worktrees/explore-2",
+                             parentId: Self.checkoutSession, state: .idle, preset: .readOnly, model: "d1v-coder", color: 6, lastSeq: 0,
+                             createdAt: now - 37 * minute, updatedAt: now - 30 * minute,
+                             emoji: "🔍", titleSource: .auto, projectRoot: shop, branch: "explore-2"),
+            LocalSessionInfo(id: Self.releaseSession, title: "Speed up the release build", cwd: cli, state: .interrupted,
+                             preset: .acceptEdits, model: "d1v-coder", color: 3, lastSeq: 0, createdAt: now - 300 * minute, updatedAt: now - 190 * minute,
+                             emoji: "⚡️", titleSource: .auto, projectRoot: cli, branch: "perf/release-build"),
+            LocalSessionInfo(id: Self.emailsSession, title: "Order emails in Spanish", cwd: shop, state: .idle,
+                             preset: .ask, model: "d1v-coder", color: 9, lastSeq: 0, createdAt: now - 3_000 * minute, updatedAt: now - 2_880 * minute,
+                             emoji: "🌐", titleSource: .auto, projectRoot: shop, branch: "main"),
         ]
 
         let a = Self.checkoutSession
@@ -146,6 +174,11 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         ]
         events[b] = LocalEvent.number(&docs, sessionId: b)
 
+        events[Self.exploreSession] = [LocalEvent(sessionId: Self.exploreSession, seq: 1, at: now - 37 * minute,
+                                                  body: .message(source: .session(sessionId: a), text: "Map every code path that creates a payment intent."))]
+        events[Self.releaseSession] = [LocalEvent(sessionId: Self.releaseSession, seq: 1, at: now - 200 * minute,
+                                                  body: .message(source: .user, text: "The release build takes six minutes. Make it faster."))]
+        events[Self.emailsSession] = []
         for index in sessions.indices {
             sessions[index].lastSeq = UInt64(events[sessions[index].id]?.count ?? 0)
         }
@@ -206,12 +239,20 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         case LocalMethod.sessionsCreate:
             guard let create = params(LocalSessionsCreateParams.self) else { return fail(.invalidParams, "cwd is required") }
             counter += 1
-            let session = LocalSessionInfo(id: "ses_\(counter)", title: create.title ?? (create.cwd as NSString).lastPathComponent, cwd: create.cwd,
+            let folder = (create.cwd as NSString).lastPathComponent
+            let session = LocalSessionInfo(id: "ses_\(counter)", title: create.title ?? Self.placeholderTitle, cwd: create.cwd,
                                            state: .idle, preset: create.preset, engine: create.engine, model: create.model ?? "d1v-coder",
-                                           color: UInt8((sessions.count * 5) % 12), lastSeq: 0, createdAt: now, updatedAt: now)
+                                           color: UInt8((sessions.count * 5) % 12), lastSeq: 0, createdAt: now, updatedAt: now,
+                                           titleSource: create.title == nil ? .placeholder : .user, projectRoot: create.cwd, branch: "main")
             sessions.append(session)
             events[session.id] = []
             broadcast(LocalNotificationMethod.sessionChanged, session)
+            if create.title == nil {
+                // Placeholder, then a quick guess from the folder, then the generated title.
+                let generation = nextTitleGeneration(session.id)
+                retitle(session.id, generation: generation, after: titleDelay / 3, to: "Work in \(folder)", emoji: nil)
+                retitle(session.id, generation: generation, after: titleDelay, to: "Get \(folder) running", emoji: "🚀")
+            }
             return reply(session)
         case LocalMethod.sessionsSend:
             guard let send = params(LocalSessionsSendParams.self), sessions.contains(where: { $0.id == send.sessionId }) else { return fail(.notFound, "no such session") }
@@ -230,7 +271,11 @@ public final class DemoLocalDaemon: @unchecked Sendable {
             return reply(LocalEmpty())
         case LocalMethod.sessionsUpdate:
             guard let update = params(LocalSessionsUpdateParams.self), let index = sessions.firstIndex(where: { $0.id == update.sessionId }) else { return fail(.notFound, "no such session") }
-            if let title = update.title { sessions[index].title = title }
+            if let title = update.title {
+                sessions[index].title = title
+                sessions[index].titleSource = .user
+            }
+            if let emoji = update.emoji { sessions[index].emoji = emoji }
             if let preset = update.preset { sessions[index].preset = preset }
             if let model = update.model { sessions[index].model = model }
             sessions[index].updatedAt = now
@@ -355,8 +400,53 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         }
     }
 
+    /// Replaces a title the user has not written, `delay` from now, like the daemon's title generator.
+    private func retitle(_ sessionId: LocalSessionID, generation: Int, after delay: TimeInterval, to title: String, emoji: String?) {
+        queue.asyncAfter(deadline: .now() + delay) {
+            guard self.titleGenerations[sessionId] == generation,
+                  let index = self.sessions.firstIndex(where: { $0.id == sessionId }), self.sessions[index].titleSource != .user else { return }
+            self.sessions[index].title = title
+            self.sessions[index].titleSource = .auto
+            if let emoji { self.sessions[index].emoji = emoji }
+            self.sessions[index].updatedAt = max(self.sessions[index].updatedAt, Self.now())
+            self.broadcast(LocalNotificationMethod.sessionChanged, self.sessions[index])
+        }
+    }
+
+    private func nextTitleGeneration(_ sessionId: LocalSessionID) -> Int {
+        titleGenerations[sessionId, default: 0] += 1
+        return titleGenerations[sessionId, default: 0]
+    }
+
+    /// A title made from the first message: its first words, trimmed of trailing punctuation.
+    static func generatedTitle(from text: String) -> String {
+        let words = text.split(whereSeparator: \.isWhitespace).prefix(5).joined(separator: " ")
+        let trimmed = words.trimmingCharacters(in: CharacterSet.punctuationCharacters.union(.whitespaces))
+        guard let first = trimmed.first else { return placeholderTitle }
+        return first.uppercased() + trimmed.dropFirst()
+    }
+
+    /// The emoji the scripted title generator picks for a first message.
+    static func generatedEmoji(from text: String) -> String {
+        let lower = text.lowercased()
+        if lower.contains("fix") || lower.contains("bug") || lower.contains("crash") { return "🐛" }
+        if lower.contains("test") { return "✅" }
+        if lower.contains("doc") || lower.contains("readme") { return "📝" }
+        if lower.contains("fast") || lower.contains("slow") || lower.contains("speed") { return "⚡️" }
+        return "✨"
+    }
+
     private func runReply(to send: LocalSessionsSendParams) {
         let sessionId = send.sessionId
+        if let session = sessions.first(where: { $0.id == sessionId }), session.titleSource != .user,
+           !(events[sessionId] ?? []).contains(where: { if case .message = $0.body { return true }; return false }) {
+            // The first message names the session: a heuristic title at once, the generated one later.
+            let heuristic = String(send.text.prefix(40)) + (send.text.count > 40 ? "…" : "")
+            let generation = nextTitleGeneration(sessionId)
+            retitle(sessionId, generation: generation, after: 0, to: heuristic, emoji: nil)
+            retitle(sessionId, generation: generation, after: titleDelay, to: Self.generatedTitle(from: send.text),
+                    emoji: Self.generatedEmoji(from: send.text))
+        }
         let running = sessions.first(where: { $0.id == sessionId })?.state == .running
         counter += 1
         let turnId = running ? currentTurn(sessionId) : "t\(counter)"

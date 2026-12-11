@@ -14,8 +14,12 @@ final class LocalAgentStoreTests: XCTestCase {
 
     func testLoadsTheDemoScenario() async {
         let (store, _) = makeStore()
-        await eventually("scenario not loaded") { store.sessions.count == 2 && store.tasks.count == 6 }
-        XCTAssertEqual(store.sessions.map(\.id), ["ses_checkout", "ses_docs"], "most recently updated first")
+        await eventually("scenario not loaded") { store.sessions.count == 5 && store.tasks.count == 6 }
+        XCTAssertEqual(store.sessions.map(\.id), ["ses_checkout", "ses_docs", "ses_explore", "ses_release", "ses_emails"],
+                       "most recently updated first")
+        XCTAssertEqual(store.session("ses_explore")?.parentId, "ses_checkout")
+        XCTAssertEqual(Set(store.sessions.map(\.folder)).count, 3, "three project folders")
+        XCTAssertTrue(store.sessions.allSatisfy { $0.emoji != nil && $0.branch != nil })
         XCTAssertEqual(store.activeTaskCount, 4)
         XCTAssertEqual(store.selectedSessionId, "ses_checkout", "the first session opens by itself")
         await eventually("history not replayed") { store.transcript(for: "ses_checkout").pendingApprovals.count == 1 }
@@ -84,10 +88,71 @@ final class LocalAgentStoreTests: XCTestCase {
 
     func testCreatingASessionSelectsIt() async {
         let (store, _) = makeStore()
-        await eventually { store.connection.isConnected && store.sessions.count == 2 }
+        await eventually { store.connection.isConnected && store.sessions.count == 5 }
         await store.createSession(in: URL(fileURLWithPath: "/Users/avery/code/new-app"))
-        XCTAssertEqual(store.selectedSession?.title, "new-app")
-        XCTAssertEqual(store.sessions.count, 3)
+        XCTAssertEqual(store.selectedSession?.title, DemoLocalDaemon.placeholderTitle, "the daemon names the session")
+        XCTAssertEqual(store.selectedSession?.titleSource, .placeholder)
+        XCTAssertEqual(store.selectedSession?.folder, "/Users/avery/code/new-app")
+        XCTAssertEqual(store.sessions.count, 6)
+    }
+
+    func testNewSessionTitleGoesFromPlaceholderToGenerated() async {
+        let daemon = DemoLocalDaemon(stepDelay: 0.01, tickInterval: nil, titleDelay: 0.3)
+        let store = LocalAgentStore.scripted { daemon.connect() }
+        store.connect(launchDaemon: false)
+        await eventually { store.connection.isConnected && store.sessions.count == 5 }
+        await store.createSession(in: URL(fileURLWithPath: "/Users/avery/code/new-app"))
+        let id = store.selectedSessionId
+        await eventually("no heuristic title") { store.selectedSession?.title == "Work in new-app" }
+        XCTAssertEqual(store.selectedSession?.titleSource, .auto)
+        await eventually("no generated title") { store.selectedSession?.title == "Get new-app running" }
+        XCTAssertEqual(store.selectedSession?.emoji, "🚀")
+        XCTAssertEqual(store.selectedSessionId, id)
+    }
+
+    func testRenameMakesTheTitleTheUsersAndStopsRegeneration() async {
+        let daemon = DemoLocalDaemon(stepDelay: 0.01, tickInterval: nil, titleDelay: 0.3)
+        let store = LocalAgentStore.scripted { daemon.connect() }
+        store.connect(launchDaemon: false)
+        await eventually { store.connection.isConnected && store.sessions.count == 5 }
+        await store.createSession(in: URL(fileURLWithPath: "/Users/avery/code/new-app"))
+        guard let id = store.selectedSessionId else { return XCTFail("no session") }
+        store.rename(id, to: "  My own title  ")
+        XCTAssertEqual(store.session(id)?.title, "My own title", "shown at once")
+        XCTAssertEqual(store.session(id)?.titleSource, .user)
+        store.setEmoji("🐛", for: id)
+        XCTAssertEqual(store.session(id)?.emoji, "🐛")
+        // Past the generated title's time: the daemon kept the user's title.
+        try? await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(store.session(id)?.title, "My own title")
+        XCTAssertEqual(store.session(id)?.titleSource, .user)
+        XCTAssertEqual(store.session(id)?.emoji, "🐛")
+        store.rename(id, to: "   ")
+        XCTAssertEqual(store.session(id)?.title, "My own title", "an empty title is ignored")
+    }
+
+    func testFirstMessageRetitlesASessionTheUserHasNotNamed() async {
+        let daemon = DemoLocalDaemon(stepDelay: 0.01, tickInterval: nil, titleDelay: 0.2)
+        let store = LocalAgentStore.scripted { daemon.connect() }
+        store.connect(launchDaemon: false)
+        await eventually { store.connection.isConnected && store.sessions.count == 5 }
+        store.send("fix the crash on launch please", to: "ses_emails")
+        await eventually("no generated title") { store.session("ses_emails")?.title == "Fix the crash on launch" }
+        XCTAssertEqual(store.session("ses_emails")?.emoji, "🐛")
+        // A session the user named keeps its title.
+        store.send("Another first message", to: "ses_docs")
+        try? await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(store.session("ses_docs")?.title, "Fix docs links")
+    }
+
+    func testDefaultFolderAndTaskCountsPerSession() async {
+        let (store, _) = makeStore()
+        await eventually { store.sessions.count == 5 && store.tasks.count == 6 }
+        XCTAssertEqual(store.activeTaskCountBySession["ses_checkout"], 3)
+        XCTAssertEqual(store.activeTaskCountBySession["ses_docs"], 1)
+        XCTAssertNil(store.activeTaskCountBySession["ses_release"])
+        store.selectedSessionId = "ses_release"
+        XCTAssertEqual(store.defaultFolder?.path, "/Users/avery/code/bloom-cli")
     }
 
     func testAppliesNotificationsDirectly() {

@@ -225,6 +225,22 @@
         }
       }
     },
+    "%lld background tasks running" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld background tasks running"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个后台任务正在运行"
+          }
+        }
+      }
+    },
     "%lld cloud workspace hours a month" : {
       "localizations" : {
         "en" : {
@@ -1609,6 +1625,22 @@
         }
       }
     },
+    "Any Emoji" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Any Emoji"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任意表情符号"
+          }
+        }
+      }
+    },
     "Anything using this key stops working right away. This can't be undone." : {
       "localizations" : {
         "en" : {
@@ -1669,6 +1701,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请先在网页端批准待处理的表结构变更，然后重试。"
+          }
+        }
+      }
+    },
+    "Archive" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archive"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "归档"
           }
         }
       }
@@ -2293,6 +2341,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更换邮箱…"
+          }
+        }
+      }
+    },
+    "Change Emoji…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Emoji…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更换表情符号…"
           }
         }
       }
@@ -5337,6 +5401,22 @@
         }
       }
     },
+    "Emoji & Symbols" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji & Symbols"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表情与符号"
+          }
+        }
+      }
+    },
     "End Session" : {
       "localizations" : {
         "en" : {
@@ -6505,6 +6585,22 @@
         }
       }
     },
+    "It may have been archived." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It may have been archived."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它可能已被归档。"
+          }
+        }
+      }
+    },
     "Jump to latest message" : {
       "localizations" : {
         "en" : {
@@ -7449,6 +7545,38 @@
         }
       }
     },
+    "New Session in Folder…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Session in Folder…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在文件夹中新建会话…"
+          }
+        }
+      }
+    },
+    "New Session in This Folder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Session in This Folder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在此文件夹中新建会话"
+          }
+        }
+      }
+    },
     "New Variable" : {
       "localizations" : {
         "en" : {
@@ -7557,6 +7685,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下一页"
+          }
+        }
+      }
+    },
+    "Next Session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Session"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一个会话"
           }
         }
       }
@@ -7785,6 +7929,22 @@
         }
       }
     },
+    "No Matching Sessions" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Matching Sessions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有匹配的会话"
+          }
+        }
+      }
+    },
     "No More Rows" : {
       "localizations" : {
         "en" : {
@@ -7893,6 +8053,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有数据"
+          }
+        }
+      }
+    },
+    "No Session Selected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Session Selected"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未选择会话"
+          }
+        }
+      }
+    },
+    "No Sessions" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Sessions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有会话"
+          }
+        }
+      }
+    },
+    "No Sessions Yet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Sessions Yet"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有会话"
           }
         }
       }
@@ -8585,6 +8793,22 @@
         }
       }
     },
+    "Open in New Window" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in New Window"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在新窗口中打开"
+          }
+        }
+      }
+    },
     "Open in Terminal" : {
       "localizations" : {
         "en" : {
@@ -9177,6 +9401,22 @@
         }
       }
     },
+    "Pick a session in the sidebar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick a session in the sidebar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在边栏中选择一个会话。"
+          }
+        }
+      }
+    },
     "Pick a session, or start one in a folder on this Mac." : {
       "localizations" : {
         "en" : {
@@ -9525,6 +9765,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "上一页"
+          }
+        }
+      }
+    },
+    "Previous Session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Session"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一个会话"
           }
         }
       }
@@ -10617,6 +10873,22 @@
         }
       }
     },
+    "Rename" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重命名"
+          }
+        }
+      }
+    },
     "Replace existing values" : {
       "localizations" : {
         "en" : {
@@ -10789,6 +11061,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "社区分享的可复用界面组件会显示在这里。"
+          }
+        }
+      }
+    },
+    "Reveal Folder in Finder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reveal Folder in Finder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在访达中显示文件夹"
+          }
+        }
+      }
+    },
+    "Reveal in Finder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reveal in Finder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在访达中显示"
           }
         }
       }
@@ -11113,6 +11417,22 @@
         }
       }
     },
+    "Search Sessions" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Sessions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索会话"
+          }
+        }
+      }
+    },
     "Search components" : {
       "localizations" : {
         "en" : {
@@ -11205,6 +11525,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "搜索项目"
+          }
+        }
+      }
+    },
+    "Search sessions by title, folder or branch" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search sessions by title, folder or branch"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按标题、文件夹或分支搜索会话"
           }
         }
       }
@@ -11609,6 +11945,22 @@
         }
       }
     },
+    "Session %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话 %lld"
+          }
+        }
+      }
+    },
     "Session Actions" : {
       "localizations" : {
         "en" : {
@@ -11641,6 +11993,54 @@
         }
       }
     },
+    "Session Not Found" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session Not Found"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找不到会话"
+          }
+        }
+      }
+    },
+    "Session Title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session Title"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话标题"
+          }
+        }
+      }
+    },
+    "Session Unavailable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session Unavailable"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话不可用"
+          }
+        }
+      }
+    },
     "Sessions" : {
       "localizations" : {
         "en" : {
@@ -11669,6 +12069,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "会话在云端运行，并计入套餐每月的云工作区时长。"
+          }
+        }
+      }
+    },
+    "Sessions run in the local agent on this Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sessions run in the local agent on this Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话在这台 Mac 上的本地 agent 中运行。"
           }
         }
       }
@@ -12217,6 +12633,22 @@
         }
       }
     },
+    "Sign in to D1V on this Mac to see local sessions." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to D1V on this Mac to see local sessions."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这台 Mac 上登录 D1V 以查看本地会话。"
+          }
+        }
+      }
+    },
     "Sign out of D1V?" : {
       "localizations" : {
         "en" : {
@@ -12453,6 +12885,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "标准"
+          }
+        }
+      }
+    },
+    "Start a session in a folder on this Mac, or drop a folder on the sidebar." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a session in a folder on this Mac, or drop a folder on the sidebar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这台 Mac 上的文件夹中开始会话，或将文件夹拖到边栏。"
+          }
+        }
+      }
+    },
+    "Start a session in the current folder. Right-click to choose another folder." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a session in the current folder. Right-click to choose another folder."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在当前文件夹中开始会话。右键点按可选择其他文件夹。"
           }
         }
       }
