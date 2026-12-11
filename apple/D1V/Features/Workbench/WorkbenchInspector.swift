@@ -22,10 +22,12 @@ struct WorkbenchInspector: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            WorkbenchInspectorHeader(store: store, session: session, pane: $pane)
+            Divider()
             Group {
                 switch pane {
                 case .changes: ChangesPane(changes: store.transcriptChanges(for: session.id))
-                case .terminal: TerminalPlaceholderPane(cwd: session.cwd)
+                case .terminal: LocalTerminalPane(sessionId: session.id, cwd: session.cwd)
                 case .tasks: SessionTasksPane(store: store, session: session)
                 case .sideChat: SideChatPane(store: store, parent: session) { pane = .changes }
                 }
@@ -34,40 +36,84 @@ struct WorkbenchInspector: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(WorkbenchTheme.sidebar)
+        // Shells of sessions that were deleted go with them.
+        .onChange(of: store.sessions.map(\.id)) { _, ids in LocalTerminalPool.keepOnly(Set(ids)) }
     }
 }
 
-/// The inspector's tabs and its show/hide button, at the trailing end of the window toolbar.
-struct WorkbenchInspectorTabs: View {
+/// The side panel's own header: its tabs, and the actions of the tab shown.
+private struct WorkbenchInspectorHeader: View {
+    let store: LocalAgentStore
+    let session: LocalSessionInfo
     @Binding var pane: WorkbenchInspector.Pane
-    @Binding var isVisible: Bool
-    var showsSideChat = false
 
     var body: some View {
-        HStack(spacing: DS.Spacing.s) {
-            if isVisible {
-                Picker(selection: $pane) {
-                    Text("Changes").tag(WorkbenchInspector.Pane.changes)
-                    Text("Terminal").tag(WorkbenchInspector.Pane.terminal)
-                    Text("Tasks").tag(WorkbenchInspector.Pane.tasks)
-                    if showsSideChat || pane == .sideChat {
-                        Text("Side Chat").tag(WorkbenchInspector.Pane.sideChat)
-                    }
-                } label: {
-                    Text("Side Panel")
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+        let changes = store.transcriptChanges(for: session.id).count
+        let tasks = store.board.tasks(of: session.id).count
+        // Tabs share the panel's width and truncate rather than push the panel wider.
+        HStack(spacing: 2) {
+            tab(.changes, Text("Changes"), count: changes)
+            tab(.terminal, Text("Terminal"))
+            tab(.tasks, Text("Tasks"), count: tasks)
+            if WorkbenchInspector.showsSideChat(store: store, sessionId: session.id) || pane == .sideChat {
+                tab(.sideChat, Text("Side Chat"))
             }
-            Button {
-                withAnimation(.snappy(duration: 0.2)) { isVisible.toggle() }
-            } label: {
-                Image(systemName: "sidebar.trailing")
-            }
-            .help(isVisible ? Text("Hide Side Panel") : Text("Show Side Panel"))
-            .accessibilityLabel(isVisible ? Text("Hide Side Panel") : Text("Show Side Panel"))
         }
+        .padding(2)
+        .background(WorkbenchTheme.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+        .padding(.horizontal, DS.Spacing.s)
+        .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Side Panel"))
+    }
+
+    private func tab(_ value: WorkbenchInspector.Pane, _ title: Text, count: Int = 0) -> some View {
+        let selected = pane == value
+        return Button {
+            pane = value
+        } label: {
+            HStack(spacing: 4) {
+                title
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if count > 0 {
+                    Text(verbatim: "\(count)")
+                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(WorkbenchTheme.secondaryText)
+                        .fixedSize()
+                }
+            }
+            .font(.system(size: 12, weight: selected ? .semibold : .regular))
+            .foregroundStyle(selected ? WorkbenchTheme.text : WorkbenchTheme.secondaryText)
+            .padding(.horizontal, 6)
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 24)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: 5).fill(WorkbenchTheme.text.opacity(0.12))
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityValue(count > 0 ? Text(verbatim: "\(count)") : Text(verbatim: ""))
+    }
+}
+
+/// Shows or hides the side panel, at the trailing end of the window toolbar. The panel's tabs
+/// live in the panel itself.
+struct WorkbenchInspectorTabs: View {
+    @Binding var isVisible: Bool
+
+    var body: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.2)) { isVisible.toggle() }
+        } label: {
+            Image(systemName: "sidebar.trailing")
+        }
+        .help(isVisible ? Text("Hide Side Panel") : Text("Show Side Panel"))
+        .accessibilityLabel(isVisible ? Text("Hide Side Panel") : Text("Show Side Panel"))
     }
 }
 
@@ -121,25 +167,6 @@ private struct ChangeRow: View {
             if expanded {
                 UnifiedDiffView(diff: change.diff, maxHeight: 400)
             }
-        }
-    }
-}
-
-/// Stands in for an embedded terminal in the session's folder.
-private struct TerminalPlaceholderPane: View {
-    let cwd: String
-
-    var body: some View {
-        VStack(spacing: DS.Spacing.m) {
-            PaneEmptyState(systemImage: "terminal", text: Text("A terminal in this session's folder will appear here."))
-            Button("Open in Terminal") {
-                let folder = URL(fileURLWithPath: cwd, isDirectory: true)
-                if let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") {
-                    NSWorkspace.shared.open([folder], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration())
-                }
-            }
-            .buttonStyle(WorkbenchOutlineButtonStyle())
-            Spacer()
         }
     }
 }

@@ -82,8 +82,7 @@ struct WorkbenchSessionDetail: View {
             if showsAccessories {
                 WorkbenchSessionHeader(store: store, session: session, part: .accessories)
             }
-            WorkbenchInspectorTabs(pane: $pane, isVisible: $inspectorVisible,
-                                   showsSideChat: WorkbenchInspector.showsSideChat(store: store, sessionId: session.id))
+            WorkbenchInspectorTabs(isVisible: $inspectorVisible)
         }
         .padding(.horizontal, 4)
     }
