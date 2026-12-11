@@ -188,6 +188,8 @@ struct SidebarRootView: View {
         Binding(get: {
             #if os(macOS)
             if router.selection == .workbench, LocalWorkbench.isAvailable {
+                // The New Session page selects no session.
+                if NewSessionCenter.shared.isPresented { return nil }
                 return environment.localAgent.selectedSessionId.map(SidebarItem.session)
             }
             #endif

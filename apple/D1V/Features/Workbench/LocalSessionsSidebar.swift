@@ -23,26 +23,22 @@ final class LocalSidebarState {
 enum LocalSessionActions {
     /// Selects a session and shows it in the main window's detail.
     static func select(_ sessionId: LocalSessionID, store: LocalAgentStore, router: AppRouter) {
+        NewSessionCenter.shared.dismiss()
         store.selectedSessionId = sessionId
         router.selection = .workbench
     }
 
-    /// New Session (⌘N): starts in the folder of the selected (or most recent) session, or asks
-    /// for a folder when there is none yet.
+    /// New Session (⌘N): shows the New Session page, where the folder and options are chosen.
     static func newSession(store: LocalAgentStore, ui: LocalSidebarState, router: AppRouter) {
-        guard let folder = store.defaultFolder else {
-            ui.pickingFolder = true
-            return
-        }
-        start(in: folder, store: store, router: router)
+        _ = ui
+        start(in: nil, store: store, router: router)
     }
 
-    /// Starts a session in `folder`, remembers the folder under recents, and shows the session.
-    static func start(in folder: URL, store: LocalAgentStore, router: AppRouter) {
-        RecentFolders().remember(folder)
+    /// Shows the New Session page, switched to `folder` when one is given.
+    static func start(in folder: URL?, store: LocalAgentStore, router: AppRouter) {
         store.connect(launchDaemon: true)
         router.selection = .workbench
-        Task { await store.createSession(in: folder) }
+        NewSessionCenter.shared.present(folder: folder)
     }
 
     static func revealInFinder(_ path: String) {
@@ -82,7 +78,7 @@ struct LocalSessionsSidebarSections: View {
                 Label("New Session", systemImage: "square.and.pencil")
             }
             .buttonStyle(.plain)
-            .help(Text("Start a session in the current folder. Right-click to choose another folder."))
+            .help(Text("Describe a task and choose its folder, environment, model and permissions. Right-click to pick a folder first."))
             .contextMenu {
                 Button("New Session in Folder…") { ui.pickingFolder = true }
             }
@@ -388,7 +384,7 @@ struct SessionMenuItems: View {
         Divider()
         Button("Stop All Tasks of This Session") { store.stopAllTasks(of: session.id) }
             .disabled(runningTasks == 0)
-        Button("Archive") { store.archive(session.id) }
+        Button("Archive") { store.archiveSession(session.id) }
     }
 }
 

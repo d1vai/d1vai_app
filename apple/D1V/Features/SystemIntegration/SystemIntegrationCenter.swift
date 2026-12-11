@@ -151,6 +151,7 @@ final class SystemIntegrationCenter {
         guard let environment, let store else { return }
         // WorkbenchScenes hook: open the session in its own window here (`openWindow(value:)`)
         // once the per-session scene exists; until then it is selected in the main window.
+        NewSessionCenter.shared.dismiss()
         store.selectedSessionId = sessionId
         environment.router.open(.workbench)
         showMainWindow()
@@ -166,20 +167,13 @@ final class SystemIntegrationCenter {
         showMainWindow()
     }
 
-    /// Asks for a folder, then starts a session there.
-    func newSession() {
-        guard isEnabled else { return }
+    /// Shows the New Session page (⌘N), switched to `folder` when one is given.
+    func newSession(folder: URL? = nil) {
+        guard isEnabled, let environment else { return }
+        environment.localAgent.connect(launchDaemon: true)
+        NewSessionCenter.shared.present(folder: folder)
+        environment.router.open(.workbench)
         showMainWindow()
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = String(localized: "Start Session")
-        panel.message = String(localized: "Choose the folder the agent works in.")
-        panel.begin { [weak self] response in
-            guard response == .OK, let url = panel.url else { return }
-            Task { @MainActor in try? await self?.startSession(in: url, prompt: nil) }
-        }
     }
 
     enum StartError: Error { case unavailable, notConnected }
@@ -197,11 +191,11 @@ final class SystemIntegrationCenter {
         openSession(sessionId)
     }
 
-    /// A folder dropped on the Dock icon or opened with "Open With" starts a session there.
-    /// Other URLs are left to `AppEnvironment.handle(url:)`.
+    /// A folder dropped on the Dock icon or opened with "Open With" opens the New Session page
+    /// in that folder. Other URLs are left to `AppEnvironment.handle(url:)`.
     func open(url: URL) {
         guard isEnabled, url.isFileURL, (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return }
-        Task { try? await startSession(in: url, prompt: nil) }
+        newSession(folder: url)
     }
 
     func stopTask(_ taskId: LocalTaskID) {

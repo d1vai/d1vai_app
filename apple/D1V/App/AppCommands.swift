@@ -107,6 +107,11 @@ struct AppCommands: Commands {
                 }
                 .keyboardShortcut(".", modifiers: [.command, .shift])
                 .disabled(localSession == nil)
+                Divider()
+                // ⌘⇧P is Show All Projects; ⇧⇥ also cycles while typing in a composer.
+                Button("Cycle Permission Mode") { NewSessionCenter.shared.cyclePermission(store: environment.localAgent) }
+                    .keyboardShortcut("p", modifiers: [.command, .option])
+                    .disabled(!isSignedIn || selection != .workbench)
             }
         }
         #endif

@@ -17,7 +17,7 @@ public enum LocalWorkbench {
 @Observable
 public final class LocalAgentStore {
     public private(set) var connection: LocalConnectionState = .idle
-    public private(set) var directory = LocalSessionDirectory()
+    public internal(set) var directory = LocalSessionDirectory()
     public private(set) var transcripts: [LocalSessionID: LocalTranscript] = [:]
     public private(set) var board = LocalTaskBoard()
     /// Session shown in the workbench.
@@ -31,7 +31,7 @@ public final class LocalAgentStore {
     /// Last failed action, shown as a banner until dismissed.
     public var lastError: String?
 
-    @ObservationIgnored private let client: LocalClient
+    @ObservationIgnored let client: LocalClient
     @ObservationIgnored private let launchPolicy: LaunchPolicy?
     @ObservationIgnored private var consumer: Task<Void, Never>?
     @ObservationIgnored private var started = false
@@ -195,7 +195,7 @@ public final class LocalAgentStore {
         }
     }
 
-    private func report(_ error: Error) {
+    func report(_ error: Error) {
         if case LocalClientError.notConnected = error { return }
         if case LocalClientError.disconnected = error { return }
         lastError = LocalAgentStore.message(for: error)
@@ -270,7 +270,7 @@ public final class LocalAgentStore {
 
     /// Applies `change` locally, then sends `params`. On failure the change is undone, unless
     /// the daemon has sent a newer copy meanwhile.
-    private func update(_ sessionId: LocalSessionID, _ params: LocalSessionsUpdateParams, change: (inout LocalSessionInfo) -> Void) {
+    func update(_ sessionId: LocalSessionID, _ params: LocalSessionsUpdateParams, change: (inout LocalSessionInfo) -> Void) {
         guard let before = directory.patch(sessionId, change) else { return }
         let optimistic = directory[sessionId]
         Task { [client] in

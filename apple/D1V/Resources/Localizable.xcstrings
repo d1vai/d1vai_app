@@ -113,6 +113,38 @@
         }
       }
     },
+    "%@ is unavailable. Pick another model." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is unavailable. Pick another model."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 不可用，请换一个模型。"
+          }
+        }
+      }
+    },
+    "%@ is unavailable: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is unavailable: %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 不可用：%2$@"
+          }
+        }
+      }
+    },
     "%@ of %@ h" : {
       "localizations" : {
         "en" : {
@@ -189,6 +221,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ · 年付"
+          }
+        }
+      }
+    },
+    "%@: %lld keys added, %lld replaced, %lld kept." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$lld keys added, %3$lld replaced, %4$lld kept."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@：新增 %2$lld 个键，替换 %3$lld 个，保留 %4$lld 个。"
           }
         }
       }
@@ -873,6 +921,54 @@
         }
       }
     },
+    "A key that is already in .env keeps its value; an empty one is filled in and counts as replaced." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A key that is already in .env keeps its value; an empty one is filled in and counts as replaced."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ".env 中已有的键保留原值；值为空的键会被填入，并计为替换。"
+          }
+        }
+      }
+    },
+    "A key whose value is already the same is kept." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A key whose value is already the same is kept."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "值已相同的键会被保留。"
+          }
+        }
+      }
+    },
+    "A mode this app does not know." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A mode this app does not know."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 App 无法识别的模式。"
+          }
+        }
+      }
+    },
     "A password lets you sign in with your email on any device." : {
       "localizations" : {
         "en" : {
@@ -917,6 +1013,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这里将显示一个位于该会话目录的终端。"
+          }
+        }
+      }
+    },
+    "A worktree needs a git repository." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A worktree needs a git repository."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作树需要 git 仓库。"
           }
         }
       }
@@ -1033,6 +1145,22 @@
         }
       }
     },
+    "Accept Edits" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accept Edits"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接受编辑"
+          }
+        }
+      }
+    },
     "Account" : {
       "localizations" : {
         "en" : {
@@ -1113,6 +1241,22 @@
         }
       }
     },
+    "Add %@ to .env?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add %@ to .env?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将 %@ 写入 .env？"
+          }
+        }
+      }
+    },
     "Add API keys and settings your project reads at run time, or paste a .env file." : {
       "localizations" : {
         "en" : {
@@ -1125,6 +1269,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加项目运行时读取的 API 密钥和配置，也可以直接粘贴 .env 文件。"
+          }
+        }
+      }
+    },
+    "Add Attachment" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Attachment"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加附件"
           }
         }
       }
@@ -1337,6 +1497,22 @@
         }
       }
     },
+    "Added (%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added (%lld)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增（%lld）"
+          }
+        }
+      }
+    },
     "Address" : {
       "localizations" : {
         "en" : {
@@ -1477,6 +1653,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "全部任务"
+          }
+        }
+      }
+    },
+    "Allow Bypass Permissions?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Bypass Permissions?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许绕过权限？"
           }
         }
       }
@@ -1849,6 +2041,22 @@
         }
       }
     },
+    "Ask" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "询问"
+          }
+        }
+      }
+    },
     "Ask the Agent to Deploy" : {
       "localizations" : {
         "en" : {
@@ -1881,6 +2089,22 @@
         }
       }
     },
+    "Asks before editing files or running commands." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asks before editing files or running commands."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑文件或运行命令前先询问。"
+          }
+        }
+      }
+    },
     "Attach image" : {
       "localizations" : {
         "en" : {
@@ -1909,6 +2133,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已添加的图片"
+          }
+        }
+      }
+    },
+    "Attachments are not available yet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attachments are not available yet"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂不支持附件"
           }
         }
       }
@@ -2073,6 +2313,22 @@
         }
       }
     },
+    "Binding %@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Binding %@…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在绑定 %@…"
+          }
+        }
+      }
+    },
     "Branch" : {
       "localizations" : {
         "en" : {
@@ -2085,6 +2341,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "分支"
+          }
+        }
+      }
+    },
+    "Branch of the session's own worktree" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Branch of the session's own worktree"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话专属工作树的分支"
           }
         }
       }
@@ -2309,6 +2581,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "按项目"
+          }
+        }
+      }
+    },
+    "Bypass Permissions" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bypass Permissions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "绕过权限"
           }
         }
       }
@@ -2649,6 +2937,22 @@
         }
       }
     },
+    "Checkout API access and a starter pricing product" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checkout API access and a starter pricing product"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "结账 API 访问权限和一个入门定价产品"
+          }
+        }
+      }
+    },
     "Checkout opens in your browser. Credit you add never expires." : {
       "localizations" : {
         "en" : {
@@ -2697,6 +3001,38 @@
         }
       }
     },
+    "Choose" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择"
+          }
+        }
+      }
+    },
+    "Choose Environment" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Environment"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择环境"
+          }
+        }
+      }
+    },
     "Choose File…" : {
       "localizations" : {
         "en" : {
@@ -2709,6 +3045,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选取文件…"
+          }
+        }
+      }
+    },
+    "Choose Folder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Folder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择文件夹"
           }
         }
       }
@@ -2789,6 +3141,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选择这台 Mac 上的文件夹，或将文件夹拖到这里。"
+          }
+        }
+      }
+    },
+    "Choose the folder the agent works in" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the folder the agent works in"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择智能体工作的文件夹"
           }
         }
       }
@@ -3865,6 +4233,38 @@
         }
       }
     },
+    "Could not read the environment of %@: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not read the environment of %1$@: %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取 %1$@ 的环境：%2$@"
+          }
+        }
+      }
+    },
+    "Could not write .env: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not write .env: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法写入 .env：%@"
+          }
+        }
+      }
+    },
     "Couldn't Load" : {
       "localizations" : {
         "en" : {
@@ -4009,6 +4409,54 @@
         }
       }
     },
+    "Create Environment" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create Environment"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "创建环境"
+          }
+        }
+      }
+    },
+    "Create New Environment…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create New Environment…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建环境…"
+          }
+        }
+      }
+    },
+    "Create Project Environment" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create Project Environment"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "创建项目环境"
+          }
+        }
+      }
+    },
     "Create a key to use D1V from the CLI, scripts or other tools." : {
       "localizations" : {
         "en" : {
@@ -4085,6 +4533,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "发布时创建"
+          }
+        }
+      }
+    },
+    "Creating %@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creating %@…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在创建 %@…"
+          }
+        }
+      }
+    },
+    "Creating project environment" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creating project environment"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在创建项目环境"
+          }
+        }
+      }
+    },
+    "Creating the GitHub repository and provisioning the selected services. This can take a few minutes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creating the GitHub repository and provisioning the selected services. This can take a few minutes."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在创建 GitHub 仓库并开通所选服务，可能需要几分钟。"
           }
         }
       }
@@ -4233,6 +4729,22 @@
         }
       }
     },
+    "Custom" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义"
+          }
+        }
+      }
+    },
     "Custom Domains" : {
       "localizations" : {
         "en" : {
@@ -4265,6 +4777,22 @@
         }
       }
     },
+    "Cycle Permission Mode" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cycle Permission Mode"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换权限模式"
+          }
+        }
+      }
+    },
     "D1V Help & Docs" : {
       "localizations" : {
         "en" : {
@@ -4277,6 +4805,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "D1V 帮助与文档"
+          }
+        }
+      }
+    },
+    "D1V PAI" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D1V PAI"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D1V PAI"
           }
         }
       }
@@ -4425,6 +4969,22 @@
         }
       }
     },
+    "Dedicated Postgres database and connection credentials" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dedicated Postgres database and connection credentials"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "专属 Postgres 数据库及连接凭据"
+          }
+        }
+      }
+    },
     "Deep Thinking" : {
       "localizations" : {
         "en" : {
@@ -4441,6 +5001,22 @@
         }
       }
     },
+    "Default" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认"
+          }
+        }
+      }
+    },
     "Default Branch" : {
       "localizations" : {
         "en" : {
@@ -4453,6 +5029,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "默认分支"
+          }
+        }
+      }
+    },
+    "Default Model" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default Model"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认模型"
           }
         }
       }
@@ -4965,6 +5557,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "描述你想对 %@ 做的修改，智能体会改代码、提交并部署预览。"
+          }
+        }
+      }
+    },
+    "Describe a task and choose its folder, environment, model and permissions. Right-click to pick a folder first." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Describe a task and choose its folder, environment, model and permissions. Right-click to pick a folder first."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "描述任务，并选择文件夹、环境、模型和权限。右键可先选择文件夹。"
+          }
+        }
+      }
+    },
+    "Describe a task or ask a question" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Describe a task or ask a question"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "描述一个任务或提出问题"
+          }
+        }
+      }
+    },
+    "Describe a task to start." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Describe a task to start."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "描述一个任务即可开始。"
           }
         }
       }
@@ -5497,6 +6137,38 @@
         }
       }
     },
+    "Edits files and runs commands without asking." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edits files and runs commands without asking."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑文件和运行命令都不询问。"
+          }
+        }
+      }
+    },
+    "Edits files without asking; asks before running commands." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edits files without asking; asks before running commands."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑文件不询问；运行命令前询问。"
+          }
+        }
+      }
+    },
     "Edit…" : {
       "localizations" : {
         "en" : {
@@ -5509,6 +6181,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "编辑…"
+          }
+        }
+      }
+    },
+    "Effort" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effort"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "思考强度"
           }
         }
       }
@@ -5541,6 +6229,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "邮箱验证码"
+          }
+        }
+      }
+    },
+    "Email Login" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Email Login"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "邮箱登录"
           }
         }
       }
@@ -5689,6 +6393,22 @@
         }
       }
     },
+    "Environment Unknown" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Environment Unknown"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "环境未知"
+          }
+        }
+      }
+    },
     "Environment Variables" : {
       "localizations" : {
         "en" : {
@@ -5717,6 +6437,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "环境变量未能同步到托管平台，请稍后重试。"
+          }
+        }
+      }
+    },
+    "Environment…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Environment…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "环境…"
           }
         }
       }
@@ -5957,6 +6693,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "待上传文件"
+          }
+        }
+      }
+    },
+    "Fill in missing keys" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill in missing keys"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "补全缺少的键"
           }
         }
       }
@@ -6249,6 +7001,22 @@
         }
       }
     },
+    "Gives the session its own branch and working copy, so it does not touch your checkout." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gives the session its own branch and working copy, so it does not touch your checkout."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为会话创建独立的分支和工作副本，不会改动你当前的检出。"
+          }
+        }
+      }
+    },
     "Go" : {
       "localizations" : {
         "en" : {
@@ -6389,6 +7157,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "隐藏变量值"
+          }
+        }
+      }
+    },
+    "High" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高"
           }
         }
       }
@@ -6905,6 +7689,22 @@
         }
       }
     },
+    "Kept (%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kept (%lld)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留（%lld）"
+          }
+        }
+      }
+    },
     "Keys give full access to your account. Delete any key you no longer use." : {
       "localizations" : {
         "en" : {
@@ -7225,6 +8025,22 @@
         }
       }
     },
+    "Loading projects…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading projects…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在加载项目…"
+          }
+        }
+      }
+    },
     "Local Workbench" : {
       "localizations" : {
         "en" : {
@@ -7301,6 +8117,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "丢失"
+          }
+        }
+      }
+    },
+    "Low" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低"
           }
         }
       }
@@ -7401,6 +8233,38 @@
         }
       }
     },
+    "Medium" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medium"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中"
+          }
+        }
+      }
+    },
+    "Merge" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "合并"
+          }
+        }
+      }
+    },
     "Merge code" : {
       "localizations" : {
         "en" : {
@@ -7493,6 +8357,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "模型"
+          }
+        }
+      }
+    },
+    "Model and effort" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model and effort"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型与思考强度"
           }
         }
       }
@@ -8089,6 +8969,22 @@
         }
       }
     },
+    "No Environment" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Environment"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无环境"
+          }
+        }
+      }
+    },
     "No Environment Variables" : {
       "localizations" : {
         "en" : {
@@ -8425,6 +9321,22 @@
         }
       }
     },
+    "No cloud projects" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No cloud projects"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有云端项目"
+          }
+        }
+      }
+    },
     "No commits on this branch" : {
       "localizations" : {
         "en" : {
@@ -8585,6 +9497,38 @@
         }
       }
     },
+    "No projects yet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No projects yet"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有项目"
+          }
+        }
+      }
+    },
+    "No recent folders" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No recent folders"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有最近的文件夹"
+          }
+        }
+      }
+    },
     "No tables yet. Ask D1V in chat to create your data model." : {
       "localizations" : {
         "en" : {
@@ -8645,6 +9589,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "还没有交易"
+          }
+        }
+      }
+    },
+    "None" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无"
           }
         }
       }
@@ -8825,6 +9785,22 @@
         }
       }
     },
+    "OAuth client so app users can sign in with their d1v account" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OAuth client so app users can sign in with their d1v account"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OAuth 客户端，让应用用户可以用 d1v 账号登录"
+          }
+        }
+      }
+    },
     "OK" : {
       "localizations" : {
         "en" : {
@@ -8933,6 +9909,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仅首次发布时可用，适合演示或初始化数据。无法合并到已有的生产数据库。"
+          }
+        }
+      }
+    },
+    "Only available when the folder is a git repository." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only available when the folder is a git repository."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅当文件夹是 git 仓库时可用。"
           }
         }
       }
@@ -9097,6 +10089,22 @@
         }
       }
     },
+    "Open in Cloud" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in Cloud"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在云端打开"
+          }
+        }
+      }
+    },
     "Open in New Window" : {
       "localizations" : {
         "en" : {
@@ -9125,6 +10133,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在终端中打开"
+          }
+        }
+      }
+    },
+    "Open in the cloud project's chat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in the cloud project's chat"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在云端项目的对话中打开"
           }
         }
       }
@@ -9173,6 +10197,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开这个会话"
+          }
+        }
+      }
+    },
+    "OpenAI-compatible models and a project-scoped API key" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAI-compatible models and a project-scoped API key"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "兼容 OpenAI 的模型和项目专属 API 密钥"
           }
         }
       }
@@ -9669,6 +10709,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "永久删除你的账号、项目和数据。"
+          }
+        }
+      }
+    },
+    "Permission Mode" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permission Mode"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "权限模式"
           }
         }
       }
@@ -10345,6 +11401,22 @@
         }
       }
     },
+    "Project %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Project %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "项目 %@"
+          }
+        }
+      }
+    },
     "Project Actions" : {
       "localizations" : {
         "en" : {
@@ -10377,6 +11449,22 @@
         }
       }
     },
+    "Project Environment" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Project Environment"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "项目环境"
+          }
+        }
+      }
+    },
     "Project ID" : {
       "localizations" : {
         "en" : {
@@ -10405,6 +11493,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "项目数已达上限"
+          }
+        }
+      }
+    },
+    "Project Name" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Project Name"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "项目名称"
           }
         }
       }
@@ -10469,6 +11573,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "项目名称"
+          }
+        }
+      }
+    },
+    "Project storage credentials and public file URLs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Project storage credentials and public file URLs"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "项目存储凭据和公开文件 URL"
           }
         }
       }
@@ -10713,6 +11833,22 @@
         }
       }
     },
+    "Reads and searches; never edits files or runs commands that change things." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads and searches; never edits files or runs commands that change things."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只读取和搜索；从不编辑文件或运行会改动内容的命令。"
+          }
+        }
+      }
+    },
     "Ready" : {
       "localizations" : {
         "en" : {
@@ -10757,6 +11893,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最近的文件"
+          }
+        }
+      }
+    },
+    "Recent Folders" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent Folders"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近的文件夹"
           }
         }
       }
@@ -11209,6 +12361,22 @@
         }
       }
     },
+    "Replace cloud keys" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace cloud keys"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换云端提供的键"
+          }
+        }
+      }
+    },
     "Replace existing values" : {
       "localizations" : {
         "en" : {
@@ -11221,6 +12389,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "覆盖已有的值"
+          }
+        }
+      }
+    },
+    "Replaced (%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replaced (%lld)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换（%lld）"
           }
         }
       }
@@ -11269,6 +12453,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重新发送"
+          }
+        }
+      }
+    },
+    "Resend API key for email sign-in and transactional email" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resend API key for email sign-in and transactional email"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于邮箱登录和事务邮件的 Resend API 密钥"
           }
         }
       }
@@ -12265,6 +13465,22 @@
         }
       }
     },
+    "Services" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Services"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务"
+          }
+        }
+      }
+    },
     "Session" : {
       "localizations" : {
         "en" : {
@@ -12505,6 +13721,22 @@
         }
       }
     },
+    "Set up a project with the services and credentials it needs. Its variables are written to this folder's .env." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up a project with the services and credentials it needs. Its variables are written to this folder's .env."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "创建一个包含所需服务和凭据的项目，其变量会写入此文件夹的 .env。"
+          }
+        }
+      }
+    },
     "Setting Up" : {
       "localizations" : {
         "en" : {
@@ -12725,6 +13957,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "命令"
+          }
+        }
+      }
+    },
+    "Show .env in Finder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show .env in Finder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在访达中显示 .env"
           }
         }
       }
@@ -13049,6 +14297,22 @@
         }
       }
     },
+    "Sign in with d1v" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in with d1v"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 d1v 登录"
+          }
+        }
+      }
+    },
     "Sign out of D1V?" : {
       "localizations" : {
         "en" : {
@@ -13353,22 +14617,6 @@
         }
       }
     },
-    "Start a session in the current folder. Right-click to choose another folder." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Start a session in the current folder. Right-click to choose another folder."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在当前文件夹中开始会话。右键点按可选择其他文件夹。"
-          }
-        }
-      }
-    },
     "Started by %@ · %@" : {
       "localizations" : {
         "en" : {
@@ -13397,6 +14645,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在启动"
+          }
+        }
+      }
+    },
+    "Starting the session…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting the session…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在启动会话…"
           }
         }
       }
@@ -14121,6 +15385,22 @@
         }
       }
     },
+    "Task" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Task"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任务"
+          }
+        }
+      }
+    },
     "Task actions" : {
       "localizations" : {
         "en" : {
@@ -14297,6 +15577,22 @@
         }
       }
     },
+    "The D1V project environment this folder's .env is bound to" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The D1V project environment this folder's .env is bound to"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文件夹的 .env 所绑定的 D1V 项目环境"
+          }
+        }
+      }
+    },
     "The DNS records aren't visible yet. Check them at your domain provider and try again in a few minutes." : {
       "localizations" : {
         "en" : {
@@ -14357,6 +15653,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "智能体因出错而停止。"
+          }
+        }
+      }
+    },
+    "The agent will edit files, run commands and use tools without asking you first, with your user's access to this Mac. Only use it in folders you trust. You won't be asked again, and new sessions will start in this mode until you pick another." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agent will edit files, run commands and use tools without asking you first, with your user's access to this Mac. Only use it in folders you trust. You won't be asked again, and new sessions will start in this mode until you pick another."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体将以你在这台 Mac 上的用户权限编辑文件、运行命令和使用工具，事先不再询问。请只在你信任的文件夹中使用。之后不会再次询问，新会话也会默认使用此模式，直到你选择其他模式。"
           }
         }
       }
@@ -14793,6 +16105,38 @@
         }
       }
     },
+    "The session's worktree was kept because %@. Commit or remove it when you are done." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The session's worktree was kept because %@. Commit or remove it when you are done."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话的工作树已保留，原因：%@。完成后请提交或删除它。"
+          }
+        }
+      }
+    },
+    "The session's worktree was kept. Commit or remove it when you are done." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The session's worktree was kept. Commit or remove it when you are done."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话的工作树已保留。完成后请提交或删除它。"
+          }
+        }
+      }
+    },
     "The shell exited with code %lld." : {
       "localizations" : {
         "en" : {
@@ -14889,6 +16233,22 @@
         }
       }
     },
+    "The text opens in the chat of %@, ready to send." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The text opens in the chat of %@, ready to send."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字将在 %@ 的对话中打开，可直接发送。"
+          }
+        }
+      }
+    },
     "The value for “%@” doesn't fit its type (%@)." : {
       "localizations" : {
         "en" : {
@@ -14933,6 +16293,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这个 App Store 订阅已关联到另一个 D1V 账号。"
+          }
+        }
+      }
+    },
+    "This Mac" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac"
           }
         }
       }
@@ -15065,6 +16441,22 @@
         }
       }
     },
+    "This folder already has a .env file with %lld keys. Choose how the environment's keys go in." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This folder already has a .env file with %lld keys. Choose how the environment's keys go in."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文件夹已有包含 %lld 个键的 .env 文件。请选择环境中的键如何写入。"
+          }
+        }
+      }
+    },
     "This folder has more than 10,000 files. Remove generated files and try again." : {
       "localizations" : {
         "en" : {
@@ -15077,6 +16469,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此文件夹包含超过 10,000 个文件。请移除生成的文件后重试。"
+          }
+        }
+      }
+    },
+    "This folder has no D1V environment. Choose or create an environment, or pick a provider profile in the model menu." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This folder has no D1V environment. Choose or create an environment, or pick a provider profile in the model menu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文件夹没有 D1V 环境。请选择或创建一个环境，或在模型菜单中选择一个服务商配置。"
           }
         }
       }
@@ -15317,6 +16725,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "当前版本的 d1v CLI 无法报告工作区状态。请在终端中运行“d1v upgrade”进行更新。"
+          }
+        }
+      }
+    },
+    "This version of the local agent cannot read environments." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This version of the local agent cannot read environments."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此版本的本地智能体无法读取环境。"
+          }
+        }
+      }
+    },
+    "This version of the local agent cannot write .env files. Update d1v and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This version of the local agent cannot write .env files. Update d1v and try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此版本的本地智能体无法写入 .env 文件。请更新 d1v 后重试。"
           }
         }
       }
@@ -15765,6 +17205,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "输入 %@ 以确认。"
+          }
+        }
+      }
+    },
+    "Unavailable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unavailable"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不可用"
           }
         }
       }
@@ -16825,6 +18281,38 @@
         }
       }
     },
+    "Where" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行位置"
+          }
+        }
+      }
+    },
+    "Where the session runs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where the session runs"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话运行的位置"
+          }
+        }
+      }
+    },
     "Where things stand" : {
       "localizations" : {
         "en" : {
@@ -16933,6 +18421,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "工作区存储"
+          }
+        }
+      }
+    },
+    "Worktree" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worktree"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作树"
+          }
+        }
+      }
+    },
+    "Worktree Kept" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worktree Kept"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作树已保留"
+          }
+        }
+      }
+    },
+    "Worktree branch" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worktree branch"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作树分支"
+          }
+        }
+      }
+    },
+    "Write .env" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write .env"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写入 .env"
+          }
+        }
+      }
+    },
+    "Writing .env…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writing .env…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在写入 .env…"
           }
         }
       }

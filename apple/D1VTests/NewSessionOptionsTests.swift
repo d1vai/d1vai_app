@@ -1,0 +1,429 @@
+#if os(macOS)
+import XCTest
+@testable import D1V
+
+/// The pure rules of the New Session page and the session option menus, and the wire shapes of
+/// `models.list`, `env.status`, `env.merge` and the new session fields (old and new daemons).
+final class NewSessionOptionsTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var suiteName = ""
+
+    override func setUp() {
+        suiteName = "NewSessionOptionsTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
+        try JSONDecoder().decode(T.self, from: Data(json.utf8))
+    }
+
+    private func encode<T: Encodable>(_ value: T) throws -> [String: Any] {
+        try JSONSerialization.jsonObject(with: LocalFrameEncoder.makeEncoder().encode(value)) as? [String: Any] ?? [:]
+    }
+
+    // MARK: Permission modes
+
+    func testBypassIsConfirmedOnceThenBecomesTheDefault() {
+        let memory = PermissionPresetMemory(defaults: defaults)
+        XCTAssertFalse(memory.bypassAccepted)
+        XCTAssertEqual(memory.defaultPreset, .ask)
+
+        XCTAssertEqual(memory.choose(.fullAccess, forNewSession: true), .confirmBypass)
+        XCTAssertEqual(memory.defaultPreset, .ask, "an unconfirmed pick changes nothing")
+        XCTAssertEqual(memory.choose(.fullAccess, forNewSession: false), .confirmBypass, "a session's composer asks too")
+
+        memory.confirmBypass()
+        XCTAssertTrue(memory.bypassAccepted)
+        XCTAssertEqual(defaults.bool(forKey: "localWorkbench.bypassPermissionsAccepted"), true)
+        XCTAssertEqual(memory.defaultPreset, .fullAccess, "new sessions start in Bypass from then on")
+        XCTAssertEqual(memory.choose(.fullAccess, forNewSession: false), .apply(.fullAccess), "never asked again")
+
+        XCTAssertEqual(memory.choose(.acceptEdits, forNewSession: true), .apply(.acceptEdits))
+        XCTAssertEqual(memory.defaultPreset, .acceptEdits, "the last explicit pick for a new session is the default")
+        XCTAssertEqual(memory.choose(.readOnly, forNewSession: false), .apply(.readOnly))
+        XCTAssertEqual(memory.defaultPreset, .acceptEdits, "a running session's pick is not")
+        XCTAssertEqual(memory.choose(.fullAccess, forNewSession: true), .apply(.fullAccess))
+        XCTAssertEqual(memory.defaultPreset, .fullAccess)
+    }
+
+    func testStoredBypassWithoutAcceptanceFallsBackToAsk() {
+        defaults.set("full_access", forKey: PermissionPresetMemory.defaultPresetKey)
+        XCTAssertEqual(PermissionPresetMemory(defaults: defaults).defaultPreset, .ask)
+        defaults.set("bogus", forKey: PermissionPresetMemory.defaultPresetKey)
+        XCTAssertEqual(PermissionPresetMemory(defaults: defaults).defaultPreset, .ask)
+    }
+
+    func testCycleSkipsBypassUntilAccepted() {
+        XCTAssertEqual(LocalPermissionPreset.offered, [.readOnly, .ask, .acceptEdits, .fullAccess])
+        XCTAssertEqual(LocalPermissionPreset.ask.next(bypassAllowed: false), .acceptEdits)
+        XCTAssertEqual(LocalPermissionPreset.acceptEdits.next(bypassAllowed: false), .readOnly)
+        XCTAssertEqual(LocalPermissionPreset.acceptEdits.next(bypassAllowed: true), .fullAccess)
+        XCTAssertEqual(LocalPermissionPreset.fullAccess.next(bypassAllowed: true), .readOnly)
+        XCTAssertEqual(LocalPermissionPreset.readOnly.next(bypassAllowed: true), .ask)
+        XCTAssertEqual(LocalPermissionPreset.fullAccess.next(bypassAllowed: false), .ask, "not in the cycle: back to Ask")
+        XCTAssertEqual(LocalPermissionPreset.unknown.next(bypassAllowed: true), .ask)
+    }
+
+    // MARK: Model choice
+
+    private let catalog = LocalModelsListResult(providers: [
+        LocalModelProvider(id: nil, name: "D1V PAI", kind: .pai, models: [
+            LocalModelInfo(id: "kimi-k2.6", supportsEffort: true), LocalModelInfo(id: "d1v-coder"),
+        ]),
+        LocalModelProvider(id: "openrouter", name: "OpenRouter", models: [
+            LocalModelInfo(id: "gpt-5.1", supportsEffort: true), LocalModelInfo(id: "qwen3-coder"),
+        ]),
+        LocalModelProvider(id: "anthropic", name: "Anthropic", available: false, reason: "no key", models: [
+            LocalModelInfo(id: "sonnet", supportsEffort: true),
+        ]),
+    ], default: LocalModelDefault(provider: nil, model: "kimi-k2.6"))
+
+    func testInitialChoiceIsTheDaemonDefaultWithMediumEffort() {
+        let memory = ModelChoiceMemory(defaults: defaults)
+        XCTAssertEqual(memory.initialChoice(in: catalog), LocalModelChoice(provider: nil, model: "kimi-k2.6", effort: .medium))
+    }
+
+    func testRemembersTheLastChoicePerProvider() {
+        let memory = ModelChoiceMemory(defaults: defaults)
+        memory.remember(LocalModelChoice(provider: nil, model: "kimi-k2.6", effort: .high))
+        memory.remember(LocalModelChoice(provider: "openrouter", model: "qwen3-coder"))
+        XCTAssertEqual(memory.lastProvider, "openrouter")
+        XCTAssertEqual(memory.initialChoice(in: catalog), LocalModelChoice(provider: "openrouter", model: "qwen3-coder", effort: nil))
+
+        // Back on PAI, its own last model and effort come back.
+        let pai = catalog.providers[0]
+        XCTAssertEqual(memory.choice(in: pai, catalog: catalog), LocalModelChoice(provider: nil, model: "kimi-k2.6", effort: .high))
+        // Picking a model keeps the current effort when it has one, drops it when it has none.
+        XCTAssertEqual(memory.pick(pai.models[0], of: pai, current: .low), LocalModelChoice(provider: nil, model: "kimi-k2.6", effort: .low))
+        XCTAssertEqual(memory.pick(pai.models[1], of: pai, current: .low), LocalModelChoice(provider: nil, model: "d1v-coder", effort: nil))
+        let router = catalog.providers[1]
+        XCTAssertEqual(memory.pick(router.models[0], of: router, current: nil).effort, .medium)
+    }
+
+    func testUnavailableOrVanishedMemoryFallsBack() {
+        let memory = ModelChoiceMemory(defaults: defaults)
+        memory.remember(LocalModelChoice(provider: "anthropic", model: "sonnet", effort: .low))
+        XCTAssertEqual(memory.initialChoice(in: catalog)?.model, "kimi-k2.6", "an unavailable provider is not restored")
+        memory.remember(LocalModelChoice(provider: "openrouter", model: "gone"))
+        XCTAssertEqual(memory.initialChoice(in: catalog), LocalModelChoice(provider: "openrouter", model: "gpt-5.1", effort: .medium),
+                       "a model no longer listed falls back to the provider's first")
+
+        // Nothing usable at all: the default is kept so the page can say why.
+        let dead = LocalModelsListResult(providers: [LocalModelProvider(id: nil, name: "D1V PAI", kind: .pai, available: false, models: [])],
+                                         default: LocalModelDefault(provider: nil, model: "kimi-k2.6"))
+        XCTAssertEqual(ModelChoiceMemory(defaults: UserDefaults(suiteName: suiteName + ".2")!).initialChoice(in: dead),
+                       LocalModelChoice(provider: nil, model: "kimi-k2.6"))
+        UserDefaults().removePersistentDomain(forName: suiteName + ".2")
+    }
+
+    // MARK: Folders
+
+    private func session(_ id: String, folder: String, updated: LocalMillis, branch: String? = "main") -> LocalSessionInfo {
+        LocalSessionInfo(id: id, title: id, cwd: folder, state: .idle, model: "m", color: 0, lastSeq: 0, createdAt: 0, updatedAt: updated,
+                         projectRoot: folder, branch: branch)
+    }
+
+    func testRecentFoldersAreNewestFirstWithoutDuplicates() {
+        let sessions = [session("a", folder: "/code/old", updated: 1), session("b", folder: "/code/new", updated: 9),
+                        session("c", folder: "/code/shop", updated: 5)]
+        let recents = NewSessionFolders.recents(stored: ["/code/shop/", "/code/gone", "/code/docs"], sessions: sessions, limit: 4) {
+            $0 != "/code/gone"
+        }
+        XCTAssertEqual(recents, ["/code/shop", "/code/docs", "/code/new", "/code/old"])
+    }
+
+    func testInitialFolder() {
+        let sessions = [session("a", folder: "/a", updated: 1), session("b", folder: "/b", updated: 9)]
+        XCTAssertEqual(NewSessionFolders.initial(requested: "/r/", lastUsed: "/l", selectedSession: sessions[0], sessions: sessions), "/r")
+        XCTAssertEqual(NewSessionFolders.initial(requested: nil, lastUsed: "/l", selectedSession: sessions[0], sessions: sessions), "/l")
+        XCTAssertEqual(NewSessionFolders.initial(requested: nil, lastUsed: nil, selectedSession: sessions[0], sessions: sessions), "/a")
+        XCTAssertEqual(NewSessionFolders.initial(requested: nil, lastUsed: nil, selectedSession: nil, sessions: sessions), "/b")
+        XCTAssertNil(NewSessionFolders.initial(requested: nil, lastUsed: nil, selectedSession: nil, sessions: []))
+    }
+
+    func testGitRepositoryDetection() {
+        let files: Set<String> = ["/code/shop/.git"]
+        XCTAssertTrue(NewSessionFolders.isGitRepository("/code/shop", fileExists: files.contains))
+        XCTAssertTrue(NewSessionFolders.isGitRepository("/code/shop/packages/web", fileExists: files.contains), "inside a repository")
+        XCTAssertFalse(NewSessionFolders.isGitRepository("/code/notes", fileExists: files.contains))
+        XCTAssertTrue(NewSessionFolders.isGitRepository("/code/notes", sessions: [session("a", folder: "/code/notes", updated: 0)],
+                                                        fileExists: { _ in false }), "a session there reports a branch")
+        XCTAssertFalse(NewSessionFolders.isGitRepository("/code/notes", sessions: [session("a", folder: "/code/notes", updated: 0, branch: nil)],
+                                                         fileExists: { _ in false }))
+    }
+
+    // MARK: Send
+
+    private let pai = LocalModelProvider(id: nil, name: "D1V PAI", kind: .pai, models: [LocalModelInfo(id: "kimi")])
+
+    func testWhySendIsDisabled() {
+        var state = NewSessionDraftState(isConnected: true, folder: "/code/shop", text: "Fix it",
+                                         env: LocalEnvStatus(envFile: true, projectId: "p1", hasPaiKey: true), provider: pai)
+        XCTAssertNil(state.blocker)
+
+        state.text = "  \n"
+        XCTAssertEqual(state.blocker, .emptyText)
+        state.text = "Fix it"
+        state.worktree = true
+        XCTAssertEqual(state.blocker, .worktreeNeedsGit)
+        state.isGitRepository = true
+        XCTAssertNil(state.blocker)
+
+        state.env = LocalEnvStatus(envFile: false)
+        XCTAssertEqual(state.blocker, .noEnvironment, "no environment and no profile")
+        state.provider = LocalModelProvider(id: "openrouter", name: "OpenRouter", models: [LocalModelInfo(id: "x")])
+        XCTAssertNil(state.blocker, "a provider profile needs no environment")
+        state.provider = LocalModelProvider(id: "anthropic", name: "Anthropic", available: false, reason: "no key")
+        XCTAssertEqual(state.blocker, .providerUnavailable(name: "Anthropic", reason: "no key"))
+
+        // An older daemon: no model list, environment unknown.
+        state.provider = nil
+        state.env = nil
+        XCTAssertNil(state.blocker)
+        state.env = LocalEnvStatus(envFile: true, hasPaiKey: false)
+        XCTAssertEqual(state.blocker, .noEnvironment)
+
+        state.folder = nil
+        XCTAssertEqual(state.blocker, .noFolder)
+        state.isConnected = false
+        XCTAssertEqual(state.blocker, .notConnected)
+        state.isSending = true
+        XCTAssertEqual(state.blocker, .sending)
+        XCTAssertFalse(NewSessionBlocker.noEnvironment.message.isEmpty)
+    }
+
+    // MARK: Environment
+
+    func testMergePreviewListsKeyNames() {
+        let existing = ["PUBLIC_URL", "D1V_PAI_API_KEY", "DATABASE_URL"]
+        let incoming = ["D1V_PROJECT_ID", "D1V_PAI_API_KEY", "DATABASE_URL", "D1V_PROJECT_ID"]
+        XCTAssertEqual(EnvMergePreview.make(existing: existing, incoming: incoming, mode: .fill),
+                       EnvMergePreview(added: ["D1V_PROJECT_ID"], replaced: [], kept: existing))
+        XCTAssertEqual(EnvMergePreview.make(existing: existing, incoming: incoming, mode: .replace),
+                       EnvMergePreview(added: ["D1V_PROJECT_ID"], replaced: ["D1V_PAI_API_KEY", "DATABASE_URL"], kept: ["PUBLIC_URL"]))
+        XCTAssertEqual(EnvMergePreview.make(existing: [], incoming: ["A"], mode: .fill), EnvMergePreview(added: ["A"]))
+    }
+
+    func testCloudVariablesCarryTheProjectIdAndNeverPrintValues() {
+        let variables = CloudEnvironmentVariables.variables(fromExport: "# dev\nD1V_PAI_API_KEY=sk-secret\nexport DATABASE_URL=\"postgres://x\"\nD1V_PAI_API_KEY=sk-newer\n",
+                                                            projectId: "p1")
+        XCTAssertEqual(variables.map(\.key), ["D1V_PAI_API_KEY", "DATABASE_URL", "D1V_PROJECT_ID"])
+        XCTAssertEqual(variables[0].value, "sk-newer")
+        XCTAssertEqual(variables[2].value, "p1")
+        let already = CloudEnvironmentVariables.variables([LocalEnvMergeVariable(key: "D1V_PROJECT_ID", value: "p0")], projectId: "p1")
+        XCTAssertEqual(already, [LocalEnvMergeVariable(key: "D1V_PROJECT_ID", value: "p0")], "the export's own id wins")
+
+        let printed = "\(variables[0]) \(String(describing: variables)) \(String(reflecting: variables[0]))"
+        XCTAssertFalse(printed.contains("sk-newer"))
+        XCTAssertTrue(printed.contains("D1V_PAI_API_KEY"))
+    }
+
+    func testDevEnvironmentServicesMatchTheDashboard() throws {
+        XCTAssertEqual(DevEnvironmentService.allCases.map(\.rawValue), ["newapi", "storage", "pay", "database", "resend", "d1v_login"])
+        XCTAssertEqual(DevEnvironmentService.defaultSelection, Set(DevEnvironmentService.allCases), "all on, as on the dashboard")
+        XCTAssertFalse(DevEnvironmentService.isValid([.d1vLogin]), "Sign in with d1v alone is not enough")
+        XCTAssertTrue(DevEnvironmentService.isValid([.storage, .d1vLogin]))
+        XCTAssertFalse(DevEnvironmentService.canDeselect(.storage, in: [.storage, .d1vLogin]), "the last core service stays on")
+        XCTAssertTrue(DevEnvironmentService.canDeselect(.d1vLogin, in: [.storage, .d1vLogin]))
+
+        let body = try encode(DevEnvironmentRequest(projectName: "  Shop env ", services: [.pai, .database]))
+        XCTAssertEqual(body["project_name"] as? String, "Shop env")
+        XCTAssertEqual(body["project_kind"] as? String, "dev_environment")
+        XCTAssertEqual(body["template_repo"] as? String, "d1v-community/empty-only-env-template")
+        XCTAssertEqual(body["wait_for_integrations"] as? Bool, true)
+        XCTAssertEqual(body["auto_deploy_on_execute"] as? Bool, false)
+        XCTAssertEqual(body["enable_newapi"] as? Bool, true)
+        XCTAssertEqual(body["enable_database"] as? Bool, true)
+        XCTAssertEqual(body["enable_pay"] as? Bool, false)
+        XCTAssertEqual(body["enable_d1v_login"] as? Bool, false)
+        XCTAssertNil(body["organization_id"])
+
+        let result = try decode(DevEnvironmentResult.self, #"{"project":{"id":"p9","project_name":"Shop env"},"environment_variables":[{"key":"A","value":"1","integration":"newapi"}]}"#)
+        XCTAssertEqual(result.project.id, "p9")
+        XCTAssertEqual(result.environmentVariables.map(\.key), ["A"])
+        XCTAssertTrue(try decode(DevEnvironmentResult.self, #"{"project":{"id":"p9","project_name":"x"}}"#).environmentVariables.isEmpty)
+    }
+
+    // MARK: Wire shapes
+
+    func testSessionInfoFromOlderAndNewerDaemons() throws {
+        let old = #"{"id":"s1","title":"T","cwd":"/x","state":"idle","preset":"ask","engine":"native","model":"m","color":4,"last_seq":0,"created_at":1,"updated_at":2}"#
+        let info = try decode(LocalSessionInfo.self, old)
+        XCTAssertNil(info.effort)
+        XCTAssertFalse(info.worktree)
+
+        let new = #"{"id":"s1","title":"T","cwd":"/x/.d1v/worktrees/s1","state":"idle","preset":"full_access","engine":"native","model":"kimi","color":4,"last_seq":0,"created_at":1,"updated_at":2,"effort":"high","worktree":true}"#
+        let newer = try decode(LocalSessionInfo.self, new)
+        XCTAssertEqual(newer.effort, .high)
+        XCTAssertTrue(newer.worktree)
+        XCTAssertEqual(newer.preset, .fullAccess)
+        XCTAssertEqual(try decode(LocalSessionInfo.self, new.replacingOccurrences(of: #""high""#, with: "null")).effort, nil)
+        XCTAssertEqual(try decode(LocalSessionInfo.self, new.replacingOccurrences(of: #""high""#, with: #""max""#)).effort, .unknown)
+    }
+
+    func testCreateAndUpdateParamsLeaveNewFieldsOutUnlessSet() throws {
+        let plain = try encode(LocalSessionsCreateParams(cwd: "/x"))
+        XCTAssertNil(plain["effort"])
+        XCTAssertNil(plain["worktree"], "an older daemon reads the same request as before")
+        let full = try encode(LocalSessionsCreateParams(cwd: "/x", preset: .fullAccess, provider: "openrouter", model: "gpt", effort: .low, worktree: true))
+        XCTAssertEqual(full["effort"] as? String, "low")
+        XCTAssertEqual(full["worktree"] as? Bool, true)
+        XCTAssertEqual(full["preset"] as? String, "full_access")
+
+        let update = try encode(LocalSessionsUpdateParams(sessionId: "s1", provider: "", model: "kimi", effort: .high))
+        XCTAssertEqual(update["provider"] as? String, "", "an empty provider switches back to PAI")
+        XCTAssertEqual(update["effort"] as? String, "high")
+        XCTAssertNil(try encode(LocalSessionsUpdateParams(sessionId: "s1", preset: .ask))["effort"])
+    }
+
+    func testModelsListShapes() throws {
+        let json = #"""
+        {"providers":[
+          {"id":null,"name":"D1V PAI","kind":"pai","available":false,"reason":"no .env","protocol":"chat","models":[{"id":"kimi-k2.6","name":null,"supports_effort":true}]},
+          {"id":"or","name":"OpenRouter","kind":"profile","available":true,"reason":null,"protocol":"responses","models":[{"id":"gpt"}]},
+          {"id":"x","name":"X","kind":"future","protocol":"grpc"}
+        ],"default":{"provider":"or","model":"gpt"}}
+        """#
+        let result = try decode(LocalModelsListResult.self, json)
+        XCTAssertEqual(result.providers.count, 3)
+        XCTAssertTrue(result.providers[0].isPAI)
+        XCTAssertEqual(result.providers[0].kind, .pai)
+        XCTAssertFalse(result.providers[0].available)
+        XCTAssertEqual(result.providers[0].reason, "no .env")
+        XCTAssertEqual(result.providers[0].models[0].displayName, "kimi-k2.6")
+        XCTAssertTrue(result.providers[0].models[0].supportsEffort)
+        XCTAssertFalse(result.providers[1].models[0].supportsEffort, "supports_effort defaults to false")
+        XCTAssertEqual(result.providers[1].protocol, .responses)
+        XCTAssertEqual(result.providers[2].kind, .unknown)
+        XCTAssertEqual(result.providers[2].protocol, .unknown)
+        XCTAssertTrue(result.providers[2].available && result.providers[2].models.isEmpty)
+        XCTAssertEqual(result.default, LocalModelDefault(provider: "or", model: "gpt"))
+        XCTAssertEqual(result.provider("or")?.name, "OpenRouter")
+        XCTAssertNil(try decode(LocalModelsListResult.self, "{}").default)
+
+        let params = try encode(LocalModelsListParams(cwd: "/code"))
+        XCTAssertEqual(params["cwd"] as? String, "/code")
+    }
+
+    func testEnvShapes() throws {
+        let status = try decode(LocalEnvStatus.self, #"{"env_file":true,"project_id":"p1","has_pai_key":true,"keys":["A","B"]}"#)
+        XCTAssertEqual(status, LocalEnvStatus(envFile: true, projectId: "p1", hasPaiKey: true, keys: ["A", "B"]))
+        XCTAssertTrue(status.isBound)
+        let empty = try decode(LocalEnvStatus.self, #"{"env_file":false}"#)
+        XCTAssertFalse(empty.isBound || empty.hasPaiKey)
+        XCTAssertTrue(empty.keys.isEmpty)
+
+        let merge = try encode(LocalEnvMergeParams(cwd: "/x", variables: [LocalEnvMergeVariable(key: "K", value: "v")], mode: .replace))
+        XCTAssertEqual(merge["mode"] as? String, "replace")
+        XCTAssertEqual((merge["variables"] as? [[String: String]])?.first, ["key": "K", "value": "v"])
+        XCTAssertEqual(try decode(LocalEnvMergeResult.self, #"{"added":["K"],"replaced":[],"kept":["A"]}"#),
+                       LocalEnvMergeResult(added: ["K"], replaced: [], kept: ["A"]))
+        XCTAssertEqual(try decode(LocalEnvMergeResult.self, #"{"added":["K"]}"#), LocalEnvMergeResult(added: ["K"]))
+    }
+
+    func testArchiveResultShapes() throws {
+        XCTAssertEqual(try LocalResult<LocalArchiveResult>.decode(Data(#"{"jsonrpc":"2.0","id":1,"result":{"id":"s1","worktree_kept":true,"path":"/w","reason":"it has uncommitted changes"}}"#.utf8)),
+                       LocalArchiveResult(worktreeKept: true, path: "/w", reason: "it has uncommitted changes"))
+        let session = #"{"id":"s1","title":"T","cwd":"/x","state":"archived","preset":"ask","engine":"native","model":"m","color":4,"last_seq":0,"created_at":1,"updated_at":2}"#
+        XCTAssertEqual(try LocalResult<LocalArchiveResult>.decode(Data(#"{"jsonrpc":"2.0","id":1,"result":\#(session)}"#.utf8)),
+                       LocalArchiveResult(), "an older daemon returns the session")
+        XCTAssertEqual(try decode(LocalArchiveResult.self, "[]"), LocalArchiveResult())
+    }
+
+    func testMethodNotFoundIsRecognised() {
+        XCTAssertTrue(LocalClientError.rpc(LocalRPCError(code: .methodNotFound, message: "models.list")).isMethodNotFound)
+        XCTAssertFalse(LocalClientError.rpc(LocalRPCError(code: .invalidParams, message: "")).isMethodNotFound)
+        XCTAssertFalse(LocalClientError.timedOut(method: "x").isMethodNotFound)
+    }
+}
+
+/// The new methods against the scripted demo daemon.
+@MainActor
+final class NewSessionDemoDaemonTests: XCTestCase {
+    private func makeStore() async -> LocalAgentStore {
+        let daemon = DemoLocalDaemon(stepDelay: 0.01, tickInterval: nil)
+        let store = LocalAgentStore.scripted { daemon.connect() }
+        store.connect(launchDaemon: false)
+        await eventually("not connected") { store.connection.isConnected && store.sessions.count == 5 }
+        return store
+    }
+
+    func testEnvironmentAndModelsPerFolder() async throws {
+        let store = await makeStore()
+        let shop = try await store.envStatus(cwd: "/Users/avery/code/bloom-shop")
+        XCTAssertTrue(shop.isBound && shop.hasPaiKey)
+        XCTAssertEqual(shop.projectId, "demo-1")
+        let docs = try await store.envStatus(cwd: "/Users/avery/code/bloom-docs")
+        XCTAssertTrue(docs.envFile)
+        XCTAssertFalse(docs.isBound || docs.hasPaiKey)
+        let elsewhere = try await store.envStatus(cwd: "/tmp/elsewhere")
+        XCTAssertFalse(elsewhere.envFile)
+
+        let shopModels = try await store.listModels(cwd: "/Users/avery/code/bloom-shop")
+        XCTAssertEqual(shopModels.providers.count, 3)
+        XCTAssertEqual(shopModels.providers.filter { !$0.available }.map(\.name), ["Anthropic (work)"])
+        XCTAssertEqual(shopModels.default?.model, "kimi-k2.6")
+        let docsModels = try await store.listModels(cwd: "/Users/avery/code/bloom-docs")
+        XCTAssertFalse(docsModels.providers[0].available, "PAI needs the folder's key")
+        XCTAssertEqual(docsModels.default?.provider, "openrouter")
+
+        let merged = try await store.mergeEnv(cwd: "/Users/avery/code/bloom-docs",
+                                              variables: [LocalEnvMergeVariable(key: "D1V_PROJECT_ID", value: "demo-2"),
+                                                          LocalEnvMergeVariable(key: "D1V_PAI_API_KEY", value: "sk"),
+                                                          LocalEnvMergeVariable(key: "ALGOLIA_APP_ID", value: "new")], mode: .fill)
+        XCTAssertEqual(merged.added, ["D1V_PROJECT_ID", "D1V_PAI_API_KEY"])
+        XCTAssertEqual(merged.replaced, [])
+        XCTAssertTrue(merged.kept.contains("ALGOLIA_APP_ID"))
+        let bound = try await store.envStatus(cwd: "/Users/avery/code/bloom-docs")
+        XCTAssertEqual(bound.projectId, "demo-2")
+        XCTAssertTrue(bound.hasPaiKey)
+    }
+
+    func testStartingWithOptionsAndChangingThem() async throws {
+        let store = await makeStore()
+        do {
+            try await store.startSession(LocalSessionsCreateParams(cwd: "/tmp/not-a-repo-\(UUID().uuidString)", worktree: true), text: "hi")
+            XCTFail("a worktree outside a repository is refused")
+        } catch {
+            XCTAssertFalse(LocalAgentStore.message(for: error).isEmpty)
+        }
+
+        let session = try await store.startSession(
+            LocalSessionsCreateParams(cwd: "/Users/avery/code/bloom-shop", preset: .acceptEdits, provider: "openrouter", model: "openai/gpt-5.1",
+                                      effort: .high, worktree: true), text: "Add a gift card option")
+        XCTAssertEqual(store.selectedSessionId, session.id)
+        XCTAssertTrue(session.worktree)
+        XCTAssertEqual(session.effort, .high)
+        XCTAssertEqual(session.provider, "openrouter")
+        XCTAssertEqual(session.preset, .acceptEdits)
+        await eventually("the message was not sent") { store.transcript(for: session.id).items.count > 0 || store.session(session.id)?.lastSeq ?? 0 > 0 }
+
+        store.setModel(LocalModelChoice(provider: nil, model: "kimi-k2.6", effort: .low), for: session.id)
+        XCTAssertEqual(store.session(session.id)?.model, "kimi-k2.6", "applied at once")
+        XCTAssertNil(store.session(session.id)?.provider)
+        store.setPreset(.readOnly, for: session.id)
+        XCTAssertEqual(store.session(session.id)?.preset, .readOnly)
+        await eventually("the daemon did not take the change") {
+            let current = store.session(session.id)
+            return current?.effort == .low && current?.preset == .readOnly && current?.provider == nil
+        }
+    }
+
+    func testFailedUpdateRollsBack() async throws {
+        let store = await makeStore()
+        store.setPreset(.readOnly, for: "ses_missing")
+        XCTAssertNil(store.session("ses_missing"))
+        // An update the daemon refuses (unknown session id on its side) is undone.
+        var ghost = try XCTUnwrap(store.session("ses_docs"))
+        ghost.id = "ses_ghost"
+        store.directory.upsert(ghost)
+        store.setPreset(.fullAccess, for: "ses_ghost")
+        XCTAssertEqual(store.session("ses_ghost")?.preset, .fullAccess)
+        await eventually("not rolled back") { store.session("ses_ghost")?.preset == .acceptEdits }
+    }
+}
+#endif

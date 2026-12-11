@@ -10,8 +10,11 @@ struct WorkbenchView: View {
 
     var body: some View {
         let store = environment.localAgent
+        let showsNewSession = NewSessionCenter.shared.isPresented || (store.selectedSession == nil && store.connection.isConnected)
         Group {
-            if let session = store.selectedSession {
+            if showsNewSession {
+                NewSessionPage(store: store)
+            } else if let session = store.selectedSession {
                 WorkbenchSessionDetail(store: store, session: session)
             } else {
                 WorkbenchEmptyState(store: store)
@@ -19,7 +22,7 @@ struct WorkbenchView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .sceneBackdrop(slot: .workbench)
-        .navigationTitle(store.selectedSession.map { Text(verbatim: $0.title) } ?? Text("Local Workbench"))
+        .navigationTitle(showsNewSession ? Text("New Session") : store.selectedSession.map { Text(verbatim: $0.title) } ?? Text("Local Workbench"))
         .task { store.connect(launchDaemon: true) }
     }
 }
@@ -163,7 +166,8 @@ private struct WorkbenchSessionHeader: View {
                 Label {
                     Text(verbatim: branch).lineLimit(1).truncationMode(.middle)
                 } icon: {
-                    Image(systemName: "arrow.triangle.branch")
+                    // A worktree of its own gets a distinct glyph.
+                    Image(systemName: session.worktree ? "square.stack.3d.down.right" : "arrow.triangle.branch")
                 }
                 .font(WorkbenchTheme.Fonts.chip)
                 .foregroundStyle(.secondary)
@@ -171,7 +175,10 @@ private struct WorkbenchSessionHeader: View {
                 .padding(.vertical, 3)
                 .workbenchChipBackground()
                 .fixedSize()
-                .help(Text("Branch"))
+                .help(session.worktree ? Text("Branch of the session's own worktree") : Text("Branch"))
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(session.worktree ? Text("Worktree branch") : Text("Branch"))
+                .accessibilityValue(Text(verbatim: branch))
             }
             Text(verbatim: (session.folder as NSString).abbreviatingWithTildeInPath)
                 .font(WorkbenchTheme.Fonts.caption)

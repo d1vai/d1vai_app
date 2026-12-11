@@ -1,0 +1,102 @@
+#if os(macOS)
+import AppKit
+import Foundation
+
+/// Session options on the store, kept out of `LocalAgentStore.swift`: the model catalogue, the
+/// folder's environment, starting a session with options, and changing a running session's
+/// model, effort and permission mode.
+extension LocalAgentStore {
+    func listModels(cwd: String?) async throws -> LocalModelsListResult {
+        try await client.listModels(cwd: cwd)
+    }
+
+    func envStatus(cwd: String) async throws -> LocalEnvStatus {
+        try await client.envStatus(cwd: cwd)
+    }
+
+    /// Merges cloud variables into a folder's `.env`. The values are only passed through.
+    func mergeEnv(cwd: String, variables: [LocalEnvMergeVariable], mode: LocalEnvMergeMode) async throws -> LocalEnvMergeResult {
+        try await client.mergeEnv(LocalEnvMergeParams(cwd: cwd, variables: variables, mode: mode))
+    }
+
+    /// Creates a session with `params`, selects it, then sends `text`. Throws when the session
+    /// could not be created (nothing has changed then). When only the message failed, the session
+    /// is kept and the text is handed to its composer, so it is not lost.
+    @discardableResult
+    func startSession(_ params: LocalSessionsCreateParams, text: String) async throws -> LocalSessionInfo {
+        let session = try await client.createSession(params)
+        directory.upsert(session)
+        selectedSessionId = session.id
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            do {
+                try await client.send(LocalSessionsSendParams(sessionId: session.id, text: trimmed))
+            } catch {
+                NewSessionCenter.shared.composerDrafts[session.id] = trimmed
+                report(error)
+            }
+        }
+        return session
+    }
+
+    /// Changes a session's permission mode at once; the daemon applies it to the next tool call.
+    func setPreset(_ preset: LocalPermissionPreset, for sessionId: LocalSessionID) {
+        guard let session = directory[sessionId], session.preset != preset else { return }
+        update(sessionId, LocalSessionsUpdateParams(sessionId: sessionId, preset: preset)) { $0.preset = preset }
+    }
+
+    /// Changes a session's provider, model and effort at once; the daemon applies them to the
+    /// next model request, even while a turn runs.
+    func setModel(_ choice: LocalModelChoice, for sessionId: LocalSessionID) {
+        guard let session = directory[sessionId] else { return }
+        let providerChanged = session.provider != choice.provider
+        let modelChanged = session.model != choice.model
+        let effortChanged = choice.effort != nil && session.effort != choice.effort
+        guard providerChanged || modelChanged || effortChanged else { return }
+        // `provider: ""` switches back to the folder's PAI key.
+        let params = LocalSessionsUpdateParams(sessionId: sessionId,
+                                               provider: providerChanged ? (choice.provider ?? "") : nil,
+                                               model: modelChanged || providerChanged ? choice.model : nil,
+                                               effort: effortChanged ? choice.effort : nil)
+        update(sessionId, params) {
+            $0.provider = choice.provider
+            $0.model = choice.model
+            if choice.effort != nil { $0.effort = choice.effort }
+        }
+    }
+
+    /// Archives a session. When the daemon kept the session's worktree because it has changes,
+    /// says so and offers to show it.
+    func archiveSession(_ sessionId: LocalSessionID) {
+        Task {
+            do {
+                let result = try await client.archiveSession(sessionId)
+                if result.worktreeKept { WorktreeKeptAlert.show(path: result.path, reason: result.reason) }
+            } catch {
+                report(error)
+            }
+        }
+    }
+}
+
+/// Tells the user their session's worktree was kept on archive.
+@MainActor
+enum WorktreeKeptAlert {
+    static func show(path: String?, reason: String?) {
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = String(localized: "Worktree Kept")
+        if let reason, !reason.isEmpty {
+            alert.informativeText = String(localized: "The session's worktree was kept because \(reason). Commit or remove it when you are done.")
+        } else {
+            alert.informativeText = String(localized: "The session's worktree was kept. Commit or remove it when you are done.")
+        }
+        if let path { alert.informativeText += "\n\n" + (path as NSString).abbreviatingWithTildeInPath }
+        alert.addButton(withTitle: String(localized: "OK"))
+        if path != nil { alert.addButton(withTitle: String(localized: "Show in Finder")) }
+        if alert.runModal() == .alertSecondButtonReturn, let path {
+            LocalSessionActions.revealInFinder(path)
+        }
+    }
+}
+#endif
