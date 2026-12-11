@@ -17,6 +17,22 @@
         }
       }
     },
+    "%@ (exit %@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (exit %2$@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@（退出码 %2$@）"
+          }
+        }
+      }
+    },
     "%@ / month" : {
       "localizations" : {
         "en" : {
@@ -677,6 +693,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "识别到 %lld 个变量"
+          }
+        }
+      }
+    },
+    "%lld waiting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld waiting"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个待确认"
           }
         }
       }
@@ -1449,6 +1481,22 @@
         }
       }
     },
+    "Allow in Login Items…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow in Login Items…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“登录项”中允许…"
+          }
+        }
+      }
+    },
     "Allowed once" : {
       "localizations" : {
         "en" : {
@@ -1657,6 +1705,38 @@
         }
       }
     },
+    "Applies to Allow Always and to approvals the agent flags as dangerous." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applies to Allow Always and to approvals the agent flags as dangerous."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适用于“始终允许”以及智能体标记为危险的授权请求。"
+          }
+        }
+      }
+    },
+    "Approval needed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Approval needed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要你的授权"
+          }
+        }
+      }
+    },
     "Approve the pending schema change on the website, then try again." : {
       "localizations" : {
         "en" : {
@@ -1829,6 +1909,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "后台任务"
+          }
+        }
+      }
+    },
+    "Background task failed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background task failed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后台任务失败"
+          }
+        }
+      }
+    },
+    "Background task finished" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background task finished"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后台任务已完成"
           }
         }
       }
@@ -2585,6 +2697,22 @@
         }
       }
     },
+    "Choose a folder for the session." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a folder for the session."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请为会话选择一个文件夹。"
+          }
+        }
+      }
+    },
     "Choose a folder on this Mac, or drop one here." : {
       "localizations" : {
         "en" : {
@@ -2597,6 +2725,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选择这台 Mac 上的文件夹，或将文件夹拖到这里。"
+          }
+        }
+      }
+    },
+    "Choose the folder the agent works in." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the folder the agent works in."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择智能体工作的文件夹。"
           }
         }
       }
@@ -4069,6 +4213,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "D1V 帮助与文档"
+          }
+        }
+      }
+    },
+    "D1V Session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D1V Session"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D1V 会话"
+          }
+        }
+      }
+    },
+    "D1V background tasks" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D1V background tasks"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D1V 后台任务"
           }
         }
       }
@@ -5881,6 +6057,22 @@
         }
       }
     },
+    "Generate session titles on this Mac" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generate session titles on this Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这台 Mac 上生成会话标题"
+          }
+        }
+      }
+    },
     "Get %@" : {
       "localizations" : {
         "en" : {
@@ -6457,6 +6649,22 @@
         }
       }
     },
+    "Interrupt Session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interrupt Session"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中断会话"
+          }
+        }
+      }
+    },
     "Interrupted" : {
       "localizations" : {
         "en" : {
@@ -6565,6 +6773,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保留生产环境现有值"
+          }
+        }
+      }
+    },
+    "Keep sessions running when D1V is closed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep sessions running when D1V is closed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭 D1V 后保持会话运行"
           }
         }
       }
@@ -7321,6 +7545,22 @@
         }
       }
     },
+    "Needs macOS 26 or later with Apple Intelligence turned on. Until then, titles come from the cloud model." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs macOS 26 or later with Apple Intelligence turned on. Until then, titles come from the cloud model."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要 macOS 26 或更高版本并开启 Apple 智能。在此之前，标题由云端模型生成。"
+          }
+        }
+      }
+    },
     "Needs you" : {
       "localizations" : {
         "en" : {
@@ -7445,6 +7685,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新建会话"
+          }
+        }
+      }
+    },
+    "New Session…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Session…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建会话…"
           }
         }
       }
@@ -7945,6 +8201,22 @@
         }
       }
     },
+    "No background tasks are running." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No background tasks are running."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有正在运行的后台任务。"
+          }
+        }
+      }
+    },
     "No commits on this branch" : {
       "localizations" : {
         "en" : {
@@ -8329,6 +8601,22 @@
         }
       }
     },
+    "Notify about approvals and finished work" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notify about approvals and finished work"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有待授权或工作完成时通知我"
+          }
+        }
+      }
+    },
     "OK" : {
       "localizations" : {
         "en" : {
@@ -8565,6 +8853,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开会话"
+          }
+        }
+      }
+    },
+    "Open Workbench" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Workbench"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开工作台"
           }
         }
       }
@@ -9977,6 +10281,22 @@
         }
       }
     },
+    "Prompt" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prompt"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提示词"
+          }
+        }
+      }
+    },
     "Public" : {
       "localizations" : {
         "en" : {
@@ -10645,6 +10965,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "代码仓库"
+          }
+        }
+      }
+    },
+    "Require Touch ID to allow commands outside the project or always-allow grants" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Require Touch ID to allow commands outside the project or always-allow grants"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许项目外的命令或“始终允许”时需要触控 ID"
           }
         }
       }
@@ -11993,6 +12329,22 @@
         }
       }
     },
+    "Show Background Tasks" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Background Tasks"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示后台任务"
+          }
+        }
+      }
+    },
     "Show Output" : {
       "localizations" : {
         "en" : {
@@ -12041,6 +12393,22 @@
         }
       }
     },
+    "Show background tasks in the menu bar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show background tasks in the menu bar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在菜单栏中显示后台任务"
+          }
+        }
+      }
+    },
     "Show in Finder" : {
       "localizations" : {
         "en" : {
@@ -12053,6 +12421,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在访达中显示"
+          }
+        }
+      }
+    },
+    "Show sessions in Spotlight" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show sessions in Spotlight"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在聚焦搜索中显示会话"
           }
         }
       }
@@ -12101,6 +12485,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仅显示最近上传的文件。"
+          }
+        }
+      }
+    },
+    "Shows the running background tasks of every local session." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the running background tasks of every local session."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示所有本地会话正在运行的后台任务。"
           }
         }
       }
@@ -12457,6 +12857,54 @@
         }
       }
     },
+    "Start Session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Session"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始会话"
+          }
+        }
+      }
+    },
+    "Start a D1V Session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a D1V Session"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始 D1V 会话"
+          }
+        }
+      }
+    },
+    "Start a D1V session in ${folder} with ${prompt}" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a D1V session in ${folder} with ${prompt}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 ${folder} 中以 ${prompt} 开始 D1V 会话"
+          }
+        }
+      }
+    },
     "Started by %@ · %@" : {
       "localizations" : {
         "en" : {
@@ -12517,6 +12965,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在启动…"
+          }
+        }
+      }
+    },
+    "Starts a local agent session in a folder, with an optional first message." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starts a local agent session in a folder, with an optional first message."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在文件夹中开始一个本地智能体会话，可附带第一条消息。"
           }
         }
       }
@@ -12601,6 +13065,22 @@
         }
       }
     },
+    "Stop All Background Tasks of This Session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop All Background Tasks of This Session"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止此会话的全部后台任务"
+          }
+        }
+      }
+    },
     "Stop All Tasks of This Session" : {
       "localizations" : {
         "en" : {
@@ -12613,6 +13093,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "停止该会话的全部任务"
+          }
+        }
+      }
+    },
+    "Stop Background Tasks of a Session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Background Tasks of a Session"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止某个会话的后台任务"
           }
         }
       }
@@ -12649,6 +13145,54 @@
         }
       }
     },
+    "Stop Session Tasks" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Session Tasks"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止会话任务"
+          }
+        }
+      }
+    },
+    "Stop all background tasks of ${session}" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop all background tasks of ${session}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止 ${session} 的全部后台任务"
+          }
+        }
+      }
+    },
+    "Stop all background tasks of this session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop all background tasks of this session"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止此会话的全部后台任务"
+          }
+        }
+      }
+    },
     "Stop generating" : {
       "localizations" : {
         "en" : {
@@ -12681,6 +13225,22 @@
         }
       }
     },
+    "Stopped %lld background tasks." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped %lld background tasks."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已停止 %lld 个后台任务。"
+          }
+        }
+      }
+    },
     "Stopped at the step limit" : {
       "localizations" : {
         "en" : {
@@ -12709,6 +13269,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在停止…"
+          }
+        }
+      }
+    },
+    "Stops every running background task a local session started." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stops every running background task a local session started."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止某个本地会话启动的所有正在运行的后台任务。"
           }
         }
       }
@@ -13273,6 +13849,22 @@
         }
       }
     },
+    "The agent is waiting for your next message." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agent is waiting for your next message."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体正在等待你的下一条消息。"
+          }
+        }
+      }
+    },
     "The agent runs in your cloud workspace, and this month's hours are used up. Upgrade your plan to keep building." : {
       "localizations" : {
         "en" : {
@@ -13449,6 +14041,22 @@
         }
       }
     },
+    "The local agent could not be started." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local agent could not be started."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法启动本地智能体。"
+          }
+        }
+      }
+    },
     "The local agent did not answer in time." : {
       "localizations" : {
         "en" : {
@@ -13493,6 +14101,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本地 agent 未连接。"
+          }
+        }
+      }
+    },
+    "The local agent is not running." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local agent is not running."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地智能体未运行。"
+          }
+        }
+      }
+    },
+    "The local agent starts at login and keeps background tasks running after you quit D1V." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local agent starts at login and keeps background tasks running after you quit D1V."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地智能体会在登录时启动，退出 D1V 后后台任务仍会继续运行。"
           }
         }
       }
@@ -13833,6 +14473,22 @@
         }
       }
     },
+    "This Mac has no Touch ID set up, so your login password is asked for instead." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac has no Touch ID set up, so your login password is asked for instead."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 未设置触控 ID，将改为要求输入登录密码。"
+          }
+        }
+      }
+    },
     "This action isn't available in demo mode." : {
       "localizations" : {
         "en" : {
@@ -13861,6 +14517,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "该额度后续可能调整。"
+          }
+        }
+      }
+    },
+    "This build does not include the background agent yet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This build does not include the background agent yet."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此版本尚未包含后台智能体。"
           }
         }
       }
@@ -14277,6 +14949,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "标题"
+          }
+        }
+      }
+    },
+    "Titles are written by the on-device model; nothing is sent to the cloud for them." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titles are written by the on-device model; nothing is sent to the cloud for them."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标题由设备端模型生成，不会为此向云端发送任何内容。"
           }
         }
       }
@@ -16217,6 +16905,38 @@
         }
       }
     },
+    "allow “%@”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "allow “%@”"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许“%@”"
+          }
+        }
+      }
+    },
+    "always allow “%@”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "always allow “%@”"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "始终允许“%@”"
+          }
+        }
+      }
+    },
     "exit %@" : {
       "localizations" : {
         "en" : {
@@ -16309,6 +17029,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "www.example.com"
+          }
+        }
+      }
+    },
+    "“%@” is not a folder." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is not a folder."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”不是文件夹。"
           }
         }
       }
