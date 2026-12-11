@@ -14,6 +14,8 @@ struct NewSessionPage: View {
     @State private var dropTargeted = false
     @State private var confirmingBypass = false
     @State private var creatingEnvironment = false
+    /// The creation sheet was opened by Send: the session starts once the environment is in.
+    @State private var environmentStartsSession = false
 
     private var center: NewSessionCenter { .shared }
     private var draft: NewSessionModel { center.draft }
@@ -50,18 +52,8 @@ struct NewSessionPage: View {
                 Task { await draft.merge(pending, mode: mode, store: store) }
             }
         }
-        .sheet(isPresented: $creatingEnvironment) {
-            CreateEnvironmentSheet(defaultName: defaultEnvironmentName) { name, services in
-                try await draft.createEnvironment(name: name, services: services, store: store, api: environment.api,
-                                                  projectList: environment.projectList)
-            } onFinished: { pending in
-                guard let pending else { return }
-                // Shown once the creation sheet has gone.
-                Task {
-                    try? await Task.sleep(for: .milliseconds(350))
-                    draft.pendingMerge = pending
-                }
-            }
+        .sheet(isPresented: $creatingEnvironment, onDismiss: { environmentStartsSession = false }) {
+            createEnvironmentSheet
         }
         .task {
             store.connect(launchDaemon: true)
@@ -78,6 +70,28 @@ struct NewSessionPage: View {
         }
     }
 
+    private var createEnvironmentSheet: some View {
+        let startsSession = environmentStartsSession
+        // Starting without an environment stays possible when the session can run without one
+        // (the account's default environment, or a provider profile).
+        let canSkip = startsSession && blocker == nil
+        return CreateEnvironmentSheet(
+            defaultName: defaultEnvironmentName,
+            create: { name, services in
+                try await draft.createEnvironment(name: name, services: services, store: store, api: environment.api,
+                                                  projectList: environment.projectList, thenStart: startsSession)
+            },
+            onFinished: { pending in
+                guard let pending else { return }
+                // Shown once the creation sheet has gone.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    draft.pendingMerge = pending
+                }
+            },
+            onSkip: canSkip ? { Task { await draft.send(store: store) } } : nil)
+    }
+
     private var content: some View {
         VStack(spacing: DS.Spacing.l) {
             Text("New Session")
@@ -87,6 +101,9 @@ struct NewSessionPage: View {
             composer
             NewSessionOptionsBar(store: store, draft: draft, confirmingBypass: $confirmingBypass,
                                  creatingEnvironment: $creatingEnvironment)
+            if let project = draft.isolationWarning {
+                isolationNote(project)
+            }
             statusLine
         }
         .frame(maxWidth: 760)
@@ -130,7 +147,7 @@ struct NewSessionPage: View {
     }
 
     private var sendButton: some View {
-        let blocker = blocker
+        let blocker = sendBlocker
         let enabled = isCloud || blocker == nil
         return Button(action: send) {
             Group {
@@ -173,7 +190,7 @@ struct NewSessionPage: View {
                 .font(WorkbenchTheme.Fonts.caption)
                 .foregroundStyle(WorkbenchTheme.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
-        } else if let blocker, blocker != .emptyText, blocker != .sending {
+        } else if let blocker = sendBlocker, blocker != .emptyText, blocker != .sending {
             Label {
                 Text(verbatim: blocker.message)
             } icon: {
@@ -191,7 +208,44 @@ struct NewSessionPage: View {
             .font(WorkbenchTheme.Fonts.caption)
             .foregroundStyle(WorkbenchTheme.Status.success)
             .frame(maxWidth: .infinity, alignment: .leading)
+        } else if draft.environmentChoice == .createNew {
+            Label {
+                Text("This folder has no D1V environment yet. Starting the session creates a new one for it.")
+            } icon: {
+                Image(systemName: "plus.circle")
+            }
+            .font(WorkbenchTheme.Fonts.caption)
+            .foregroundStyle(WorkbenchTheme.secondaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// Shown after picking an existing project for a folder without an environment of its own.
+    private func isolationNote(_ project: Project) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(WorkbenchTheme.Status.waiting)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Using an existing project shares its database, storage and keys with this folder. A new environment keeps projects isolated.")
+                    .foregroundStyle(WorkbenchTheme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Button("Use New Environment") { draft.choose(.createNew) }
+                        .buttonStyle(.borderedProminent)
+                    Button("Keep \(project.name)") {
+                        Task { await draft.bind(project, store: store, api: environment.api) }
+                    }
+                    .disabled(draft.envProgress != nil)
+                }
+                .controlSize(.small)
+            }
+            Spacer(minLength: 0)
+        }
+        .font(WorkbenchTheme.Fonts.caption)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(WorkbenchTheme.Status.waiting.opacity(0.1)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(WorkbenchTheme.Status.waiting.opacity(0.35)))
+        .accessibilityElement(children: .contain)
     }
 
     // MARK: Actions
@@ -201,8 +255,14 @@ struct NewSessionPage: View {
         return false
     }
 
+    /// Why the session cannot start as it is (without creating or binding an environment).
     private var blocker: NewSessionBlocker? {
         draft.draftState(isConnected: store.connection.isConnected).blocker
+    }
+
+    /// Why Send is disabled, counting the environment it creates or binds first.
+    private var sendBlocker: NewSessionBlocker? {
+        draft.sendBlocker(isConnected: store.connection.isConnected)
     }
 
     private var defaultEnvironmentName: String {
@@ -214,8 +274,16 @@ struct NewSessionPage: View {
         case .cloud(let project):
             openInCloud(project)
         case .thisMac:
-            guard blocker == nil else { return }
-            Task { await draft.send(store: store) }
+            guard sendBlocker == nil else { return }
+            switch draft.environmentStep {
+            case .create:
+                environmentStartsSession = true
+                creatingEnvironment = true
+            case .bind(let project):
+                Task { await draft.bind(project, store: store, api: environment.api, thenStart: true) }
+            case nil:
+                Task { await draft.send(store: store) }
+            }
         }
     }
 

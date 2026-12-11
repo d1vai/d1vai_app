@@ -46,6 +46,20 @@ public enum DevEnvironmentService: String, CaseIterable, Identifiable, Sendable 
         }
     }
 
+    /// True when `query` is empty or found in the title or description (case and diacritics
+    /// ignored; every word of the query must match).
+    public func matches(_ query: String) -> Bool {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return true }
+        let haystack = "\(title) \(detail) \(rawValue)"
+        return words.allSatisfy { haystack.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+
+    /// The services the creation form shows for a search, in their usual order.
+    public static func matching(_ query: String, in services: [DevEnvironmentService] = allCases) -> [DevEnvironmentService] {
+        services.filter { $0.matches(query) }
+    }
+
     /// The dashboard's defaults: every service on.
     public static let defaultSelection: Set<DevEnvironmentService> = Set(allCases)
 
