@@ -86,13 +86,6 @@ struct LocalSessionsSidebarSections: View {
             .contextMenu {
                 Button("New Session in Folder…") { ui.pickingFolder = true }
             }
-            Button {
-                ui.isSearching = true
-            } label: {
-                Label("Search", systemImage: "magnifyingglass")
-            }
-            .buttonStyle(.plain)
-            .help(Text("Search sessions by title, folder or branch"))
             Label(AppRoute.tasks.title, systemImage: AppRoute.tasks.systemImage)
                 .badge(store.activeTaskCount)
                 .tag(SidebarItem.route(.tasks))

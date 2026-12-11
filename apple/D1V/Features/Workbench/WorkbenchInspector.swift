@@ -139,7 +139,7 @@ private struct SessionTasksPane: View {
                     }
                     .padding(.horizontal, 6)
                     ForEach(tasks) { task in
-                        TaskRowView(store: store, task: task, compact: true, isSelected: false) {
+                        TaskRowView(store: store, task: task, compact: true, showsSessionTag: false, isSelected: false) {
                             store.selectedTaskId = task.id
                             router.selection = .tasks
                         }

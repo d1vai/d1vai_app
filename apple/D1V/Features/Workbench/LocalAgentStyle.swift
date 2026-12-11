@@ -86,8 +86,10 @@ struct SessionTag: View {
     var action: (() -> Void)?
 
     var body: some View {
-        TagChip(verbatim: TaskBoardModel.sessionTitle(sessionId, session),
-                color: WorkbenchTheme.sessionColor(session?.color ?? 11), systemImage: "circle.fill", action: action)
+        // The session's emoji leads its title, as in the sidebar; the colour still tells sessions apart.
+        TagChip(verbatim: (session?.emoji.map { "\($0) " } ?? "") + TaskBoardModel.sessionTitle(sessionId, session),
+                color: WorkbenchTheme.sessionColor(session?.color ?? 11), systemImage: session?.emoji == nil ? "circle.fill" : nil,
+                action: action)
             .help(Text("Open this session"))
     }
 }
