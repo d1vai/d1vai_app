@@ -773,6 +773,9 @@ public enum LocalEventBody: Codable, Equatable, Sendable {
     case toolCall(turnId: LocalTurnID, callId: String, name: String, arguments: JSONValue)
     /// `output` is what the model sees; `detail` holds structured extras for clients (a diff, a task id).
     case toolResult(turnId: LocalTurnID, callId: String, status: LocalToolStatus, output: String, detail: JSONValue?)
+    /// The call passed its approval and is about to run. Written so a restart can tell a
+    /// call that never started from one whose outcome is unknown.
+    case toolStarted(turnId: LocalTurnID, callId: String)
     case approvalRequested(turnId: LocalTurnID, approval: LocalApproval)
     case approvalResolved(approvalId: String, decision: LocalDecision, by: LocalMessageSource?)
     /// The pinned task list of the running turn; each update replaces the previous one.
@@ -805,6 +808,7 @@ public enum LocalEventBody: Codable, Equatable, Sendable {
         case .reasoning: return "reasoning"
         case .toolCall: return "tool_call"
         case .toolResult: return "tool_result"
+        case .toolStarted: return "tool_started"
         case .approvalRequested: return "approval_requested"
         case .approvalResolved: return "approval_resolved"
         case .todo: return "todo"
@@ -840,6 +844,8 @@ public enum LocalEventBody: Codable, Equatable, Sendable {
             self = .toolResult(turnId: try c.decode(String.self, forKey: .turnId), callId: try c.decode(String.self, forKey: .callId),
                                status: try c.decode(LocalToolStatus.self, forKey: .status), output: try c.decode(String.self, forKey: .output),
                                detail: try optionalJSON(.detail))
+        case "tool_started":
+            self = .toolStarted(turnId: try c.decode(String.self, forKey: .turnId), callId: try c.decode(String.self, forKey: .callId))
         case "approval_requested":
             self = .approvalRequested(turnId: try c.decode(String.self, forKey: .turnId), approval: try c.decode(LocalApproval.self, forKey: .approval))
         case "approval_resolved":
@@ -885,6 +891,9 @@ public enum LocalEventBody: Codable, Equatable, Sendable {
             try c.encode(status, forKey: .status)
             try c.encode(output, forKey: .output)
             try c.encodeIfPresent(detail, forKey: .detail)
+        case let .toolStarted(turnId, callId):
+            try c.encode(turnId, forKey: .turnId)
+            try c.encode(callId, forKey: .callId)
         case let .approvalRequested(turnId, approval):
             try c.encode(turnId, forKey: .turnId)
             try c.encode(approval, forKey: .approval)

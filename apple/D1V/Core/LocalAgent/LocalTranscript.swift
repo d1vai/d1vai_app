@@ -380,6 +380,9 @@ public struct LocalTranscript: Equatable, Sendable {
                 toolRows[callId] = items.count
                 append(event, .tool(LocalToolCallEntry(callId: callId, turnId: turnId, name: name, arguments: arguments)))
             }
+        case .toolStarted:
+            // The call's row already shows it as running; the marker matters to the daemon's replay.
+            break
         case let .toolResult(turnId, callId, status, output, detail):
             let outcome = LocalToolCallEntry.Outcome(status: status, output: output, detail: detail)
             let row: Int
