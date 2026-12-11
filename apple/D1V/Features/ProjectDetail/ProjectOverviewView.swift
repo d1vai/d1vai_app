@@ -9,6 +9,7 @@ struct ProjectOverviewView: View {
 
     @Environment(AppRouter.self) private var router
     @Environment(MembershipStore.self) private var membership
+    @Environment(AppEnvironment.self) private var environment
     @Environment(\.openURL) private var openURL
 
     @State private var showEdit = false
@@ -149,7 +150,7 @@ struct ProjectOverviewView: View {
             Button("Delete Project", role: .destructive, action: delete)
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This permanently deletes the project and its cloud workspace. This can't be undone.")
+            ProjectDeleteMessage(project: project)
         }
     }
 
@@ -490,7 +491,9 @@ struct ProjectOverviewView: View {
         Task {
             defer { isDeleting = false }
             do {
+                let deleted = project
                 try await store.deleteProject()
+                environment.projectDeleted(deleted)
                 store.stop()
                 await membership.refresh()
                 router.projectsPath = NavigationPath()

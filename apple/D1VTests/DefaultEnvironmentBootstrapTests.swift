@@ -57,7 +57,14 @@ private final class FakeProjectsBackend: HTTPTransport, @unchecked Sendable {
         lock.lock(); projects.removeAll { $0.id == id }; lock.unlock()
     }
 
+    private var _offline = false
+    var offline: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return _offline }
+        set { lock.lock(); _offline = newValue; lock.unlock() }
+    }
+
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if offline { throw URLError(.notConnectedToInternet) }
         let url = request.url!
         let method = request.httpMethod ?? "GET"
         let body = request.httpBody.map { String(decoding: $0, as: UTF8.self) } ?? ""
@@ -73,7 +80,7 @@ private final class FakeProjectsBackend: HTTPTransport, @unchecked Sendable {
             lock.lock()
             counter += 1
             let project = Project(id: "env-\(counter)", name: json["project_name"] as? String ?? "", userId: _userId,
-                                  kind: json["project_kind"] as? String)
+                                  kind: json["project_kind"] as? String, deviceTag: json["device_tag"] as? String)
             projects.append(project)
             lock.unlock()
             let variables = #"[{"key":"D1V_PROJECT_ID","value":"\#(project.id)"},{"key":"D1V_PAI_API_KEY","value":"\#(Self.createdKey)"},{"key":"D1V_PAI_BASE_URL","value":"https://pai.example.test/v1"}]"#
@@ -291,13 +298,41 @@ final class DefaultEnvironmentBootstrapTests: XCTestCase {
 
     func testSkipsWhenTheDaemonAlreadyHasTheRememberedProject() async throws {
         defaults.set("p-1", forKey: DefaultEnvironmentBootstrap.rememberedKey(userId: 1, tag: "abcd1234"))
+        backend.add(Project(id: "p-1", name: "Local Workbench · Test Mac · abcd1234", userId: 1, kind: "dev_environment"))
         try await connect(FakeAccountDaemon(defaultEnv: LocalDefaultEnv(projectId: "p-1")))
 
         let outcome = await makeBootstrap().run()
 
         XCTAssertEqual(outcome, .alreadySet(projectId: "p-1"))
-        XCTAssertTrue(backend.requests.isEmpty, "no API call")
+        XCTAssertEqual(backend.requests.map(\.path), ["/api/projects/p-1"], "only checks that the project still exists")
         XCTAssertTrue(daemon.calls(LocalMethod.accountSetDefaultEnv).isEmpty)
+    }
+
+    /// Deleted elsewhere (web, another device) while the daemon still holds its key: the next
+    /// launch makes a new default project for this device.
+    func testADeletedProjectTheDaemonStillUsesIsReplaced() async throws {
+        defaults.set("p-1", forKey: DefaultEnvironmentBootstrap.rememberedKey(userId: 1, tag: "abcd1234"))
+        try await connect(FakeAccountDaemon(defaultEnv: LocalDefaultEnv(projectId: "p-1")))
+
+        let outcome = await makeBootstrap().run()
+
+        XCTAssertEqual(outcome, .applied(projectId: "env-1"))
+        XCTAssertEqual(backend.creates.count, 1)
+        XCTAssertEqual(daemon.defaultEnv?.projectId, "env-1")
+        XCTAssertEqual(remembered(1), "env-1")
+    }
+
+    /// Offline at launch: keep the key the daemon has rather than dropping it.
+    func testAnUnreachableServerKeepsTheDaemonsProject() async throws {
+        defaults.set("p-1", forKey: DefaultEnvironmentBootstrap.rememberedKey(userId: 1, tag: "abcd1234"))
+        backend.offline = true
+        try await connect(FakeAccountDaemon(defaultEnv: LocalDefaultEnv(projectId: "p-1")))
+
+        let outcome = await makeBootstrap().run()
+
+        XCTAssertEqual(outcome, .alreadySet(projectId: "p-1"))
+        XCTAssertEqual(remembered(1), "p-1")
+        XCTAssertTrue(backend.creates.isEmpty)
     }
 
     func testSkipsSilentlyOnAnOlderDaemon() async throws {

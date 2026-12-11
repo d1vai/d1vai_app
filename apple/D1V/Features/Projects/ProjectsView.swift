@@ -5,6 +5,7 @@ import SwiftUI
 struct ProjectsView: View {
     @Environment(ProjectListStore.self) private var store
     @Environment(MembershipStore.self) private var membership
+    @Environment(AppEnvironment.self) private var environment
     @Environment(AppRouter.self) private var router
 
     @State private var query = ""
@@ -81,8 +82,8 @@ struct ProjectsView: View {
         ) { project in
             Button("Delete Project", role: .destructive) { delete(project) }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("This permanently deletes the project and its cloud workspace. This can't be undone.")
+        } message: { project in
+            ProjectDeleteMessage(project: project)
         }
         .planLimitAlert(isPresented: $showLimitAlert, error: .projectLimitReached(message: ""))
         .errorAlert("Something Went Wrong", message: $errorMessage)
@@ -157,6 +158,7 @@ struct ProjectsView: View {
         Task {
             do {
                 try await store.delete(project)
+                environment.projectDeleted(project)
                 await membership.refresh()
             } catch {
                 let apiError = error.asAPIError

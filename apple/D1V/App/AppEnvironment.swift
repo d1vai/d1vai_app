@@ -172,6 +172,15 @@ public final class AppEnvironment {
         #endif
     }
 
+    /// After a project was deleted here: when it was a device's default project (possibly this
+    /// Mac's), make sure this device still has one, creating a new one if it was this one.
+    public func projectDeleted(_ project: Project) {
+        #if os(macOS)
+        guard project.isDeviceDefault else { return }
+        ensureDefaultEnvironment()
+        #endif
+    }
+
     /// Reloads plan usage and the project list, and tells the visible screen to reload (File > Refresh).
     public func refreshAll() async {
         guard auth.isSignedIn else { return }
