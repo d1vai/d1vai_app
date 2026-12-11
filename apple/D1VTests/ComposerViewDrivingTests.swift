@@ -442,6 +442,9 @@ final class ComposerViewDrivingTests: XCTestCase {
         view.type("bt", into: textView)
         XCTAssertEqual(state.menu?.items.first?.title, "/btw")
         XCTAssertEqual(state.menu?.selection, 0)
+        // Laying out the narrowed rows (hover events for rows under a resting pointer) keeps the best match.
+        await view.settle()
+        XCTAssertEqual(state.menu?.selectedItem?.title, "/btw")
         await view.snapshot("02-slash-filtered.png")
         let filtered = state.menu?.items.count ?? 0
         view.press(.down)

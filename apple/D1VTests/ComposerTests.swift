@@ -320,6 +320,22 @@ final class ComposerCommandTests: XCTestCase {
 }
 
 /// Mention chips in the text, and attachments.
+/// The menu's rows take the highlight only from a pointer that moves.
+final class ComposerHoverGateTests: XCTestCase {
+    func testARestingPointerNeverSelects() {
+        var gate = ComposerHoverGate()
+        // The menu opens under the pointer: no selection.
+        XCTAssertFalse(gate.pointerMoved(to: CGPoint(x: 120, y: 300)))
+        // Typing narrows the list; another row now lies under the same point.
+        XCTAssertFalse(gate.pointerMoved(to: CGPoint(x: 120, y: 300)))
+        XCTAssertFalse(gate.pointerMoved(to: CGPoint(x: 120, y: 300)))
+        // The user moves the mouse.
+        XCTAssertTrue(gate.pointerMoved(to: CGPoint(x: 121, y: 300)))
+        XCTAssertTrue(gate.pointerMoved(to: CGPoint(x: 121, y: 330)))
+        XCTAssertFalse(gate.pointerMoved(to: CGPoint(x: 121, y: 330)))
+    }
+}
+
 @MainActor
 final class ComposerTextTests: XCTestCase {
     private let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 14)]
