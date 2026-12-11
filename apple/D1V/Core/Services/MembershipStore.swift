@@ -10,6 +10,8 @@ public final class MembershipStore {
     public private(set) var lastError: APIError?
 
     @ObservationIgnored private let service: UserService
+    @ObservationIgnored private var inFlight: Task<Void, Never>?
+    @ObservationIgnored private var generation = 0
 
     public init(api: APIClient) {
         self.service = UserService(api: api)
@@ -30,20 +32,39 @@ public final class MembershipStore {
     }
 
     /// Reloads from the server. Call after anything that changes usage (create/delete project, purchase).
+    ///
+    /// Concurrent calls share one request, and the request is not tied to the caller's task: at
+    /// launch several views ask at once and a view's task may be cancelled while the request is
+    /// in flight, which used to leave the plan unloaded (shown as Free) until a manual refresh.
     public func refresh() async {
-        guard !isLoading else { return }
-        isLoading = true
-        defer { isLoading = false }
-        do {
-            membership = try await service.membership()
-            lastError = nil
-        } catch {
-            let apiError = error.asAPIError
-            if !apiError.isCancelled { lastError = apiError }
+        if let inFlight {
+            await inFlight.value
+            return
         }
+        let generation = self.generation
+        let request = Task { @MainActor [service] in
+            isLoading = true
+            defer { isLoading = false }
+            do {
+                let loaded = try await service.membership()
+                // Signed out (or switched account) while the request was in flight.
+                guard generation == self.generation else { return }
+                membership = loaded
+                lastError = nil
+            } catch {
+                let apiError = error.asAPIError
+                if !apiError.isCancelled { lastError = apiError }
+            }
+        }
+        inFlight = request
+        await request.value
+        if inFlight == request { inFlight = nil }
     }
 
     public func reset() {
+        generation += 1
+        inFlight?.cancel()
+        inFlight = nil
         membership = nil
         lastError = nil
     }
