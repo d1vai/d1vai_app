@@ -210,7 +210,7 @@ struct SessionOptionControls: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            ModelEffortMenu(catalog: center.catalog(for: session.cwd),
+            ModelEffortMenu(catalog: center.catalog(for: session.cwd, store: store),
                             choice: LocalModelChoice(provider: session.provider, model: session.model, effort: session.effort),
                             fallbackModel: session.model) { choice in
                 ModelChoiceMemory().remember(choice)

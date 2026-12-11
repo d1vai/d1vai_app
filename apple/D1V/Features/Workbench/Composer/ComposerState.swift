@@ -556,7 +556,7 @@ final class ComposerSessionState {
 
     private var currentCatalog: LocalModelsListResult? {
         if let draftHost { return draftHost.composerCatalog }
-        return session.flatMap { NewSessionCenter.shared.catalog(for: $0.cwd) }
+        return session.flatMap { NewSessionCenter.shared.catalog(for: $0.cwd, store: store) }
     }
 
     func showOptionList(_ mode: ComposerMenu.Mode) {

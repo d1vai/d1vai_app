@@ -186,7 +186,7 @@ final class NewSessionModel {
         loadGeneration += 1
         let generation = loadGeneration
         let center = NewSessionCenter.shared
-        center.noteConnection(store.connection)
+        center.noteConnection(store)
         guard store.connection.isConnected else { return }
         async let status = readEnv(folder, store: store)
         async let models = center.loadCatalog(cwd: folder, store: store, force: true)
