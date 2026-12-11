@@ -227,7 +227,7 @@ final class SystemIntegrationCenter {
     }
 
     /// Answers an approval from the menu bar or a notification (Touch ID first when required).
-    func respond(approvalId: String, in sessionId: LocalSessionID, with decision: LocalDecision) {
+    func respond(approvalId: String, in sessionId: LocalSessionID, with decision: LocalDecision, feedback: String? = nil) {
         guard let store else { return }
         Task {
             guard await store.waitUntilConnected(launchDaemon: false, timeout: .seconds(5)) else { return }
@@ -235,7 +235,7 @@ final class SystemIntegrationCenter {
             // is answered by id; the daemon only needs the id.
             let approval = store.pendingApproval(approvalId, in: sessionId)
                 ?? LocalApproval(id: approvalId, callId: "", tool: "", summary: "", subject: "")
-            await store.respondAuthenticated(to: approval, in: sessionId, with: decision)
+            await store.respondAuthenticated(to: approval, in: sessionId, with: decision, feedback: feedback)
         }
     }
 
@@ -246,7 +246,8 @@ final class SystemIntegrationCenter {
     private func handle(_ response: SystemNotificationResponse) {
         switch response {
         case .openSession(let sessionId): openSession(sessionId)
-        case let .respond(sessionId, approvalId, decision): respond(approvalId: approvalId, in: sessionId, with: decision)
+        case let .respond(sessionId, approvalId, decision, feedback):
+            respond(approvalId: approvalId, in: sessionId, with: decision, feedback: feedback)
         case .none: break
         }
     }

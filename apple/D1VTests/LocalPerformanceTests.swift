@@ -202,7 +202,7 @@ final class LocalPerformanceTests: XCTestCase {
             return transport
         }
         store.connect(launchDaemon: false)
-        await eventually("not loaded") { store.transcript(for: "ses_checkout").lastSeq == 17 }
+        await eventually("not loaded") { store.transcript(for: "ses_checkout").lastSeq == 18 }
         let transport = try XCTUnwrap(captured.transport)
         let lines = (0..<400).map { _ in
             try! LocalFrameEncoder.notification(method: LocalNotificationMethod.streamDelta,

@@ -465,8 +465,11 @@ public final class LocalAgentStore {
         }
     }
 
-    public func respond(to approval: LocalApproval, in sessionId: LocalSessionID, with decision: LocalDecision) {
-        perform { try await $0.respond(LocalApprovalsRespondParams(sessionId: sessionId, approvalId: approval.id, decision: decision)) }
+    /// Answers an approval. `feedback` only goes with a rejection: the agent continues with it.
+    public func respond(to approval: LocalApproval, in sessionId: LocalSessionID, with decision: LocalDecision, feedback: String? = nil) {
+        let params = LocalApprovalsRespondParams(sessionId: sessionId, approvalId: approval.id, decision: decision,
+                                                 feedback: decision == .reject ? feedback : nil)
+        perform { try await $0.respond(params) }
     }
 
     // MARK: Task actions

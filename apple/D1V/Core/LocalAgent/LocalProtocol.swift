@@ -1348,21 +1348,51 @@ public struct LocalEventsListResult: Codable, Equatable, Sendable {
 }
 
 /// `ApprovalsRespondParams`.
+///
+/// `feedback` goes with a rejection: the agent is told it and the turn continues. A rejection
+/// without it ends the turn. Blank feedback is never sent, and a daemon that predates the field
+/// ignores it.
 public struct LocalApprovalsRespondParams: Codable, Equatable, Sendable {
     public var sessionId: LocalSessionID
     public var approvalId: String
     public var decision: LocalDecision
+    public var feedback: String?
 
-    public init(sessionId: LocalSessionID, approvalId: String, decision: LocalDecision) {
+    public init(sessionId: LocalSessionID, approvalId: String, decision: LocalDecision, feedback: String? = nil) {
         self.sessionId = sessionId
         self.approvalId = approvalId
         self.decision = decision
+        self.feedback = Self.normalized(feedback)
+    }
+
+    /// The feedback with surrounding whitespace removed, or nil when nothing is left.
+    public static func normalized(_ feedback: String?) -> String? {
+        guard let trimmed = feedback?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return trimmed
     }
 
     enum CodingKeys: String, CodingKey {
         case decision
+        case feedback
         case sessionId = "session_id"
         case approvalId = "approval_id"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sessionId = try c.decode(LocalSessionID.self, forKey: .sessionId)
+        approvalId = try c.decode(String.self, forKey: .approvalId)
+        decision = try c.decode(LocalDecision.self, forKey: .decision)
+        feedback = Self.normalized(try c.decodeIfPresent(String.self, forKey: .feedback))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(sessionId, forKey: .sessionId)
+        try c.encode(approvalId, forKey: .approvalId)
+        try c.encode(decision, forKey: .decision)
+        // Set directly, `feedback` can still be blank: leave it out then.
+        if let feedback = Self.normalized(feedback) { try c.encode(feedback, forKey: .feedback) }
     }
 }
 

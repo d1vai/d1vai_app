@@ -134,6 +134,15 @@ public final class DemoLocalDaemon: @unchecked Sendable {
             .init(at: now - 39 * minute, body: .toolResult(turnId: "t1", callId: "c1", status: .ok, output: "142 lines", detail: nil)),
             .init(at: now - 38 * minute, body: .toolCall(turnId: "t1", callId: "c2", name: "start_task", arguments: ["kind": "dev_server", "command": "pnpm dev"])),
             .init(at: now - 38 * minute, body: .toolResult(turnId: "t1", callId: "c2", status: .ok, output: "Started task_dev_shop on :3000", detail: ["task_id": "task_dev_shop"])),
+            // A subagent started earlier reports back as a background result.
+            .init(at: now - 38 * minute, body: .message(source: .system, text: """
+            <background-result task_id="task_stripe_check" agent="explore#1" status="completed">
+            The shop pins `stripe@14.21.0` and `svelte-stripe@1.1.3`. Both support the **Payment Request Button**, \
+            so Apple Pay needs no dependency upgrade.
+
+            Apple Pay on the web also needs `/.well-known/apple-developer-merchantid-domain-association`, which is not in `static/` yet.
+            </background-result>
+            """)),
             .init(at: now - 37 * minute, body: .toolCall(turnId: "t1", callId: "c3", name: "spawn_agent", arguments: ["agent": "explore", "brief": "Map every code path that creates a payment intent."])),
             .init(at: now - 37 * minute, body: .toolResult(turnId: "t1", callId: "c3", status: .ok, output: "explore#2 started", detail: ["task_id": "task_explore"])),
             .init(at: now - 36 * minute, agentPath: explore, body: .toolCall(turnId: "t1", callId: "c4", name: "run", arguments: ["command": "pnpm vitest --watch src/lib/payments"])),
@@ -572,9 +581,11 @@ public final class DemoLocalDaemon: @unchecked Sendable {
             if case .approvalRequested(_, let approval) = event.body { return approval.diff }
             return nil
         }.first
+        // A rejection with a note goes on with the note; one without it ends the turn.
         let text = allowed
             ? "The Apple Pay button is in place and only renders when `paymentRequest` is available. The payment tests still pass."
-            : "Understood, I left `PayButtons.svelte` unchanged. Apple Pay needs that button, so tell me where you would rather put it."
+            : answer.feedback.map { "Understood, I left `PayButtons.svelte` unchanged and will go with your note instead: “\($0)”" }
+                ?? "Understood, I left `PayButtons.svelte` unchanged. Apple Pay needs that button, so tell me where you would rather put it."
         var steps: [() -> Void] = [
             { self.emit(sessionId, .approvalResolved(approvalId: answer.approvalId, decision: answer.decision, by: .user)); self.setState(sessionId, .running) },
             {
