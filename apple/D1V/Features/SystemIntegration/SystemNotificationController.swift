@@ -27,8 +27,12 @@ final class SystemNotificationController: NSObject, UNUserNotificationCenterDele
     nonisolated static var categories: Set<UNNotificationCategory> {
         let allow = UNNotificationAction(identifier: SystemNotificationAction.allowOnce, title: String(localized: "Allow Once"), options: [])
         let reject = UNNotificationAction(identifier: SystemNotificationAction.reject, title: String(localized: "Reject"), options: [.destructive])
+        let rejectWithNote = UNTextInputNotificationAction(
+            identifier: SystemNotificationAction.rejectWithNote, title: String(localized: "Reject with Note…"), options: [],
+            textInputButtonTitle: String(localized: "Send"),
+            textInputPlaceholder: String(localized: "Tell the agent what to do instead…"))
         return Set(SystemNotificationKind.allCases.map { kind in
-            UNNotificationCategory(identifier: kind.rawValue, actions: kind == .approval ? [allow, reject] : [],
+            UNNotificationCategory(identifier: kind.rawValue, actions: kind == .approval ? [allow, reject, rejectWithNote] : [],
                                    intentIdentifiers: [], options: [])
         })
     }
@@ -96,7 +100,8 @@ final class SystemNotificationController: NSObject, UNUserNotificationCenterDele
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
         let action = response.actionIdentifier
         let payload = SystemNotificationPayload(userInfo: response.notification.request.content.userInfo)
-        let result = SystemNotificationPolicy.response(actionIdentifier: action, payload: payload)
+        let userText = (response as? UNTextInputNotificationResponse)?.userText
+        let result = SystemNotificationPolicy.response(actionIdentifier: action, payload: payload, userText: userText)
         completionHandler()
         Task { @MainActor in self.onResponse?(result) }
     }

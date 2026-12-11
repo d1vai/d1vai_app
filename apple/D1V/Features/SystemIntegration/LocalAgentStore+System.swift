@@ -39,7 +39,8 @@ extension LocalAgentStore {
     /// Answers an approval, asking for Touch ID first when the policy says so.
     /// Returns false when authentication failed or was cancelled; nothing is sent then.
     @discardableResult
-    func respondAuthenticated(to approval: LocalApproval, in sessionId: LocalSessionID, with decision: LocalDecision) async -> Bool {
+    func respondAuthenticated(to approval: LocalApproval, in sessionId: LocalSessionID, with decision: LocalDecision,
+                              feedback: String? = nil) async -> Bool {
         let required = ApprovalAuthenticationPolicy.requiresAuthentication(
             decision: decision, approval: approval, session: session(sessionId),
             enabled: SystemIntegrationSettings.bool(SystemIntegrationSettings.requireTouchID))
@@ -49,7 +50,7 @@ extension LocalAgentStore {
                 : String(localized: "allow “\(approval.subject)”")
             guard await DeviceOwnerAuthenticator.authenticate(reason: reason) else { return false }
         }
-        respond(to: approval, in: sessionId, with: decision)
+        respond(to: approval, in: sessionId, with: decision, feedback: feedback)
         return true
     }
 }

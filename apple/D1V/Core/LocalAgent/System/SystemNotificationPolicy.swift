@@ -13,6 +13,8 @@ public enum SystemNotificationKind: String, CaseIterable, Sendable {
 public enum SystemNotificationAction {
     public static let allowOnce = "ai.d1v.local.approval.allow-once"
     public static let reject = "ai.d1v.local.approval.reject"
+    /// A text-input button: rejects and tells the agent what to do instead.
+    public static let rejectWithNote = "ai.d1v.local.approval.reject-with-note"
     /// `UNNotificationDefaultActionIdentifier`: the notification itself was clicked.
     public static let open = "com.apple.UNNotificationDefaultActionIdentifier"
     /// `UNNotificationDismissActionIdentifier`.
@@ -86,7 +88,8 @@ public struct SystemNotificationContext: Equatable, Sendable {
 /// What to do with a click on a notification or one of its buttons.
 public enum SystemNotificationResponse: Equatable, Sendable {
     case openSession(LocalSessionID)
-    case respond(sessionId: LocalSessionID, approvalId: String, decision: LocalDecision)
+    /// `feedback` goes with a rejection: the agent continues with it instead of ending the turn.
+    case respond(sessionId: LocalSessionID, approvalId: String, decision: LocalDecision, feedback: String? = nil)
     case none
 }
 
@@ -158,14 +161,18 @@ public enum SystemNotificationPolicy {
         return old.approvals.map(\.id).filter { !still.contains($0) }.map(approvalIdentifier)
     }
 
-    /// Maps a click or button to an action.
-    public static func response(actionIdentifier: String, payload: SystemNotificationPayload?) -> SystemNotificationResponse {
+    /// Maps a click or button to an action. `userText` is what was typed into a text-input button.
+    public static func response(actionIdentifier: String, payload: SystemNotificationPayload?,
+                                userText: String? = nil) -> SystemNotificationResponse {
         guard let payload else { return .none }
         switch actionIdentifier {
-        case SystemNotificationAction.allowOnce, SystemNotificationAction.reject:
+        case SystemNotificationAction.allowOnce, SystemNotificationAction.reject, SystemNotificationAction.rejectWithNote:
             guard payload.kind == .approval, let approvalId = payload.approvalId else { return .openSession(payload.sessionId) }
             let decision: LocalDecision = actionIdentifier == SystemNotificationAction.allowOnce ? .allowOnce : .reject
-            return .respond(sessionId: payload.sessionId, approvalId: approvalId, decision: decision)
+            // An empty note is a plain rejection, which ends the turn.
+            let feedback = actionIdentifier == SystemNotificationAction.rejectWithNote
+                ? LocalApprovalsRespondParams.normalized(userText) : nil
+            return .respond(sessionId: payload.sessionId, approvalId: approvalId, decision: decision, feedback: feedback)
         case SystemNotificationAction.dismiss:
             return .none
         default:

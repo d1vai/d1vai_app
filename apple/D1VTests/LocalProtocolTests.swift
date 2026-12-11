@@ -366,6 +366,15 @@ final class LocalProtocolTests: XCTestCase {
         try encodes(LocalEventsListParams(sessionId: "s1", afterSeq: 3, limit: 100), as: #"{"session_id":"s1","after_seq":3,"limit":100}"#)
         try encodes(LocalApprovalsRespondParams(sessionId: "s1", approvalId: "a1", decision: .reject),
                     as: #"{"session_id":"s1","approval_id":"a1","decision":"reject"}"#)
+        try encodes(LocalApprovalsRespondParams(sessionId: "s1", approvalId: "a1", decision: .reject, feedback: "  Put it in Cart.svelte \n"),
+                    as: #"{"session_id":"s1","approval_id":"a1","decision":"reject","feedback":"Put it in Cart.svelte"}"#)
+        try encodes(LocalApprovalsRespondParams(sessionId: "s1", approvalId: "a1", decision: .reject, feedback: ""),
+                    as: #"{"session_id":"s1","approval_id":"a1","decision":"reject"}"#)
+        try encodes(LocalApprovalsRespondParams(sessionId: "s1", approvalId: "a1", decision: .reject, feedback: " \n\t"),
+                    as: #"{"session_id":"s1","approval_id":"a1","decision":"reject"}"#)
+        var blank = LocalApprovalsRespondParams(sessionId: "s1", approvalId: "a1", decision: .reject)
+        blank.feedback = "   "
+        try encodes(blank, as: #"{"session_id":"s1","approval_id":"a1","decision":"reject"}"#)
         try encodes(LocalTasksListParams(includeFinished: true), as: #"{"include_finished":true}"#)
         try encodes(LocalTasksListParams(sessionId: "s1", kind: .build, state: .failed),
                     as: #"{"session_id":"s1","kind":"build","state":"failed","include_finished":false}"#)
