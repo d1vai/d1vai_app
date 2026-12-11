@@ -33,6 +33,7 @@ final class SystemIntegrationCenter {
     @ObservationIgnored let notifications = SystemNotificationController()
     @ObservationIgnored let spotlight = SpotlightIndexer()
     @ObservationIgnored let titler = SessionTitleProvider()
+    @ObservationIgnored let computer = ComputerUseProvider()
     /// Opens the main window when it was closed; set by a view that has `openWindow`.
     @ObservationIgnored var openMainWindowAction: (() -> Void)?
 
@@ -135,6 +136,7 @@ final class SystemIntegrationCenter {
     func settingsChanged() {
         guard isEnabled else { return }
         titler.update(enabled: SystemIntegrationSettings.bool(SystemIntegrationSettings.onDeviceTitles))
+        computer.update(enabled: SystemIntegrationSettings.bool(SystemIntegrationSettings.computerUse))
         if !SystemIntegrationSettings.bool(SystemIntegrationSettings.spotlight) {
             spotlightSessions = nil
             spotlight.removeAll()

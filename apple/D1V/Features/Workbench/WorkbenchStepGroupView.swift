@@ -11,6 +11,8 @@ struct StepGroupRow: View {
     let previousAt: LocalMillis?
     /// The group ends the transcript and its turn is still running.
     let isLive: Bool
+    /// The session, for the computer-use card; nil leaves the card out.
+    var sessionId: LocalSessionID? = nil
     /// Title of a session by id, for the session bus tools' rows.
     let sessionTitle: (LocalSessionID) -> String?
     @State private var expanded = false
@@ -22,6 +24,9 @@ struct StepGroupRow: View {
         VStack(alignment: .leading, spacing: 6) {
             if let first = items.first, first.isFromSubagent {
                 AgentTag(path: first.agentPath)
+            }
+            if let sessionId, group.counts[.computer] != nil {
+                ComputerUseCard(sessionId: sessionId, steps: group.steps.filter { $0.kind == .computer }, isLive: running)
             }
             summaryButton(group, running: running)
             if expanded {
@@ -167,6 +172,7 @@ private struct StepRow: View {
         case .search: return "magnifyingglass"
         case .command: return "terminal"
         case .browse: return "globe"
+        case .computer: return "macwindow.on.rectangle"
         case .todo: return "checklist"
         case .other: return "wrench.and.screwdriver"
         case .thought: return "brain"

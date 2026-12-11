@@ -1655,13 +1655,21 @@ public struct LocalProviderCall: Codable, Equatable, Sendable {
 public struct LocalProviderResult: Codable, Equatable, Sendable {
     public var ok: Bool
     public var output: String
-    /// Base64 PNG, for tools that return a picture.
+    /// Base64 picture, for tools that return one: PNG unless `imageMime` says otherwise.
     public var image: String?
+    /// `image/jpeg`, `image/png`, ...; the daemon assumes PNG without it.
+    public var imageMime: String?
 
-    public init(ok: Bool, output: String, image: String? = nil) {
+    public init(ok: Bool, output: String, image: String? = nil, imageMime: String? = nil) {
         self.ok = ok
         self.output = output
         self.image = image
+        self.imageMime = imageMime
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case ok, output, image
+        case imageMime = "image_mime"
     }
 }
 #endif

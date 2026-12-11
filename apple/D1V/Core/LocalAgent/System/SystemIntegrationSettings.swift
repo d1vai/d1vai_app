@@ -9,6 +9,8 @@ public enum SystemIntegrationSettings {
     public static let requireTouchID = "local.system.requireTouchID"
     public static let onDeviceTitles = "local.system.onDeviceTitles"
     public static let spotlight = "local.system.spotlight"
+    /// Offer the agent the computer_* tools (operating other apps in the background).
+    public static let computerUse = "local.system.computerUse"
 
     /// Values before the user changes anything.
     public static let defaults: [String: Any] = [
@@ -17,6 +19,7 @@ public enum SystemIntegrationSettings {
         requireTouchID: false,
         onDeviceTitles: true,
         spotlight: true,
+        computerUse: true,
     ]
 
     public static func register(in defaults: UserDefaults = .standard) {

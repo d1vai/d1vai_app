@@ -78,7 +78,7 @@ private struct TranscriptItemRows: View {
                         && first.stepTurnId == runningTurnId
                     StepGroupRow(items: items[segment.range],
                                  previousAt: segment.range.lowerBound > 0 ? items[segment.range.lowerBound - 1].at : nil,
-                                 isLive: isLive) { store.session($0)?.title }
+                                 isLive: isLive, sessionId: sessionId) { store.session($0)?.title }
                 } else {
                     TranscriptRow(store: store, sessionId: sessionId, item: first, isLatestTurnEnd: first.seq == latestTurnEndSeq)
                 }

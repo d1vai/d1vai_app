@@ -10,6 +10,8 @@ public enum LocalStepKind: Int, CaseIterable, Comparable, Sendable {
     case search
     case command
     case browse
+    /// Operating another app on the Mac (`computer_*`).
+    case computer
     case todo
     case other
     case thought
@@ -43,6 +45,7 @@ public enum LocalStepKind: Int, CaseIterable, Comparable, Sendable {
     static func of(toolName: String) -> LocalStepKind? {
         if let kind = toolKinds[toolName] { return kind }
         if toolName.hasPrefix("chrome_") { return .browse }
+        if toolName.hasPrefix("computer_") { return .computer }
         return nil
     }
 }
@@ -195,6 +198,7 @@ public struct LocalStepGroup: Equatable, Sendable {
         case .search: return count == 1 ? String(localized: "ran a search") : String(localized: "ran \(count) searches")
         case .command: return count == 1 ? String(localized: "ran a command") : String(localized: "ran \(count) commands")
         case .browse: return count == 1 ? String(localized: "used the browser") : String(localized: "used the browser \(count) times")
+        case .computer: return count == 1 ? String(localized: "used an app") : String(localized: "took \(count) steps in apps")
         case .todo: return String(localized: "updated the steps")
         case .other: return count == 1 ? String(localized: "used a tool") : String(localized: "used \(count) tools")
         case .thought: return String(localized: "thought")
@@ -222,11 +226,35 @@ extension LocalStepGroup.Step {
             return running ? String(localized: "Running \(command)…") : String(localized: "Ran \(command)")
         case .browse:
             return running ? String(localized: "Using the browser…") : String(localized: "Used the browser")
+        case .computer:
+            return Self.computerTitle(call, running: running)
         case .todo:
             return running ? String(localized: "Updating the steps…") : String(localized: "Updated the steps")
         case .other, .thought:
             let name = call.name ?? ""
             return running ? String(localized: "Running \(name)…") : String(localized: "Used \(name)")
+        }
+    }
+
+    /// "Clicking “Save” in Notes…", "Read the window of Notes".
+    static func computerTitle(_ call: LocalToolCallEntry, running: Bool) -> String {
+        let app = call.arguments["app"]?.stringValue ?? ""
+        switch call.name {
+        case ComputerUseRules.act:
+            let first = call.arguments["actions"]?.arrayValue?.first ?? call.arguments
+            let count = call.arguments["actions"]?.arrayValue?.count ?? 1
+            let label = (try? ComputerAction(first))?.label(target: nil) ?? String(localized: "Acting")
+            let more = count > 1 ? String(localized: " (+\(count - 1) more)") : ""
+            return running ? String(localized: "\(label) in \(app)…\(more)") : String(localized: "\(label) in \(app)\(more)")
+        case ComputerUseRules.snapshot:
+            return running ? String(localized: "Reading the window of \(app)…") : String(localized: "Read the window of \(app)")
+        case ComputerUseRules.screenshot:
+            return running ? String(localized: "Looking at \(app)…") : String(localized: "Looked at \(app)")
+        case ComputerUseRules.requestAccess:
+            let apps = call.arguments["apps"]?.arrayValue?.compactMap(\.stringValue).joined(separator: ", ") ?? app
+            return running ? String(localized: "Asking to use \(apps)…") : String(localized: "Asked to use \(apps)")
+        default:
+            return running ? String(localized: "Listing apps…") : String(localized: "Listed apps")
         }
     }
 
