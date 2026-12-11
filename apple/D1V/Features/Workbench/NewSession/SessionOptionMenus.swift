@@ -90,6 +90,8 @@ struct ModelEffortMenu: View {
                     Section {
                         if !provider.available {
                             Text(verbatim: provider.reason?.isEmpty == false ? provider.reason! : String(localized: "Unavailable"))
+                        } else if provider.usesAccountDefault {
+                            Text("Using your default D1V project")
                         }
                         ForEach(provider.models) { model in
                             Button {

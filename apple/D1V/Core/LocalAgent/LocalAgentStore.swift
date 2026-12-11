@@ -115,6 +115,8 @@ public final class LocalAgentStore {
     public var lastError: String?
 
     @ObservationIgnored let client: LocalClient
+    /// Called each time the daemon (re)connects, after the lists are being reloaded.
+    @ObservationIgnored var onConnected: (@MainActor () -> Void)?
     @ObservationIgnored private let launchPolicy: LaunchPolicy?
     @ObservationIgnored private var consumer: Task<Void, Never>?
     @ObservationIgnored private var started = false
@@ -304,7 +306,10 @@ public final class LocalAgentStore {
                 board.upsert(task)
             case .connection(let state):
                 connection = state
-                if state.isConnected { Task { await reload() } }
+                if state.isConnected {
+                    Task { await reload() }
+                    onConnected?()
+                }
             case .unknown:
                 break
             }

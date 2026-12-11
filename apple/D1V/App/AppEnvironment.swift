@@ -33,6 +33,11 @@ public final class AppEnvironment {
     @ObservationIgnored private var lastForegroundRefresh = Date()
     #if os(macOS)
     @ObservationIgnored private var localAgentStore: LocalAgentStore?
+    /// True when `localAgentStore` talks to a daemon the default environment may be handed to:
+    /// the real one outside demo mode, or the scripted demo daemon in demo mode (whose API is
+    /// the demo server). False for demo mode against a real daemon.
+    @ObservationIgnored private var localAgentAcceptsDefaultEnvironment = false
+    @ObservationIgnored private var defaultEnvironmentBootstrap: DefaultEnvironmentBootstrap?
 
     /// Sessions and background tasks of the local daemon. Created on first use, and only used
     /// where `LocalWorkbench.isAvailable`. Demo mode plays a scripted daemon instead.
@@ -44,16 +49,52 @@ public final class AppEnvironment {
             // `-demoLocalDaemon live`: demo account, real daemon (at `$D1V_LOCAL_HOME`), for
             // walking the workbench through a real `d1vd` without signing in.
             store = .live()
+            localAgentAcceptsDefaultEnvironment = false
         } else if isDemo {
             store = .scripted { DemoLocalDaemon.shared.connect() }
+            localAgentAcceptsDefaultEnvironment = true
         } else {
             store = .live()
+            localAgentAcceptsDefaultEnvironment = true
         }
         #else
         store = .live()
+        localAgentAcceptsDefaultEnvironment = true
         #endif
+        store.onConnected = { [weak self] in self?.ensureDefaultEnvironment() }
         localAgentStore = store
         return store
+    }
+
+    /// Makes sure this device's default D1V project is on the daemon (see
+    /// `DefaultEnvironmentBootstrap`). Called on sign-in, at launch when already signed in, and
+    /// whenever the daemon (re)connects; does nothing until all of them hold.
+    public func ensureDefaultEnvironment() {
+        guard defaultEnvironmentContext() != nil else { return }
+        defaultEnvironment.trigger()
+    }
+
+    var defaultEnvironment: DefaultEnvironmentBootstrap {
+        if let defaultEnvironmentBootstrap { return defaultEnvironmentBootstrap }
+        let bootstrap = DefaultEnvironmentBootstrap(api: api) { [weak self] in self?.defaultEnvironmentContext() }
+        bootstrap.onChange = { [weak self] in self?.defaultEnvironmentChanged() }
+        defaultEnvironmentBootstrap = bootstrap
+        return bootstrap
+    }
+
+    private func defaultEnvironmentContext() -> DefaultEnvironmentBootstrap.Context? {
+        guard LocalWorkbench.isAvailable, localAgentAcceptsDefaultEnvironment, auth.isSignedIn, let userId = auth.user?.id,
+              let store = localAgentStore, case .connected(let version) = store.connection else { return nil }
+        return DefaultEnvironmentBootstrap.Context(userId: userId, client: store.client, daemonVersion: version)
+    }
+
+    /// The PAI provider's availability may have changed: read the model catalogues again.
+    private func defaultEnvironmentChanged() {
+        let center = NewSessionCenter.shared
+        center.invalidateCatalogs()
+        if let store = localAgentStore, center.isPresented {
+            Task { await center.draft.reload(store: store) }
+        }
     }
     #endif
     public var commerce: CommerceService { CommerceService(api: api) }
@@ -117,7 +158,16 @@ public final class AppEnvironment {
         terminal.closeAll()
         communityStore.reset()
         #if os(macOS)
-        localAgentStore?.disconnect()
+        if let store = localAgentStore {
+            // Clear the daemon's default environment before closing the connection. The project
+            // itself and the device tag stay, so signing in again reuses the project.
+            let client = store.client
+            let clearing = localAgentAcceptsDefaultEnvironment ? defaultEnvironment.signOut(client: client) : nil
+            Task {
+                await clearing?.value
+                await client.stop()
+            }
+        }
         localAgentStore = nil
         #endif
     }
