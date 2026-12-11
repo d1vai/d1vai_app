@@ -68,5 +68,33 @@ final class LocalBackgroundResultTests: XCTestCase {
                        ["agent_name": "x y", "state": "done", "id": "1"])
         XCTAssertEqual(LocalBackgroundResult.attributes(in: ""), [:])
     }
+
+    // MARK: <session-idle>
+
+    func testReadsAnIdleNotice() throws {
+        let notice = try XCTUnwrap(LocalSessionIdleNotice.parse("""
+        <session-idle session="ses_b" title="Say &quot;hi&quot;" state="idle" outcome="completed">
+        Session ses_b ("Say &quot;hi&quot;") ended its turn and is idle.
+        </session-idle>
+        """))
+        XCTAssertEqual(notice, LocalSessionIdleNotice(sessionId: "ses_b", title: "Say \"hi\"", state: .idle, outcome: "completed"))
+    }
+
+    func testReadsADeletedNotice() throws {
+        let notice = try XCTUnwrap(LocalSessionIdleNotice.parse(#"<session-idle session="ses_b" title="Old" state="deleted">\nwas archived\n</session-idle>"#))
+        XCTAssertEqual(notice.state, .deleted)
+        XCTAssertNil(notice.outcome)
+        XCTAssertEqual(notice.title, "Old")
+    }
+
+    func testOnlyIdleNoticesWithASessionParse() {
+        XCTAssertNil(LocalSessionIdleNotice.parse("Plain message"))
+        XCTAssertNil(LocalSessionIdleNotice.parse("<session-idle title=\"x\">no session</session-idle>"))
+        XCTAssertNil(LocalSessionIdleNotice.parse("<session-idler session=\"s\">"))
+        XCTAssertNil(LocalSessionIdleNotice.parse("see <session-idle session=\"s\">"))
+        XCTAssertNil(LocalBackgroundResult.parse("<session-idle session=\"s\" state=\"idle\">x</session-idle>"))
+        // An unknown state reads as idle rather than dropping the notice.
+        XCTAssertEqual(LocalSessionIdleNotice.parse("<session-idle session=\"s\" state=\"napping\">")?.state, .idle)
+    }
 }
 #endif

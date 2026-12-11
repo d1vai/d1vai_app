@@ -106,6 +106,9 @@ final class LocalProtocolTests: XCTestCase {
         XCTAssertEqual(try roundTrip(LocalMessageSource.self, #"{"kind":"user"}"#), .user)
         XCTAssertEqual(try roundTrip(LocalMessageSource.self, #"{"kind":"remote_user"}"#), .remoteUser)
         XCTAssertEqual(try roundTrip(LocalMessageSource.self, #"{"kind":"session","session_id":"s9"}"#), .session(sessionId: "s9"))
+        XCTAssertEqual(try roundTrip(LocalMessageSource.self, #"{"kind":"session","session_id":"s9","title":"Fix login"}"#),
+                       .session(sessionId: "s9", title: "Fix login"))
+        XCTAssertFalse(LocalMessageSource.session(sessionId: "s", title: "Lead").canAuthorize)
         XCTAssertEqual(try roundTrip(LocalMessageSource.self, #"{"kind":"system"}"#), .system)
         XCTAssertEqual(try JSONDecoder().decode(LocalMessageSource.self, from: Data(#"{"kind":"webhook","url":"x"}"#.utf8)), .unknown(kind: "webhook"))
         XCTAssertTrue(LocalMessageSource.user.canAuthorize)
@@ -189,6 +192,9 @@ final class LocalProtocolTests: XCTestCase {
         XCTAssertEqual(user.at, 1_765_000_000_123)
         let fromSession = try roundTrip(LocalEvent.self, event(#""type":"message","source":{"kind":"session","session_id":"s2"},"text":"done""#))
         XCTAssertEqual(fromSession.body, .message(source: .session(sessionId: "s2"), text: "done"))
+        // `session_send` from a daemon that names the sender.
+        let titled = try roundTrip(LocalEvent.self, event(#""type":"message","source":{"kind":"session","session_id":"s2","title":"Lead"},"text":"What is 2+2?""#))
+        XCTAssertEqual(titled.body, .message(source: .session(sessionId: "s2", title: "Lead"), text: "What is 2+2?"))
     }
 
     func testTurnAndTextEvents() throws {

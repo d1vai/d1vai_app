@@ -113,6 +113,22 @@
         }
       }
     },
+    "%@ is idle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is idle"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 已空闲"
+          }
+        }
+      }
+    },
     "%@ is unavailable. Pick another model." : {
       "localizations" : {
         "en" : {
@@ -189,6 +205,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "输入 %1$@ tokens · 输出 %2$@ tokens"
+          }
+        }
+      }
+    },
+    "%@ was archived" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ was archived"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 已归档"
           }
         }
       }
@@ -4265,6 +4297,22 @@
         }
       }
     },
+    "Could not watch %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not watch %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法等待 %@"
+          }
+        }
+      }
+    },
     "Could not write .env: %@" : {
       "localizations" : {
         "en" : {
@@ -6873,6 +6921,22 @@
         }
       }
     },
+    "From %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自 %@"
+          }
+        }
+      }
+    },
     "From your phone or the web" : {
       "localizations" : {
         "en" : {
@@ -7999,6 +8063,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "指向该文件的链接会失效，且无法撤销。"
+          }
+        }
+      }
+    },
+    "Listed %lld other sessions" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listed %lld other sessions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列出了 %lld 个其他会话"
+          }
+        }
+      }
+    },
+    "Listing sessions" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listing sessions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在列出会话"
           }
         }
       }
@@ -9759,6 +9855,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未发送"
+          }
+        }
+      }
+    },
+    "Not sent to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not sent to %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未能发送给 %@"
           }
         }
       }
@@ -11843,6 +11955,22 @@
         }
       }
     },
+    "Queued for %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queued for %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已排队等 %@ 读取"
+          }
+        }
+      }
+    },
     "Read Only" : {
       "localizations" : {
         "en" : {
@@ -13479,6 +13607,22 @@
         }
       }
     },
+    "Sending to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending to %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在发送给 %@"
+          }
+        }
+      }
+    },
     "Sending…" : {
       "localizations" : {
         "en" : {
@@ -13571,6 +13715,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在 agent 下一步之前送达"
+          }
+        }
+      }
+    },
+    "Sent to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent to %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已发送给 %@"
           }
         }
       }
@@ -18367,6 +18527,22 @@
         }
       }
     },
+    "Watching %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watching %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待 %@ 空闲"
+          }
+        }
+      }
+    },
     "We sent a code to %@." : {
       "localizations" : {
         "en" : {
@@ -19163,6 +19339,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的工作区没有响应。"
+          }
+        }
+      }
+    },
+    "a session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a session"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一个会话"
           }
         }
       }

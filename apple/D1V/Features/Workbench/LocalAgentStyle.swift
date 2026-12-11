@@ -45,6 +45,40 @@ enum LocalAgentStyle {
         }
     }
 
+    /// A session's title: the live one, else the one a message or notice carried, else its id.
+    static func sessionTitle(_ id: LocalSessionID, session: LocalSessionInfo?, fallback: String?) -> String {
+        if let title = session?.title, !title.isEmpty { return title }
+        if let fallback, !fallback.isEmpty { return fallback }
+        return String(id.prefix(8))
+    }
+
+    /// Row title of a `sessions_list` or `session_send` call ("Sent to Fix login").
+    static func busTitle(_ call: LocalSessionBusCall, sessionTitle: (LocalSessionID) -> String?) -> String {
+        switch call {
+        case .list(nil):
+            return String(localized: "Listing sessions")
+        case .list(let count?):
+            return String(localized: "Listed \(count) other sessions")
+        case let .send(to, title, delivery, message):
+            let name = title ?? sessionTitle(to) ?? (to.isEmpty ? String(localized: "a session") : String(to.prefix(8)))
+            switch delivery {
+            case .pending:
+                return message == nil ? String(localized: "Watching \(name)") : String(localized: "Sending to \(name)")
+            case .delivered: return String(localized: "Sent to \(name)")
+            case .queued: return String(localized: "Queued for \(name)")
+            case .subscribed: return String(localized: "Watching \(name)")
+            case .failed:
+                return message == nil ? String(localized: "Could not watch \(name)") : String(localized: "Not sent to \(name)")
+            }
+        }
+    }
+
+    /// The line after a bus call's title: the message sent.
+    static func busSubject(_ call: LocalSessionBusCall) -> String? {
+        if case let .send(_, _, _, message) = call { return message }
+        return nil
+    }
+
     static func outcomeTitle(_ outcome: LocalTurnOutcome) -> String {
         switch outcome {
         case .completed: return String(localized: "Turn finished")
