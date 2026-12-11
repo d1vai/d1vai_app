@@ -46,11 +46,18 @@ struct WorkbenchComposer: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .strokeBorder(state.dropTargeted ? WorkbenchTheme.accent : WorkbenchTheme.divider, lineWidth: state.dropTargeted ? 2 : 1))
         .overlay(alignment: .top) {
-            if let menu = state.menu {
-                ComposerMenuView(menu: menu, onSelect: { state.select($0) }, onAccept: { state.accept($0) })
-                    .alignmentGuide(.top) { $0[.bottom] + 6 }
-                    .transition(.opacity)
-            }
+            // A zero-height line along the composer's top edge; the menu hangs its bottom
+            // edge on it, so it grows upward over the transcript whatever its height.
+            Color.clear
+                .frame(height: 0)
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .bottom) {
+                    if let menu = state.menu {
+                        ComposerMenuView(menu: menu, onSelect: { state.select($0) }, onAccept: { state.accept($0) })
+                            .padding(.bottom, 6)
+                            .transition(.opacity)
+                    }
+                }
         }
         .frame(maxWidth: WorkbenchTheme.Metrics.contentWidth)
         .padding(.horizontal, DS.Spacing.xl)

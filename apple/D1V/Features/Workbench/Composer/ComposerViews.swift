@@ -25,7 +25,8 @@ struct ComposerMenuView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(menu.items.enumerated()), id: \.element.id) { index, item in
-                            if index == 0 || menu.items[index - 1].section != item.section {
+                            // A list whose only section repeats the menu title needs no second heading.
+                            if item.section != menu.title, index == 0 || menu.items[index - 1].section != item.section {
                                 sectionHeader(item.section, first: index == 0)
                             }
                             row(item, index: index)
