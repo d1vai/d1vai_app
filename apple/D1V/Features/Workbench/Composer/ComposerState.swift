@@ -81,6 +81,36 @@ struct WorkbenchPaneRequest: Equatable {
     let nonce: Int
 }
 
+/// A composer without a session: the New Session page's first message. The page owns the
+/// options `/model`, `/effort` and `/mode` change, and starting the session.
+@MainActor
+protocol ComposerDraftHost: AnyObject {
+    /// The folder `@` searches and custom commands come from.
+    var composerFolder: String? { get }
+    var composerCatalog: LocalModelsListResult? { get }
+    var composerChoice: LocalModelChoice? { get }
+    var composerPreset: LocalPermissionPreset { get }
+    func composerPick(_ choice: LocalModelChoice)
+    func composerPick(_ preset: LocalPermissionPreset)
+    /// ⇧⇥ in the field.
+    func composerCyclePreset()
+    /// The text or the attachments changed.
+    func composerDraftChanged(_ state: ComposerSessionState)
+    /// Return in the field, with a message to start the session with.
+    func composerSubmit()
+    /// A folder dropped on the field.
+    func composerDroppedFolder(_ url: URL)
+}
+
+/// A draft made ready to send: custom command expanded, images encoded.
+struct ComposerOutgoingMessage {
+    var text: String
+    /// What the user typed, when a custom command expanded to `text`.
+    var typed: String?
+    var attachments: [LocalAttachment]
+    var mentions: [LocalMention]
+}
+
 /// What the composers share: one state per session (drafts survive switching sessions), what the
 /// connected daemon supports, custom commands per folder, side panel requests and side chats.
 @MainActor
@@ -122,6 +152,24 @@ final class ComposerCenter {
         states[sessionId] = state
         return state
     }
+
+    /// The key of the New Session page's draft among the states (never a session's id).
+    static let newSessionDraftId: LocalSessionID = "composer.new-session-draft"
+
+    /// The composer of the New Session page, writing its options into `host`.
+    func draftState(store: LocalAgentStore, host: ComposerDraftHost) -> ComposerSessionState {
+        if let state = draftStates[ObjectIdentifier(store)] {
+            if state.draftHost !== host { state.draftHost = host }
+            return state
+        }
+        let state = ComposerSessionState(sessionId: Self.newSessionDraftId, store: store, center: self, font: .systemFont(ofSize: 16))
+        state.draftHost = host
+        draftStates[ObjectIdentifier(store)] = state
+        return state
+    }
+
+    /// The New Session drafts, one per store (one in the app; tests make their own stores).
+    @ObservationIgnored private var draftStates: [ObjectIdentifier: ComposerSessionState] = [:]
 
     /// The state of a session if one was made (tests, side chats).
     func existingState(for sessionId: LocalSessionID) -> ComposerSessionState? { states[sessionId] }
@@ -203,10 +251,14 @@ final class ComposerSessionState {
     /// The draft text. The text view edits it in place; it outlives the view.
     @ObservationIgnored let textStorage = NSTextStorage()
     @ObservationIgnored weak var textView: ComposerNSTextView?
-    @ObservationIgnored let font = NSFont.systemFont(ofSize: 14)
+    @ObservationIgnored let font: NSFont
+    /// Set for the New Session page's composer, which has no session yet.
+    @ObservationIgnored weak var draftHost: ComposerDraftHost?
 
     private(set) var isEmpty = true
-    private(set) var attachments: [ComposerAttachment] = []
+    private(set) var attachments: [ComposerAttachment] = [] {
+        didSet { draftHost?.composerDraftChanged(self) }
+    }
     /// A problem to show under the field (a limit, a failed command).
     var error: String?
     var notice: ComposerNotice?
@@ -233,13 +285,20 @@ final class ComposerSessionState {
     /// The last file results, kept while newer ones load (filtered to the new query).
     @ObservationIgnored private var fileHits: [LocalFileHit] = []
 
-    init(sessionId: LocalSessionID, store: LocalAgentStore, center: ComposerCenter) {
+    init(sessionId: LocalSessionID, store: LocalAgentStore, center: ComposerCenter, font: NSFont = .systemFont(ofSize: 14)) {
         self.sessionId = sessionId
         self.store = store
         self.center = center
+        self.font = font
     }
 
-    var session: LocalSessionInfo? { store.session(sessionId) }
+    var session: LocalSessionInfo? { isDraft ? nil : store.session(sessionId) }
+
+    /// True for the New Session page's composer.
+    var isDraft: Bool { draftHost != nil }
+
+    /// The folder of the session, or the one the New Session page has picked.
+    var cwd: String? { draftHost?.composerFolder ?? session?.cwd }
 
     func typingAttributes(font: NSFont) -> [NSAttributedString.Key: Any] {
         [.font: font, .foregroundColor: NSColor.labelColor]
@@ -300,6 +359,7 @@ final class ComposerSessionState {
         if empty != isEmpty { isEmpty = empty }
         if !replacingText, !isComposing { history.reset() }
         updateTrigger(isComposing: isComposing)
+        draftHost?.composerDraftChanged(self)
     }
 
     fileprivate func heightChanged(_ height: CGFloat) {
@@ -369,7 +429,9 @@ final class ComposerSessionState {
 
     /// Built-in commands the connected daemon can run.
     private var availableBuiltins: [ComposerBuiltin] {
-        ComposerBuiltin.allCases.filter { builtin in
+        // Before the session exists, only its options can change.
+        if isDraft { return [.model, .effort, .mode] }
+        return ComposerBuiltin.allCases.filter { builtin in
             switch builtin {
             case .btw: return center.supports(LocalMethod.sessionsSide)
             case .fork: return center.supports(LocalMethod.sessionsFork)
@@ -402,13 +464,12 @@ final class ComposerSessionState {
     }
 
     private func showSlashMenu(query: String, refreshCommands: Bool) {
-        guard let session else { return }
-        let items = Self.slashItems(query: query, builtins: availableBuiltins, custom: center.customCommands(cwd: session.cwd))
+        guard let cwd else { return }
+        let items = Self.slashItems(query: query, builtins: availableBuiltins, custom: center.customCommands(cwd: cwd))
         if items.isEmpty { closeMenu() } else { setMenu(mode: .slash, items: items) }
         guard refreshCommands else { return }
         // Custom commands are cached per folder and read again each time the menu opens.
         commandsTask?.cancel()
-        let cwd = session.cwd
         commandsTask = Task { [weak self] in
             guard let self, await self.center.refreshCommands(cwd: cwd, store: self.store), !Task.isCancelled,
                   let trigger = self.tracker.current, trigger.kind == .slash else { return }
@@ -448,7 +509,7 @@ final class ComposerSessionState {
     }
 
     private func showMentionMenu(query: String) {
-        guard let session else { return }
+        guard let cwd else { return }
         // A query naming a folder (`src/`) is a drill-down: sessions do not match it.
         let sessions = query.contains("/") ? [] : Self.sessionItems(query: query, sessions: store.sessions, current: session)
         let canSearch = center.supports(LocalMethod.filesSearch) && store.connection.isConnected
@@ -459,7 +520,6 @@ final class ComposerSessionState {
             if menu?.items.isEmpty == true { closeMenu() }
             return
         }
-        let cwd = session.cwd
         searchTask = Task { [weak self] in
             // Debounced: fast typing sends one search, and a cancelled one never shows.
             try? await Task.sleep(for: .milliseconds(60))
@@ -484,21 +544,36 @@ final class ComposerSessionState {
 
     // MARK: Second-level lists
 
+    /// The model and effort of the session, or the ones the New Session page has picked.
+    private var currentChoice: LocalModelChoice? {
+        if let draftHost { return draftHost.composerChoice }
+        guard let session else { return nil }
+        return LocalModelChoice(provider: session.provider, model: session.model, effort: session.effort)
+    }
+
+    private var currentPreset: LocalPermissionPreset? { draftHost?.composerPreset ?? session?.preset }
+
+    private var currentCatalog: LocalModelsListResult? {
+        if let draftHost { return draftHost.composerCatalog }
+        return session.flatMap { NewSessionCenter.shared.catalog(for: $0.cwd) }
+    }
+
     func showOptionList(_ mode: ComposerMenu.Mode) {
-        guard let session else { return }
+        guard session != nil || isDraft else { return }
+        let current = currentChoice
         tracker.reset()
         switch mode {
         case .model:
-            let catalog = NewSessionCenter.shared.catalog(for: session.cwd)
+            let catalog = currentCatalog
             var items: [ComposerMenuItem] = []
             for provider in catalog?.providers ?? [] {
                 for model in provider.models {
                     // Keeps the effort for a model that has one (medium when there was none); drops it otherwise.
-                    let choice = ModelChoiceMemory.withEffort(LocalModelChoice(provider: provider.id, model: model.id, effort: session.effort),
+                    let choice = ModelChoiceMemory.withEffort(LocalModelChoice(provider: provider.id, model: model.id, effort: current?.effort),
                                                               model: model, remembered: nil)
                     items.append(ComposerMenuItem(id: "model:\(provider.id ?? "")/\(model.id)", section: provider.name, title: model.displayName,
                                                   detail: provider.available ? nil : provider.reason, systemImage: "cpu",
-                                                  isCurrent: session.provider == provider.id && session.model == model.id,
+                                                  isCurrent: current?.provider == provider.id && current?.model == model.id,
                                                   isEnabled: provider.available, action: .model(choice)))
                 }
             }
@@ -510,14 +585,14 @@ final class ComposerSessionState {
             if let current = items.firstIndex(where: \.isCurrent) { select(current) }
         case .effort:
             // Only models that take a reasoning effort offer one, as in the model menu.
-            if let catalog = NewSessionCenter.shared.catalog(for: session.cwd),
-               let model = catalog.provider(session.provider)?.model(session.model), !model.supportsEffort {
+            if let catalog = currentCatalog, let current,
+               let model = catalog.provider(current.provider)?.model(current.model), !model.supportsEffort {
                 error = String(localized: "\(model.displayName) has no reasoning effort to change.")
                 return
             }
             let items = LocalEffort.offered.map { effort in
                 ComposerMenuItem(id: "effort:\(effort.rawValue)", section: String(localized: "Effort"), title: effort.title,
-                                 systemImage: "gauge.with.dots.needle.50percent", isCurrent: session.effort == effort, action: .effort(effort))
+                                 systemImage: "gauge.with.dots.needle.50percent", isCurrent: current?.effort == effort, action: .effort(effort))
             }
             setMenu(mode: .effort, items: items, title: String(localized: "Effort"))
             if let current = items.firstIndex(where: \.isCurrent) { select(current) }
@@ -525,7 +600,7 @@ final class ComposerSessionState {
             let items = LocalPermissionPreset.offered.map { preset in
                 ComposerMenuItem(id: "mode:\(preset.rawValue)", section: String(localized: "Permission Mode"), title: PermissionPresetStyle.title(preset),
                                  detail: PermissionPresetStyle.detail(preset), systemImage: PermissionPresetStyle.systemImage(preset),
-                                 isCurrent: session.preset == preset, action: .preset(preset))
+                                 isCurrent: currentPreset == preset, action: .preset(preset))
             }
             setMenu(mode: .mode, items: items, title: String(localized: "Permission Mode"))
             if let current = items.firstIndex(where: \.isCurrent) { select(current) }
@@ -556,7 +631,8 @@ final class ComposerSessionState {
                 run(builtin, arguments: "")
             }
         case .custom(let command):
-            if (command.argumentHint ?? "").isEmpty {
+            // On the New Session page the command is the first message: it runs on Send.
+            if (command.argumentHint ?? "").isEmpty, !isDraft {
                 replaceTrigger(trigger, with: "")
                 closeMenu()
                 runCustom(command, arguments: "", attachments: [], mentions: [])
@@ -575,14 +651,18 @@ final class ComposerSessionState {
             }
         case .model(let choice):
             closeMenu()
+            if let draftHost { return draftHost.composerPick(choice) }
             ModelChoiceMemory().remember(choice)
             store.setModel(choice, for: sessionId)
         case .effort(let effort):
             closeMenu()
-            guard let session else { return }
-            store.setModel(LocalModelChoice(provider: session.provider, model: session.model, effort: effort), for: sessionId)
+            guard let current = currentChoice else { return }
+            let choice = LocalModelChoice(provider: current.provider, model: current.model, effort: effort)
+            if let draftHost { return draftHost.composerPick(choice) }
+            store.setModel(choice, for: sessionId)
         case .preset(let preset):
             closeMenu()
+            if let draftHost { return draftHost.composerPick(preset) }
             switch PermissionPresetMemory().choose(preset, forNewSession: false) {
             case .apply(let applied): store.setPreset(applied, for: sessionId)
             case .confirmBypass: confirmingBypass = true
@@ -784,7 +864,8 @@ final class ComposerSessionState {
         let draft = exported
         let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let line = ComposerCommandLine.parse(text) {
-            if let builtin = ComposerBuiltin(rawValue: line.name) {
+            // On the New Session page, built-ins other than the options are sent as text.
+            if let builtin = ComposerBuiltin(rawValue: line.name), !isDraft || availableBuiltins.contains(builtin) {
                 guard availableBuiltins.contains(builtin) else {
                     error = String(localized: "The local agent on this Mac is too old for /\(builtin.name). Update D1V to use it.")
                     return
@@ -794,7 +875,7 @@ final class ComposerSessionState {
                 run(builtin, arguments: line.arguments)
                 return
             }
-            if let session, let command = center.customCommands(cwd: session.cwd).first(where: { $0.name == line.name }) {
+            if let session, !isDraft, let command = center.customCommands(cwd: session.cwd).first(where: { $0.name == line.name }) {
                 let attachments = attachments
                 rememberSent(text)
                 clearDraft()
@@ -807,7 +888,60 @@ final class ComposerSessionState {
             error = message
             return
         }
+        // The New Session page starts the session (and its environment) first.
+        if let draftHost { return draftHost.composerSubmit() }
         send(text: text, mentions: draft.mentions, restoring: NSAttributedString(attributedString: textStorage))
+    }
+
+    // MARK: The New Session page
+
+    /// The draft made ready to start a session with: waits for images to be encoded, and expands
+    /// a custom command (`/review src/`) of `cwd`. Throws with a message to show.
+    func outgoingMessage(cwd: String) async throws -> ComposerOutgoingMessage {
+        isSending = true
+        defer { isSending = false }
+        for task in Array(encodes.values) { await task.value }
+        if let failed = attachments.first(where: { !$0.isReady }), case .failed(let message) = failed.state {
+            throw ComposerDraftError(message: message)
+        }
+        let draft = exported
+        let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var message = ComposerOutgoingMessage(text: text, attachments: attachments.filter(\.isReady).map(\.wire), mentions: draft.mentions)
+        if let line = ComposerCommandLine.parse(text), ComposerBuiltin(rawValue: line.name) == nil {
+            if center.customCommands(cwd: cwd).isEmpty { await center.refreshCommands(cwd: cwd, store: store) }
+            if let command = center.customCommands(cwd: cwd).first(where: { $0.name == line.name }) {
+                do {
+                    message.text = try await store.expandCommand(cwd: cwd, name: command.name, arguments: line.arguments)
+                    message.typed = text
+                } catch {
+                    if center.noteFailure(error, method: LocalMethod.commandsExpand) {
+                        throw ComposerDraftError(message: String(localized: "The local agent on this Mac cannot run custom commands. Update D1V to use them."))
+                    }
+                    throw ComposerDraftError(message: LocalAgentStore.message(for: error))
+                }
+            }
+        }
+        return message
+    }
+
+    /// The session started with the draft: the transcript shows the typed command, Up recalls
+    /// the message, and the field is cleared.
+    func draftStarted(_ message: ComposerOutgoingMessage, in sessionId: LocalSessionID) {
+        if let typed = message.typed { center.rememberTyped(typed, expandedTo: message.text, in: sessionId) }
+        rememberSent(message.typed ?? message.text)
+        clearDraft()
+    }
+
+    /// Takes over another composer's draft (the first message of a session that could not be sent).
+    func adoptDraft(of other: ComposerSessionState) {
+        setText(NSAttributedString(attributedString: other.textStorage))
+        attachments = other.attachments
+        other.clearDraft()
+    }
+
+    /// Empties the field and the attachments.
+    func clear() {
+        clearDraft()
     }
 
     private func rememberSent(_ text: String) {
@@ -930,6 +1064,10 @@ extension ComposerSessionState: ComposerTextViewHandler {
             return true
         case .backtab:
             // ⇧⇥ cycles the permission mode, as in Claude.
+            if let draftHost {
+                draftHost.composerCyclePreset()
+                return true
+            }
             guard let session else { return false }
             store.setPreset(session.preset.next(bypassAllowed: PermissionPresetMemory().bypassAccepted), for: sessionId)
             return true
@@ -941,7 +1079,12 @@ extension ComposerSessionState: ComposerTextViewHandler {
     }
 
     func composerAccept(pasteboard: NSPasteboard, in textView: ComposerNSTextView, isDrop: Bool) -> Bool {
-        acceptPasteboard(pasteboard)
+        // A folder dropped on the New Session page's field picks the folder.
+        if isDrop, let draftHost, let folder = ComposerPasteboard.fileURLs(pasteboard).first(where: LocalSessionActions.isFolder) {
+            draftHost.composerDroppedFolder(folder)
+            return true
+        }
+        return acceptPasteboard(pasteboard)
     }
 
     func composerAcceptLongText(_ text: String, in textView: ComposerNSTextView) -> Bool {
@@ -958,6 +1101,12 @@ extension ComposerSessionState: ComposerTextViewHandler {
     }
 
     var composerPasteboard: NSPasteboard { center.pasteboard }
+}
+
+/// Why the New Session page's draft could not be made ready to send.
+struct ComposerDraftError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
 }
 
 extension LocalAgentStore {

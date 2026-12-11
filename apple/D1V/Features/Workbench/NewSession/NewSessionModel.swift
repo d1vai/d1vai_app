@@ -78,7 +78,16 @@ final class NewSessionModel {
     var place: NewSessionPlace = .thisMac
     private(set) var folder: String?
     private(set) var recents: [String] = []
+    /// The first message as plain text (mentions as `@path`); the page's composer keeps it up to date.
     var text = ""
+    /// How many attachments the first message has.
+    private(set) var attachmentCount = 0
+    /// The page's composer, once the page has shown it: its draft is the first message.
+    @ObservationIgnored weak var composer: ComposerSessionState?
+    /// Bumped when Return in the composer asks the page to start the session.
+    private(set) var submitRequest = 0
+    /// Bumped when `/mode` picked Bypass Permissions, which the page confirms first.
+    private(set) var bypassRequest = 0
     var worktree = false
     private(set) var preset: LocalPermissionPreset
     private(set) var choice: LocalModelChoice?
@@ -104,6 +113,9 @@ final class NewSessionModel {
     /// Start the session once the environment being created or bound is in the folder.
     @ObservationIgnored private var startAfterEnvironment = false
     @ObservationIgnored private var requestedFolder: String?
+    /// A folder dropped on the composer, for the page to switch to (it has the store).
+    @ObservationIgnored private(set) var requestedDrop: String?
+    private(set) var dropRequest = 0
     @ObservationIgnored private var loadGeneration = 0
     @ObservationIgnored private let presets: PermissionPresetMemory
     @ObservationIgnored private let models: ModelChoiceMemory
@@ -120,8 +132,9 @@ final class NewSessionModel {
     var model: LocalModelInfo? { choice.flatMap { provider?.model($0.model) } }
 
     func draftState(isConnected: Bool) -> NewSessionDraftState {
-        NewSessionDraftState(isConnected: isConnected, isSending: isSending, folder: folder, text: text, env: env,
-                             provider: provider, worktree: worktree, isGitRepository: isGitRepository)
+        NewSessionDraftState(isConnected: isConnected, isSending: isSending || composer?.isSending == true, folder: folder, text: text,
+                             env: env, provider: provider, worktree: worktree, isGitRepository: isGitRepository,
+                             hasAttachments: attachmentCount > 0)
     }
 
     // MARK: Folder
@@ -238,7 +251,7 @@ final class NewSessionModel {
 
     /// The preset new sessions start in may have changed (accepted from a session's composer).
     func refreshDefaultPreset() {
-        if !isSending, text.isEmpty { preset = presets.defaultPreset }
+        if !isSending, text.isEmpty, attachmentCount == 0 { preset = presets.defaultPreset }
     }
 
     // MARK: Environment
@@ -392,25 +405,91 @@ final class NewSessionModel {
 
     // MARK: Send
 
-    /// Starts the session and sends the text. On failure everything stays as it was.
+    /// Starts the session and sends the first message (the composer's text, attachments and
+    /// mentions, a custom command expanded) in one `sessions.send`. On failure everything stays
+    /// as it was.
     func send(store: LocalAgentStore) async {
+        // `isSending` is set before the first suspension: a second Send (another window showing
+        // the page) finds it set and starts nothing.
         guard case .thisMac = place, let folder, draftState(isConnected: store.connection.isConnected).blocker == nil else { return }
         isSending = true
-        error = nil
         defer { isSending = false }
+        let composer = composer
+        var message = ComposerOutgoingMessage(text: text.trimmingCharacters(in: .whitespacesAndNewlines), attachments: [], mentions: [])
+        error = nil
+        if let composer {
+            do {
+                message = try await composer.outgoingMessage(cwd: folder)
+            } catch {
+                self.error = error.localizedDescription
+                return
+            }
+        }
         let options = NewSessionCenter.shared.supportsOptions == true
         let params = LocalSessionsCreateParams(cwd: folder, preset: preset, provider: choice?.provider, model: choice?.model,
                                                effort: options ? choice?.effort : nil, worktree: options && worktree && isGitRepository)
         do {
-            try await store.startSession(params, text: text)
+            let session = try await store.startSession(params, text: message.text, attachments: message.attachments,
+                                                       mentions: message.mentions)
             RecentFolders().remember(URL(fileURLWithPath: folder, isDirectory: true))
             if let choice { models.remember(choice) }
+            if let composer {
+                if NewSessionCenter.shared.composerDrafts.removeValue(forKey: session.id) != nil {
+                    // The message was not sent: the session's composer gets the whole draft.
+                    ComposerCenter.shared.state(for: session.id, store: store).adoptDraft(of: composer)
+                } else {
+                    composer.draftStarted(message, in: session.id)
+                }
+            }
             text = ""
             notice = nil
             NewSessionCenter.shared.dismiss()
         } catch {
             self.error = LocalAgentStore.message(for: error)
         }
+    }
+
+    /// Empties the first message (it went to a cloud project's chat).
+    func clearMessage() {
+        text = ""
+        composer?.clear()
+    }
+}
+
+// MARK: - The page's composer
+
+extension NewSessionModel: ComposerDraftHost {
+    var composerFolder: String? { folder }
+    var composerCatalog: LocalModelsListResult? { catalog }
+    var composerChoice: LocalModelChoice? { choice }
+    var composerPreset: LocalPermissionPreset { preset }
+
+    func composerPick(_ choice: LocalModelChoice) {
+        pick(choice)
+    }
+
+    func composerPick(_ preset: LocalPermissionPreset) {
+        if !pick(preset) { bypassRequest += 1 }
+    }
+
+    func composerCyclePreset() {
+        pick(preset.next(bypassAllowed: presets.bypassAccepted))
+    }
+
+    func composerDraftChanged(_ state: ComposerSessionState) {
+        let plain = state.exported.text
+        if plain != text { text = plain }
+        if state.attachments.count != attachmentCount { attachmentCount = state.attachments.count }
+    }
+
+    func composerSubmit() {
+        submitRequest += 1
+    }
+
+    func composerDroppedFolder(_ url: URL) {
+        place = .thisMac
+        requestedDrop = url.path
+        dropRequest += 1
     }
 }
 #endif

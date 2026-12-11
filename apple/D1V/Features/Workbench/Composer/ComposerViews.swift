@@ -8,6 +8,8 @@ struct ComposerMenuView: View {
     let menu: ComposerMenu
     let onSelect: (Int) -> Void
     let onAccept: (ComposerMenuItem) -> Void
+    /// Taller lists scroll.
+    var maxHeight: CGFloat = 300
 
     private let rowHeight: CGFloat = 30
     @State private var contentHeight: CGFloat = 0
@@ -52,8 +54,8 @@ struct ComposerMenuView: View {
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
                 .background(ComposerMenuScrollTarget(target: selectionRect, contentHeight: contentHeight))
             }
-            // A definite height: the rows' own, up to 300 points, then it scrolls.
-            .frame(height: min(max(contentHeight, rowHeight), 300))
+            // A definite height: the rows' own, up to `maxHeight`, then it scrolls.
+            .frame(height: min(max(contentHeight, rowHeight), maxHeight))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.regularMaterial))

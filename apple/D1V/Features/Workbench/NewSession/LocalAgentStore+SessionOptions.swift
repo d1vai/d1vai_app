@@ -19,19 +19,22 @@ extension LocalAgentStore {
         try await client.mergeEnv(LocalEnvMergeParams(cwd: cwd, variables: variables, mode: mode))
     }
 
-    /// Creates a session with `params`, selects it, then sends `text`. Throws when the session
-    /// could not be created (nothing has changed then). When only the message failed, the session
-    /// is kept and the text is handed to its composer, so it is not lost.
+    /// Creates a session with `params`, selects it, then sends `text` with its attachments and
+    /// mentions in one `sessions.send`. Throws when the session could not be created (nothing has
+    /// changed then). When only the message failed, the session is kept and the text is handed
+    /// to its composer, so it is not lost.
     @discardableResult
-    func startSession(_ params: LocalSessionsCreateParams, text: String) async throws -> LocalSessionInfo {
+    func startSession(_ params: LocalSessionsCreateParams, text: String, attachments: [LocalAttachment] = [],
+                      mentions: [LocalMention] = []) async throws -> LocalSessionInfo {
         let session = try await client.createSession(params)
         directory.upsert(session)
         refreshDerived()
         selectedSessionId = session.id
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty {
+        if !trimmed.isEmpty || !attachments.isEmpty {
             do {
-                try await client.send(LocalSessionsSendParams(sessionId: session.id, text: trimmed))
+                try await client.send(LocalSessionsSendParams(sessionId: session.id, text: trimmed, attachments: attachments,
+                                                              mentions: mentions))
             } catch {
                 NewSessionCenter.shared.composerDrafts[session.id] = trimmed
                 report(error)

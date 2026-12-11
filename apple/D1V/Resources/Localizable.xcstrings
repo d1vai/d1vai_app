@@ -1481,22 +1481,6 @@
         }
       }
     },
-    "Add Attachment" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add Attachment"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加附件"
-          }
-        }
-      }
-    },
     "Add Attachments" : {
       "localizations" : {
         "en" : {
@@ -2517,22 +2501,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "附件 %@"
-          }
-        }
-      }
-    },
-    "Attachments are not available yet" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Attachments are not available yet"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "暂不支持附件"
           }
         }
       }
@@ -16899,22 +16867,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "当前周期结束后生效。"
-          }
-        }
-      }
-    },
-    "Task" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Task"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "任务"
           }
         }
       }

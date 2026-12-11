@@ -589,9 +589,12 @@ public struct NewSessionDraftState: Equatable, Sendable {
     public var provider: LocalModelProvider?
     public var worktree: Bool
     public var isGitRepository: Bool
+    /// The first message has attachments, so it may go without text.
+    public var hasAttachments: Bool
 
     public init(isConnected: Bool, isSending: Bool = false, folder: String?, text: String, env: LocalEnvStatus? = nil,
-                provider: LocalModelProvider? = nil, worktree: Bool = false, isGitRepository: Bool = false) {
+                provider: LocalModelProvider? = nil, worktree: Bool = false, isGitRepository: Bool = false,
+                hasAttachments: Bool = false) {
         self.isConnected = isConnected
         self.isSending = isSending
         self.folder = folder
@@ -600,6 +603,7 @@ public struct NewSessionDraftState: Equatable, Sendable {
         self.provider = provider
         self.worktree = worktree
         self.isGitRepository = isGitRepository
+        self.hasAttachments = hasAttachments
     }
 
     /// The first thing that keeps Send disabled, or nil when the session can start.
@@ -618,7 +622,7 @@ public struct NewSessionDraftState: Equatable, Sendable {
             return .noEnvironment
         }
         if worktree, !isGitRepository { return .worktreeNeedsGit }
-        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .emptyText }
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !hasAttachments { return .emptyText }
         return nil
     }
 }
