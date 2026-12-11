@@ -24,7 +24,7 @@ final class LocalAgentStoreTests: XCTestCase {
         XCTAssertEqual(store.selectedSessionId, "ses_checkout", "the first session opens by itself")
         await eventually("history not replayed") { store.transcript(for: "ses_checkout").pendingApprovals.count == 1 }
         let transcript = store.transcript(for: "ses_checkout")
-        XCTAssertEqual(transcript.lastSeq, 17)
+        XCTAssertEqual(transcript.lastSeq, 18)
         XCTAssertEqual(transcript.todo?.items.count, 4)
         XCTAssertTrue(transcript.items.contains { $0.isFromSubagent })
         XCTAssertEqual(transcript.pendingApprovals.first?.approval.grantPattern, "src/lib/**")
@@ -51,6 +51,32 @@ final class LocalAgentStoreTests: XCTestCase {
         await eventually { store.session("ses_checkout")?.state == .idle }
     }
 
+    func testRejectingWithANoteLetsTheAgentContinueWithIt() async {
+        let (store, _) = makeStore()
+        await eventually { store.transcript(for: "ses_checkout").pendingApprovals.count == 1 }
+        let approval = store.transcript(for: "ses_checkout").pendingApprovals[0].approval
+        store.respond(to: approval, in: "ses_checkout", with: .reject, feedback: "  Put it under the order summary instead ")
+        await eventually("no recap") { store.transcript(for: "ses_checkout").latestWrapUp != nil }
+        let replies = store.transcript(for: "ses_checkout").items.compactMap { item -> String? in
+            if case let .assistant(_, text) = item.kind { return text }
+            return nil
+        }
+        XCTAssertTrue(replies.last?.contains("“Put it under the order summary instead”") == true, "the daemon got the trimmed note")
+    }
+
+    func testDemoHasABackgroundResult() async {
+        let (store, _) = makeStore()
+        await eventually { store.transcript(for: "ses_checkout").lastSeq == 18 }
+        let results = store.transcript(for: "ses_checkout").items.compactMap { item -> LocalBackgroundResult? in
+            if case let .message(_, text) = item.kind { return LocalBackgroundResult.parse(text) }
+            return nil
+        }
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(results.first?.name, "explore#1")
+        XCTAssertEqual(results.first?.status, "completed")
+        XCTAssertTrue(results.first?.body.hasPrefix("The shop pins") == true)
+    }
+
     func testTaskActionsAndTail() async {
         let (store, _) = makeStore()
         await eventually { store.tasks.count == 6 }
@@ -73,13 +99,13 @@ final class LocalAgentStoreTests: XCTestCase {
 
     func testReconnectDoesNotDuplicateTheTranscript() async {
         let (store, daemon) = makeStore()
-        await eventually { store.transcript(for: "ses_checkout").lastSeq == 17 }
+        await eventually { store.transcript(for: "ses_checkout").lastSeq == 18 }
         let before = store.transcript(for: "ses_checkout")
         daemon.dropConnections()
         await eventually("did not drop") { !store.connection.isConnected }
         await eventually("did not reconnect") { store.connection.isConnected }
         store.send("Keep going", to: "ses_checkout")
-        await eventually("reply not received") { store.transcript(for: "ses_checkout").lastSeq > 17 && store.transcript(for: "ses_checkout").runningTurnId == nil }
+        await eventually("reply not received") { store.transcript(for: "ses_checkout").lastSeq > 18 && store.transcript(for: "ses_checkout").runningTurnId == nil }
         let after = store.transcript(for: "ses_checkout")
         XCTAssertEqual(Array(after.items.prefix(before.items.count)), before.items)
         let messages = after.items.filter { if case .message(_, "Keep going") = $0.kind { return true }; return false }
