@@ -1,0 +1,209 @@
+#if os(macOS)
+import XCTest
+@testable import D1V
+
+/// The pure reducers behind the workbench: transcript, session list, task board.
+final class LocalTranscriptTests: XCTestCase {
+    private let sid = "s1"
+
+    private func ev(_ seq: UInt64, _ body: LocalEventBody, agent: [String] = ["main"]) -> LocalEvent {
+        LocalEvent(sessionId: sid, seq: seq, at: LocalMillis(seq) * 1000, agentPath: agent, body: body)
+    }
+
+    /// A short turn: message, tool call and result, approval, todo, text, finish.
+    private func turn() -> [LocalEvent] {
+        let approval = LocalApproval(id: "a1", callId: "c2", tool: "edit_file", summary: "Edit x", subject: "x.ts", diff: "+a", grantPattern: "*.ts")
+        return [
+            ev(1, .message(source: .user, text: "do it")),
+            ev(2, .turnStarted(turnId: "t1")),
+            ev(3, .toolCall(turnId: "t1", callId: "c1", name: "run", arguments: ["command": "ls"])),
+            ev(4, .toolResult(turnId: "t1", callId: "c1", status: .ok, output: "a b", detail: nil)),
+            ev(5, .toolCall(turnId: "t1", callId: "c2", name: "edit_file", arguments: ["path": "x.ts"])),
+            ev(6, .approvalRequested(turnId: "t1", approval: approval)),
+            ev(7, .todo(turnId: "t1", items: [LocalTodoItem(content: "edit", status: .inProgress)])),
+        ]
+    }
+
+    func testReducesATurn() {
+        var transcript = LocalTranscript(sessionId: sid)
+        transcript.apply(turn())
+        XCTAssertEqual(transcript.lastSeq, 7)
+        XCTAssertEqual(transcript.runningTurnId, "t1")
+        // turn_started and todo add no rows; the call and its result share one row.
+        XCTAssertEqual(transcript.items.map(\.seq), [1, 3, 5, 6])
+        guard case .tool(let ls) = transcript.items[1].kind else { return XCTFail("expected tool row") }
+        XCTAssertEqual(ls.name, "run")
+        XCTAssertEqual(ls.subject, "ls")
+        XCTAssertEqual(ls.result?.output, "a b")
+        XCTAssertFalse(ls.isRunning)
+        guard case .tool(let edit) = transcript.items[2].kind else { return XCTFail("expected tool row") }
+        XCTAssertTrue(edit.isRunning)
+        XCTAssertEqual(transcript.pendingApprovals.map(\.approval.id), ["a1"])
+        XCTAssertEqual(transcript.todo?.items.first?.status, .inProgress)
+
+        transcript.apply([
+            ev(8, .approvalResolved(approvalId: "a1", decision: .allowOnce, by: .user)),
+            ev(9, .toolResult(turnId: "t1", callId: "c2", status: .ok, output: "edited", detail: ["path": "x.ts", "diff": "--- a\n+++ b\n+new\n-old\n+more"])),
+            ev(10, .todo(turnId: "t1", items: [LocalTodoItem(content: "edit", status: .completed)])),
+            ev(11, .assistantText(turnId: "t1", text: "Done")),
+            ev(12, .turnFinished(turnId: "t1", outcome: .completed, wrapUp: LocalWrapUp(recap: "All good", actions: ["Ship"]), usage: LocalUsage())),
+        ])
+        XCTAssertTrue(transcript.pendingApprovals.isEmpty)
+        guard case .approval(let resolved) = transcript.items[3].kind else { return XCTFail("expected approval row") }
+        XCTAssertEqual(resolved.decision, .allowOnce)
+        XCTAssertEqual(resolved.decidedBy, .user)
+        XCTAssertNil(transcript.runningTurnId)
+        XCTAssertEqual(transcript.todo?.completedCount, 1, "the step list is replaced, not merged")
+        XCTAssertEqual(transcript.latestWrapUp?.actions, ["Ship"])
+        XCTAssertEqual(transcript.changes.map(\.path), ["x.ts"])
+        XCTAssertEqual(transcript.changes.first?.stats.added, 2)
+        XCTAssertEqual(transcript.changes.first?.stats.removed, 1)
+    }
+
+    func testDuplicateEventsAfterReconnectAreDropped() {
+        var transcript = LocalTranscript(sessionId: sid)
+        transcript.apply(turn())
+        let before = transcript
+        // The replay after a reconnect, and the same events through the all-sessions subscription.
+        transcript.apply(turn())
+        transcript.apply(turn()[3])
+        XCTAssertEqual(transcript, before)
+        XCTAssertFalse(transcript.apply(turn()[0]))
+    }
+
+    func testEventsAheadOfAGapWaitUntilItIsFilled() {
+        var transcript = LocalTranscript(sessionId: sid)
+        let events = turn()
+        // The live subscription delivers 6 and 7 before the replay of 1…5 arrives.
+        XCTAssertFalse(transcript.apply(events[5]))
+        XCTAssertFalse(transcript.apply(events[6]))
+        XCTAssertTrue(transcript.hasGap)
+        XCTAssertEqual(transcript.lastSeq, 0)
+        XCTAssertTrue(transcript.items.isEmpty)
+        transcript.apply(Array(events[0..<5]))
+        XCTAssertFalse(transcript.hasGap)
+        XCTAssertEqual(transcript.lastSeq, 7)
+        XCTAssertEqual(transcript.pendingApprovals.count, 1)
+        var inOrder = LocalTranscript(sessionId: sid)
+        inOrder.apply(events)
+        XCTAssertEqual(transcript, inOrder)
+    }
+
+    func testEventsOfOtherSessionsAreIgnored() {
+        var transcript = LocalTranscript(sessionId: sid)
+        XCTAssertFalse(transcript.apply(LocalEvent(sessionId: "s2", seq: 1, at: 0, body: .error(message: "x"))))
+        XCTAssertEqual(transcript.lastSeq, 0)
+    }
+
+    func testUnknownEventTypesAdvanceTheSequence() {
+        var transcript = LocalTranscript(sessionId: sid)
+        transcript.apply([ev(1, .message(source: .user, text: "hi")), ev(2, .unknown(type: "file_snapshot")), ev(3, .assistantText(turnId: "t1", text: "yo"))])
+        XCTAssertEqual(transcript.lastSeq, 3)
+        XCTAssertEqual(transcript.unknownEventCount, 1)
+        XCTAssertEqual(transcript.items.map(\.seq), [1, 3])
+    }
+
+    func testDeltasThenEventMergeIntoOneMessage() {
+        var transcript = LocalTranscript(sessionId: sid)
+        transcript.apply(ev(1, .turnStarted(turnId: "t1")))
+        transcript.apply(LocalStreamDelta(sessionId: sid, turnId: "t1", text: "Hel"))
+        transcript.apply(LocalStreamDelta(sessionId: sid, turnId: "t1", text: "lo"))
+        transcript.apply(LocalStreamDelta(sessionId: sid, turnId: "t1", channel: .reasoning, text: "think"))
+        transcript.apply(LocalStreamDelta(sessionId: sid, turnId: "t1", agentPath: ["main", "explore#2"], text: "sub"))
+        XCTAssertEqual(transcript.live.map(\.text), ["Hello", "think", "sub"])
+        // The complete text arrives as an event: the live copy goes, the event's text stays.
+        transcript.apply(ev(2, .assistantText(turnId: "t1", text: "Hello")))
+        XCTAssertEqual(transcript.live.map(\.text), ["think", "sub"])
+        transcript.apply(ev(3, .reasoning(turnId: "t1", text: "think")))
+        XCTAssertEqual(transcript.live.map(\.text), ["sub"])
+        transcript.apply(ev(4, .turnFinished(turnId: "t1", outcome: .completed, wrapUp: nil, usage: LocalUsage()), agent: ["main", "explore#2"]))
+        XCTAssertTrue(transcript.live.isEmpty)
+        XCTAssertEqual(transcript.runningTurnId, "t1", "a subagent finishing does not end the main turn")
+        let texts = transcript.items.compactMap { item -> String? in
+            if case .assistant(_, let text) = item.kind { return text }
+            return nil
+        }
+        XCTAssertEqual(texts, ["Hello"])
+    }
+
+    func testDeltaForAnotherSessionOrEmptyIsIgnored() {
+        var transcript = LocalTranscript(sessionId: sid)
+        transcript.apply(LocalStreamDelta(sessionId: "s2", turnId: "t1", text: "x"))
+        transcript.apply(LocalStreamDelta(sessionId: sid, turnId: "t1", text: ""))
+        XCTAssertTrue(transcript.live.isEmpty)
+    }
+
+    func testLiveSnapshotAfterReconnectContinuesWithDeltas() {
+        var transcript = LocalTranscript(sessionId: sid)
+        // History not loaded yet: the snapshot has no turn id.
+        transcript.setLiveSnapshot("Partial ans")
+        transcript.apply(LocalStreamDelta(sessionId: sid, turnId: "t9", text: "wer"))
+        XCTAssertEqual(transcript.live.map(\.text), ["Partial answer"])
+        XCTAssertEqual(transcript.live.first?.key.turnId, "t9")
+        // A new snapshot replaces the text rather than appending to it.
+        transcript.setLiveSnapshot("Partial answer, more")
+        XCTAssertEqual(transcript.live.map(\.text), ["Partial answer, more"])
+        transcript.setLiveSnapshot("")
+        XCTAssertTrue(transcript.live.isEmpty)
+    }
+
+    func testToolResultWithoutItsCallStillShows() {
+        var transcript = LocalTranscript(sessionId: sid)
+        transcript.apply(ev(1, .toolResult(turnId: "t1", callId: "c9", status: .interrupted, output: "", detail: ["task_id": "k1"])))
+        guard case .tool(let call) = transcript.items.first?.kind else { return XCTFail("expected a tool row") }
+        XCTAssertNil(call.name)
+        XCTAssertEqual(call.result?.status, .interrupted)
+        XCTAssertEqual(call.taskId, "k1")
+    }
+
+    func testMarkersAndNotes() {
+        var transcript = LocalTranscript(sessionId: sid)
+        transcript.apply([
+            ev(1, .compacted(throughSeq: 0, summary: "earlier")),
+            ev(2, .taskNote(taskId: "k1", text: "done")),
+            ev(3, .taskNote(taskId: "k2", text: "other")),
+            ev(4, .error(message: "boom")),
+        ])
+        XCTAssertEqual(transcript.notes(for: "k1").map(\.seq), [2])
+        XCTAssertEqual(transcript.items.count, 4)
+        XCTAssertNil(transcript.latestWrapUp)
+    }
+
+    // MARK: Sessions
+
+    private func session(_ id: String, updated: LocalMillis, state: LocalSessionState = .idle, title: String = "") -> LocalSessionInfo {
+        LocalSessionInfo(id: id, title: title.isEmpty ? id : title, cwd: "/", state: state, model: "m", color: 0, lastSeq: 0, createdAt: 0, updatedAt: updated)
+    }
+
+    func testSessionDirectorySortsAndIgnoresStaleUpdates() {
+        var directory = LocalSessionDirectory([session("a", updated: 10), session("b", updated: 30), session("c", updated: 20, state: .archived)])
+        XCTAssertEqual(directory.sorted.map(\.id), ["b", "a"])
+        directory.upsert(session("a", updated: 40, state: .running))
+        XCTAssertEqual(directory.sorted.map(\.id), ["a", "b"])
+        directory.upsert(session("a", updated: 35, state: .idle))
+        XCTAssertEqual(directory["a"]?.state, .running, "an older copy does not overwrite a newer one")
+        // A list that crossed a newer `session.changed` keeps the newer copy.
+        directory.replaceAll([session("a", updated: 39), session("b", updated: 30)])
+        XCTAssertEqual(directory["a"]?.updatedAt, 40)
+        XCTAssertNil(directory["c"])
+    }
+
+    // MARK: Tasks
+
+    func testTaskBoard() {
+        let origin = LocalOrigin(sessionId: "a")
+        var board = LocalTaskBoard([
+            LocalTaskInfo(id: "1", kind: .shell, title: "x", origin: origin, state: .running, createdAt: 0),
+            LocalTaskInfo(id: "2", kind: .build, title: "y", origin: LocalOrigin(sessionId: "b"), state: .succeeded, createdAt: 0),
+        ])
+        XCTAssertEqual(board.activeCount, 1)
+        board.upsert(LocalTaskInfo(id: "1", kind: .shell, title: "x", origin: origin, state: .failed, exitCode: 2, createdAt: 0))
+        board.upsert(LocalTaskInfo(id: "3", kind: .devServer, title: "z", origin: origin, state: .queued, createdAt: 0))
+        XCTAssertEqual(board.activeCount, 1)
+        XCTAssertEqual(board["1"]?.exitCode, 2)
+        XCTAssertEqual(Set(board.tasks(of: "a").map(\.id)), ["1", "3"])
+        board.replaceAll([])
+        XCTAssertEqual(board.all.count, 0)
+    }
+}
+#endif

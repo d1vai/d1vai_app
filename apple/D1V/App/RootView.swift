@@ -125,6 +125,7 @@ struct TabRootView: View {
 
 /// iPad and Mac layout: sidebar plus a detail stack.
 struct SidebarRootView: View {
+    @Environment(AppEnvironment.self) private var environment
     @Environment(AppRouter.self) private var router
     @Environment(AuthStore.self) private var auth
     @Environment(MembershipStore.self) private var membership
@@ -139,6 +140,11 @@ struct SidebarRootView: View {
                 }
                 #if os(macOS)
                 Section("On This Mac") {
+                    ForEach(AppRoute.localSidebar) { route in
+                        Label(route.title, systemImage: route.systemImage)
+                            .badge(route == .tasks ? localTaskBadge : 0)
+                            .tag(route)
+                    }
                     Button {
                         router.shellSheet = .openFolder
                     } label: {
@@ -159,7 +165,20 @@ struct SidebarRootView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .onAppear { router.sheet = nil }
+        #if os(macOS)
+        .task {
+            // Attach to a daemon that is already running, for the badge; the workbench starts one.
+            if LocalWorkbench.isAvailable { environment.localAgent.connect(launchDaemon: false) }
+        }
+        #endif
     }
+
+    #if os(macOS)
+    /// Running background tasks across local sessions.
+    private var localTaskBadge: Int {
+        LocalWorkbench.isAvailable ? environment.localAgent.activeTaskCount : 0
+    }
+    #endif
 
     private var selection: Binding<AppRoute?> {
         Binding(get: { router.selection }, set: { if let route = $0 { router.selection = route } })
@@ -269,6 +288,18 @@ struct RouteContent: View {
         case .plan: PlanUsageView()
         case .settings: SettingsView()
         case .account: AccountView()
+        case .workbench:
+            #if os(macOS)
+            WorkbenchView()
+            #else
+            EmptyView()
+            #endif
+        case .tasks:
+            #if os(macOS)
+            BackgroundTasksView()
+            #else
+            EmptyView()
+            #endif
         }
     }
 }
@@ -331,7 +362,7 @@ struct ShellPresentation: ViewModifier {
             router.shellSheet = .newProject
         } else if route == "help" {
             router.shellSheet = .help
-        } else if let destination = AppRoute(rawValue: route) {
+        } else if let destination = AppRoute(rawValue: route), destination.isAvailable {
             router.open(destination)
         }
     }
@@ -362,7 +393,7 @@ struct RouteRestoration: ViewModifier {
         guard !restored else { return }
         restored = true
         // Demo launches always start from Projects (or `-demoRoute`), so screenshots are repeatable.
-        guard !environment.isDemo, let route = AppRoute(rawValue: storedRoute), route != .projects,
+        guard !environment.isDemo, let route = AppRoute(rawValue: storedRoute), route != .projects, route.isAvailable,
               router.selection == .projects, router.tab == .projects else { return }
         router.selection = route.sidebarEquivalent
         if AppRoute.tabs.contains(route) { router.tab = route }

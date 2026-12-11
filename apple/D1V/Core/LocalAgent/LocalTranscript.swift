@@ -1,0 +1,395 @@
+#if os(macOS)
+import Foundation
+
+/// One finished or running tool call, paired with its result when it arrives.
+public struct LocalToolCallEntry: Equatable, Sendable {
+    public struct Outcome: Equatable, Sendable {
+        public var status: LocalToolStatus
+        public var output: String
+        public var detail: JSONValue?
+    }
+
+    public var callId: String
+    public var turnId: LocalTurnID
+    /// nil when the result arrived without its call (an older log, or a call before compaction).
+    public var name: String?
+    public var arguments: JSONValue
+    public var result: Outcome?
+
+    /// True until the result arrives.
+    public var isRunning: Bool { result == nil }
+
+    /// Unified diff a file-editing tool attached to its result (`detail.diff`).
+    public var diff: String? { result?.detail?["diff"]?.stringValue }
+
+    /// The file the tool worked on: `detail.path`, else the `path` / `file_path` argument.
+    public var path: String? {
+        result?.detail?["path"]?.stringValue ?? arguments["path"]?.stringValue ?? arguments["file_path"]?.stringValue
+    }
+
+    /// One line describing the call: the command, the path, or the first string argument.
+    public var subject: String? {
+        if let command = arguments["command"]?.stringValue { return command }
+        if let path { return path }
+        if case .object(let fields) = arguments {
+            return fields.sorted { $0.key < $1.key }.lazy.compactMap { $0.value.stringValue }.first
+        }
+        return nil
+    }
+
+    /// Task the call started (`detail.task_id`), for tools that run in the background.
+    public var taskId: LocalTaskID? { result?.detail?["task_id"]?.stringValue }
+}
+
+/// An approval card, pending until `decision` is set.
+public struct LocalApprovalEntry: Equatable, Sendable {
+    public var turnId: LocalTurnID
+    public var approval: LocalApproval
+    public var decision: LocalDecision?
+    public var decidedBy: LocalMessageSource?
+
+    public var isPending: Bool { decision == nil }
+}
+
+/// One row of a session's transcript.
+public struct LocalTranscriptItem: Identifiable, Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        case message(source: LocalMessageSource, text: String)
+        case assistant(turnId: LocalTurnID, text: String)
+        case reasoning(turnId: LocalTurnID, text: String)
+        case tool(LocalToolCallEntry)
+        case approval(LocalApprovalEntry)
+        /// End of a turn, with the recap box when the agent wrote one.
+        case turnFinished(turnId: LocalTurnID, outcome: LocalTurnOutcome, wrapUp: LocalWrapUp?, usage: LocalUsage)
+        /// History up to `throughSeq` is summarized for the model.
+        case compacted(throughSeq: UInt64, summary: String)
+        case taskNote(taskId: LocalTaskID, text: String)
+        case error(message: String)
+    }
+
+    /// Stable across updates: the seq of the event that created the row.
+    public var id: UInt64 { seq }
+    public let seq: UInt64
+    public let at: LocalMillis
+    public let agentPath: [String]
+    public var kind: Kind
+
+    /// True when a subagent, not the session's main agent, produced the row.
+    public var isFromSubagent: Bool { agentPath.count > 1 }
+}
+
+/// Text of a step that is still streaming, merged from `stream.delta` notifications.
+public struct LocalLiveStream: Equatable, Sendable, Identifiable {
+    public struct Key: Hashable, Sendable {
+        public var turnId: LocalTurnID
+        public var agentPath: [String]
+        public var channel: LocalStreamChannel
+    }
+
+    public var key: Key
+    public var text: String
+    public var id: Key { key }
+}
+
+/// The pinned step list of a turn.
+public struct LocalTodoList: Equatable, Sendable {
+    public var turnId: LocalTurnID
+    public var agentPath: [String]
+    public var items: [LocalTodoItem]
+
+    public var completedCount: Int { items.filter { $0.status == .completed }.count }
+}
+
+/// A file change taken from a tool result's diff, for the Changes pane.
+public struct LocalFileChange: Identifiable, Equatable, Sendable {
+    public var id: String { callId }
+    public var callId: String
+    public var path: String
+    public var diff: String
+    public var seq: UInt64
+
+    /// Added and removed line counts of the diff.
+    public var stats: (added: Int, removed: Int) {
+        var added = 0
+        var removed = 0
+        for line in diff.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.hasPrefix("+++") || line.hasPrefix("---") { continue }
+            if line.hasPrefix("+") { added += 1 } else if line.hasPrefix("-") { removed += 1 }
+        }
+        return (added, removed)
+    }
+
+    public static func == (lhs: LocalFileChange, rhs: LocalFileChange) -> Bool {
+        lhs.callId == rhs.callId && lhs.path == rhs.path && lhs.diff == rhs.diff && lhs.seq == rhs.seq
+    }
+}
+
+/// A session's transcript, reduced from its event log and live deltas.
+///
+/// Events are applied in `seq` order exactly once: duplicates (a replay after reconnect, or the
+/// same event through two subscriptions) are dropped, and an event that arrives ahead of a gap
+/// waits until the gap is filled. Unknown event types advance `lastSeq` without adding a row.
+public struct LocalTranscript: Equatable, Sendable {
+    public let sessionId: LocalSessionID
+    /// Highest seq applied; every seq up to it has been applied.
+    public private(set) var lastSeq: UInt64 = 0
+    public private(set) var items: [LocalTranscriptItem] = []
+    /// The latest pinned step list.
+    public private(set) var todo: LocalTodoList?
+    /// The main agent's turn in progress.
+    public private(set) var runningTurnId: LocalTurnID?
+    /// Text still streaming, in the order the streams started.
+    public private(set) var live: [LocalLiveStream] = []
+    /// Events of types this client does not know.
+    public private(set) var unknownEventCount = 0
+
+    private var buffered: [UInt64: LocalEvent] = [:]
+    private var toolRows: [String: Int] = [:]
+    private var approvalRows: [String: Int] = [:]
+
+    /// Largest number of out-of-order events kept while waiting for a gap to fill.
+    public static let maxBuffered = 2_000
+
+    public init(sessionId: LocalSessionID) {
+        self.sessionId = sessionId
+    }
+
+    /// True while events are waiting for earlier ones; the store backfills with `events.list`.
+    public var hasGap: Bool { !buffered.isEmpty }
+
+    /// Approvals not answered yet.
+    public var pendingApprovals: [LocalApprovalEntry] {
+        items.compactMap { item in
+            if case .approval(let entry) = item.kind, entry.isPending { return entry }
+            return nil
+        }
+    }
+
+    /// Diffs of file edits, newest first; a later edit of the same path comes first.
+    public var changes: [LocalFileChange] {
+        items.reversed().compactMap { item in
+            guard case .tool(let call) = item.kind, let diff = call.diff, !diff.isEmpty else { return nil }
+            return LocalFileChange(callId: call.callId, path: call.path ?? call.name ?? "", diff: diff, seq: item.seq)
+        }
+    }
+
+    /// The recap of the last finished turn, if it wrote one and no turn has started since.
+    public var latestWrapUp: LocalWrapUp? {
+        guard runningTurnId == nil else { return nil }
+        for item in items.reversed() {
+            switch item.kind {
+            case .turnFinished(_, _, let wrapUp, _): return wrapUp
+            case .message: return nil
+            default: continue
+            }
+        }
+        return nil
+    }
+
+    /// Notes the session received about one task.
+    public func notes(for taskId: LocalTaskID) -> [LocalTranscriptItem] {
+        items.filter { item in
+            if case .taskNote(let id, _) = item.kind { return id == taskId }
+            return false
+        }
+    }
+
+    // MARK: Events
+
+    /// Applies one event. Returns false when it was a duplicate or had to wait for a gap.
+    @discardableResult
+    public mutating func apply(_ event: LocalEvent) -> Bool {
+        guard event.sessionId == sessionId, event.seq > lastSeq else { return false }
+        guard event.seq == lastSeq + 1 else {
+            if buffered.count < Self.maxBuffered { buffered[event.seq] = event }
+            return false
+        }
+        reduce(event)
+        lastSeq = event.seq
+        while let next = buffered.removeValue(forKey: lastSeq + 1) {
+            reduce(next)
+            lastSeq = next.seq
+        }
+        buffered = buffered.filter { $0.key > lastSeq }
+        return true
+    }
+
+    public mutating func apply(_ events: [LocalEvent]) {
+        for event in events { apply(event) }
+    }
+
+    private mutating func append(_ event: LocalEvent, _ kind: LocalTranscriptItem.Kind) {
+        items.append(LocalTranscriptItem(seq: event.seq, at: event.at, agentPath: event.agentPath, kind: kind))
+    }
+
+    private mutating func reduce(_ event: LocalEvent) {
+        let isMain = !event.isFromSubagent
+        switch event.body {
+        case let .message(source, text):
+            append(event, .message(source: source, text: text))
+        case let .turnStarted(turnId):
+            if isMain { runningTurnId = turnId }
+        case let .assistantText(turnId, text):
+            endLive(turnId: turnId, agentPath: event.agentPath, channel: .text)
+            append(event, .assistant(turnId: turnId, text: text))
+        case let .reasoning(turnId, text):
+            endLive(turnId: turnId, agentPath: event.agentPath, channel: .reasoning)
+            append(event, .reasoning(turnId: turnId, text: text))
+        case let .toolCall(turnId, callId, name, arguments):
+            if let row = toolRows[callId], case .tool(var call) = items[row].kind {
+                call.name = name
+                call.arguments = arguments
+                items[row].kind = .tool(call)
+            } else {
+                toolRows[callId] = items.count
+                append(event, .tool(LocalToolCallEntry(callId: callId, turnId: turnId, name: name, arguments: arguments)))
+            }
+        case let .toolResult(turnId, callId, status, output, detail):
+            let outcome = LocalToolCallEntry.Outcome(status: status, output: output, detail: detail)
+            if let row = toolRows[callId], case .tool(var call) = items[row].kind {
+                call.result = outcome
+                items[row].kind = .tool(call)
+            } else {
+                toolRows[callId] = items.count
+                append(event, .tool(LocalToolCallEntry(callId: callId, turnId: turnId, name: nil, arguments: .null, result: outcome)))
+            }
+        case let .approvalRequested(turnId, approval):
+            if let row = approvalRows[approval.id], case .approval(var entry) = items[row].kind {
+                entry.approval = approval
+                items[row].kind = .approval(entry)
+            } else {
+                approvalRows[approval.id] = items.count
+                append(event, .approval(LocalApprovalEntry(turnId: turnId, approval: approval)))
+            }
+        case let .approvalResolved(approvalId, decision, by):
+            if let row = approvalRows[approvalId], case .approval(var entry) = items[row].kind {
+                entry.decision = decision
+                entry.decidedBy = by
+                items[row].kind = .approval(entry)
+            }
+        case let .todo(turnId, todoItems):
+            todo = LocalTodoList(turnId: turnId, agentPath: event.agentPath, items: todoItems)
+        case let .compacted(throughSeq, summary):
+            append(event, .compacted(throughSeq: throughSeq, summary: summary))
+        case let .taskNote(taskId, text):
+            append(event, .taskNote(taskId: taskId, text: text))
+        case let .turnFinished(turnId, outcome, wrapUp, usage):
+            live.removeAll { $0.key.turnId == turnId && $0.key.agentPath == event.agentPath }
+            if isMain, runningTurnId == turnId || runningTurnId == nil { runningTurnId = nil }
+            append(event, .turnFinished(turnId: turnId, outcome: outcome, wrapUp: wrapUp, usage: usage))
+        case let .error(message):
+            append(event, .error(message: message))
+        case .unknown:
+            unknownEventCount += 1
+        }
+    }
+
+    private mutating func endLive(turnId: LocalTurnID, agentPath: [String], channel: LocalStreamChannel) {
+        live.removeAll { $0.key == LocalLiveStream.Key(turnId: turnId, agentPath: agentPath, channel: channel) }
+        // A snapshot from `sessions.get` has no turn id; the step it belonged to is now complete.
+        if channel == .text, agentPath.count <= 1 {
+            live.removeAll { $0.key.turnId.isEmpty && $0.key.channel == .text }
+        }
+    }
+
+    // MARK: Live text
+
+    /// Appends a delta to the stream of its step.
+    public mutating func apply(_ delta: LocalStreamDelta) {
+        guard delta.sessionId == sessionId, !delta.text.isEmpty else { return }
+        let key = LocalLiveStream.Key(turnId: delta.turnId, agentPath: delta.agentPath, channel: delta.channel)
+        if let index = live.firstIndex(where: { $0.key == key }) {
+            live[index].text += delta.text
+        } else if delta.channel == .text, delta.agentPath.count <= 1,
+                  let index = live.firstIndex(where: { $0.key.turnId.isEmpty && $0.key.channel == .text }) {
+            // The snapshot read after a reconnect continues with this turn's deltas.
+            live[index].key = key
+            live[index].text += delta.text
+        } else {
+            live.append(LocalLiveStream(key: key, text: delta.text))
+        }
+        if delta.agentPath.count <= 1, runningTurnId == nil { runningTurnId = delta.turnId }
+    }
+
+    /// Replaces the main agent's live text with `sessions.get`'s `live_text` (after a reconnect,
+    /// deltas sent while disconnected are lost).
+    public mutating func setLiveSnapshot(_ text: String) {
+        let turnId = runningTurnId ?? ""
+        live.removeAll { $0.key.channel == .text && $0.key.agentPath.count <= 1 }
+        guard !text.isEmpty else { return }
+        live.append(LocalLiveStream(key: .init(turnId: turnId, agentPath: ["main"], channel: .text), text: text))
+    }
+}
+
+// MARK: - Sessions
+
+/// The session list, kept sorted: most recently updated first, archived sessions left out.
+public struct LocalSessionDirectory: Equatable, Sendable {
+    public private(set) var byId: [LocalSessionID: LocalSessionInfo] = [:]
+
+    public init(_ sessions: [LocalSessionInfo] = []) {
+        replaceAll(sessions)
+    }
+
+    /// Replaces the list with a fresh `sessions.list`, keeping a newer copy received meanwhile.
+    public mutating func replaceAll(_ sessions: [LocalSessionInfo]) {
+        var next: [LocalSessionID: LocalSessionInfo] = [:]
+        for session in sessions {
+            if let current = byId[session.id], current.updatedAt > session.updatedAt {
+                next[session.id] = current
+            } else {
+                next[session.id] = session
+            }
+        }
+        byId = next
+    }
+
+    /// Applies `session.changed`; an older copy than the one held is ignored.
+    public mutating func upsert(_ session: LocalSessionInfo) {
+        if let current = byId[session.id], current.updatedAt > session.updatedAt { return }
+        byId[session.id] = session
+    }
+
+    public subscript(id: LocalSessionID) -> LocalSessionInfo? { byId[id] }
+
+    /// Visible sessions, most recently updated first.
+    public var sorted: [LocalSessionInfo] {
+        byId.values.filter { $0.state != .archived }.sorted {
+            $0.updatedAt != $1.updatedAt ? $0.updatedAt > $1.updatedAt : $0.id < $1.id
+        }
+    }
+}
+
+// MARK: - Tasks
+
+/// Every task across sessions, updated from `tasks.list` and `task.changed`.
+public struct LocalTaskBoard: Equatable, Sendable {
+    public private(set) var byId: [LocalTaskID: LocalTaskInfo] = [:]
+
+    public init(_ tasks: [LocalTaskInfo] = []) {
+        replaceAll(tasks)
+    }
+
+    /// Replaces the board with a fresh `tasks.list`. `TaskInfo` carries no version, so the
+    /// list wins over a `task.changed` that crossed it.
+    public mutating func replaceAll(_ tasks: [LocalTaskInfo]) {
+        byId = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+    }
+
+    public mutating func upsert(_ task: LocalTaskInfo) {
+        byId[task.id] = task
+    }
+
+    public subscript(id: LocalTaskID) -> LocalTaskInfo? { byId[id] }
+
+    public var all: [LocalTaskInfo] { Array(byId.values) }
+
+    /// Tasks started by one session.
+    public func tasks(of sessionId: LocalSessionID) -> [LocalTaskInfo] {
+        byId.values.filter { $0.origin.sessionId == sessionId }
+    }
+
+    /// Queued, running and waiting tasks: the number on the sidebar badge.
+    public var activeCount: Int { byId.values.filter { $0.state.isActive }.count }
+}
+#endif
