@@ -417,6 +417,9 @@ public struct LocalTranscript: Equatable, Sendable {
         case let .compacted(throughSeq, summary):
             append(event, .compacted(throughSeq: throughSeq, summary: summary))
         case let .taskNote(taskId, text):
+            // A subagent's report arrives twice: as this note and as the message that wakes
+            // the parent. The message is the one shown (as a background-result row).
+            if LocalBackgroundResult.parse(text) != nil { break }
             append(event, .taskNote(taskId: taskId, text: text))
         case let .turnFinished(turnId, outcome, wrapUp, usage):
             live.removeAll { $0.key.turnId == turnId && $0.key.agentPath == event.agentPath }

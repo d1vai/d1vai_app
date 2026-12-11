@@ -40,7 +40,11 @@ public final class AppEnvironment {
         if let localAgentStore { return localAgentStore }
         let store: LocalAgentStore
         #if DEBUG
-        if isDemo {
+        if isDemo, UserDefaults.standard.string(forKey: "demoLocalDaemon") == "live" {
+            // `-demoLocalDaemon live`: demo account, real daemon (at `$D1V_LOCAL_HOME`), for
+            // walking the workbench through a real `d1vd` without signing in.
+            store = .live()
+        } else if isDemo {
             store = .scripted { DemoLocalDaemon.shared.connect() }
         } else {
             store = .live()

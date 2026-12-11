@@ -156,6 +156,11 @@ struct ModelEffortMenu: View {
     /// "kimi-k2.6 · Medium", or the model alone when it has no effort.
     private func title(_ catalog: LocalModelsListResult) -> String {
         guard let choice else { return fallbackModel ?? String(localized: "Default Model") }
+        // A session that never chose a model runs on the daemon's default: name that one.
+        guard !choice.model.isEmpty else {
+            let fallback = catalog.default?.model ?? ""
+            return fallback.isEmpty ? String(localized: "Default Model") : fallback
+        }
         let name = currentModel(catalog)?.displayName ?? choice.model
         guard let effort = choice.effort, currentModel(catalog)?.supportsEffort == true else { return name }
         return "\(name) · \(effort.title)"
