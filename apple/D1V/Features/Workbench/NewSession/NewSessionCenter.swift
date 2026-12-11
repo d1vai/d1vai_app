@@ -74,6 +74,11 @@ final class NewSessionCenter {
 
     // MARK: Catalogues
 
+    /// Forgets every catalogue, so they are read again (the account's default environment changed).
+    func invalidateCatalogs() {
+        catalogs = [:]
+    }
+
     func catalog(for cwd: String?) -> LocalModelsListResult? {
         catalogs[cwd ?? ""]
     }

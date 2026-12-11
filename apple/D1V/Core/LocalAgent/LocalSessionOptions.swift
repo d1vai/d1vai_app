@@ -79,9 +79,12 @@ public struct LocalModelProvider: Codable, Equatable, Sendable {
     public var reason: String?
     public var `protocol`: LocalModelProtocol
     public var models: [LocalModelInfo]
+    /// PAI only: true when the folder has no key of its own and the account's default
+    /// environment supplies it. False when absent (older daemons).
+    public var accountDefault: Bool
 
     public init(id: String?, name: String, kind: LocalProviderKind = .profile, available: Bool = true, reason: String? = nil,
-                protocol: LocalModelProtocol = .chat, models: [LocalModelInfo] = []) {
+                protocol: LocalModelProtocol = .chat, accountDefault: Bool = false, models: [LocalModelInfo] = []) {
         self.id = id
         self.name = name
         self.kind = kind
@@ -89,9 +92,13 @@ public struct LocalModelProvider: Codable, Equatable, Sendable {
         self.reason = reason
         self.protocol = `protocol`
         self.models = models
+        self.accountDefault = accountDefault
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, kind, available, reason, `protocol`, models }
+    enum CodingKeys: String, CodingKey {
+        case id, name, kind, available, reason, `protocol`, models
+        case accountDefault = "account_default"
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -102,7 +109,11 @@ public struct LocalModelProvider: Codable, Equatable, Sendable {
         reason = try c.decodeIfPresent(String.self, forKey: .reason)
         `protocol` = try c.decodeIfPresent(LocalModelProtocol.self, forKey: .protocol) ?? .chat
         models = try c.decodeIfPresent([LocalModelInfo].self, forKey: .models) ?? []
+        accountDefault = (try? c.decodeIfPresent(Bool.self, forKey: .accountDefault)) ?? false
     }
+
+    /// True when PAI works through the account's default environment rather than the folder's key.
+    public var usesAccountDefault: Bool { isPAI && available && accountDefault }
 
     /// Stable key for memory and menus: the profile id, or "" for PAI.
     public var key: String { id ?? "" }
@@ -597,7 +608,8 @@ public struct NewSessionDraftState: Equatable, Sendable {
         if !isConnected { return .notConnected }
         guard let folder, !folder.isEmpty else { return .noFolder }
         if let provider {
-            if provider.isPAI, let env, !env.hasPaiKey { return .noEnvironment }
+            // The account's default environment stands in for a folder without a key.
+            if provider.isPAI, !provider.accountDefault, let env, !env.hasPaiKey { return .noEnvironment }
             if !provider.available {
                 return .providerUnavailable(name: provider.name, reason: provider.reason)
             }

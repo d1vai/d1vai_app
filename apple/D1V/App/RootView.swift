@@ -49,12 +49,21 @@ struct RootView: View {
                     }
                 }
                 #endif
+                #if os(macOS)
+                // Sign-in, or launch while signed in: this device's default D1V project for the
+                // local daemon (waits for the daemon to connect when it is not yet).
+                environment.ensureDefaultEnvironment()
+                #endif
                 await environment.membership.refresh()
             } else if environment.auth.phase == .signedOut {
                 environment.resetUserState()
             }
         }
         .onOpenURL { environment.handle(url: $0) }
+        #if os(macOS)
+        // The user is known only once it is loaded (or restored from the cache).
+        .onChange(of: environment.auth.user?.id) { _, _ in environment.ensureDefaultEnvironment() }
+        #endif
         .onChange(of: scenePhase) { _, phase in
             // Back in the foreground: plan usage and projects may have changed elsewhere.
             if phase == .active {

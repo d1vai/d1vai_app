@@ -26,6 +26,11 @@ public struct Project: Codable, Hashable, Identifiable, Sendable {
     public var repositoryDefaultBranch: String?
     public var repositoryIsPrivate: Bool?
     public var lastAccessedAt: String?
+    /// `project_kind`: "app" or "dev_environment" (a project environment). Nil from older servers.
+    public var kind: String?
+
+    /// The `kind` of project environments.
+    public static let devEnvironmentKind = "dev_environment"
 
     private enum CodingKeys: String, CodingKey {
         case id
@@ -50,6 +55,7 @@ public struct Project: Codable, Hashable, Identifiable, Sendable {
         case repositoryDefaultBranch = "repository_default_branch"
         case repositoryIsPrivate = "repository_is_private"
         case lastAccessedAt = "opcode_last_accessed_at"
+        case kind = "project_kind"
     }
 
     public init(id: String, name: String, summary: String = "", createdAt: String = "", updatedAt: String = "",
@@ -58,7 +64,8 @@ public struct Project: Codable, Hashable, Identifiable, Sendable {
                 latestProdDeploymentUrl: String? = nil, vercelProdDomain: String? = nil, analyticsId: String? = nil,
                 databaseId: String? = nil, payId: String? = nil, workspaceCurrentBranch: String? = nil,
                 repositoryCurrentBranch: String? = nil, repositoryFullName: String? = nil,
-                repositoryDefaultBranch: String? = nil, repositoryIsPrivate: Bool? = nil, lastAccessedAt: String? = nil) {
+                repositoryDefaultBranch: String? = nil, repositoryIsPrivate: Bool? = nil, lastAccessedAt: String? = nil,
+                kind: String? = nil) {
         self.id = id
         self.name = name
         self.summary = summary
@@ -83,6 +90,7 @@ public struct Project: Codable, Hashable, Identifiable, Sendable {
         self.repositoryDefaultBranch = repositoryDefaultBranch
         self.repositoryIsPrivate = repositoryIsPrivate
         self.lastAccessedAt = lastAccessedAt
+        self.kind = kind
     }
 
     public init(from decoder: Decoder) throws {
@@ -111,6 +119,7 @@ public struct Project: Codable, Hashable, Identifiable, Sendable {
         repositoryDefaultBranch = c.lenientString(.repositoryDefaultBranch)
         repositoryIsPrivate = c.lenientBool(.repositoryIsPrivate)
         lastAccessedAt = c.lenientString(.lastAccessedAt)
+        kind = c.lenientString(.kind)
     }
 
     // MARK: - Derived values
@@ -133,6 +142,7 @@ public struct Project: Codable, Hashable, Identifiable, Sendable {
             .flatMap(Project.webURL)
     }
 
+    public var isDevEnvironment: Bool { kind == Project.devEnvironmentKind }
     public var isLive: Bool { productionURL != nil }
     public var hasDatabase: Bool { !(databaseId ?? "").isEmpty && databaseId != "0" }
     public var hasPayments: Bool { !(payId ?? "").trimmingCharacters(in: .whitespaces).isEmpty }

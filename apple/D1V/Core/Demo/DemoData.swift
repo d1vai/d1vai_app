@@ -114,7 +114,8 @@ public enum DemoData {
             let project = Project(
                 id: "demo-new-\(state.counter)",
                 name: name ?? prompt.split(separator: " ").prefix(3).joined(separator: " ").capitalized,
-                summary: prompt, createdAt: now, updatedAt: now, emoji: "✨", status: name == nil ? "creating" : "active"
+                summary: prompt, createdAt: now, updatedAt: now, emoji: "✨", status: name == nil ? "creating" : "active",
+                kind: request.body?["project_kind"]?.stringValue ?? "app"
             )
             state.projects.insert(project, at: 0)
             guard request.body?["project_kind"]?.stringValue == "dev_environment" else { return ["project": json(project), "session": nil] }

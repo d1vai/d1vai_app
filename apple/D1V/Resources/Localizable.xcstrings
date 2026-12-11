@@ -17877,6 +17877,22 @@
         }
       }
     },
+    "Using your default D1V project" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Using your default D1V project"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在使用你的默认 D1V 项目"
+          }
+        }
+      }
+    },
     "Value" : {
       "localizations" : {
         "en" : {

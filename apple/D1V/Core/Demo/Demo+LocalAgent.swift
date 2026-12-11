@@ -30,6 +30,8 @@ public final class DemoLocalDaemon: @unchecked Sendable {
     /// The `.env` of each folder: bloom-shop is bound to the Bloom Florist environment, bloom-docs
     /// has a `.env` without one, other folders have none.
     private var envFiles: [String: [String: String]] = [:]
+    /// The account's default environment (`account.*`); only whether a key was given is kept.
+    private var defaultEnv: LocalDefaultEnv?
     private let stepDelay: TimeInterval
     private let tickInterval: TimeInterval?
     private let titleDelay: TimeInterval
@@ -405,6 +407,17 @@ public final class DemoLocalDaemon: @unchecked Sendable {
             result.kept = file.keys.sorted().filter { !changed.contains($0) }
             envFiles[merge.cwd] = file
             return reply(result)
+        case LocalMethod.accountStatus:
+            return reply(LocalAccountStatus(defaultEnv: defaultEnv))
+        case LocalMethod.accountSetDefaultEnv:
+            guard let set = params(LocalSetDefaultEnvParams.self), !set.projectId.isEmpty, !set.paiApiKey.isEmpty else {
+                return fail(.invalidParams, "project_id and pai_api_key are required")
+            }
+            defaultEnv = LocalDefaultEnv(projectId: set.projectId, baseURL: set.baseURL)
+            return reply(LocalAccountEmptyParams())
+        case LocalMethod.accountClearDefaultEnv:
+            defaultEnv = nil
+            return reply(LocalAccountEmptyParams())
         default:
             return fail(.methodNotFound, method)
         }
@@ -437,9 +450,12 @@ public final class DemoLocalDaemon: @unchecked Sendable {
     /// Three providers: the folder's PAI key (available when its `.env` has one), an OpenRouter
     /// profile, and an Anthropic profile without a key.
     private func modelCatalog(cwd: String?) -> LocalModelsListResult {
-        let hasPai = cwd.map { envStatus($0).hasPaiKey } ?? false
+        let folderKey = cwd.map { envStatus($0).hasPaiKey } ?? false
+        // Without a key in the folder, the account's default environment stands in.
+        let accountDefault = !folderKey && defaultEnv != nil
+        let hasPai = folderKey || accountDefault
         let pai = LocalModelProvider(id: nil, name: "D1V PAI", kind: .pai, available: hasPai,
-                                     reason: hasPai ? nil : "No D1V environment in this folder", protocol: .chat, models: [
+                                     reason: hasPai ? nil : "No D1V environment in this folder", protocol: .chat, accountDefault: accountDefault, models: [
                                          LocalModelInfo(id: "kimi-k2.6", name: "kimi-k2.6", supportsEffort: true),
                                          LocalModelInfo(id: "deepseek-v3.2", name: "DeepSeek V3.2", supportsEffort: true),
                                          LocalModelInfo(id: "d1v-coder", name: "d1v-coder"),

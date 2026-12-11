@@ -159,6 +159,63 @@ final class LocalDaemonIntegrationTests: XCTestCase {
         XCTAssertTrue(remaining.isEmpty)
         await client.stop()
     }
+
+    /// With no provider and no key in the folder, the account's default project carries a turn.
+    func testAccountDefaultProjectCarriesAFolderWithoutAKey() async throws {
+        guard let daemon = ProcessInfo.processInfo.environment["D1VD_BIN"], FileManager.default.isExecutableFile(atPath: daemon) else {
+            throw XCTSkip("Set D1VD_BIN to a built d1vd to run this test.")
+        }
+        root = URL(fileURLWithPath: "/tmp/d1v-it-\(UUID().uuidString.prefix(8))")
+        let project = root.appendingPathComponent("project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+
+        let (_, modelOutput) = try spawn("/usr/bin/python3", ["-c", Self.fakeModel])
+        var portText = ""
+        while !portText.contains("\n") {
+            let chunk = modelOutput.fileHandleForReading.availableData
+            guard !chunk.isEmpty else { break }
+            portText += String(decoding: chunk, as: UTF8.self)
+        }
+        let port = try XCTUnwrap(Int(portText.trimmingCharacters(in: .whitespacesAndNewlines)))
+        _ = try spawn(daemon, [], environment: ["D1V_LOCAL_HOME": root.path, "D1V_LOCAL_MODEL": "fake-model"])
+
+        let socket = root.appendingPathComponent("run/d1vd.sock").path
+        for _ in 0..<100 where !UnixSocketTransport.isListening(path: socket) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let client = LocalClient(connector: { try await UnixSocketTransport.connect(path: socket) }, clientVersion: "test")
+        let events = Recorder()
+        let pump = Task {
+            for await note in client.notifications { await events.add(note) }
+        }
+        defer { pump.cancel() }
+        await client.start()
+        _ = try await events.first { note -> Bool? in
+            if case .connection(.connected) = note { return true }
+            return nil
+        }
+
+        let before = try await client.accountStatus()
+        XCTAssertNil(before.defaultEnv)
+        try await client.setDefaultEnv(LocalSetDefaultEnvParams(projectId: "prj_device", paiApiKey: "test-key",
+                                                                baseURL: "http://127.0.0.1:\(port)/v1"))
+        let after = try await client.accountStatus()
+        XCTAssertEqual(after.defaultEnv?.projectId, "prj_device")
+
+        let session = try await client.createSession(LocalSessionsCreateParams(cwd: project.path, title: "Default", preset: .fullAccess))
+        try await client.subscribe(sessionId: session.id)
+        try await client.send(LocalSessionsSendParams(sessionId: session.id, text: "write the file"))
+        let outcome = try await events.first { note -> LocalTurnOutcome? in
+            if case .event(let event) = note, case .turnFinished(_, let outcome, _, _) = event.body { return outcome }
+            return nil
+        }
+        XCTAssertEqual(outcome, .completed)
+
+        try await client.clearDefaultEnv()
+        let cleared = try await client.accountStatus()
+        XCTAssertNil(cleared.defaultEnv)
+        await client.stop()
+    }
 }
 
 /// The session options (`models.list`, `env.status`, `env.merge`, create with options, a
