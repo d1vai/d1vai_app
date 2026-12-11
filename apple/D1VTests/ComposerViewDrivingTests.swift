@@ -1,0 +1,1076 @@
+#if os(macOS)
+import AppKit
+import Quartz
+import SwiftUI
+import XCTest
+@testable import D1V
+
+/// Hosts real workbench views in an off-screen window and operates them like a user: typing
+/// goes through `insertText(_:replacementRange:)` (what the input system calls), keys and
+/// clicks through `NSWindow.sendEvent`, paste through `paste(_:)` with a private pasteboard,
+/// drops through the dragging-destination calls AppKit makes.
+@MainActor
+final class ComposerViewHost {
+    nonisolated static let size = NSSize(width: 1000, height: 700)
+
+    let window: NSWindow
+    let hosting: NSView
+
+    init(_ view: some View, size: NSSize = ComposerViewHost.size) {
+        window = KeyWindow(contentRect: NSRect(origin: NSPoint(x: -20_000, y: -20_000), size: size),
+                          styleMask: [.titled, .resizable, .closable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .darkAqua)
+        let hosting = NSHostingView(rootView: view.environment(AppRouter()).preferredColorScheme(.dark))
+        hosting.frame = NSRect(origin: .zero, size: size)
+        window.contentView = hosting
+        self.hosting = hosting
+        window.orderBack(nil)
+    }
+
+    /// SwiftUI builds its accessibility elements only for an assistive client; this attribute
+    /// is what such a client sets on the application.
+    static func enableAccessibilityTree(_ enabled: Bool) {
+        NSApp.accessibilitySetValue(enabled, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+    }
+
+    func close() {
+        window.orderOut(nil)
+        window.contentView = nil
+        window.close()
+    }
+
+    /// Lets SwiftUI apply pending updates and lay out.
+    func settle() async {
+        for _ in 0..<3 {
+            hosting.layoutSubtreeIfNeeded()
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        hosting.layoutSubtreeIfNeeded()
+        hosting.displayIfNeeded()
+    }
+
+    // MARK: Finding views
+
+    static func descendants(of view: NSView) -> [NSView] {
+        view.subviews + view.subviews.flatMap(descendants)
+    }
+
+    func views<T: NSView>(_ type: T.Type) -> [T] {
+        Self.descendants(of: hosting).compactMap { $0 as? T }
+    }
+
+    /// The composer text view editing `sessionId` (or the first one).
+    func composer(_ sessionId: LocalSessionID? = nil) -> ComposerNSTextView? {
+        views(ComposerNSTextView.self).first { sessionId == nil || $0.composerState?.sessionId == sessionId }
+    }
+
+    /// A text or the label of an element in the accessibility tree, and where it is (window coordinates).
+    struct Element {
+        let object: NSObject
+        let text: String
+        let frame: NSRect
+
+        /// What VoiceOver's "press" does.
+        @discardableResult
+        func press() -> Bool {
+            guard object.responds(to: #selector(NSAccessibilityProtocol.accessibilityPerformPress)) else { return false }
+            return (object as? NSAccessibilityProtocol)?.accessibilityPerformPress() ?? false
+        }
+    }
+
+    private static func attribute(_ object: NSObject, _ name: String) -> Any? {
+        guard object.responds(to: Selector(name)) else { return nil }
+        return object.value(forKey: name)
+    }
+
+    /// Every element of the window's accessibility tree that has a label, a value or a title.
+    func elements() -> [Element] {
+        var result: [Element] = []
+        var queue: [Any] = [hosting]
+        var seen = Set<ObjectIdentifier>()
+        while let next = queue.popLast() {
+            guard let object = next as? NSObject, seen.insert(ObjectIdentifier(object)).inserted else { continue }
+            let parts = ["accessibilityLabel", "accessibilityValue", "accessibilityTitle"].compactMap { Self.attribute(object, $0) as? String }
+            let text = parts.filter { !$0.isEmpty }.joined(separator: " | ")
+            if !text.isEmpty, let frame = (Self.attribute(object, "accessibilityFrame") as? NSValue)?.rectValue {
+                result.append(Element(object: object, text: text, frame: window.convertFromScreen(frame)))
+            }
+            queue.append(contentsOf: (Self.attribute(object, "accessibilityChildren") as? [Any]) ?? [])
+            // Nested hosting views (split views) are not always in their parent's tree.
+            if let view = object as? NSView { queue.append(contentsOf: view.subviews) }
+        }
+        return result
+    }
+
+    func element(_ predicate: (String) -> Bool) -> Element? {
+        elements().first { predicate($0.text) }
+    }
+
+    // MARK: Input
+
+    func type(_ text: String, into textView: NSTextView) {
+        window.makeFirstResponder(textView)
+        for character in text {
+            textView.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+    }
+
+    enum Key {
+        case returnKey, tab, escape, up, down, backspace
+
+        var code: UInt16 {
+            switch self {
+            case .returnKey: return 36
+            case .tab: return 48
+            case .escape: return 53
+            case .up: return 126
+            case .down: return 125
+            case .backspace: return 51
+            }
+        }
+
+        var characters: String {
+            switch self {
+            case .returnKey: return "\r"
+            case .tab: return "\t"
+            case .escape: return "\u{1b}"
+            case .up: return String(Character(UnicodeScalar(NSUpArrowFunctionKey)!))
+            case .down: return String(Character(UnicodeScalar(NSDownArrowFunctionKey)!))
+            case .backspace: return "\u{7f}"
+            }
+        }
+    }
+
+    /// A key press, delivered the way AppKit delivers one: to the window, which hands it to the
+    /// first responder's `keyDown(with:)` (and from there to `interpretKeyEvents`).
+    func press(_ key: Key, modifiers: NSEvent.ModifierFlags = [], times: Int = 1) {
+        var flags = modifiers
+        if key == .up || key == .down { flags.insert([.numericPad, .function]) }
+        for _ in 0..<times {
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: window.windowNumber, context: nil, characters: key.characters,
+                                             charactersIgnoringModifiers: key.characters, isARepeat: false, keyCode: key.code)!
+                window.sendEvent(event)
+            }
+        }
+    }
+
+    private var eventNumber = 0
+
+    /// A left click at `point` (window coordinates), through the window as AppKit delivers it.
+    /// The test host is not the active app (and must not take the focus from the user), so only
+    /// controls that take the first click respond, as in an inactive window.
+    func click(at point: NSPoint) async {
+        eventNumber += 1
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 1, pressure: 1)!
+            window.sendEvent(event)
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    /// The pointer moves to `point` (window coordinates): hover effects follow.
+    func hover(at point: NSPoint) async {
+        window.acceptsMouseMovedEvents = true
+        let event = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)!
+        window.sendEvent(event)
+        await settle()
+    }
+
+    func click(_ element: Element) async {
+        await click(at: NSPoint(x: element.frame.midX, y: element.frame.midY))
+    }
+
+    // MARK: Snapshots
+
+    /// Writes what the window shows (on the dark window background) to
+    /// `$COMPOSER_SNAPSHOT_DIR/<name>`, when that is set.
+    @discardableResult
+    func snapshot(_ name: String) async -> URL? {
+        guard let directory = ProcessInfo.processInfo.environment["COMPOSER_SNAPSHOT_DIR"], !directory.isEmpty else { return nil }
+        await settle()
+        let view = window.contentView!
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        guard let output = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: rep.pixelsWide, pixelsHigh: rep.pixelsHigh, bitsPerSample: 8,
+                                            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                            bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        output.size = rep.size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: output)
+        window.appearance?.performAsCurrentDrawingAppearance {
+            NSColor.windowBackgroundColor.setFill()
+            NSRect(origin: .zero, size: rep.size).fill()
+        }
+        rep.draw(in: NSRect(origin: .zero, size: rep.size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        NSGraphicsContext.restoreGraphicsState()
+        let url = URL(fileURLWithPath: directory).appendingPathComponent(name)
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? output.representation(using: .png, properties: [:])?.write(to: url)
+        return url
+    }
+}
+
+/// An off-screen window that takes events as the key window does, without activating the
+/// test host (which would take the focus from whatever the user is doing).
+final class KeyWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var canBecomeKey: Bool { true }
+}
+
+/// What a drag offers a destination: a pasteboard and where the pointer is.
+final class FakeDraggingInfo: NSObject, NSDraggingInfo {
+    let pasteboard: NSPasteboard
+    let location: NSPoint
+    weak var window: NSWindow?
+
+    init(pasteboard: NSPasteboard, location: NSPoint, window: NSWindow) {
+        self.pasteboard = pasteboard
+        self.location = location
+        self.window = window
+    }
+
+    var draggingDestinationWindow: NSWindow? { window }
+    var draggingSourceOperationMask: NSDragOperation { [.copy, .generic] }
+    var draggingLocation: NSPoint { location }
+    var draggedImageLocation: NSPoint { location }
+    var draggedImage: NSImage? { nil }
+    var draggingPasteboard: NSPasteboard { pasteboard }
+    var draggingSource: Any? { nil }
+    var draggingSequenceNumber: Int { 4242 }
+    func slideDraggedImage(to screenPoint: NSPoint) {}
+    var draggingFormation: NSDraggingFormation = .default
+    var animatesToDestination = false
+    var numberOfValidItemsForDrop = 1
+    var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+    func resetSpringLoading() {}
+
+    func enumerateDraggingItems(options enumOpts: NSDraggingItemEnumerationOptions = [], for view: NSView?, classes classArray: [AnyClass],
+                                searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:],
+                                using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {
+        let objects = pasteboard.readObjects(forClasses: classArray, options: searchOptions) ?? []
+        let stop = UnsafeMutablePointer<ObjCBool>.allocate(capacity: 1)
+        stop.initialize(to: false)
+        defer { stop.deallocate() }
+        for (index, object) in objects.enumerated() {
+            guard let writer = object as? NSPasteboardWriting else { continue }
+            let item = NSDraggingItem(pasteboardWriter: writer)
+            block(item, index, stop)
+            if stop.pointee.boolValue { break }
+        }
+    }
+}
+
+/// A session's view as the main window shows it (transcript, composer, side panel), following
+/// the store's selection.
+private struct SelectedSessionView: View {
+    let store: LocalAgentStore
+
+    var body: some View {
+        if let session = store.selectedSession {
+            WorkbenchSessionDetail(store: store, session: session)
+        } else {
+            Text(verbatim: "no session")
+        }
+    }
+}
+
+/// Test images and files.
+enum ComposerFixtures {
+    static func png(width: Int, height: Int, noisy: Bool = false) -> Data {
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor(calibratedRed: 0.2, green: 0.5, blue: 0.9, alpha: 1).setFill()
+        NSRect(x: 0, y: 0, width: width, height: height).fill()
+        NSColor.white.setFill()
+        NSBezierPath(ovalIn: NSRect(x: width / 4, y: height / 4, width: width / 2, height: height / 2)).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        if noisy, let data = rep.bitmapData {
+            var seed: UInt32 = 11
+            for index in stride(from: 0, to: rep.bytesPerRow * height, by: 1) where index % 4 != 3 {
+                seed = seed &* 1_103_515_245 &+ 12345
+                data[index] = UInt8(truncatingIfNeeded: seed >> 16)
+            }
+        }
+        return rep.representation(using: .png, properties: [:])!
+    }
+
+    static func folder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("composer-views-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+}
+
+/// The composer operated through its real views, over the scripted demo daemon.
+@MainActor
+final class ComposerViewDrivingTests: XCTestCase {
+    private var daemon: DemoLocalDaemon!
+    private var store: LocalAgentStore!
+    private var host: ComposerViewHost?
+    private var pasteboard: NSPasteboard!
+    private var savedDefaults: [String: Any?] = [:]
+    private var exported: [(text: String, name: String)] = []
+    private var folder: URL!
+
+    /// Settings the commands write; put back after each test so the app's own are untouched.
+    static let touchedKeys = [ModelChoiceMemory.choicesKey, ModelChoiceMemory.lastProviderKey, PermissionPresetMemory.defaultPresetKey,
+                              PermissionPresetMemory.bypassAcceptedKey, "localWorkbench.inspectorVisible"]
+
+    override func setUp() async throws {
+        for key in Self.touchedKeys { savedDefaults[key] = UserDefaults.standard.object(forKey: key) }
+        UserDefaults.standard.set(true, forKey: "localWorkbench.inspectorVisible")
+        folder = try ComposerFixtures.folder()
+        ComposerOutbox.overrideDirectory = folder.appendingPathComponent("outbox", isDirectory: true)
+        daemon = DemoLocalDaemon(stepDelay: 0.005, tickInterval: nil, titleDelay: 0.05)
+        let daemon = daemon!
+        store = LocalAgentStore.scripted { daemon.connect() }
+        store.connect(launchDaemon: false)
+        pasteboard = NSPasteboard(name: NSPasteboard.Name("ComposerViewDrivingTests.\(UUID().uuidString)"))
+        let center = ComposerCenter.shared
+        center.pasteboard = pasteboard
+        center.sent = [:]
+        center.sideSelection = [:]
+        exported = []
+        center.exportHandler = { [weak self] text, name, _ in self?.exported.append((text, name)) }
+        ComposerQuickLook.shared.showsPanel = false
+        ComposerViewHost.enableAccessibilityTree(true)
+        await eventually("not connected") { self.store.connection.isConnected && self.store.sessions.count == 5 }
+    }
+
+    override func tearDown() async throws {
+        host?.close()
+        host = nil
+        let center = ComposerCenter.shared
+        center.pasteboard = .general
+        center.exportHandler = nil
+        ComposerQuickLook.shared.showsPanel = true
+        ComposerViewHost.enableAccessibilityTree(false)
+        ComposerOutbox.overrideDirectory = nil
+        pasteboard.releaseGlobally()
+        NewSessionCenter.shared.dismiss()
+        try? FileManager.default.removeItem(at: folder)
+        for (key, value) in savedDefaults {
+            if let value { UserDefaults.standard.set(value, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+    }
+
+    /// Shows `sessionId` as the main window would and returns its composer, focused.
+    @discardableResult
+    private func open(_ sessionId: LocalSessionID) async throws -> ComposerNSTextView {
+        store.selectedSessionId = sessionId
+        store.open(sessionId)
+        if host == nil { host = ComposerViewHost(SelectedSessionView(store: store)) }
+        let host = try XCTUnwrap(host)
+        await eventually("no composer") { await host.settle(); return host.composer(sessionId) != nil }
+        let lastSeq = store.session(sessionId)?.lastSeq ?? 0
+        await eventually("history not loaded") { self.store.transcript(for: sessionId).lastSeq >= lastSeq }
+        let textView = try XCTUnwrap(host.composer(sessionId))
+        host.window.makeFirstResponder(textView)
+        return textView
+    }
+
+    private var view: ComposerViewHost { host! }
+
+    private func state(_ sessionId: LocalSessionID) -> ComposerSessionState {
+        ComposerCenter.shared.state(for: sessionId, store: store)
+    }
+
+    private func sends() -> [LocalSessionsSendParams] {
+        daemon.receivedParams(LocalMethod.sessionsSend, as: LocalSessionsSendParams.self)
+    }
+
+    /// Moves the menu's highlight with Down until it is on `title`.
+    private func highlight(_ title: String, in state: ComposerSessionState, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0...(state.menu?.items.count ?? 0) {
+            if state.menu?.selectedItem?.title == title { return }
+            view.press(.down)
+        }
+        XCTFail("no row \(title) in \(state.menu?.items.map(\.title) ?? [])", file: file, line: line)
+    }
+
+    /// Types a `/` command and accepts its row with Return.
+    private func runFromMenu(_ name: String, in textView: ComposerNSTextView, state: ComposerSessionState,
+                             file: StaticString = #filePath, line: UInt = #line) {
+        textView.string.isEmpty ? () : XCTFail("the field is not empty: \(textView.string)", file: file, line: line)
+        view.type("/" + name, into: textView)
+        XCTAssertEqual(state.menu?.selectedItem?.title, "/" + name, file: file, line: line)
+        view.press(.returnKey)
+    }
+
+    /// The highlighted row is inside the menu's visible area, and the menu is above the field.
+    private func assertSelectedRowVisible(_ state: ComposerSessionState, file: StaticString = #filePath, line: UInt = #line) async throws {
+        let title = try XCTUnwrap(state.menu?.selectedItem?.title, file: file, line: line)
+        let menu = try await waitForElement(file: file, line: line) { $0.hasPrefix(String(localized: "Suggestions")) }
+        let row = try await waitForElement(file: file, line: line) { $0.hasPrefix(title + ",") || $0 == title }
+        XCTAssertTrue(menu.frame.insetBy(dx: -1, dy: -1).contains(row.frame), "\(title) at \(row.frame) is outside the menu \(menu.frame)",
+                      file: file, line: line)
+        if let field = view.composer()?.enclosingScrollView {
+            let fieldFrame = field.convert(field.bounds, to: nil)
+            XCTAssertGreaterThanOrEqual(menu.frame.minY, fieldFrame.maxY, "the menu sits above the field", file: file, line: line)
+        }
+    }
+
+    // MARK: 1. The `/` menu and /btw
+
+    func testSlashMenuFiltersMovesClosesAndRunsBtw() async throws {
+        let textView = try await open("ses_docs")
+        let state = state("ses_docs")
+        view.type("/", into: textView)
+        XCTAssertEqual(state.menu?.mode, .slash)
+        await eventually("custom commands not listed") { state.menu?.items.contains { $0.title == "/release:notes" } == true }
+        let titles = state.menu?.items.map(\.title) ?? []
+        XCTAssertEqual(titles.count, 18, "16 built-ins and the two custom commands")
+        XCTAssertEqual(Array(titles.prefix(16)), ComposerBuiltin.allCases.map { "/" + $0.name })
+        XCTAssertEqual(Array(titles.suffix(2)), ["/review", "/release:notes"])
+        await view.snapshot("01-slash-menu.png")
+        // Up from the first row wraps to the last, which scrolls into view.
+        view.press(.up)
+        XCTAssertEqual(state.menu?.selectedItem?.title, "/release:notes")
+        try await assertSelectedRowVisible(state)
+        await view.snapshot("01b-slash-menu-last-row.png")
+        view.press(.down)
+        XCTAssertEqual(state.menu?.selection, 0)
+        try await assertSelectedRowVisible(state)
+
+        view.type("bt", into: textView)
+        XCTAssertEqual(state.menu?.items.first?.title, "/btw")
+        XCTAssertEqual(state.menu?.selection, 0)
+        await view.snapshot("02-slash-filtered.png")
+        let filtered = state.menu?.items.count ?? 0
+        view.press(.down)
+        XCTAssertEqual(state.menu?.selection, filtered > 1 ? 1 : 0)
+        view.press(.up)
+        XCTAssertEqual(state.menu?.selection, 0)
+
+        view.press(.escape)
+        XCTAssertNil(state.menu, "Esc closes the menu")
+        view.type("w", into: textView)
+        XCTAssertNil(state.menu, "typing more does not reopen it")
+        view.press(.backspace, times: 4)
+        XCTAssertEqual(textView.string, "")
+        view.type("/bt", into: textView)
+        XCTAssertEqual(state.menu?.selectedItem?.title, "/btw", "retyping the trigger opens it again")
+        view.press(.tab)
+        XCTAssertEqual(textView.string, "/btw ")
+        XCTAssertNil(state.menu)
+
+        view.type("why sqlite?", into: textView)
+        view.press(.returnKey)
+        XCTAssertEqual(textView.string, "", "the field is empty")
+        await eventually("no side session") { !self.store.directory.sideSessions(of: "ses_docs").isEmpty }
+        XCTAssertEqual(ComposerCenter.shared.paneRequest?.pane, .sideChat)
+        XCTAssertEqual(ComposerCenter.shared.paneRequest?.sessionId, "ses_docs")
+        let side = try XCTUnwrap(store.directory.sideSessions(of: "ses_docs").first)
+        await eventually("no answer") { self.store.lastAssistantText(of: side.id) == DemoLocalDaemon.sideAnswer }
+        await eventually("the pane does not show the answer") {
+            await self.view.settle()
+            return self.view.element { $0.contains("SQLite keeps the session log") } != nil
+        }
+    }
+
+    // MARK: 2. Built-in and custom commands
+
+    func testModeModelAndEffortLists() async throws {
+        let textView = try await open("ses_docs")
+        let state = state("ses_docs")
+        let cwd = try XCTUnwrap(store.session("ses_docs")?.cwd)
+        await eventually("no model catalogue") { NewSessionCenter.shared.catalog(for: cwd) != nil }
+
+        runFromMenu("mode", in: textView, state: state)
+        XCTAssertEqual(textView.string, "")
+        XCTAssertEqual(state.menu?.mode, .mode)
+        XCTAssertEqual(state.menu?.selectedItem?.title, PermissionPresetStyle.title(.acceptEdits), "opens on the current mode")
+        await view.snapshot("03-mode-list.png")
+        highlight(PermissionPresetStyle.title(.readOnly), in: state)
+        view.press(.returnKey)
+        XCTAssertNil(state.menu)
+        await eventually("preset not changed") { self.store.session("ses_docs")?.preset == .readOnly }
+
+        runFromMenu("model", in: textView, state: state)
+        XCTAssertEqual(state.menu?.mode, .model)
+        XCTAssertEqual(state.menu?.selectedItem?.title, "d1v-coder")
+        XCTAssertFalse(state.menu?.items.first { $0.title == "Claude Sonnet 4.5" }?.isEnabled ?? true, "a provider without a key is offered disabled")
+        await view.snapshot("03b-model-list.png")
+        highlight("Qwen3 Coder", in: state)
+        view.press(.returnKey)
+        await eventually("model not changed") { self.store.session("ses_docs")?.model == "qwen/qwen3-coder" }
+        XCTAssertEqual(store.session("ses_docs")?.provider, "openrouter")
+        XCTAssertNil(store.session("ses_docs")?.effort, "Qwen3 Coder has no effort")
+
+        // A model without a reasoning effort has none to change.
+        runFromMenu("effort", in: textView, state: state)
+        XCTAssertNil(state.menu)
+        XCTAssertEqual(state.error, "Qwen3 Coder has no reasoning effort to change.")
+        await view.snapshot("03c-effort-unavailable.png")
+
+        runFromMenu("model", in: textView, state: state)
+        highlight("GPT-5.1", in: state)
+        view.press(.returnKey)
+        await eventually("model not changed") { self.store.session("ses_docs")?.model == "openai/gpt-5.1" }
+        XCTAssertEqual(store.session("ses_docs")?.effort, .medium, "a model with efforts starts at medium")
+        runFromMenu("effort", in: textView, state: state)
+        XCTAssertEqual(state.menu?.mode, .effort)
+        XCTAssertEqual(state.menu?.selectedItem?.title, LocalEffort.medium.title)
+        await view.snapshot("03d-effort-list.png")
+        highlight(LocalEffort.high.title, in: state)
+        view.press(.returnKey)
+        await eventually("effort not changed") { self.store.session("ses_docs")?.effort == .high }
+        XCTAssertEqual(store.session("ses_docs")?.model, "openai/gpt-5.1")
+    }
+
+    func testCommandsActOnTheSession() async throws {
+        let textView = try await open("ses_docs")
+        let state = state("ses_docs")
+        let center = ComposerCenter.shared
+
+        view.type("/rename New title", into: textView)
+        XCTAssertNil(state.menu, "the menu closes once arguments start")
+        view.press(.returnKey)
+        XCTAssertEqual(textView.string, "")
+        await eventually("not renamed") { self.store.session("ses_docs")?.title == "New title" }
+
+        let compactedBefore = store.transcriptItems(for: "ses_docs").filter { if case .compacted = $0.kind { return true }; return false }.count
+        runFromMenu("compact", in: textView, state: state)
+        await eventually("not compacted") {
+            self.store.transcriptItems(for: "ses_docs").filter { if case .compacted = $0.kind { return true }; return false }.count > compactedBefore
+        }
+        await eventually("no notice") { state.notice?.text == String(localized: "The conversation was compacted.") }
+
+        for (name, pane) in [("tasks", WorkbenchInspector.Pane.tasks), ("changes", .changes), ("terminal", .terminal)] {
+            let before = center.paneRequest?.nonce ?? 0
+            runFromMenu(name, in: textView, state: state)
+            XCTAssertEqual(center.paneRequest?.pane, pane, name)
+            XCTAssertEqual(center.paneRequest?.sessionId, "ses_docs")
+            XCTAssertGreaterThan(center.paneRequest?.nonce ?? 0, before)
+        }
+
+        runFromMenu("copy", in: textView, state: state)
+        let reply = try XCTUnwrap(store.lastAssistantText(of: "ses_docs"))
+        XCTAssertEqual(pasteboard.string(forType: .string), reply, "the last reply is on the (private) pasteboard")
+        XCTAssertEqual(state.notice?.text, String(localized: "Copied the last reply."))
+
+        runFromMenu("export", in: textView, state: state)
+        let export = try XCTUnwrap(exported.last)
+        XCTAssertEqual(export.name, "New title.md")
+        XCTAssertTrue(export.text.hasPrefix("# New title\n"))
+        XCTAssertTrue(export.text.contains("Fix the broken links in the docs"))
+
+        view.type("/subtask write the changelog", into: textView)
+        view.press(.returnKey)
+        await eventually("no subtask") { self.store.sessions.contains { $0.reportTo == "ses_docs" } }
+        let subtask = try XCTUnwrap(store.sessions.first { $0.reportTo == "ses_docs" })
+        await eventually("subtask prompt not sent") { self.sends().contains { $0.sessionId == subtask.id && $0.text == "write the changelog" } }
+        await eventually("no notice") { state.notice?.sessionId == subtask.id }
+        XCTAssertEqual(store.selectedSessionId, "ses_docs", "a subtask does not take the selection")
+        await view.snapshot("14-subtask-notice.png")
+
+        XCTAssertFalse(NewSessionCenter.shared.isPresented)
+        runFromMenu("new", in: textView, state: state)
+        XCTAssertTrue(NewSessionCenter.shared.isPresented, "/new opens the New Session page")
+        NewSessionCenter.shared.dismiss()
+
+        runFromMenu("fork", in: textView, state: state)
+        await eventually("no fork selected") { self.store.selectedSession?.forkedFrom == "ses_docs" }
+        let fork = try XCTUnwrap(store.selectedSession)
+        await eventually("the fork's composer is not shown") { await self.view.settle(); return self.view.composer(fork.id) != nil }
+
+        // A running session: /interrupt stops its turn, /archive archives it.
+        let running = try await open("ses_release")
+        let runningState = self.state("ses_release")
+        XCTAssertEqual(store.session("ses_release")?.state, .running)
+        runFromMenu("interrupt", in: running, state: runningState)
+        await eventually("not interrupted") { self.store.session("ses_release")?.state == .idle }
+        XCTAssertTrue(daemon.receivedParams(LocalMethod.sessionsInterrupt, as: LocalSessionRef.self).contains { $0.sessionId == "ses_release" })
+        runFromMenu("archive", in: running, state: runningState)
+        await eventually("not archived") { self.store.session("ses_release")?.state == .archived || !self.store.sessions.contains { $0.id == "ses_release" } }
+        XCTAssertTrue(daemon.receivedParams(LocalMethod.sessionsArchive, as: LocalSessionRef.self).contains { $0.sessionId == "ses_release" })
+    }
+
+    func testCustomCommandsExpandAndUnknownCommandsAreSentAsText() async throws {
+        let textView = try await open("ses_docs")
+        let state = state("ses_docs")
+        view.type("/rev", into: textView)
+        await eventually("custom commands not listed") { state.menu?.items.first?.title == "/review" }
+        XCTAssertEqual(state.menu?.items.first?.hint, "[path]")
+        view.press(.tab)
+        XCTAssertEqual(textView.string, "/review ", "a command with arguments waits for them")
+        view.type("src/", into: textView)
+        view.press(.returnKey)
+        XCTAssertEqual(textView.string, "")
+        let expanded = "Review the uncommitted changes in src/. List bugs first, then style issues, with file and line."
+        await eventually("not expanded and sent") { self.sends().last?.text == expanded }
+        await eventually("not echoed") { self.store.userMessages(of: "ses_docs").contains(expanded) }
+        // The transcript shows what was typed.
+        await eventually("the typed form is not shown") { await self.view.settle(); return self.view.element { $0 == "/review src/" } != nil }
+        await view.snapshot("11-custom-command-typed.png")
+        // Up recalls the typed form too.
+        view.press(.up)
+        XCTAssertEqual(textView.string, "/review src/")
+        state.setPlainText("")
+
+        // A custom command without arguments runs from the menu.
+        view.type("/release", into: textView)
+        XCTAssertEqual(state.menu?.selectedItem?.title, "/release:notes")
+        view.press(.returnKey)
+        await eventually("not expanded") { self.sends().last?.text.hasPrefix("Draft release notes") == true }
+
+        view.type("/foo bar", into: textView)
+        XCTAssertNil(state.menu, "nothing matches")
+        view.press(.returnKey)
+        await eventually("not sent as text") { self.sends().last?.text == "/foo bar" }
+    }
+
+    // MARK: 3. The `@` menu
+
+    func testMentionMenuChipsAndSend() async throws {
+        let textView = try await open("ses_docs")
+        let state = state("ses_docs")
+        func titles(_ section: String) -> [String] { state.menu?.items.filter { $0.section == section }.map(\.title) ?? [] }
+        let sessionsSection = String(localized: "Sessions")
+        let filesSection = String(localized: "Files")
+
+        view.type("hello @", into: textView)
+        XCTAssertEqual(state.menu?.mode, .mention)
+        await eventually("no file results") { titles(filesSection).contains("src/") && state.menu?.isSearching == false }
+        let sections = state.menu?.items.map(\.section) ?? []
+        XCTAssertEqual(sections.first, sessionsSection, "sessions first")
+        XCTAssertEqual(sections.firstIndex(of: filesSection), sections.lastIndex(of: sessionsSection).map { $0 + 1 }, "then files")
+        XCTAssertFalse(titles(sessionsSection).contains("Fix docs links"), "not the session itself")
+        XCTAssertEqual(titles(filesSection), ["docs/", "src/", "tests/", "README.md", "package.json"])
+        await view.snapshot("04-mention-menu.png")
+
+        view.type("par", into: textView)
+        await eventually("files not narrowed") { titles(filesSection) == ["parser.ts"] && state.menu?.isSearching == false }
+        XCTAssertEqual(titles(sessionsSection), [])
+        await view.snapshot("04b-mention-filtered.png")
+
+        view.press(.backspace, times: 3)
+        await eventually("top level not back") { titles(filesSection).contains("src/") }
+        highlight("src/", in: state)
+        view.press(.tab)
+        XCTAssertEqual(textView.string, "hello @src/")
+        XCTAssertEqual(state.menu?.mode, .mention, "accepting a folder keeps the menu open inside it")
+        await eventually("folder entries not listed") { titles(filesSection) == ["lib/", "routes/"] }
+        XCTAssertEqual(titles(sessionsSection), [], "sessions do not match a folder")
+        highlight("lib/", in: state)
+        view.press(.returnKey)
+        await eventually("folder entries not listed") { titles(filesSection) == ["components/", "payments/"] }
+        highlight("payments/", in: state)
+        view.press(.tab)
+        await eventually("folder entries not listed") { titles(filesSection) == ["intent.ts", "parser.ts"] }
+        highlight("parser.ts", in: state)
+        view.press(.returnKey)
+        XCTAssertNil(state.menu)
+        XCTAssertEqual(state.exported.text, "hello @src/lib/payments/parser.ts ")
+        XCTAssertEqual(textView.string.filter { $0 == "\u{FFFC}" }.count, 1, "one chip character")
+        await view.snapshot("05-mention-chip.png")
+
+        // Backspace right after the chip takes the whole mention.
+        view.press(.backspace)
+        XCTAssertEqual(state.exported.text, "hello @src/lib/payments/parser.ts", "the space after the chip")
+        view.press(.backspace)
+        XCTAssertEqual(textView.string, "hello ")
+        XCTAssertEqual(state.exported.mentions, [])
+
+        view.type("@parser", into: textView)
+        await eventually("no parser.ts") { titles(filesSection).first == "parser.ts" }
+        highlight("parser.ts", in: state)
+        view.press(.returnKey)
+        view.type("check it", into: textView)
+        view.press(.returnKey)
+        await eventually("not sent") { self.sends().last?.text == "hello @src/lib/payments/parser.ts check it" }
+        XCTAssertEqual(sends().last?.mentions, [.file(path: "src/lib/payments/parser.ts")])
+        XCTAssertEqual(textView.string, "")
+
+        // A session mention.
+        view.type("ask @", into: textView)
+        let session = try XCTUnwrap(state.menu?.items.first { $0.section == sessionsSection })
+        guard case let .session(sessionId, title) = session.action else { return XCTFail("expected a session row") }
+        highlight(session.title, in: state)
+        view.press(.returnKey)
+        XCTAssertNil(state.menu)
+        await view.snapshot("05b-session-chip.png")
+        view.press(.returnKey)
+        await eventually("not sent") { self.sends().last?.text == "ask @\(title) " || self.sends().last?.text == "ask @\(title)" }
+        XCTAssertEqual(sends().last?.mentions, [.session(sessionId: sessionId, title: title)])
+    }
+
+    // MARK: 4. Input methods and newlines
+
+    func testReturnWhileComposingAndShiftReturnGrowsTheField() async throws {
+        let textView = try await open("ses_emails")
+        let state = state("ses_emails")
+        let before = sends().count
+        textView.setMarkedText("ni hao", selectedRange: NSRange(location: 6, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertTrue(textView.hasMarkedText())
+        view.press(.returnKey)
+        XCTAssertFalse(textView.hasMarkedText(), "Return commits the composition")
+        XCTAssertEqual(textView.string, "ni hao", "without a newline")
+        XCTAssertEqual(sends().count, before, "and does not send")
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(sends().count, before)
+
+        state.setPlainText("")
+        textView.setMarkedText("nihao", selectedRange: NSRange(location: 5, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        // The input method commits the candidate.
+        textView.insertText("你好", replacementRange: textView.markedRange())
+        XCTAssertFalse(textView.hasMarkedText())
+        view.press(.returnKey)
+        await eventually("not sent after the composition ended") { self.sends().last?.text == "你好" }
+
+        let scroll = try XCTUnwrap(textView.enclosingScrollView)
+        view.type("line 1", into: textView)
+        await view.settle()
+        let oneLine = scroll.frame.height
+        let heightBefore = state.textHeight
+        view.press(.returnKey, modifiers: .shift)
+        view.type("line 2", into: textView)
+        XCTAssertEqual(textView.string, "line 1\nline 2", "Shift+Return inserts a newline")
+        await view.settle()
+        XCTAssertGreaterThan(state.textHeight, heightBefore)
+        XCTAssertGreaterThan(scroll.frame.height, oneLine, "the field grows")
+        for index in 3...14 {
+            view.press(.returnKey, modifiers: .shift)
+            view.type("line \(index)", into: textView)
+        }
+        await view.settle()
+        XCTAssertGreaterThan(state.textHeight, WorkbenchComposer.maxTextHeight)
+        XCTAssertEqual(scroll.frame.height, WorkbenchComposer.maxTextHeight, accuracy: 0.5, "capped, then it scrolls")
+        await view.snapshot("12-multiline-capped.png")
+        view.press(.returnKey)
+        await eventually("not sent") { self.sends().last?.text.hasPrefix("line 1\nline 2\nline 3") == true }
+        await view.settle()
+        XCTAssertEqual(scroll.frame.height, oneLine, accuracy: 0.5, "back to one line")
+    }
+
+    // MARK: 5. Paste, drop and limits
+
+    func testPasteDropAndLimits() async throws {
+        let textView = try await open("ses_docs")
+        let state = state("ses_docs")
+        let outbox = try XCTUnwrap(ComposerOutbox.overrideDirectory)
+
+        // An image.
+        pasteboard.clearContents()
+        pasteboard.setData(ComposerFixtures.png(width: 3000, height: 1500), forType: .png)
+        textView.paste(nil)
+        XCTAssertEqual(state.attachments.map(\.kind), [.image])
+        await eventually("image not encoded") { state.attachments.first?.isReady == true }
+        let image = try XCTUnwrap(state.attachments.first)
+        XCTAssertEqual(image.url.deletingLastPathComponent().standardizedFileURL.path, outbox.standardizedFileURL.path)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: image.url.path))
+        let probe = try XCTUnwrap(ComposerImageEncoder.probe(image.url))
+        XCTAssertEqual(max(probe.width, probe.height), 2048)
+        XCTAssertEqual(textView.string, "", "nothing pasted into the text")
+
+        // A file.
+        let csv = folder.appendingPathComponent("data.csv")
+        try "a,b\n1,2\n".write(to: csv, atomically: true, encoding: .utf8)
+        pasteboard.clearContents()
+        pasteboard.writeObjects([csv as NSURL])
+        textView.paste(nil)
+        XCTAssertEqual(state.attachments.last?.kind, .file)
+        XCTAssertEqual(state.attachments.last?.url, csv)
+
+        // Text.
+        pasteboard.clearContents()
+        pasteboard.setString("pasted words", forType: .string)
+        textView.paste(nil)
+        XCTAssertEqual(textView.string, "pasted words")
+        XCTAssertEqual(state.attachments.count, 2)
+
+        // Long text becomes a file.
+        pasteboard.clearContents()
+        pasteboard.setString(String(repeating: "x", count: ComposerNSTextView.longPasteLimit + 1), forType: .string)
+        textView.paste(nil)
+        XCTAssertEqual(textView.string, "pasted words")
+        let long = try XCTUnwrap(state.attachments.last)
+        XCTAssertEqual(long.name, String(localized: "Pasted Text.txt"))
+        XCTAssertEqual(try String(contentsOf: long.url, encoding: .utf8).count, ComposerNSTextView.longPasteLimit + 1)
+        await view.snapshot("06-attachments-strip.png")
+
+        // The chip's remove button.
+        // Clicking a chip focuses it (and previews it); its remove button shows and Delete removes it.
+        let chip = try await waitForElement { $0.hasPrefix(long.name) }
+        await view.click(chip)
+        XCTAssertEqual(ComposerQuickLook.shared.urls.last, long.url, "a click previews the file")
+        XCTAssertFalse(view.window.firstResponder === textView, "the chip has the focus")
+        await view.snapshot("06a-attachment-focused.png")
+        // The focused chip shows its remove button on its top-right corner.
+        let focusedChip = try await waitForElement { $0.hasPrefix(long.name) }
+        await view.click(at: NSPoint(x: focusedChip.frame.maxX - 2, y: focusedChip.frame.maxY - 2))
+        await eventually("not removed") { state.attachments.count == 2 }
+        XCTAssertFalse(state.attachments.contains { $0.id == long.id })
+        await eventually("the focus did not go back to the field") { self.view.window.firstResponder === textView }
+
+        // Dropping on the field: the border lights up while the drag hovers.
+        let drag = NSPasteboard(name: NSPasteboard.Name("ComposerViewDrivingTests.drag.\(UUID().uuidString)"))
+        defer { drag.releaseGlobally() }
+        let notes = folder.appendingPathComponent("notes.md")
+        try "# Notes".write(to: notes, atomically: true, encoding: .utf8)
+        drag.clearContents()
+        drag.writeObjects([notes as NSURL])
+        let fieldCenter = textView.convert(NSPoint(x: textView.bounds.midX, y: textView.bounds.midY), to: nil)
+        let onField = FakeDraggingInfo(pasteboard: drag, location: fieldCenter, window: view.window)
+        XCTAssertEqual(textView.draggingEntered(onField), .copy)
+        XCTAssertTrue(state.dropTargeted)
+        await view.snapshot("07-drop-highlight.png")
+        XCTAssertTrue(textView.performDragOperation(onField))
+        textView.concludeDragOperation(onField)
+        XCTAssertFalse(state.dropTargeted)
+        XCTAssertEqual(state.attachments.last?.url, notes)
+        // An image dragged out of another app: data, not a file.
+        drag.clearContents()
+        drag.setData(ComposerFixtures.png(width: 64, height: 64), forType: .png)
+        XCTAssertEqual(textView.draggingEntered(onField), .copy)
+        textView.draggingExited(onField)
+        XCTAssertFalse(state.dropTargeted, "the highlight goes when the drag leaves")
+        XCTAssertEqual(textView.draggingEntered(onField), .copy)
+        XCTAssertTrue(textView.performDragOperation(onField))
+        XCTAssertEqual(state.attachments.last?.kind, .image)
+        await eventually("dropped image not encoded") { state.attachments.allSatisfy(\.isReady) }
+        XCTAssertEqual(state.attachments.count, 4)
+
+        // Dropping on the transcript: the session view's SwiftUI drop target.
+        let transcriptPoint = NSPoint(x: 300, y: 450)
+        // AppKit hands a drag to the view registered for its types under the pointer: SwiftUI's
+        // drop destination view of the session column.
+        let destination = try XCTUnwrap(ComposerViewHost.descendants(of: view.hosting).first {
+            !$0.registeredDraggedTypes.isEmpty && !($0 is NSTextView) && $0.convert($0.bounds, to: nil).contains(transcriptPoint)
+        }, "no drop destination over the transcript")
+        drag.clearContents()
+        let second = folder.appendingPathComponent("second.txt")
+        try "second".write(to: second, atomically: true, encoding: .utf8)
+        drag.writeObjects([second as NSURL])
+        let onTranscript = FakeDraggingInfo(pasteboard: drag, location: transcriptPoint, window: view.window)
+        XCTAssertNotEqual(destination.draggingEntered(onTranscript), [])
+        _ = destination.draggingUpdated(onTranscript)
+        await view.snapshot("07b-drop-on-transcript.png")
+        XCTAssertTrue(destination.performDragOperation(onTranscript))
+        destination.concludeDragOperation(onTranscript)
+        await eventually("transcript drop not attached") { state.attachments.last?.url == second }
+
+        // Limits: ten attachments, then an error.
+        let extra = try (0..<6).map { index -> URL in
+            let url = folder.appendingPathComponent("file\(index).txt")
+            try "\(index)".write(to: url, atomically: true, encoding: .utf8)
+            return url
+        }
+        pasteboard.clearContents()
+        pasteboard.writeObjects(extra as [NSURL])
+        textView.paste(nil)
+        XCTAssertEqual(state.attachments.count, 10)
+        XCTAssertEqual(state.error, ComposerAttachmentLimits.tooManyError, "the eleventh is refused")
+        XCTAssertFalse(state.canAddAttachments)
+        await view.snapshot("06b-attachment-limit.png")
+        for attachment in state.attachments.suffix(5) { state.removeAttachment(attachment.id) }
+        XCTAssertNil(state.error)
+
+        // An 11 MB PDF.
+        let pdf = folder.appendingPathComponent("big.pdf")
+        FileManager.default.createFile(atPath: pdf.path, contents: Data(count: 11 * 1024 * 1024))
+        pasteboard.clearContents()
+        pasteboard.writeObjects([pdf as NSURL])
+        textView.paste(nil)
+        await eventually("no size error") { state.error?.contains("big.pdf") == true }
+        XCTAssertTrue(state.error?.contains("10 MB") == true)
+        if case .failed = state.attachments.last?.state {} else { XCTFail("the PDF is marked failed") }
+        XCTAssertFalse(state.canSend, "a failed attachment blocks Send")
+        await view.snapshot("06c-attachment-too-large.png")
+        for attachment in state.attachments { state.removeAttachment(attachment.id) }
+        state.setPlainText("")
+
+        // Send waits for an image still being encoded, and is disabled meanwhile.
+        pasteboard.clearContents()
+        pasteboard.setData(ComposerFixtures.png(width: 2600, height: 2600, noisy: true), forType: .png)
+        textView.paste(nil)
+        XCTAssertTrue(state.hasPendingEncodes)
+        view.type("with a picture", into: textView)
+        view.press(.returnKey)
+        XCTAssertTrue(state.isSending)
+        XCTAssertFalse(state.canSend, "Send is disabled while it waits")
+        await eventually("not sent once encoded") { self.sends().last?.text == "with a picture" }
+        XCTAssertEqual(sends().last?.attachments.map(\.kind), [.image])
+        XCTAssertEqual(sends().last?.attachments.first?.mime, "image/jpeg", "too large as PNG: JPEG, not an error")
+        XCTAssertFalse(state.isSending)
+
+        // Attachments without text.
+        pasteboard.clearContents()
+        pasteboard.writeObjects([csv as NSURL])
+        textView.paste(nil)
+        XCTAssertEqual(textView.string, "")
+        XCTAssertTrue(state.canSend)
+        view.press(.returnKey)
+        await eventually("attachment-only message not sent") { self.sends().last?.attachments.first?.path == csv.path }
+        XCTAssertEqual(sends().last?.text, "")
+    }
+
+    // MARK: 6. Quick Look
+
+    func testQuickLookFromChipsAndTranscript() async throws {
+        let textView = try await open("ses_docs")
+        let state = state("ses_docs")
+        pasteboard.clearContents()
+        pasteboard.setData(ComposerFixtures.png(width: 800, height: 600), forType: .png)
+        textView.paste(nil)
+        let csv = folder.appendingPathComponent("table.csv")
+        try "a,b".write(to: csv, atomically: true, encoding: .utf8)
+        pasteboard.clearContents()
+        pasteboard.writeObjects([csv as NSURL])
+        textView.paste(nil)
+        await eventually("not ready") { state.attachments.count == 2 && state.attachments.allSatisfy(\.isReady) }
+        let urls = state.attachments.map(\.url)
+
+        await view.settle()
+        let imageChip = try XCTUnwrap(view.element { $0.hasPrefix(String(localized: "Pasted Image")) }, "no image chip")
+        await view.click(imageChip)
+        await eventually("Quick Look not asked") { ComposerQuickLook.shared.urls == urls }
+        XCTAssertEqual(ComposerQuickLook.shared.selectedIndex, 0)
+        let fileChip = try XCTUnwrap(view.element { $0.hasPrefix("table.csv") }, "no file chip")
+        await view.click(fileChip)
+        await eventually("Quick Look not on the file") { ComposerQuickLook.shared.selectedIndex == 1 }
+
+        // The real panel, when the test host can open it.
+        ComposerQuickLook.shared.showsPanel = true
+        ComposerQuickLook.shared.preview(urls, selecting: 1)
+        XCTAssertTrue(QLPreviewPanel.sharedPreviewPanelExists(), "the panel opened in the test host")
+        if QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared() {
+            XCTAssertTrue(panel.isVisible)
+            XCTAssertEqual((panel.currentPreviewItem as? NSURL) as URL?, csv)
+            XCTAssertEqual(panel.currentPreviewItemIndex, 1)
+            panel.orderOut(nil)
+        }
+        ComposerQuickLook.shared.showsPanel = false
+
+        // Back in the field (a click on a text view of an inactive app only activates it, so the
+        // focus is put there directly), Return sends.
+        view.window.makeFirstResponder(textView)
+        view.press(.returnKey)
+        await eventually("not echoed") { self.store.transcriptItems(for: "ses_docs").last { $0.extras != nil }?.extras?.attachments.count == 2 }
+        let echoed = try XCTUnwrap(store.transcriptItems(for: "ses_docs").last { $0.extras != nil }?.extras)
+        let thumbnail = try await waitForElement { $0.hasPrefix("Image ") }
+        await view.snapshot("10-transcript-attachments.png")
+        await view.click(thumbnail)
+        let imagePath = try XCTUnwrap(echoed.attachments.first { $0.kind == .image }?.path)
+        await eventually("thumbnail did not open Quick Look") { ComposerQuickLook.shared.urls == [URL(fileURLWithPath: imagePath)] }
+        let fileRow = try await waitForElement { $0.hasPrefix("Attachment table.csv") }
+        await view.click(fileRow)
+        await eventually("file chip did not open Quick Look") { ComposerQuickLook.shared.urls.first?.lastPathComponent == URL(fileURLWithPath: echoed.attachments[1].path).lastPathComponent }
+    }
+
+    /// The element once it is there and has stopped moving (the transcript scrolls with an animation).
+    private func waitForElement(file: StaticString = #filePath, line: UInt = #line, _ predicate: @escaping (String) -> Bool) async throws -> ComposerViewHost.Element {
+        var last: NSRect?
+        await eventually(file: file, line: line, "no such element") {
+            await self.view.settle()
+            guard let frame = self.view.element(predicate)?.frame else { return false }
+            defer { last = frame }
+            if frame == last { return true }
+            try? await Task.sleep(for: .milliseconds(40))
+            return false
+        }
+        return try XCTUnwrap(view.element(predicate), file: file, line: line)
+    }
+
+    // MARK: 7. Side Chat
+
+    func testSideChatPane() async throws {
+        let textView = try await open("ses_docs")
+        view.type("/btw why sqlite?", into: textView)
+        view.press(.returnKey)
+        await eventually("no side session") { self.store.directory.sideSessions(of: "ses_docs").count == 1 }
+        let first = try XCTUnwrap(store.directory.sideSessions(of: "ses_docs").first)
+        await eventually("no answer") { self.store.lastAssistantText(of: first.id) == DemoLocalDaemon.sideAnswer }
+        let inspectorMinX = (textView.enclosingScrollView?.convert(textView.enclosingScrollView!.bounds, to: nil).maxX ?? 700) + 20
+        func inPane(_ text: String) -> Bool {
+            view.elements().contains { $0.frame.minX >= inspectorMinX && $0.text.contains(text) }
+        }
+        await eventually("the answer is not in the pane") { await self.view.settle(); return inPane("SQLite keeps the session log") }
+        XCTAssertTrue(inPane("why sqlite?"), "the question shows")
+        XCTAssertFalse(inPane("Set up the docs site"), "the copied history is hidden")
+        XCTAssertFalse(inPane("This is a side question"), "and so is the note for the model")
+        await view.snapshot("08-side-chat.png")
+
+        // A follow-up in the pane's own field.
+        let field = try await waitForElement { $0.contains(String(localized: "Follow-up question")) || $0.contains(String(localized: "Ask a follow-up…")) }
+        await view.click(field)
+        let editor = try XCTUnwrap(view.window.firstResponder as? NSTextView, "the follow-up field did not take the focus")
+        XCTAssertFalse(editor is ComposerNSTextView)
+        view.type("and postgres?", into: editor)
+        view.press(.returnKey)
+        await eventually("follow-up not sent") { self.sends().contains { $0.sessionId == first.id && $0.text == "and postgres?" } }
+        await eventually("no answer to the follow-up") {
+            self.store.transcriptItems(for: first.id).filter { if case .assistant = $0.kind { return true }; return false }.count >= 2
+        }
+        await eventually("the follow-up is not in the pane") { await self.view.settle(); return inPane("and postgres?") }
+        await view.snapshot("09-side-chat-followup.png")
+
+        // A second side chat, then switching and closing.
+        let composer = try XCTUnwrap(view.composer("ses_docs"))
+        view.type("/btw what about the cache?", into: composer)
+        view.press(.returnKey)
+        await eventually("no second side session") { self.store.directory.sideSessions(of: "ses_docs").count == 2 }
+        let second = try XCTUnwrap(store.directory.sideSessions(of: "ses_docs").last)
+        await eventually("the second is not selected") { ComposerCenter.shared.sideSelection["ses_docs"] == second.id }
+        await eventually("no second answer") { self.store.lastAssistantText(of: second.id) == DemoLocalDaemon.sideAnswer }
+        await view.snapshot("09b-side-chat-two.png")
+        let firstTab = try await waitForElement { $0 == "why sqlite?" }
+        await view.click(firstTab)
+        await eventually("did not switch") { ComposerCenter.shared.sideSelection["ses_docs"] == first.id }
+        await eventually("the first chat is not shown") { await self.view.settle(); return inPane("and postgres?") }
+        let close = try await waitForElement { $0 == "Close why sqlite?" }
+        await view.click(close)
+        await eventually("not closed") { self.store.directory.sideSessions(of: "ses_docs").map(\.id) == [second.id] }
+        await eventually("not archived") { self.daemon.receivedParams(LocalMethod.sessionsArchive, as: LocalSessionRef.self).contains { $0.sessionId == first.id } }
+        await view.snapshot("09c-side-chat-closed.png")
+    }
+
+    // MARK: 8. Prompt history and drafts
+
+    func testPromptHistoryAndDraftsPerSession() async throws {
+        let textView = try await open("ses_docs")
+        let state = state("ses_docs")
+        view.type("first message", into: textView)
+        view.press(.returnKey)
+        await eventually("not echoed") { self.store.userMessages(of: "ses_docs").last == "first message" }
+        view.type("second message", into: textView)
+        view.press(.returnKey)
+        await eventually("not echoed") { self.store.userMessages(of: "ses_docs").last == "second message" }
+        XCTAssertEqual(textView.string, "")
+        view.press(.up)
+        XCTAssertEqual(textView.string, "second message")
+        view.press(.up)
+        XCTAssertEqual(textView.string, "first message")
+        view.press(.down)
+        XCTAssertEqual(textView.string, "second message")
+        view.press(.down)
+        XCTAssertEqual(textView.string, "", "back to the (empty) draft")
+
+        view.type("draft text", into: textView)
+        let csv = folder.appendingPathComponent("draft.csv")
+        try "a".write(to: csv, atomically: true, encoding: .utf8)
+        pasteboard.clearContents()
+        pasteboard.writeObjects([csv as NSURL])
+        textView.paste(nil)
+        XCTAssertEqual(state.attachments.count, 1)
+
+        let other = try await open("ses_emails")
+        XCTAssertNil(view.composer("ses_docs"), "one composer at a time")
+        XCTAssertEqual(other.string, "")
+        view.type("other draft", into: other)
+        let back = try await open("ses_docs")
+        XCTAssertFalse(back === other)
+        XCTAssertEqual(back.string, "draft text", "the draft survives switching")
+        XCTAssertEqual(state.attachments.map(\.url), [csv], "and so do its attachments")
+        XCTAssertEqual(self.state("ses_emails").exported.text, "other draft")
+        await view.snapshot("13-draft-restored.png")
+    }
+}
+#endif

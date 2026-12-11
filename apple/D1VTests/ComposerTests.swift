@@ -362,6 +362,7 @@ final class ComposerTextTests: XCTestCase {
             func composerAcceptLongText(_ text: String, in textView: ComposerNSTextView) -> Bool { false }
             func composerDropTargeted(_ targeted: Bool) {}
             func composerHeightDidChange(_ height: CGFloat) {}
+            var composerPasteboard: NSPasteboard { NSPasteboard(name: NSPasteboard.Name("composer-tests")) }
         }
         let textView = ComposerNSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 40))
         let handler = Handler()

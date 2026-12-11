@@ -101,6 +101,13 @@ final class ComposerCenter {
     private(set) var openingSide: Set<LocalSessionID> = []
     /// Messages sent from the composer per session, for the prompt history.
     @ObservationIgnored var sent: [LocalSessionID: [String]] = [:]
+    /// What the user typed (`/review src/`) for the text a custom command expanded to, per
+    /// session, for this run of the app: the transcript and the prompt history show the typed form.
+    @ObservationIgnored private var typedCommands: [LocalSessionID: [String: String]] = [:]
+    /// The pasteboard `/copy` writes and Paste reads: the general one, or a private one in tests.
+    @ObservationIgnored var pasteboard: NSPasteboard = .general
+    /// Saves `/export`'s Markdown (text, suggested file name, window). Nil shows a Save panel.
+    @ObservationIgnored var exportHandler: ((String, String, NSWindow?) -> Void)?
 
     @ObservationIgnored private var daemonVersion: String?
     @ObservationIgnored private var loadingCommands: Set<String> = []
@@ -109,7 +116,8 @@ final class ComposerCenter {
     private init() {}
 
     func state(for sessionId: LocalSessionID, store: LocalAgentStore) -> ComposerSessionState {
-        if let state = states[sessionId] { return state }
+        // A state belongs to one store (a second store, as in tests, starts afresh).
+        if let state = states[sessionId], state.store === store { return state }
         let state = ComposerSessionState(sessionId: sessionId, store: store, center: self)
         states[sessionId] = state
         return state
@@ -117,6 +125,18 @@ final class ComposerCenter {
 
     /// The state of a session if one was made (tests, side chats).
     func existingState(for sessionId: LocalSessionID) -> ComposerSessionState? { states[sessionId] }
+
+    // MARK: Custom commands as typed
+
+    func rememberTyped(_ typed: String, expandedTo text: String, in sessionId: LocalSessionID) {
+        typedCommands[sessionId, default: [:]][text.trimmingCharacters(in: .whitespacesAndNewlines)] = typed
+    }
+
+    /// The command the user typed for a message the app sent as its expansion, if any.
+    func typedCommand(for text: String, in sessionId: LocalSessionID) -> String? {
+        guard let typed = typedCommands[sessionId], !typed.isEmpty else { return nil }
+        return typed[text.trimmingCharacters(in: .whitespacesAndNewlines)]
+    }
 
     // MARK: Capabilities
 
@@ -473,7 +493,9 @@ final class ComposerSessionState {
             var items: [ComposerMenuItem] = []
             for provider in catalog?.providers ?? [] {
                 for model in provider.models {
-                    let choice = LocalModelChoice(provider: provider.id, model: model.id, effort: session.effort)
+                    // Keeps the effort for a model that has one (medium when there was none); drops it otherwise.
+                    let choice = ModelChoiceMemory.withEffort(LocalModelChoice(provider: provider.id, model: model.id, effort: session.effort),
+                                                              model: model, remembered: nil)
                     items.append(ComposerMenuItem(id: "model:\(provider.id ?? "")/\(model.id)", section: provider.name, title: model.displayName,
                                                   detail: provider.available ? nil : provider.reason, systemImage: "cpu",
                                                   isCurrent: session.provider == provider.id && session.model == model.id,
@@ -487,6 +509,12 @@ final class ComposerSessionState {
             setMenu(mode: .model, items: items, title: String(localized: "Model"))
             if let current = items.firstIndex(where: \.isCurrent) { select(current) }
         case .effort:
+            // Only models that take a reasoning effort offer one, as in the model menu.
+            if let catalog = NewSessionCenter.shared.catalog(for: session.cwd),
+               let model = catalog.provider(session.provider)?.model(session.model), !model.supportsEffort {
+                error = String(localized: "\(model.displayName) has no reasoning effort to change.")
+                return
+            }
             let items = LocalEffort.offered.map { effort in
                 ComposerMenuItem(id: "effort:\(effort.rawValue)", section: String(localized: "Effort"), title: effort.title,
                                  systemImage: "gauge.with.dots.needle.50percent", isCurrent: session.effort == effort, action: .effort(effort))
@@ -577,7 +605,8 @@ final class ComposerSessionState {
     // MARK: History
 
     private var historyEntries: [String] {
-        ComposerHistory.entries(transcript: store.userMessages(of: sessionId), sent: center.sent[sessionId] ?? [])
+        let transcript = store.userMessages(of: sessionId).map { center.typedCommand(for: $0, in: sessionId) ?? $0 }
+        return ComposerHistory.entries(transcript: transcript, sent: center.sent[sessionId] ?? [])
     }
 
     /// Up at the first line: the previous message. Returns false when there is none.
@@ -769,7 +798,7 @@ final class ComposerSessionState {
                 let attachments = attachments
                 rememberSent(text)
                 clearDraft()
-                runCustom(command, arguments: line.arguments, attachments: attachments, mentions: draft.mentions)
+                runCustom(command, arguments: line.arguments, attachments: attachments, mentions: draft.mentions, typed: text)
                 return
             }
         }
@@ -833,13 +862,16 @@ final class ComposerSessionState {
     }
 
     /// Expands a custom command and sends the result.
-    func runCustom(_ command: LocalCustomCommand, arguments: String, attachments: [ComposerAttachment], mentions: [LocalMention]) {
+    func runCustom(_ command: LocalCustomCommand, arguments: String, attachments: [ComposerAttachment], mentions: [LocalMention],
+                   typed: String? = nil) {
         guard let session else { return }
         let delivery = isTurnRunning ? delivery : .queue
+        let typed = typed ?? "/\(command.name)" + (arguments.isEmpty ? "" : " \(arguments)")
         Task { [weak self] in
             guard let self else { return }
             do {
                 let text = try await self.store.expandCommand(cwd: session.cwd, name: command.name, arguments: arguments)
+                self.center.rememberTyped(typed, expandedTo: text, in: self.sessionId)
                 try await self.store.sendMessage(text, attachments: attachments.filter(\.isReady).map(\.wire), mentions: mentions,
                                                  to: self.sessionId, delivery: delivery)
             } catch {
@@ -924,6 +956,8 @@ extension ComposerSessionState: ComposerTextViewHandler {
     func composerHeightDidChange(_ height: CGFloat) {
         heightChanged(height)
     }
+
+    var composerPasteboard: NSPasteboard { center.pasteboard }
 }
 
 extension LocalAgentStore {

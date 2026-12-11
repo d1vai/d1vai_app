@@ -10,6 +10,8 @@ struct ComposerMenuView: View {
     let onAccept: (ComposerMenuItem) -> Void
 
     private let rowHeight: CGFloat = 30
+    @State private var contentHeight: CGFloat = 0
+    @State private var rowFrames: [String: CGRect] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -21,37 +23,36 @@ struct ComposerMenuView: View {
                     .padding(.top, 8)
                     .padding(.bottom, 2)
             }
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(menu.items.enumerated()), id: \.element.id) { index, item in
-                            // A list whose only section repeats the menu title needs no second heading.
-                            if item.section != menu.title, index == 0 || menu.items[index - 1].section != item.section {
-                                sectionHeader(item.section, first: index == 0)
-                            }
-                            row(item, index: index)
-                                .id(item.id)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(menu.items.enumerated()), id: \.element.id) { index, item in
+                        // A list whose only section repeats the menu title needs no second heading.
+                        if item.section != menu.title, index == 0 || menu.items[index - 1].section != item.section {
+                            sectionHeader(item.section, first: index == 0)
                         }
-                        if menu.isSearching {
-                            HStack(spacing: 6) {
-                                ProgressView().controlSize(.mini)
-                                Text("Searching files…")
-                                    .font(WorkbenchTheme.Fonts.caption)
-                                    .foregroundStyle(WorkbenchTheme.tertiaryText)
+                        row(item, index: index)
+                            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(Self.contentSpace)) }) {
+                                rowFrames[item.id] = $0
                             }
-                            .padding(.horizontal, 10)
-                            .frame(height: 24)
-                        }
                     }
-                    .padding(.vertical, 4)
+                    if menu.isSearching {
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.mini)
+                            Text("Searching files…")
+                                .font(WorkbenchTheme.Fonts.caption)
+                                .foregroundStyle(WorkbenchTheme.tertiaryText)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
+                    }
                 }
-                .frame(maxHeight: 300)
-                .fixedSize(horizontal: false, vertical: true)
-                .onChange(of: menu.selection) { _, selection in
-                    guard menu.items.indices.contains(selection) else { return }
-                    proxy.scrollTo(menu.items[selection].id)
-                }
+                .padding(.vertical, 4)
+                .coordinateSpace(.named(Self.contentSpace))
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
+                .background(ComposerMenuScrollTarget(target: selectionRect, contentHeight: contentHeight))
             }
+            // A definite height: the rows' own, up to 300 points, then it scrolls.
+            .frame(height: min(max(contentHeight, rowHeight), 300))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.regularMaterial))
@@ -59,6 +60,18 @@ struct ComposerMenuView: View {
         .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Suggestions"))
+    }
+
+    private static let contentSpace = "composerMenuContent"
+
+    /// Where the highlighted row is, in the content's top-down coordinates. The first row also
+    /// shows the heading above it, and the last the padding below it.
+    private var selectionRect: CGRect? {
+        guard menu.items.indices.contains(menu.selection) else { return nil }
+        let index = menu.selection
+        if index == 0 { return CGRect(x: 0, y: 0, width: 1, height: rowHeight) }
+        guard let frame = rowFrames[menu.items[index].id] else { return nil }
+        return index == menu.items.count - 1 ? frame.insetBy(dx: 0, dy: -4) : frame
     }
 
     private func sectionHeader(_ title: String, first: Bool) -> some View {
@@ -135,7 +148,10 @@ struct ComposerAttachmentStrip: View {
                     }
                 }
             }
-            .padding(.vertical, 2)
+            // Room for the remove buttons, which stick out of the chips' top-right corners.
+            .padding(.top, 6)
+            .padding(.bottom, 2)
+            .padding(.trailing, 6)
         }
     }
 }
@@ -149,9 +165,13 @@ private struct ComposerAttachmentChip: View {
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            content
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onOpen)
+            // A button, not a tap gesture: it takes the first click in an inactive window and
+            // VoiceOver's press, like any other control.
+            Button(action: onOpen) {
+                content
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
             Button(action: onRemove) {
                 Image(systemName: "xmark.circle.fill")
                     .font(.system(size: 14))
@@ -364,6 +384,48 @@ struct FlowChips: Layout {
             x += size.width + spacing
             rowHeight = max(rowHeight, size.height)
         }
+    }
+}
+/// Scrolls the AppKit scroll view the menu's rows are in so the highlighted row is in view.
+/// (`ScrollViewReader.scrollTo` measured from the wrong origin in a menu that hangs above its
+/// layout frame, and left the first or the last rows out of view.)
+private struct ComposerMenuScrollTarget: NSViewRepresentable {
+    /// The row to show, in the content's top-down coordinates.
+    let target: CGRect?
+    /// Passed so a change in the content's height scrolls again.
+    let contentHeight: CGFloat
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        guard let target else { return }
+        // Once this update is laid out, so the scroll view has its new size.
+        DispatchQueue.main.async { [weak view] in
+            guard let scrollView = view?.enclosingScrollView else { return }
+            Self.reveal(target, in: scrollView)
+        }
+    }
+
+    @MainActor
+    static func reveal(_ rect: CGRect, in scrollView: NSScrollView) {
+        guard let document = scrollView.documentView else { return }
+        let clip = scrollView.contentView
+        let visible = clip.bounds.height
+        let height = document.bounds.height
+        guard visible > 0, height > visible else { return }
+        // The top of the visible part, measured from the content's top.
+        var top = document.isFlipped ? clip.bounds.minY : height - clip.bounds.maxY
+        if rect.minY < top {
+            top = rect.minY
+        } else if rect.maxY > top + visible {
+            top = rect.maxY - visible
+        } else {
+            return
+        }
+        top = min(max(top, 0), height - visible)
+        let y = document.isFlipped ? top : height - visible - top
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
+        scrollView.reflectScrolledClipView(clip)
     }
 }
 #endif
