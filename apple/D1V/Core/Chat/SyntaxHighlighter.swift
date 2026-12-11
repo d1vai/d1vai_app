@@ -5,6 +5,10 @@ import Foundation
 public enum SyntaxHighlighter {
     public enum Kind: Equatable, Sendable {
         case keyword, string, comment, number, type
+        /// A key: JSON object keys, YAML/TOML/INI keys, CSS properties, HTML tag names.
+        case property
+        /// Diff lines: added, removed, and hunk or file headers.
+        case inserted, deleted, meta
     }
 
     public struct Token: Equatable, Sendable {
@@ -21,6 +25,8 @@ public enum SyntaxHighlighter {
         var stringDelimiters: [Character] = ["\"", "'"]
         var keywords: Set<String> = []
         var capitalizedTypes = true
+        /// A word or string that starts its line and is followed by `:` or `=` is a key.
+        var keys = false
     }
 
     /// Maps a file extension or a code-fence info string to a grammar name.
@@ -39,6 +45,7 @@ public enum SyntaxHighlighter {
         case "java", "kt", "kotlin", "dart", "c", "h", "cpp", "cc", "hpp", "cs", "php", "m", "mm": return "clike"
         case "rb", "ruby": return "ruby"
         case "sql": return "sql"
+        case "diff", "patch", "udiff": return "diff"
         default: return nil
         }
     }
@@ -56,16 +63,16 @@ public enum SyntaxHighlighter {
             return Grammar(lineComments: ["#"], keywords: words(
                 "and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return self True try while with yield match case"))
         case "json":
-            return Grammar(stringDelimiters: ["\""], keywords: words("true false null"), capitalizedTypes: false)
+            return Grammar(stringDelimiters: ["\""], keywords: words("true false null"), capitalizedTypes: false, keys: true)
         case "markup":
             return Grammar(blockComment: ("<!--", "-->"), capitalizedTypes: false)
         case "css":
-            return Grammar(lineComments: ["//"], blockComment: ("/*", "*/"), keywords: words("important media import supports keyframes from to"), capitalizedTypes: false)
+            return Grammar(lineComments: ["//"], blockComment: ("/*", "*/"), keywords: words("important media import supports keyframes from to"), capitalizedTypes: false, keys: true)
         case "shell":
             return Grammar(lineComments: ["#"], keywords: words(
                 "if then else elif fi for in do done while until case esac function return export local readonly echo cd exit set unset source sudo"), capitalizedTypes: false)
         case "config":
-            return Grammar(lineComments: ["#", ";"], keywords: words("true false null yes no on off"), capitalizedTypes: false)
+            return Grammar(lineComments: ["#", ";"], keywords: words("true false null yes no on off"), capitalizedTypes: false, keys: true)
         case "go":
             return Grammar(lineComments: ["//"], blockComment: ("/*", "*/"), stringDelimiters: ["\"", "'", "`"], keywords: words(
                 "break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var nil true false"))
@@ -87,6 +94,7 @@ public enum SyntaxHighlighter {
     /// Tokens in source order. Text between tokens is plain.
     public static func tokens(in code: String, language hint: String?) -> [Token] {
         guard let language = language(for: hint), code.utf8.count <= maxLength else { return [] }
+        if language == "diff" { return diffTokens(in: code) }
         let grammar = grammar(language)
         var tokens: [Token] = []
         var index = code.startIndex
@@ -94,6 +102,27 @@ public enum SyntaxHighlighter {
 
         func hasPrefix(_ prefix: String, at position: String.Index) -> Bool {
             code[position...].hasPrefix(prefix)
+        }
+
+        /// Only spaces, tabs or a YAML list dash between the line start and `position`.
+        func startsLine(_ position: String.Index) -> Bool {
+            var cursor = position
+            while cursor > code.startIndex {
+                let previous = code.index(before: cursor)
+                let character = code[previous]
+                if character == "\n" { return true }
+                guard character == " " || character == "\t" || character == "-" || character == "{" || character == "," else { return false }
+                cursor = previous
+            }
+            return true
+        }
+
+        /// The next character after spaces is `:` (or `=` outside JSON).
+        func followedByKeySeparator(_ position: String.Index, json: Bool) -> Bool {
+            var cursor = position
+            while cursor < end, code[cursor] == " " || code[cursor] == "\t" { cursor = code.index(after: cursor) }
+            guard cursor < end else { return false }
+            return code[cursor] == ":" || (!json && code[cursor] == "=")
         }
 
         while index < end {
@@ -135,7 +164,9 @@ public enum SyntaxHighlighter {
                     if current == "\n", character != "`" { break }
                     cursor = code.index(after: cursor)
                 }
-                tokens.append(Token(range: index..<cursor, kind: .string))
+                // A JSON string before `:` is a key wherever it is; elsewhere only at the start of a line.
+                let isKey = grammar.keys && (language == "json" || startsLine(index)) && followedByKeySeparator(cursor, json: language == "json")
+                tokens.append(Token(range: index..<cursor, kind: isKey ? .property : .string))
                 index = cursor
                 continue
             }
@@ -150,13 +181,31 @@ public enum SyntaxHighlighter {
                 continue
             }
 
+            if language == "markup", character == "<" {
+                // A tag name: `<div`, `</span`.
+                var start = code.index(after: index)
+                if start < end, code[start] == "/" { start = code.index(after: start) }
+                var cursor = start
+                while cursor < end, code[cursor].isLetter || code[cursor].isNumber || code[cursor] == "-" || code[cursor] == ":" {
+                    cursor = code.index(after: cursor)
+                }
+                if cursor > start {
+                    tokens.append(Token(range: start..<cursor, kind: .property))
+                    index = cursor
+                    continue
+                }
+            }
+
             if character.isLetter || character == "_" || character == "$" || character == "@" {
                 var cursor = code.index(after: index)
-                while cursor < end, code[cursor].isLetter || code[cursor].isNumber || code[cursor] == "_" || code[cursor] == "$" {
+                while cursor < end, code[cursor].isLetter || code[cursor].isNumber || code[cursor] == "_" || code[cursor] == "$"
+                    || (grammar.keys && (code[cursor] == "-" || code[cursor] == ".")) {
                     cursor = code.index(after: cursor)
                 }
                 let word = String(code[index..<cursor])
-                if grammar.keywords.contains(word) {
+                if grammar.keys, startsLine(index), followedByKeySeparator(cursor, json: false) {
+                    tokens.append(Token(range: index..<cursor, kind: .property))
+                } else if grammar.keywords.contains(word) {
                     tokens.append(Token(range: index..<cursor, kind: .keyword))
                 } else if grammar.capitalizedTypes, let first = word.first, first.isUppercase, word.count > 1 {
                     tokens.append(Token(range: index..<cursor, kind: .type))
@@ -166,6 +215,29 @@ public enum SyntaxHighlighter {
             }
 
             index = code.index(after: index)
+        }
+        return tokens
+    }
+
+    /// Whole lines of a unified diff: `+` added, `-` removed, `@@` hunks and file headers.
+    private static func diffTokens(in code: String) -> [Token] {
+        var tokens: [Token] = []
+        var lineStart = code.startIndex
+        while lineStart < code.endIndex {
+            let lineEnd = code[lineStart...].firstIndex(of: "\n") ?? code.endIndex
+            let line = code[lineStart..<lineEnd]
+            let kind: Kind?
+            if line.hasPrefix("+++") || line.hasPrefix("---") || line.hasPrefix("@@") || line.hasPrefix("diff ") || line.hasPrefix("index ") {
+                kind = .meta
+            } else if line.hasPrefix("+") {
+                kind = .inserted
+            } else if line.hasPrefix("-") {
+                kind = .deleted
+            } else {
+                kind = nil
+            }
+            if let kind, !line.isEmpty { tokens.append(Token(range: lineStart..<lineEnd, kind: kind)) }
+            lineStart = lineEnd < code.endIndex ? code.index(after: lineEnd) : code.endIndex
         }
         return tokens
     }

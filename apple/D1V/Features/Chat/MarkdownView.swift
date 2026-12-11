@@ -1,19 +1,33 @@
 import SwiftUI
 
-/// Renders assistant Markdown with native views: headings, lists, tables, quotes and code blocks.
+/// Renders assistant Markdown natively, styled by the environment's `MarkdownStyle`.
 ///
-/// Blocks are compared before they redraw, so while a reply streams in only the last block
-/// is laid out again.
+/// On macOS, runs of text (headings, paragraphs, lists, quotes) are one TextKit view each, so
+/// a selection can span them; code blocks, tables and images are their own views between them.
+/// On iOS every block is a SwiftUI view. Parsed and styled results are cached by text, and the
+/// view is `Equatable`, so a row that re-renders with the same text does no work, and while a
+/// reply streams only the changed tail is built again.
 struct MarkdownView: View, Equatable {
     let text: String
+    @Environment(\.markdownStyle) private var style
+
+    init(text: String) {
+        self.text = text
+    }
+
+    static func == (lhs: MarkdownView, rhs: MarkdownView) -> Bool { lhs.text == rhs.text }
 
     var body: some View {
-        MarkdownBlocksView(blocks: MarkdownRenderCache.blocks(for: text))
+        #if os(macOS)
+        MarkdownSegmentsView(segments: MarkdownRenderCache.segments(for: text, style: style), style: style)
+        #else
+        MarkdownBlocksView(blocks: MarkdownRenderCache.blocks(for: text), style: style)
+        #endif
     }
 }
 
-/// Parsed blocks and highlighted code by their text, so a row that scrolls back into view or is
-/// evaluated again does not parse or highlight again. Bounded by total text length.
+/// Parsed blocks, laid-out segments and highlighted code by their text, so a row that scrolls back
+/// into view or is evaluated again does not parse, style or highlight again. Bounded by text length.
 enum MarkdownRenderCache {
     private final class Box<Value>: NSObject {
         let value: Value
@@ -40,6 +54,22 @@ enum MarkdownRenderCache {
         return blocks
     }
 
+    #if os(macOS)
+    private static let segmentCache: NSCache<NSString, Box<[MarkdownSegment]>> = {
+        let cache = NSCache<NSString, Box<[MarkdownSegment]>>()
+        cache.totalCostLimit = 4_000_000
+        return cache
+    }()
+
+    static func segments(for text: String, style: MarkdownStyle) -> [MarkdownSegment] {
+        let key = "\(style.id)\u{0}\(text)" as NSString
+        if let hit = segmentCache.object(forKey: key) { return hit.value }
+        let segments = MarkdownSegmentBuilder.segments(for: blocks(for: text), style: style)
+        segmentCache.setObject(Box(segments), forKey: key, cost: key.length)
+        return segments
+    }
+    #endif
+
     static func highlighted(_ code: String, language: String?) -> AttributedString {
         let key = "\(language ?? "")\u{0}\(code)" as NSString
         if let hit = codeCache.object(forKey: key) { return hit.value }
@@ -49,13 +79,53 @@ enum MarkdownRenderCache {
     }
 }
 
-private struct MarkdownBlocksView: View {
-    let blocks: [MarkdownBlock]
+#if os(macOS)
+private struct MarkdownSegmentsView: View, Equatable {
+    let segments: [MarkdownSegment]
+    let style: MarkdownStyle
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: style.blockSpacing) {
+            ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                MarkdownSegmentView(segment: segment, style: style).equatable()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct MarkdownSegmentView: View, Equatable {
+    let segment: MarkdownSegment
+    let style: MarkdownStyle
+
+    var body: some View {
+        Group {
+            switch segment.kind {
+            case .text(let text):
+                MarkdownTextRun(text: text, style: style)
+            case .code(let language, let code):
+                CodeBlockView(code: code, language: language)
+            case .table(let header, let rows, let alignments):
+                MarkdownTableView(header: header, rows: rows, alignments: alignments, style: style)
+            case .image(let source, let alt):
+                MarkdownImageView(source: source, alt: alt, style: style)
+            }
+        }
+        .padding(.leading, segment.indent)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+#endif
+
+/// Each block as a SwiftUI view (the iOS renderer).
+private struct MarkdownBlocksView: View {
+    let blocks: [MarkdownBlock]
+    let style: MarkdownStyle
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: style.blockSpacing) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                MarkdownBlockView(block: block).equatable()
+                MarkdownBlockView(block: block, style: style).equatable()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -64,48 +134,46 @@ private struct MarkdownBlocksView: View {
 
 private struct MarkdownBlockView: View, Equatable {
     let block: MarkdownBlock
+    let style: MarkdownStyle
 
     var body: some View {
         switch block {
         case .heading(let level, let text):
-            Text(MarkdownInline.attributed(text))
-                .font(headingFont(level))
-                .padding(.top, level <= 2 ? 6 : 2)
+            Text(MarkdownInline.attributed(text, style: style))
+                .font(.system(size: style.headingSize(level), weight: .semibold))
+                .foregroundStyle(style.text.swiftUI)
+                .padding(.top, style.headingSpacing(level) - style.blockSpacing)
                 .accessibilityAddTraits(.isHeader)
         case .paragraph(let text):
-            Text(MarkdownInline.attributed(text))
+            Text(MarkdownInline.attributed(text, style: style))
+                .font(.system(size: style.bodySize))
+                .foregroundStyle(style.text.swiftUI)
+                .lineSpacing(style.lineHeight - style.bodySize * 1.2)
                 .fixedSize(horizontal: false, vertical: true)
         case .code(let language, let code, _):
             CodeBlockView(code: code, language: language)
         case .list(let ordered, let start, let items):
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: style.itemSpacing) {
                 ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         marker(ordered: ordered, number: start + index, checked: item.checked)
-                        MarkdownBlocksView(blocks: item.blocks)
+                        MarkdownBlocksView(blocks: item.blocks, style: style)
                     }
                 }
             }
         case .quote(let blocks):
-            MarkdownBlocksView(blocks: blocks)
-                .foregroundStyle(.secondary)
-                .padding(.leading, 12)
+            MarkdownBlocksView(blocks: blocks, style: style)
+                .foregroundStyle(style.secondaryText.swiftUI)
+                .padding(.leading, 14)
                 .overlay(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 1.5).fill(.tertiary).frame(width: 3)
+                    RoundedRectangle(cornerRadius: 1.5).fill(style.quoteBar.swiftUI).frame(width: 3)
                 }
-        case .table(let header, let rows):
-            MarkdownTableView(header: header, rows: rows)
+        case .table(let header, let rows, let alignments):
+            MarkdownTableView(header: header, rows: rows, alignments: alignments, style: style)
+        case .image(let source, let alt):
+            MarkdownImageView(source: source, alt: alt, style: style)
         case .rule:
-            Divider().padding(.vertical, 2)
-        }
-    }
-
-    private func headingFont(_ level: Int) -> Font {
-        switch level {
-        case 1: return .title2.weight(.bold)
-        case 2: return .title3.weight(.semibold)
-        case 3: return .headline
-        default: return .subheadline.weight(.semibold)
+            Rectangle().fill(style.border.swiftUI).frame(height: 1).padding(.vertical, 4)
         }
     }
 
@@ -113,135 +181,251 @@ private struct MarkdownBlockView: View, Equatable {
     private func marker(ordered: Bool, number: Int, checked: Bool?) -> some View {
         if let checked {
             Image(systemName: checked ? "checkmark.square.fill" : "square")
-                .foregroundStyle(checked ? Color.accentColor : Color.secondary)
+                .foregroundStyle(checked ? style.checkbox.swiftUI : style.tertiaryText.swiftUI)
                 .accessibilityLabel(checked ? Text("Completed") : Text("Not completed"))
         } else if ordered {
             Text(verbatim: "\(number).")
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .font(.system(size: style.bodySize).monospacedDigit())
+                .foregroundStyle(style.secondaryText.swiftUI)
         } else {
             Text(verbatim: "•")
-                .foregroundStyle(.secondary)
+                .font(.system(size: style.bodySize, weight: .bold))
+                .foregroundStyle(style.tertiaryText.swiftUI)
         }
     }
 }
 
-private struct MarkdownTableView: View {
+/// A table: header row on a tint, zebra rows, hairlines between rows, column alignment from the
+/// separator row. Scrolls sideways when wider than the column.
+struct MarkdownTableView: View, Equatable {
     let header: [String]
     let rows: [[String]]
+    let alignments: [MarkdownTableAlignment]
+    let style: MarkdownStyle
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
+            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
                 GridRow {
-                    ForEach(Array(header.enumerated()), id: \.offset) { _, cell in
-                        Text(MarkdownInline.attributed(cell)).font(.subheadline.weight(.semibold))
+                    ForEach(Array(header.enumerated()), id: \.offset) { column, cell in
+                        self.cell(cell, column: column, bold: true)
+                            .background(style.tableHeader.swiftUI)
                     }
                 }
-                Divider()
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                    Rectangle().fill(style.border.swiftUI).frame(height: 1).gridCellUnsizedAxes(.horizontal)
                     GridRow {
-                        ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                            Text(MarkdownInline.attributed(cell)).font(.subheadline)
+                        ForEach(Array(row.enumerated()), id: \.offset) { column, cell in
+                            self.cell(cell, column: column, bold: false)
+                                .background(index % 2 == 1 ? style.tableStripe.swiftUI : Color.clear)
                         }
-                    }
-                    if index < rows.count - 1 {
-                        Divider().opacity(0.5)
                     }
                 }
             }
-            .padding(12)
+            .clipShape(RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous).strokeBorder(style.border.swiftUI)
+            }
+            .padding(1)
         }
-        .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).strokeBorder(.quaternary)
-        }
+        #if os(macOS)
+        .textSelection(.enabled)
+        #endif
+    }
+
+    private func cell(_ text: String, column: Int, bold: Bool) -> some View {
+        let alignment = column < alignments.count ? alignments[column] : .leading
+        let horizontal: HorizontalAlignment = alignment == .center ? .center : alignment == .trailing ? .trailing : .leading
+        let frameAlignment = Alignment(horizontal: horizontal, vertical: .center)
+        return Text(MarkdownInline.attributed(text, style: style))
+            .font(.system(size: style.bodySize - 1, weight: bold ? .semibold : .regular))
+            .foregroundStyle(style.text.swiftUI)
+            .multilineTextAlignment(alignment == .center ? .center : alignment == .trailing ? .trailing : .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minWidth: 48, maxWidth: 360, alignment: frameAlignment)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: frameAlignment)
+            .gridColumnAlignment(horizontal)
     }
 }
 
-/// Inline Markdown (bold, italic, links, inline code) as an attributed string.
-enum MarkdownInline {
-    static func attributed(_ text: String) -> AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(
-            allowsExtendedAttributes: false,
-            interpretedSyntax: .inlineOnlyPreservingWhitespace,
-            failurePolicy: .returnPartiallyParsedIfPossible
-        )
-        guard var result = try? AttributedString(markdown: text, options: options) else {
-            return AttributedString(text)
+/// An image paragraph: loaded from an http(s) URL; anything else shows its alt text.
+struct MarkdownImageView: View, Equatable {
+    let source: String
+    let alt: String
+    let style: MarkdownStyle
+
+    var body: some View {
+        if let url = URL(string: source), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+            AsyncImage(url: url) { phase in
+                if let image = phase.image {
+                    image.resizable().scaledToFit()
+                        .frame(maxWidth: 640, maxHeight: 420, alignment: .leading)
+                        .clipShape(RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous))
+                        .accessibilityLabel(Text(verbatim: alt))
+                } else {
+                    placeholder(failed: phase.error != nil)
+                }
+            }
+        } else {
+            placeholder(failed: true)
         }
+    }
+
+    private func placeholder(failed: Bool) -> some View {
+        Label {
+            Text(verbatim: alt.isEmpty ? source : alt).lineLimit(1)
+        } icon: {
+            Image(systemName: failed ? "photo" : "photo.badge.arrow.down")
+        }
+        .font(.system(size: style.bodySize - 1))
+        .foregroundStyle(style.secondaryText.swiftUI)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(style.codeBackground.swiftUI, in: RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous))
+    }
+}
+
+/// Inline Markdown (bold, italic, strikethrough, links, inline code).
+enum MarkdownInline {
+    private static let options = AttributedString.MarkdownParsingOptions(
+        allowsExtendedAttributes: false,
+        interpretedSyntax: .inlineOnlyPreservingWhitespace,
+        failurePolicy: .returnPartiallyParsedIfPossible
+    )
+
+    /// Parsed runs with `inlinePresentationIntent` and `link`, without styling.
+    static func parsed(_ text: String) -> AttributedString {
+        (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+
+    /// For SwiftUI `Text`: inline code monospaced on a tint, links in the link colour.
+    static func attributed(_ text: String, style: MarkdownStyle = .chat) -> AttributedString {
+        var result = parsed(text)
         for run in result.runs {
-            guard let intent = run.inlinePresentationIntent, intent.contains(.code) else { continue }
-            result[run.range].font = .system(.callout, design: .monospaced)
-            result[run.range].backgroundColor = Color.secondary.opacity(0.14)
+            if let intent = run.inlinePresentationIntent, intent.contains(.code) {
+                result[run.range].font = .system(size: style.inlineCodeSize, design: .monospaced)
+                result[run.range].backgroundColor = style.inlineCodeBackground.swiftUI
+            }
+            if run.link != nil {
+                result[run.range].foregroundColor = style.link.swiftUI
+            }
         }
         return result
     }
 }
 
-/// A fenced code block: language label, copy button and highlighted code that scrolls sideways.
+/// A fenced code block: language label, a copy button that shows on hover, and highlighted code
+/// that scrolls sideways rather than wrapping. Its header has a fixed height, so the block does
+/// not shift while code streams in.
 struct CodeBlockView: View {
     let code: String
     let language: String?
+    #if os(macOS)
+    /// Where Copy writes; tests pass a private pasteboard.
+    var pasteboard: NSPasteboard = .general
+    #endif
 
+    @Environment(\.markdownStyle) private var style
     @State private var copied = false
+    @State private var hovering = false
+
+    init(code: String, language: String?) {
+        self.code = code
+        self.language = language
+    }
+
+    #if os(macOS)
+    init(code: String, language: String?, pasteboard: NSPasteboard) {
+        self.code = code
+        self.language = language
+        self.pasteboard = pasteboard
+    }
+    #endif
+
+    /// The label above the code: the fence's language, lowercased.
+    static func label(for language: String?) -> String {
+        (language ?? "").lowercased()
+    }
+
+    /// Copies the code (what the Copy button does).
+    func copyCode() {
+        #if os(macOS)
+        ChatPasteboard.copy(code, to: pasteboard)
+        #else
+        ChatPasteboard.copy(code)
+        #endif
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(verbatim: (language ?? "").isEmpty ? "code" : language!.lowercased())
-                    .font(.caption.weight(.medium).monospaced())
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button {
-                    ChatPasteboard.copy(code)
-                    copied = true
-                    Task {
-                        try? await Task.sleep(for: .seconds(1.5))
-                        copied = false
-                    }
-                } label: {
-                    Label {
-                        copied ? Text("Copied") : Text("Copy")
-                    } icon: {
-                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    }
-                    .font(.caption)
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(copied ? Color.green : Color.secondary)
+            HStack(spacing: 8) {
+                Text(verbatim: Self.label(for: language))
+                    .font(.system(size: style.codeSize - 1, weight: .medium))
+                    .foregroundStyle(style.secondaryText.swiftUI)
+                Spacer(minLength: 0)
+                copyButton
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-
-            Divider()
+            .frame(height: 22)
+            .padding(.leading, 14)
+            .padding(.trailing, 6)
+            .padding(.top, 5)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(MarkdownRenderCache.highlighted(code, language: language))
-                    .font(.system(.footnote, design: .monospaced))
+                    .font(.system(size: style.codeSize, design: .monospaced))
+                    .foregroundStyle(style.text.swiftUI)
+                    .lineSpacing(style.codeSize * 0.35)
+                    .fixedSize(horizontal: true, vertical: true)
                     .textSelection(.enabled)
-                    .padding(12)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 2)
+                    .padding(.bottom, 12)
             }
         }
-        .background(Color.cardBackground, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(style.codeBackground.swiftUI, in: RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous).strokeBorder(.quaternary)
+            RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous).strokeBorder(style.border.swiftUI)
         }
+        .onHover { hovering = $0 }
         .accessibilityElement(children: .contain)
+    }
+
+    private var copyButton: some View {
+        Button {
+            copyCode()
+            copied = true
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                copied = false
+            }
+        } label: {
+            Label {
+                copied ? Text("Copied") : Text("Copy")
+            } icon: {
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+            }
+            .font(.system(size: style.codeSize - 1))
+            .contentTransition(.symbolEffect(.replace))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(hovering ? style.inlineCodeBackground.swiftUI : .clear))
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(copied ? Color.green : style.secondaryText.swiftUI)
+        #if os(macOS)
+        .opacity(hovering || copied ? 1 : 0)
+        #endif
+        .help(Text("Copy"))
     }
 }
 
-/// Colors `SyntaxHighlighter` tokens with system colors, which adapt to light and dark mode.
+/// Colours `SyntaxHighlighter` tokens with `MarkdownStyle`'s syntax palette (light and dark).
 enum CodeHighlighting {
     static func color(_ kind: SyntaxHighlighter.Kind) -> Color {
-        switch kind {
-        case .keyword: return .pink
-        case .string: return .orange
-        case .comment: return .secondary
-        case .number: return .blue
-        case .type: return .teal
-        }
+        MarkdownStyle.syntaxColor(kind).swiftUI
     }
 
     static func attributed(_ code: String, language: String?) -> AttributedString {
@@ -293,10 +477,16 @@ enum ChatPasteboard {
         #if os(iOS)
         UIPasteboard.general.string = text
         #else
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        copy(text, to: .general)
         #endif
     }
+
+    #if os(macOS)
+    static func copy(_ text: String, to pasteboard: NSPasteboard) {
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+    }
+    #endif
 
     /// Image data on the clipboard, if any (macOS paste support).
     static func imageData() -> Data? {

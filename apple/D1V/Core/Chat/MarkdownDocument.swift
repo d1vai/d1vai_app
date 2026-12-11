@@ -9,8 +9,15 @@ public indirect enum MarkdownBlock: Equatable, Sendable {
     case code(language: String?, code: String, closed: Bool)
     case list(ordered: Bool, start: Int, items: [MarkdownListItem])
     case quote([MarkdownBlock])
-    case table(header: [String], rows: [[String]])
+    case table(header: [String], rows: [[String]], alignments: [MarkdownTableAlignment] = [])
+    /// A paragraph that is a single image, `![alt](source)`.
+    case image(source: String, alt: String)
     case rule
+}
+
+/// Column alignment from a table's separator row (`:--`, `:-:`, `--:`).
+public enum MarkdownTableAlignment: Equatable, Sendable {
+    case leading, center, trailing
 }
 
 public struct MarkdownListItem: Equatable, Sendable {
@@ -43,7 +50,11 @@ public enum MarkdownDocument {
 
         func flush() {
             let text = paragraph.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !text.isEmpty { blocks.append(.paragraph(text)) }
+            if let image = image(text) {
+                blocks.append(image)
+            } else if !text.isEmpty {
+                blocks.append(.paragraph(text))
+            }
             paragraph.removeAll()
         }
 
@@ -116,7 +127,8 @@ public enum MarkdownDocument {
 
             if trimmed.contains("|"), index + 1 < lines.endIndex, isTableSeparator(lines[index + 1]) {
                 let header = tableCells(trimmed)
-                if tableCells(lines[index + 1]).count == header.count {
+                let separator = tableCells(lines[index + 1])
+                if separator.count == header.count {
                     flush()
                     var rows: [[String]] = []
                     index += 2
@@ -128,7 +140,7 @@ public enum MarkdownDocument {
                         rows.append(Array(cells.prefix(header.count)))
                         index += 1
                     }
-                    blocks.append(.table(header: header, rows: rows))
+                    blocks.append(.table(header: header, rows: rows, alignments: separator.map(alignment)))
                     continue
                 }
             }
@@ -274,6 +286,26 @@ public enum MarkdownDocument {
         let compact = trimmed.filter { $0 != " " }
         guard compact.count >= 3, let first = compact.first, "-*_".contains(first) else { return false }
         return compact.allSatisfy { $0 == first }
+    }
+
+    private static func alignment(_ separatorCell: String) -> MarkdownTableAlignment {
+        switch (separatorCell.hasPrefix(":"), separatorCell.hasSuffix(":")) {
+        case (true, true): return .center
+        case (false, true): return .trailing
+        default: return .leading
+        }
+    }
+
+    /// `![alt](source)` alone on its paragraph, with an optional `"title"`.
+    private static func image(_ text: String) -> MarkdownBlock? {
+        guard text.hasPrefix("!["), text.hasSuffix(")"), !text.contains("\n"),
+              let close = text.range(of: "]("), text.firstIndex(of: "]") == close.lowerBound else { return nil }
+        let alt = String(text[text.index(text.startIndex, offsetBy: 2)..<close.lowerBound])
+        var source = String(text[close.upperBound..<text.index(before: text.endIndex)]).trimmingCharacters(in: .whitespaces)
+        if let space = source.firstIndex(of: " ") { source = String(source[..<space]) }
+        if source.hasPrefix("<"), source.hasSuffix(">") { source = String(source.dropFirst().dropLast()) }
+        guard !source.isEmpty, !source.contains(")"), !source.contains("(") else { return nil }
+        return .image(source: source, alt: alt)
     }
 
     private static func isTableSeparator(_ line: String) -> Bool {
