@@ -140,6 +140,9 @@ public final class LocalAgentStore {
     @ObservationIgnored private var boardDirty = false
     /// Notifications received since the last flush; applied together at most once per frame.
     @ObservationIgnored private var pending: [LocalNotification] = []
+    /// Per session, the fields changed here whose `sessions.update` has not finished yet.
+    @ObservationIgnored private var pendingEdits: [LocalSessionID: LocalPendingSessionEdit] = [:]
+    @ObservationIgnored private var editGeneration = 0
     @ObservationIgnored private var flushScheduled = false
 
     /// A store over any client; `launchPolicy` decides whether connecting may start the daemon.
@@ -343,7 +346,7 @@ public final class LocalAgentStore {
             case .streamDelta(let delta):
                 transcriptState(for: delta.sessionId).apply(delta)
             case .sessionChanged(let session):
-                directory.upsert(session)
+                receive(session)
             case .taskChanged(let task):
                 board.upsert(task)
             case .connection(let state):
@@ -370,7 +373,9 @@ public final class LocalAgentStore {
                 subscribedGlobally = true
                 try await client.subscribe()
             }
-            directory.replaceAll(try await client.listSessions())
+            let listed = try await client.listSessions()
+            directory.replaceAll(listed)
+            for session in listed where pendingEdits[session.id] != nil { receive(session) }
             board.replaceAll(try await client.listTasks(LocalTasksListParams(includeFinished: true)))
             refreshDerived()
             if selectedSessionId == nil { selectedSessionId = sessions.first?.id }
@@ -400,7 +405,7 @@ public final class LocalAgentStore {
 
     private func refreshLiveText(_ sessionId: LocalSessionID) async {
         guard let result = try? await client.getSession(sessionId) else { return }
-        directory.upsert(result.session)
+        receive(result.session)
         refreshDerived()
         transcriptState(for: sessionId).setLiveSnapshot(result.liveText)
     }
@@ -495,23 +500,52 @@ public final class LocalAgentStore {
         update(sessionId, LocalSessionsUpdateParams(sessionId: sessionId, emoji: trimmed)) { $0.emoji = trimmed }
     }
 
-    /// Applies `change` locally, then sends `params`. On failure the change is undone, unless
-    /// the daemon has sent a newer copy meanwhile.
+    /// Applies `change` locally, then sends `params`. Until the request finishes, the fields it
+    /// sends keep their local value over copies from the daemon: a `session.changed` for an earlier
+    /// update can arrive after this change and must not put the earlier values back. On failure
+    /// those fields go back to the daemon's values.
     func update(_ sessionId: LocalSessionID, _ params: LocalSessionsUpdateParams, change: (inout LocalSessionInfo) -> Void) {
-        guard let before = directory.patch(sessionId, change) else { return }
+        guard let before = directory.patch(sessionId, change), let local = directory[sessionId] else { return }
         refreshDerived()
-        let optimistic = directory[sessionId]
+        editGeneration += 1
+        let generation = editGeneration
+        var edit = pendingEdits[sessionId] ?? LocalPendingSessionEdit(daemon: before, local: local)
+        edit.local = local
+        for field in LocalPendingSessionEdit.Field.sent(in: params) { edit.generations[field] = generation }
+        pendingEdits[sessionId] = edit
         Task { [client] in
             do {
                 try await client.updateSession(params)
+                settle(sessionId, generation: generation, failed: false)
             } catch {
-                if directory[sessionId] == optimistic {
-                    directory.patch(sessionId) { $0 = before }
-                    refreshDerived()
-                }
+                settle(sessionId, generation: generation, failed: true)
                 report(error)
             }
         }
+    }
+
+    /// Takes a copy of a session from the daemon, keeping the fields of unfinished updates.
+    private func receive(_ session: LocalSessionInfo) {
+        guard var edit = pendingEdits[session.id] else { return directory.upsert(session) }
+        if let current = directory[session.id], current.updatedAt > session.updatedAt { return }
+        edit.daemon = session
+        let shown = edit.overlay(on: session)
+        pendingEdits[session.id] = edit.isEmpty ? nil : edit
+        directory.upsert(shown)
+    }
+
+    /// Ends the fields an update request was the last to set. After a success the daemon's
+    /// copies decide them again; after a failure they show the daemon's value at once.
+    private func settle(_ sessionId: LocalSessionID, generation: Int, failed: Bool) {
+        guard var edit = pendingEdits[sessionId] else { return }
+        let fields = edit.generations.filter { $0.value == generation }.map(\.key)
+        guard !fields.isEmpty else { return }
+        for field in fields { edit.generations[field] = nil }
+        pendingEdits[sessionId] = edit.isEmpty ? nil : edit
+        guard failed, var shown = directory[sessionId] else { return }
+        for field in fields { field.copy(from: edit.daemon, to: &shown) }
+        directory.patch(sessionId) { $0 = shown }
+        refreshDerived()
     }
 
     /// Answers an approval. `feedback` only goes with a rejection: the agent continues with it.
@@ -561,6 +595,70 @@ final class LaunchPolicy: @unchecked Sendable {
     var problem: LocalDaemonLauncher.LaunchError? {
         get { lock.lock(); defer { lock.unlock() }; return lastProblem }
         set { lock.lock(); lastProblem = newValue; lock.unlock() }
+    }
+}
+/// The fields of a session changed locally and not yet settled by their `sessions.update`.
+struct LocalPendingSessionEdit {
+    enum Field: CaseIterable {
+        case title, emoji, preset, provider, model, effort
+
+        static func sent(in params: LocalSessionsUpdateParams) -> [Field] {
+            var fields: [Field] = []
+            if params.title != nil { fields.append(.title) }
+            if params.emoji != nil { fields.append(.emoji) }
+            if params.preset != nil { fields.append(.preset) }
+            if params.provider != nil { fields.append(.provider) }
+            if params.model != nil { fields.append(.model) }
+            if params.effort != nil { fields.append(.effort) }
+            return fields
+        }
+
+        func matches(_ a: LocalSessionInfo, _ b: LocalSessionInfo) -> Bool {
+            switch self {
+            case .title: a.title == b.title && a.titleSource == b.titleSource
+            case .emoji: a.emoji == b.emoji
+            case .preset: a.preset == b.preset
+            case .provider: a.provider == b.provider
+            case .model: a.model == b.model
+            case .effort: a.effort == b.effort
+            }
+        }
+
+        func copy(from source: LocalSessionInfo, to target: inout LocalSessionInfo) {
+            switch self {
+            case .title:
+                target.title = source.title
+                target.titleSource = source.titleSource
+            case .emoji: target.emoji = source.emoji
+            case .preset: target.preset = source.preset
+            case .provider: target.provider = source.provider
+            case .model: target.model = source.model
+            case .effort: target.effort = source.effort
+            }
+        }
+    }
+
+    /// The latest copy from the daemon: what a failed field goes back to.
+    var daemon: LocalSessionInfo
+    /// The session as last changed here.
+    var local: LocalSessionInfo
+    /// Each pending field and the update that last set it.
+    var generations: [Field: Int] = [:]
+
+    var isEmpty: Bool { generations.isEmpty }
+
+    /// `session` with the pending fields' local values. A field the daemon's copy already has
+    /// stops being pending.
+    mutating func overlay(on session: LocalSessionInfo) -> LocalSessionInfo {
+        var shown = session
+        for field in Array(generations.keys) {
+            if field.matches(session, local) {
+                generations[field] = nil
+            } else {
+                field.copy(from: local, to: &shown)
+            }
+        }
+        return shown
     }
 }
 #endif
