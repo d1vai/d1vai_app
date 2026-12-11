@@ -1,0 +1,246 @@
+#if os(macOS)
+import Foundation
+
+/// What a quiet step of a turn did. Thinking and tool calls that change nothing (reads, searches,
+/// shell commands, browser reads, step-list updates) collapse into one summary row per run of
+/// such steps, like the Claude app's "Read 3 files, ran a command ›".
+public enum LocalStepKind: Int, CaseIterable, Comparable, Sendable {
+    // Raw values order the parts of a summary.
+    case read
+    case search
+    case command
+    case browse
+    case todo
+    case other
+    case thought
+
+    public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+
+    /// Tool names by kind. A tool not listed here (file edits and writes, patches, subagents,
+    /// background tasks, questions, messages to other sessions, unknown tools) gets its own row.
+    static let toolKinds: [String: LocalStepKind] = {
+        var kinds: [String: LocalStepKind] = [:]
+        for name in ["read", "read_file", "view", "view_file", "cat", "ls", "list", "list_dir", "list_directory", "list_files"] {
+            kinds[name] = .read
+        }
+        for name in ["glob", "grep", "search", "find", "find_files", "codebase_search", "web_search"] {
+            kinds[name] = .search
+        }
+        for name in ["shell", "run", "bash", "exec", "run_command", "task_output"] {
+            kinds[name] = .command
+        }
+        for name in ["web_fetch", "fetch", "browser_open"] {
+            kinds[name] = .browse
+        }
+        for name in ["todo", "todo_write", "update_plan", "update_todos"] {
+            kinds[name] = .todo
+        }
+        kinds[LocalSessionBusCall.listTool] = .other
+        return kinds
+    }()
+
+    /// The kind of a tool call, nil when it is shown on its own row.
+    static func of(toolName: String) -> LocalStepKind? {
+        if let kind = toolKinds[toolName] { return kind }
+        if toolName.hasPrefix("chrome_") { return .browse }
+        return nil
+    }
+}
+
+extension LocalToolCallEntry {
+    /// The kind of step this call is in a collapsed group; nil when it needs its own row (it
+    /// changes files, starts work elsewhere, or its name is unknown).
+    public var stepKind: LocalStepKind? {
+        guard let name, let kind = LocalStepKind.of(toolName: name) else { return nil }
+        // A result with a diff changed a file: it gets its diff card.
+        if let diff, !diff.isEmpty { return nil }
+        return kind
+    }
+
+    /// The result reported a failure (an error, a denial, or the daemon stopping first).
+    public var hasFailed: Bool {
+        guard let status = result?.status else { return false }
+        return status != .ok && status != .unknown
+    }
+}
+
+extension LocalTranscriptItem {
+    /// The kind of step this row is in a collapsed group; nil for rows shown on their own.
+    public var stepKind: LocalStepKind? {
+        switch kind {
+        case .reasoning: return .thought
+        case .tool(let call): return call.stepKind
+        default: return nil
+        }
+    }
+
+    /// The turn of a reasoning or tool row.
+    var stepTurnId: LocalTurnID? {
+        switch kind {
+        case .reasoning(let turnId, _): return turnId
+        case .tool(let call): return call.turnId
+        default: return nil
+        }
+    }
+}
+
+/// A run of transcript rows shown as one: either a single row, or consecutive quiet steps of one
+/// agent's turn collapsed into a summary.
+public struct LocalTranscriptSegment: Identifiable, Equatable, Sendable {
+    /// Rows of `LocalTranscript.items`.
+    public var range: Range<Int>
+    public var isStepGroup: Bool
+    /// The seq of the first row: stable while a group grows.
+    public let id: UInt64
+
+    /// Adds row `index` of `items` (the row after the last segment) to `segments`: it joins the
+    /// trailing group when both are quiet steps of the same agent and turn.
+    static func append(row index: Int, of items: [LocalTranscriptItem], to segments: inout [LocalTranscriptSegment]) {
+        let item = items[index]
+        let isStep = item.stepKind != nil
+        // The trailing group's last row is a step; only its agent and turn need comparing.
+        if isStep, let last = segments.last, last.isStepGroup, last.range.upperBound == index,
+           items[index - 1].agentPath == item.agentPath, items[index - 1].stepTurnId == item.stepTurnId {
+            segments[segments.count - 1].range = last.range.lowerBound..<(index + 1)
+        } else {
+            segments.append(LocalTranscriptSegment(range: index..<(index + 1), isStepGroup: isStep, id: item.seq))
+        }
+    }
+
+    /// Segments of a whole transcript.
+    static func build(_ items: [LocalTranscriptItem]) -> [LocalTranscriptSegment] {
+        var segments: [LocalTranscriptSegment] = []
+        for index in items.indices { append(row: index, of: items, to: &segments) }
+        return segments
+    }
+}
+
+/// One collapsed run of quiet steps: counts per kind, failures, and the texts of its summary row,
+/// its live label and its step rows.
+public struct LocalStepGroup: Equatable, Sendable {
+    public struct Step: Identifiable, Equatable, Sendable {
+        public var item: LocalTranscriptItem
+        public var kind: LocalStepKind
+        /// Whole seconds a thought took (from the row before it), nil when under a second or unknown.
+        public var thoughtSeconds: Int?
+        public var id: UInt64 { item.seq }
+
+        public var call: LocalToolCallEntry? {
+            if case .tool(let call) = item.kind { return call }
+            return nil
+        }
+
+        public var isRunning: Bool { call?.isRunning ?? false }
+        public var hasFailed: Bool { call?.hasFailed ?? false }
+    }
+
+    public var steps: [Step]
+
+    /// `previousAt` is the time of the row before the group, for how long a leading thought took.
+    public init(items: some Collection<LocalTranscriptItem>, previousAt: LocalMillis?) {
+        var steps: [Step] = []
+        steps.reserveCapacity(items.count)
+        var before = previousAt
+        for item in items {
+            guard let kind = item.stepKind else { continue }
+            var seconds: Int?
+            if kind == .thought, let before, item.at > before {
+                let whole = Int((item.at - before) / 1000)
+                seconds = whole >= 1 ? whole : nil
+            }
+            steps.append(Step(item: item, kind: kind, thoughtSeconds: seconds))
+            before = item.at
+        }
+        self.steps = steps
+    }
+
+    public var counts: [LocalStepKind: Int] {
+        steps.reduce(into: [:]) { $0[$1.kind, default: 0] += 1 }
+    }
+
+    public var failedCount: Int { steps.filter(\.hasFailed).count }
+    public var failedSteps: [Step] { steps.filter(\.hasFailed) }
+    public var isRunning: Bool { steps.contains(where: \.isRunning) }
+
+    // MARK: Text
+
+    /// Past-tense summary from the counts per kind: "Read 3 files, ran 2 searches, and thought".
+    public var summary: String {
+        let counts = counts
+        let parts = counts.keys.sorted().map { Self.part($0, count: counts[$0] ?? 0) }
+        let joined = ListFormatter.localizedString(byJoining: parts)
+        return joined.prefix(1).localizedUppercase + joined.dropFirst()
+    }
+
+    /// "1 failed", when a step failed.
+    public var failureSummary: String? {
+        let failed = failedCount
+        return failed > 0 ? String(localized: "\(failed) failed") : nil
+    }
+
+    /// The summary with the failures, as read by VoiceOver.
+    public var fullSummary: String {
+        guard let failureSummary else { return summary }
+        return summary + ", " + failureSummary
+    }
+
+    /// The step in progress, "Reading README.md…": the last running tool call, nil when none is.
+    public var liveLabel: String? {
+        steps.last(where: \.isRunning).map { $0.title(running: true) }
+    }
+
+    private static func part(_ kind: LocalStepKind, count: Int) -> String {
+        switch kind {
+        case .read: return count == 1 ? String(localized: "read a file") : String(localized: "read \(count) files")
+        case .search: return count == 1 ? String(localized: "ran a search") : String(localized: "ran \(count) searches")
+        case .command: return count == 1 ? String(localized: "ran a command") : String(localized: "ran \(count) commands")
+        case .browse: return count == 1 ? String(localized: "used the browser") : String(localized: "used the browser \(count) times")
+        case .todo: return String(localized: "updated the steps")
+        case .other: return count == 1 ? String(localized: "used a tool") : String(localized: "used \(count) tools")
+        case .thought: return String(localized: "thought")
+        }
+    }
+}
+
+extension LocalStepGroup.Step {
+    /// The step's row title: "Read README.md", or while it runs "Reading README.md…".
+    public func title(running: Bool = false) -> String {
+        guard let call else {
+            if let seconds = thoughtSeconds { return String(localized: "Thought for \(seconds)s") }
+            return String(localized: "Thought")
+        }
+        switch kind {
+        case .read:
+            let target = Self.fileName(call.path ?? call.subject ?? "")
+            return running ? String(localized: "Reading \(target)…") : String(localized: "Read \(target)")
+        case .search:
+            let pattern = call.arguments["pattern"]?.stringValue ?? call.arguments["query"]?.stringValue ?? call.subject ?? ""
+            return running ? String(localized: "Searching for \(pattern)…") : String(localized: "Searched for \(pattern)")
+        case .command:
+            // A running label already ends in "…".
+            let command = Self.firstLine(call.arguments["command"]?.stringValue ?? call.subject ?? call.name ?? "", more: running ? "" : " …")
+            return running ? String(localized: "Running \(command)…") : String(localized: "Ran \(command)")
+        case .browse:
+            return running ? String(localized: "Using the browser…") : String(localized: "Used the browser")
+        case .todo:
+            return running ? String(localized: "Updating the steps…") : String(localized: "Updated the steps")
+        case .other, .thought:
+            let name = call.name ?? ""
+            return running ? String(localized: "Running \(name)…") : String(localized: "Used \(name)")
+        }
+    }
+
+    /// The last path component, or the path itself when it has none (".", "/").
+    static func fileName(_ path: String) -> String {
+        let name = (path as NSString).lastPathComponent
+        return name.isEmpty || name == "." || name == "/" ? path : name
+    }
+
+    /// The first line of a command, followed by `more` when more lines follow.
+    static func firstLine(_ text: String, more: String = " …") -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let newline = trimmed.firstIndex(of: "\n") else { return trimmed }
+        return String(trimmed[..<newline]) + more
+    }
+}
+#endif

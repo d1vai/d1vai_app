@@ -100,7 +100,7 @@ public final class DemoLocalDaemon: @unchecked Sendable {
                              parentId: Self.checkoutSession, state: .idle, preset: .readOnly, model: "d1v-coder", color: 6, lastSeq: 0,
                              createdAt: now - 37 * minute, updatedAt: now - 30 * minute,
                              emoji: "🔍", titleSource: .auto, projectRoot: shop, branch: "explore-2", worktree: true),
-            LocalSessionInfo(id: Self.releaseSession, title: "Speed up the release build", cwd: cli, state: .interrupted,
+            LocalSessionInfo(id: Self.releaseSession, title: "Speed up the release build", cwd: cli, state: .running,
                              preset: .acceptEdits, model: "d1v-coder", color: 3, lastSeq: 0, createdAt: now - 300 * minute, updatedAt: now - 190 * minute,
                              emoji: "⚡️", titleSource: .auto, projectRoot: cli, branch: "perf/release-build"),
             LocalSessionInfo(id: Self.emailsSession, title: "Order emails in Spanish", cwd: shop, state: .idle,
@@ -200,8 +200,48 @@ public final class DemoLocalDaemon: @unchecked Sendable {
 
         events[Self.exploreSession] = [LocalEvent(sessionId: Self.exploreSession, seq: 1, at: now - 37 * minute,
                                                   body: .message(source: .session(sessionId: a), text: "Map every code path that creates a payment intent."))]
-        events[Self.releaseSession] = [LocalEvent(sessionId: Self.releaseSession, seq: 1, at: now - 200 * minute,
-                                                  body: .message(source: .user, text: "The release build takes six minutes. Make it faster."))]
+        // A question answered after a run of reads and searches (shown as one collapsed step
+        // group), then a turn still exploring (a live group).
+        let second: LocalMillis = 1_000
+        let asked = now - 215 * minute
+        let started = now - 200 * minute
+        let metadataError = "error: failed to load manifest for workspace member `/Users/avery/code/bloom-cli/xtask`\n\nCaused by:\n  failed to read `xtask/Cargo.toml`: No such file or directory (os error 2)"
+        var release: [LocalEvent.Draft] = [
+            .init(at: asked, body: .message(source: .user, text: "What is this project?")),
+            .init(at: asked, body: .turnStarted(turnId: "t0")),
+            .init(at: asked + 3 * second, body: .reasoning(turnId: "t0", text: "I'll look at the top of the repository and its docs before answering.")),
+            .init(at: asked + 4 * second, body: .toolCall(turnId: "t0", callId: "r1", name: "read", arguments: ["path": "."])),
+            .init(at: asked + 4 * second, body: .toolResult(turnId: "t0", callId: "r1", status: .ok,
+                                                            output: "Cargo.toml\nREADME.md\ndocs/\nsrc/\ntests/", detail: nil)),
+            .init(at: asked + 5 * second, body: .toolCall(turnId: "t0", callId: "r2", name: "glob", arguments: ["pattern": "**/*.md", "path": "."])),
+            .init(at: asked + 5 * second, body: .toolResult(turnId: "t0", callId: "r2", status: .ok,
+                                                            output: "README.md\ndocs/CLOUD_FUNCTION_DESIGN.md\ndocs/CLOUD_FUNCTION_DESIGN.zh-CN.md\ndocs/RELEASE.md", detail: nil)),
+            .init(at: asked + 5 * second, body: .toolCall(turnId: "t0", callId: "r3", name: "glob", arguments: ["pattern": "src/**/*.rs"])),
+            .init(at: asked + 6 * second, body: .toolResult(turnId: "t0", callId: "r3", status: .ok,
+                                                            output: "src/main.rs\nsrc/deploy.rs\nsrc/functions.rs", detail: nil)),
+            .init(at: asked + 9 * second, body: .reasoning(turnId: "t0", text: "The design docs describe the product; reading the English one is enough.")),
+            .init(at: asked + 10 * second, body: .toolCall(turnId: "t0", callId: "r4", name: "read", arguments: ["path": "docs/CLOUD_FUNCTION_DESIGN.md"])),
+            .init(at: asked + 10 * second, body: .toolResult(turnId: "t0", callId: "r4", status: .ok,
+                                                             output: "# Cloud functions\n\nbloom deploys TypeScript functions to the edge with one command.\n", detail: nil)),
+            .init(at: asked + 11 * second, body: .toolCall(turnId: "t0", callId: "r5", name: "grep", arguments: ["pattern": "fn main", "path": "src"])),
+            .init(at: asked + 11 * second, body: .toolResult(turnId: "t0", callId: "r5", status: .ok, output: "src/main.rs:12:fn main() {", detail: nil)),
+            .init(at: asked + 12 * second, body: .toolCall(turnId: "t0", callId: "r6", name: "shell",
+                                                           arguments: ["command": "cargo metadata --no-deps --format-version 1", "description": "List workspace crates"])),
+            .init(at: asked + 13 * second, body: .toolResult(turnId: "t0", callId: "r6", status: .error, output: metadataError, detail: nil)),
+            .init(at: asked + 14 * second, body: .toolCall(turnId: "t0", callId: "r7", name: "shell", arguments: ["command": "ls -la && head -20 Cargo.toml"])),
+            .init(at: asked + 14 * second, body: .toolResult(turnId: "t0", callId: "r7", status: .ok,
+                                                             output: "[package]\nname = \"bloom-cli\"\nversion = \"0.9.2\"\nedition = \"2021\"", detail: nil)),
+            .init(at: asked + 18 * second, body: .assistantText(turnId: "t0", text: "**bloom-cli** is the command-line tool for Bloom: it builds TypeScript cloud functions and deploys them to the edge (`bloom deploy`). The Rust sources are in `src/`, and `docs/CLOUD_FUNCTION_DESIGN.md` explains the design.")),
+            .init(at: asked + 18 * second, body: .turnFinished(turnId: "t0", outcome: .completed, wrapUp: nil,
+                                                               usage: LocalUsage(inputTokens: 22_000, outputTokens: 900, cachedTokens: 12_000))),
+            .init(at: started, body: .message(source: .user, text: "The release build takes six minutes. Make it faster.")),
+            .init(at: started, body: .turnStarted(turnId: "t1")),
+            .init(at: started + 2 * second, body: .reasoning(turnId: "t1", text: "Check the release profile and where the time goes.")),
+            .init(at: started + 3 * second, body: .toolCall(turnId: "t1", callId: "r8", name: "read", arguments: ["path": "Cargo.toml"])),
+            .init(at: started + 3 * second, body: .toolResult(turnId: "t1", callId: "r8", status: .ok, output: "[profile.release]\nlto = \"fat\"\ncodegen-units = 1", detail: nil)),
+            .init(at: started + 4 * second, body: .toolCall(turnId: "t1", callId: "r9", name: "shell", arguments: ["command": "cargo build --release --timings"])),
+        ]
+        events[Self.releaseSession] = LocalEvent.number(&release, sessionId: Self.releaseSession)
         events[Self.emailsSession] = []
         for index in sessions.indices {
             sessions[index].lastSeq = UInt64(events[sessions[index].id]?.count ?? 0)
