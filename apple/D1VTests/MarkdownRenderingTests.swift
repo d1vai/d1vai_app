@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import SwiftUI
 import XCTest
 @testable import D1V
 
@@ -148,8 +149,10 @@ final class MarkdownRenderingTests: XCTestCase {
 
     // MARK: Streaming
 
-    /// While a reply streams, the settled part's segments are the same objects between updates
-    /// (nothing is re-styled or re-laid out), and settled plus unsettled blocks equal the whole.
+    /// While a reply streams, the view showing the settled part returns the same segments (so
+    /// nothing is styled or laid out again) until the cut moves, even when the shared cache is
+    /// emptied between updates (as `NSCache` may do under memory pressure); settled plus
+    /// unsettled blocks equal the whole.
     func testSettledSegmentsStayIdenticalAsTextGrows() {
         // An indented fence (code in a list item) stops the cut from moving, so leave that item out.
         let fixture = MarkdownFixtures.everyElement.replacingOccurrences(
@@ -157,26 +160,65 @@ final class MarkdownRenderingTests: XCTestCase {
         XCTAssertNotEqual(fixture, MarkdownFixtures.everyElement)
         let source = String(repeating: fixture + "\n\n" + PerfFixtures.assistantMarkdown + "\n\n", count: 4)
         var stream = LocalLiveStream(key: .init(turnId: "t", agentPath: ["main"], channel: .text), text: "")
+        let settledView = MarkdownRenderState()
         var previous: (length: Int, segments: [MarkdownSegment])?
         var reused = 0
+        var moves = 0
         var rest = Substring(source)
         while !rest.isEmpty {
             stream.append(String(rest.prefix(37)))
             rest = rest.dropFirst(37)
             guard stream.settledLength > 0 else { continue }
-            let segments = MarkdownRenderCache.segments(for: String(stream.settledText), style: style)
+            MarkdownRenderCache.removeAll()
+            let segments = settledView.segments(for: String(stream.settledText), style: style)
             if let previous, previous.length == stream.settledLength {
                 XCTAssertEqual(segments, previous.segments)
-                for (a, b) in zip(segments, previous.segments) {
-                    if case .text(let x) = a.kind, case .text(let y) = b.kind { XCTAssertTrue(x === y) }
-                }
                 reused += 1
+            } else {
+                moves += 1
             }
             previous = (stream.settledLength, segments)
             XCTAssertEqual(MarkdownDocument.parse(String(stream.settledText)) + MarkdownDocument.parse(String(stream.unsettledText)),
                            MarkdownDocument.parse(stream.text))
         }
         XCTAssertGreaterThan(reused, 50)
+        XCTAssertEqual(settledView.builds, moves, "built once per move of the cut, never in between")
+    }
+
+    /// The same through SwiftUI: the settled part's text view is not given a new text (and laid out
+    /// again) while the tail grows, with the shared cache emptied before every update.
+    func testHostedSettledTextIsNotLaidOutAgainWhileTheTailGrows() throws {
+        struct Row: View {
+            let settled: String
+            let tail: String
+            var body: some View {
+                VStack(alignment: .leading, spacing: 11) {
+                    MarkdownView(text: settled).equatable()
+                    MarkdownView(text: tail).equatable()
+                }
+                .markdownStyle(.workbench)
+                .frame(width: 700)
+            }
+        }
+        let settled = "# Settled\n\nA paragraph with `code` and a list:\n\n- one\n- two"
+        let host = NSHostingView(rootView: Row(settled: settled, tail: "Tail"))
+        host.frame = NSRect(x: 0, y: 0, width: 700, height: 600)
+        host.layoutSubtreeIfNeeded()
+        func textViews(_ view: NSView) -> [MarkdownTextNSView] {
+            (view as? MarkdownTextNSView).map { [$0] } ?? view.subviews.flatMap(textViews)
+        }
+        let first = try XCTUnwrap(textViews(host).first { $0.string.contains("Settled") })
+        XCTAssertEqual(first.loads, 1)
+        var tail = "Tail"
+        for word in 0..<40 {
+            MarkdownRenderCache.removeAll()
+            tail += " word\(word)"
+            host.rootView = Row(settled: settled, tail: tail)
+            host.layoutSubtreeIfNeeded()
+        }
+        XCTAssertEqual(textViews(host).first { $0.string.contains("Settled") }, first, "the settled text view was replaced")
+        XCTAssertEqual(first.loads, 1, "the settled text was put in its view again")
+        XCTAssertTrue(textViews(host).contains { $0.string.hasSuffix("word39") })
     }
 
     // MARK: Copy
