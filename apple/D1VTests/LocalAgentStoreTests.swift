@@ -101,9 +101,11 @@ final class LocalAgentStoreTests: XCTestCase {
         let (store, daemon) = makeStore()
         await eventually { store.transcript(for: "ses_checkout").lastSeq == 18 }
         let before = store.transcript(for: "ses_checkout")
+        let opened = daemon.openedConnectionCount
         daemon.dropConnections()
-        await eventually("did not drop") { !store.connection.isConnected }
-        await eventually("did not reconnect") { store.connection.isConnected }
+        // The store applies notifications once per frame, so a quick reconnect may never show
+        // as disconnected there: wait for the new connection itself.
+        await eventually("did not reconnect") { daemon.openedConnectionCount > opened && store.connection.isConnected }
         store.send("Keep going", to: "ses_checkout")
         await eventually("reply not received") { store.transcript(for: "ses_checkout").lastSeq > 18 && store.transcript(for: "ses_checkout").runningTurnId == nil }
         let after = store.transcript(for: "ses_checkout")
