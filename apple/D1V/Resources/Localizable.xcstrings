@@ -2201,6 +2201,22 @@
         }
       }
     },
+    "Background result" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background result"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后台结果"
+          }
+        }
+      }
+    },
     "Background task failed" : {
       "localizations" : {
         "en" : {
@@ -9459,6 +9475,22 @@
         }
       }
     },
+    "No output" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No output"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无输出"
+          }
+        }
+      }
+    },
     "No output yet." : {
       "localizations" : {
         "en" : {
@@ -12099,6 +12131,38 @@
         }
       }
     },
+    "Reject with Note" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reject with Note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拒绝并附说明"
+          }
+        }
+      }
+    },
+    "Reject with Note…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reject with Note…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拒绝并附说明…"
+          }
+        }
+      }
+    },
     "Rejected" : {
       "localizations" : {
         "en" : {
@@ -12111,6 +12175,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已拒绝"
+          }
+        }
+      }
+    },
+    "Rejecting without a note stops the turn." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rejecting without a note stops the turn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不附说明直接拒绝会结束本轮。"
+          }
+        }
+      }
+    },
+    "Rejects this call and stops the turn" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rejects this call and stops the turn"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拒绝这次调用并结束本轮"
+          }
+        }
+      }
+    },
+    "Rejects this call; the agent continues with your note" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rejects this call; the agent continues with your note"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拒绝这次调用，智能体会按你的说明继续"
           }
         }
       }
@@ -15483,6 +15595,22 @@
         }
       }
     },
+    "Tell the agent what to do instead…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tell the agent what to do instead…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "告诉智能体改做什么…"
+          }
+        }
+      }
+    },
     "Template" : {
       "localizations" : {
         "en" : {
@@ -15703,6 +15831,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "智能体因出错而停止。"
+          }
+        }
+      }
+    },
+    "The agent will continue with your note. ⌘↩ to send." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agent will continue with your note. ⌘↩ to send."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体会按你的说明继续。按 ⌘↩ 发送。"
           }
         }
       }
