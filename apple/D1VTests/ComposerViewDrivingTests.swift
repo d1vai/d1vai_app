@@ -484,7 +484,24 @@ final class ComposerViewDrivingTests: XCTestCase {
 
     // MARK: 2. Built-in and custom commands
 
+    /// Waits for the next `sessions.update` to reach the daemon and for its `session.changed`
+    /// echo to come back, then checks the session. The store shows a change at once (optimistic);
+    /// checking only that, the echo of an earlier update still on its way could arrive after the
+    /// check and put the earlier values back while the test goes on.
+    private func updateConfirmed(updates: inout Int, file: StaticString = #filePath, line: UInt = #line,
+                                 _ condition: @escaping (ComposerViewDrivingTests) -> Bool) async {
+        updates += 1
+        let expected = updates
+        await eventually(file: file, line: line, "the update did not reach the daemon") {
+            self.daemon.receivedParams(LocalMethod.sessionsUpdate, as: LocalSessionsUpdateParams.self).count >= expected
+        }
+        // A reply comes after every notification the daemon sent before it, on the same connection.
+        _ = try? await store.listModels(cwd: nil)
+        await eventually(file: file, line: line, "the session did not change") { condition(self) }
+    }
+
     func testModeModelAndEffortLists() async throws {
+        var updates = 0
         let textView = try await open("ses_docs")
         let state = state("ses_docs")
         let cwd = try XCTUnwrap(store.session("ses_docs")?.cwd)
@@ -498,7 +515,7 @@ final class ComposerViewDrivingTests: XCTestCase {
         highlight(PermissionPresetStyle.title(.readOnly), in: state)
         view.press(.returnKey)
         XCTAssertNil(state.menu)
-        await eventually("preset not changed") { self.store.session("ses_docs")?.preset == .readOnly }
+        await updateConfirmed(updates: &updates) { $0.store.session("ses_docs")?.preset == .readOnly }
 
         runFromMenu("model", in: textView, state: state)
         XCTAssertEqual(state.menu?.mode, .model)
@@ -507,7 +524,7 @@ final class ComposerViewDrivingTests: XCTestCase {
         await view.snapshot("03b-model-list.png")
         highlight("Qwen3 Coder", in: state)
         view.press(.returnKey)
-        await eventually("model not changed") { self.store.session("ses_docs")?.model == "qwen/qwen3-coder" }
+        await updateConfirmed(updates: &updates) { $0.store.session("ses_docs")?.model == "qwen/qwen3-coder" }
         XCTAssertEqual(store.session("ses_docs")?.provider, "openrouter")
         XCTAssertNil(store.session("ses_docs")?.effort, "Qwen3 Coder has no effort")
 
@@ -520,7 +537,7 @@ final class ComposerViewDrivingTests: XCTestCase {
         runFromMenu("model", in: textView, state: state)
         highlight("GPT-5.1", in: state)
         view.press(.returnKey)
-        await eventually("model not changed") { self.store.session("ses_docs")?.model == "openai/gpt-5.1" }
+        await updateConfirmed(updates: &updates) { $0.store.session("ses_docs")?.model == "openai/gpt-5.1" }
         XCTAssertEqual(store.session("ses_docs")?.effort, .medium, "a model with efforts starts at medium")
         runFromMenu("effort", in: textView, state: state)
         XCTAssertEqual(state.menu?.mode, .effort)
@@ -528,7 +545,7 @@ final class ComposerViewDrivingTests: XCTestCase {
         await view.snapshot("03d-effort-list.png")
         highlight(LocalEffort.high.title, in: state)
         view.press(.returnKey)
-        await eventually("effort not changed") { self.store.session("ses_docs")?.effort == .high }
+        await updateConfirmed(updates: &updates) { $0.store.session("ses_docs")?.effort == .high }
         XCTAssertEqual(store.session("ses_docs")?.model, "openai/gpt-5.1")
     }
 
@@ -1173,7 +1190,8 @@ final class ComposerViewDrivingTests: XCTestCase {
         XCTAssertEqual(ComposerCommandToken.names(in: state.textStorage), [])
         view.press(.backspace, times: 5)
         XCTAssertEqual(textView.string, "/fo", "plain text goes a character at a time")
-        state.setPlainText("")
+        view.press(.backspace, times: 3)
+        XCTAssertEqual(textView.string, "")
 
         // The highlighted menu row is filled with the same blue.
         view.type("/", into: textView)
