@@ -426,4 +426,139 @@ final class NewSessionDemoDaemonTests: XCTestCase {
         await eventually("not rolled back") { store.session("ses_ghost")?.preset == .acceptEdits }
     }
 }
+
+/// The environment a folder's new session uses by default, the isolation warning, the project
+/// list of "Choose Environment…" and the service search of the creation form.
+@MainActor
+final class NewSessionEnvironmentChoiceTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var suiteName = ""
+
+    override func setUp() {
+        suiteName = "NewSessionEnvironmentChoiceTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    func testDefaultChoiceFollowsTheFolder() {
+        XCTAssertEqual(NewSessionEnvironment.defaultChoice(for: LocalEnvStatus(envFile: true, projectId: "p1", hasPaiKey: true)), .folder)
+        XCTAssertEqual(NewSessionEnvironment.defaultChoice(for: LocalEnvStatus(envFile: true, projectId: "p1")), .folder, "bound")
+        XCTAssertEqual(NewSessionEnvironment.defaultChoice(for: LocalEnvStatus(envFile: true, hasPaiKey: true)), .folder, "PAI key")
+        XCTAssertEqual(NewSessionEnvironment.defaultChoice(for: LocalEnvStatus(envFile: false)), .createNew, "no .env")
+        XCTAssertEqual(NewSessionEnvironment.defaultChoice(for: LocalEnvStatus(envFile: true, keys: ["PUBLIC_URL"])), .createNew,
+                       "a .env that is not a D1V environment")
+    }
+
+    func testModelPicksTheDefaultAndKeepsTheUsersChoice() {
+        let model = NewSessionModel(defaults: defaults)
+        XCTAssertNil(model.environmentChoice, "unknown until the daemon says")
+
+        model.update(env: LocalEnvStatus(envFile: true, projectId: "demo-1", hasPaiKey: true))
+        XCTAssertEqual(model.environmentChoice, .folder)
+        XCTAssertNil(model.environmentStep, "nothing to do before starting")
+        XCTAssertNil(model.isolationWarning)
+
+        model.update(env: LocalEnvStatus(envFile: false))
+        XCTAssertEqual(model.environmentChoice, .createNew, "the folder's environment went away")
+        XCTAssertEqual(model.environmentStep, .create)
+
+        model.choose(.withoutEnvironment)
+        model.update(env: LocalEnvStatus(envFile: false))
+        XCTAssertEqual(model.environmentChoice, .withoutEnvironment, "an unchanged .env keeps the user's choice")
+
+        model.update(env: nil)
+        XCTAssertNil(model.environmentChoice, "an older daemon")
+    }
+
+    func testPickingAnExistingProjectForAFolderWithoutEnvironmentWarns() {
+        let model = NewSessionModel(defaults: defaults)
+        let shop = Project(id: "demo-1", name: "Bloom Florist")
+        model.update(env: LocalEnvStatus(envFile: false))
+        XCTAssertFalse(model.choose(shop), "recorded, not bound yet")
+        XCTAssertEqual(model.environmentChoice, .existing(shop))
+        XCTAssertEqual(model.isolationWarning, shop)
+        XCTAssertEqual(model.environmentStep, .bind(shop))
+
+        model.choose(.createNew)
+        XCTAssertNil(model.isolationWarning, "switched back to a new environment")
+
+        // Bound once kept: the folder now has its own environment.
+        XCTAssertFalse(model.choose(shop))
+        model.update(env: LocalEnvStatus(envFile: true, projectId: "demo-1", hasPaiKey: true))
+        XCTAssertEqual(model.environmentChoice, .folder)
+        XCTAssertNil(model.isolationWarning)
+
+        // A folder with its own environment binds at once (the merge sheet asks), without a warning.
+        XCTAssertTrue(model.choose(Project(id: "demo-2", name: "Trailhead")))
+        XCTAssertEqual(model.environmentChoice, .folder)
+
+        // An older daemon cannot say: bound at once, as before.
+        model.update(env: nil)
+        XCTAssertTrue(model.choose(shop))
+    }
+
+    func testChooseEnvironmentHidesDeviceProjectsAndSearches() {
+        let projects = [
+            Project(id: "d", name: "Avery's MacBook Pro", deviceTag: "mac-1234"),
+            Project(id: "1", name: "Bloom Florist", summary: "Online shop for a florist"),
+            Project(id: "2", name: "Trailhead", summary: "Hiking route planner"),
+            Project(id: "3", name: "Café Ledger", summary: "Invoices", deviceTag: ""),
+        ]
+        XCTAssertEqual(NewSessionEnvironment.projects(projects, matching: "").map(\.id), ["1", "2", "3"], "device projects are hidden")
+        XCTAssertEqual(NewSessionEnvironment.projects(projects, matching: "  ").map(\.id), ["1", "2", "3"])
+        XCTAssertEqual(NewSessionEnvironment.projects(projects, matching: "bloom").map(\.id), ["1"])
+        XCTAssertEqual(NewSessionEnvironment.projects(projects, matching: "HIKING").map(\.id), ["2"], "summary, any case")
+        XCTAssertEqual(NewSessionEnvironment.projects(projects, matching: "cafe").map(\.id), ["3"], "diacritics ignored")
+        XCTAssertEqual(NewSessionEnvironment.projects(projects, matching: "shop florist").map(\.id), ["1"], "every word")
+        XCTAssertTrue(NewSessionEnvironment.projects(projects, matching: "macbook").isEmpty, "not even by search")
+    }
+
+    func testServiceSearch() {
+        XCTAssertEqual(DevEnvironmentService.matching(""), DevEnvironmentService.allCases)
+        XCTAssertEqual(DevEnvironmentService.matching("postgres"), [.database], "description")
+        XCTAssertEqual(DevEnvironmentService.matching("STORAGE"), [.storage], "title, any case")
+        XCTAssertEqual(DevEnvironmentService.matching("sign in"), [.emailLogin, .d1vLogin])
+        XCTAssertEqual(DevEnvironmentService.matching("oauth d1v"), [.d1vLogin], "every word")
+        XCTAssertTrue(DevEnvironmentService.matching("kubernetes").isEmpty)
+    }
+}
+
+/// The New Session page's environment default against the demo daemon's folders.
+@MainActor
+final class NewSessionEnvironmentDemoTests: XCTestCase {
+    func testFoldersWithAndWithoutEnvironment() async throws {
+        let daemon = DemoLocalDaemon(stepDelay: 0.01, tickInterval: nil)
+        let store = LocalAgentStore.scripted { daemon.connect() }
+        store.connect(launchDaemon: false)
+        await eventually("not connected") { store.connection.isConnected && store.sessions.count == 5 }
+        let suite = "NewSessionEnvironmentDemoTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = NewSessionModel(defaults: defaults)
+
+        await model.select(folder: "/Users/avery/code/bloom-shop", store: store)
+        XCTAssertEqual(model.environmentChoice, .folder, "bound .env")
+        await model.select(folder: "/Users/avery/code/bloom-cli", store: store)
+        XCTAssertEqual(model.environmentChoice, .createNew, "no .env")
+        XCTAssertEqual(model.env?.envFile, false)
+        await model.select(folder: "/Users/avery/code/bloom-docs", store: store)
+        XCTAssertEqual(model.environmentChoice, .createNew, ".env without a D1V environment")
+
+        // The folder's PAI key is missing, but Send creates the environment first.
+        await model.select(folder: "/Users/avery/code/bloom-cli", store: store)
+        model.text = "Get it running"
+        model.pick(LocalModelChoice(provider: nil, model: "kimi-k2.6"))
+        XCTAssertEqual(model.draftState(isConnected: true).blocker, .noEnvironment)
+        XCTAssertNil(model.sendBlocker(isConnected: true))
+        let shop = Project(id: "demo-1", name: "Bloom Florist")
+        model.choose(shop)
+        XCTAssertNil(model.sendBlocker(isConnected: true), "binding writes the key too")
+        XCTAssertEqual(model.isolationWarning, shop)
+        model.choose(.withoutEnvironment)
+        XCTAssertEqual(model.sendBlocker(isConnected: true), .noEnvironment, "nothing provides a key")
+    }
+}
 #endif

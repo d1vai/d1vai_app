@@ -10,6 +10,8 @@ struct NewSessionOptionsBar: View {
     @Binding var confirmingBypass: Bool
     @Binding var creatingEnvironment: Bool
 
+    @State private var choosingProject = false
+
     @Environment(AppEnvironment.self) private var environment
     private var center: NewSessionCenter { .shared }
 
@@ -155,28 +157,38 @@ struct NewSessionOptionsBar: View {
 
     // MARK: Environment
 
+    /// The environment option: the folder's own `.env`, a new environment (the default for a
+    /// folder without one), an existing project (picked in a searchable list) or none.
     private var environmentMenu: some View {
         Menu {
             if center.supportsEnv == false {
                 Text("This version of the local agent cannot read environments.")
             } else {
-                Menu("Choose Environment") {
-                    if projects.isEmpty {
-                        Text(environment.projectList.state.isLoading ? "Loading projects…" : "No projects yet")
-                    }
-                    ForEach(projects) { project in
-                        Button {
-                            Task { await draft.bind(project, store: store, api: environment.api) }
-                        } label: {
-                            Label {
-                                Text(verbatim: project.name)
-                            } icon: {
-                                Image(systemName: draft.env?.projectId == project.id ? "checkmark" : "shippingbox")
-                            }
-                        }
+                if draft.hasOwnEnvironment {
+                    Button {
+                        draft.choose(.folder)
+                    } label: {
+                        Label("This Folder's .env", systemImage: draft.environmentChoice == .folder ? "checkmark" : "doc.text")
                     }
                 }
-                Button("Create New Environment…") { creatingEnvironment = true }
+                Button {
+                    draft.choose(.createNew)
+                    creatingEnvironment = true
+                } label: {
+                    Label("Create New Environment…", systemImage: draft.environmentChoice == .createNew ? "checkmark" : "plus.circle")
+                }
+                Button {
+                    choosingProject = true
+                } label: {
+                    Label("Choose Environment…", systemImage: isExistingChoice ? "checkmark" : "shippingbox")
+                }
+                if draft.env != nil, !draft.hasOwnEnvironment {
+                    Button {
+                        draft.choose(.withoutEnvironment)
+                    } label: {
+                        Label("No Environment", systemImage: draft.environmentChoice == .withoutEnvironment ? "checkmark" : "circle.slash")
+                    }
+                }
             }
             if draft.env?.envFile == true {
                 Divider()
@@ -193,25 +205,74 @@ struct NewSessionOptionsBar: View {
                 if draft.envProgress != nil {
                     ProgressView().controlSize(.mini)
                 } else {
-                    Image(systemName: draft.env?.isBound == true ? "shippingbox.fill" : "shippingbox")
+                    Image(systemName: environmentIcon)
                 }
             }
         }
         .sessionOptionMenuStyle()
         .disabled(draft.folder == nil || draft.envProgress != nil)
-        .help(Text("The D1V project environment this folder's .env is bound to"))
+        .help(Text(verbatim: environmentHelp))
         .accessibilityLabel(Text("Environment"))
         .accessibilityValue(Text(verbatim: environmentTitle))
+        .popover(isPresented: $choosingProject, arrowEdge: .bottom) {
+            EnvironmentProjectPicker(projects: projects, isLoading: environment.projectList.state.isLoading,
+                                     selectedId: selectedProjectId) { project in
+                choosingProject = false
+                Task { await draft.choose(project, store: store, api: environment.api) }
+            }
+        }
+    }
+
+    private var isExistingChoice: Bool {
+        if case .existing = draft.environmentChoice { return true }
+        return false
+    }
+
+    /// The project shown as chosen in the list: the one picked, else the folder's own.
+    private var selectedProjectId: String? {
+        if case .existing(let project) = draft.environmentChoice { return project.id }
+        return draft.env?.projectId
     }
 
     private var environmentTitle: String {
         if let progress = draft.envProgress { return progress }
         if center.supportsEnv == false { return String(localized: "Environment Unknown") }
         guard let env = draft.env else { return String(localized: "Environment…") }
-        if let projectId = env.projectId, !projectId.isEmpty {
-            return projects.first { $0.id == projectId }?.name ?? String(localized: "Project \(String(projectId.prefix(8)))")
+        switch draft.environmentChoice {
+        case .createNew:
+            return String(localized: "New Environment")
+        case .existing(let project):
+            return project.name
+        case .withoutEnvironment:
+            return String(localized: "No Environment")
+        case .folder, nil:
+            if let projectId = env.projectId, !projectId.isEmpty {
+                return projects.first { $0.id == projectId }?.name ?? String(localized: "Project \(String(projectId.prefix(8)))")
+            }
+            return env.envFile ? String(localized: "This Folder's .env") : String(localized: "No Environment")
         }
-        return String(localized: "No Environment")
+    }
+
+    private var environmentIcon: String {
+        switch draft.environmentChoice {
+        case .createNew: return "plus.circle.fill"
+        case .existing: return "exclamationmark.triangle"
+        case .withoutEnvironment: return "circle.slash"
+        case .folder, nil: return draft.env?.isBound == true ? "shippingbox.fill" : "shippingbox"
+        }
+    }
+
+    private var environmentHelp: String {
+        switch draft.environmentChoice {
+        case .createNew:
+            return String(localized: "A new D1V project environment is created for this folder when the session starts.")
+        case .existing(let project):
+            return String(localized: "\(project.name) is bound to this folder when the session starts.")
+        case .withoutEnvironment:
+            return String(localized: "The session starts without a project environment of its own.")
+        case .folder, nil:
+            return String(localized: "The D1V project environment this folder's .env is bound to")
+        }
     }
 
     // MARK: Worktree
