@@ -5433,6 +5433,22 @@
         }
       }
     },
+    "D1V couldn’t find the local agent on this Mac. Install the d1v CLI, then try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D1V couldn’t find the local agent on this Mac. Install the d1v CLI, then try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D1V 在这台 Mac 上找不到本地 agent。请安装 d1v CLI 后重试。"
+          }
+        }
+      }
+    },
     "D1V names the project and sets up the code, database and hosting from this description." : {
       "localizations" : {
         "en" : {
@@ -8815,6 +8831,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本地 agent %@"
+          }
+        }
+      }
+    },
+    "Local agent couldn’t start" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local agent couldn’t start"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地 agent 无法启动"
           }
         }
       }
@@ -15299,6 +15331,22 @@
         }
       }
     },
+    "Show Log" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Log"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示日志"
+          }
+        }
+      }
+    },
     "Show Output" : {
       "localizations" : {
         "en" : {
@@ -16073,6 +16121,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在启动"
+          }
+        }
+      }
+    },
+    "Starting the local agent…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting the local agent…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在启动本地 agent…"
           }
         }
       }
@@ -17143,6 +17207,22 @@
         }
       }
     },
+    "The Local Agent Couldn’t Start" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Local Agent Couldn’t Start"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地 agent 无法启动"
+          }
+        }
+      }
+    },
     "The agent is waiting for your next message." : {
       "localizations" : {
         "en" : {
@@ -17351,6 +17431,22 @@
         }
       }
     },
+    "The d1v CLI at %@ is too old to run the local agent. Update the d1v CLI, then try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The d1v CLI at %@ is too old to run the local agent. Update the d1v CLI, then try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 处的 d1v CLI 版本过旧，无法运行本地 agent。请更新 d1v CLI 后重试。"
+          }
+        }
+      }
+    },
     "The d1v CLI isn't installed on this Mac." : {
       "localizations" : {
         "en" : {
@@ -17399,6 +17495,22 @@
         }
       }
     },
+    "The local agent (%@) stopped while starting (status %d). The log has the details." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local agent (%@) stopped while starting (status %d). The log has the details."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地 agent（%@）在启动时退出（状态 %d），详情见日志。"
+          }
+        }
+      }
+    },
     "The local agent could not be started." : {
       "localizations" : {
         "en" : {
@@ -17411,6 +17523,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法启动本地智能体。"
+          }
+        }
+      }
+    },
+    "The local agent couldn’t be started (error %d)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local agent couldn’t be started (error %d)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法启动本地 agent（错误 %d）。"
           }
         }
       }
@@ -17443,6 +17571,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本地 agent 没有列出任何模型。"
+          }
+        }
+      }
+    },
+    "The local agent didn’t answer in time. The log has the details." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local agent didn’t answer in time. The log has the details."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地 agent 未能及时响应，详情见日志。"
           }
         }
       }
@@ -21099,150 +21243,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@”不是文件夹。"
-          }
-        }
-      }
-    },
-    "The Local Agent Couldn’t Start" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The Local Agent Couldn’t Start"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "本地 agent 无法启动"
-          }
-        }
-      }
-    },
-    "Show Log" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show Log"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示日志"
-          }
-        }
-      }
-    },
-    "Starting the local agent…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Starting the local agent…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在启动本地 agent…"
-          }
-        }
-      }
-    },
-    "Local agent couldn’t start" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Local agent couldn’t start"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "本地 agent 无法启动"
-          }
-        }
-      }
-    },
-    "D1V couldn’t find the local agent on this Mac. Install the d1v CLI, then try again." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "D1V couldn’t find the local agent on this Mac. Install the d1v CLI, then try again."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "D1V 在这台 Mac 上找不到本地 agent。请安装 d1v CLI 后重试。"
-          }
-        }
-      }
-    },
-    "The d1v CLI at %@ is too old to run the local agent. Update the d1v CLI, then try again." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The d1v CLI at %@ is too old to run the local agent. Update the d1v CLI, then try again."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 处的 d1v CLI 版本过旧，无法运行本地 agent。请更新 d1v CLI 后重试。"
-          }
-        }
-      }
-    },
-    "The local agent (%@) stopped while starting (status %lld). The log has the details." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The local agent (%@) stopped while starting (status %lld). The log has the details."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "本地 agent（%@）在启动时退出（状态 %lld），详情见日志。"
-          }
-        }
-      }
-    },
-    "The local agent couldn’t be started (error %lld)." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The local agent couldn’t be started (error %lld)."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法启动本地 agent（错误 %lld）。"
-          }
-        }
-      }
-    },
-    "The local agent didn’t answer in time. The log has the details." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The local agent didn’t answer in time. The log has the details."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "本地 agent 未能及时响应，详情见日志。"
           }
         }
       }
