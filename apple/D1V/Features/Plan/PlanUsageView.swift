@@ -373,12 +373,13 @@ struct PlanUsageView: View {
 
     private func reload(force: Bool) async {
         async let data: Void? = store?.load(force: force)
+        // This page shows the plan, so read it fresh whenever the page opens: a plan granted
+        // or changed elsewhere (admin console, website) shows up without a manual refresh.
+        async let plan: Void = membership.refresh()
         if force {
-            async let plan: Void = membership.refresh()
-            async let entitlements: Void = purchases.syncEntitlements()
-            _ = await (plan, entitlements)
+            await purchases.syncEntitlements()
         }
-        _ = await data
+        _ = await (data, plan)
     }
 
     private func hoursText(_ membership: Membership) -> Text {
