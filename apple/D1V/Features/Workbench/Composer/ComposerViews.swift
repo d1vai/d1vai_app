@@ -11,6 +11,7 @@ struct ComposerMenuView: View {
 
     private let rowHeight: CGFloat = 30
     @State private var contentHeight: CGFloat = 0
+    @State private var hoverGate = ComposerHoverGate()
     @State private var rowFrames: [String: CGRect] = [:]
 
     var body: some View {
@@ -121,8 +122,11 @@ struct ComposerMenuView: View {
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? WorkbenchTheme.accent.opacity(0.16) : .clear)
             .padding(.horizontal, 4))
         .contentShape(Rectangle())
-        .onHover { hovering in
-            if hovering, !selected { onSelect(index) }
+        // Only a pointer that moves takes the highlight: rows that appear or move under a resting
+        // pointer (the list narrowing as the user types) keep the keyboard's best match.
+        .onContinuousHover(coordinateSpace: .global) { phase in
+            guard case .active(let location) = phase, hoverGate.pointerMoved(to: location), !selected else { return }
+            onSelect(index)
         }
         .onTapGesture { onAccept(item) }
         .accessibilityElement(children: .ignore)
@@ -426,6 +430,18 @@ private struct ComposerMenuScrollTarget: NSViewRepresentable {
         let y = document.isFlipped ? top : height - visible - top
         clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
         scrollView.reflectScrolledClipView(clip)
+    }
+}
+/// Tells a pointer that moved from one that rests while the rows under it change: the first
+/// position seen only sets the reference, and a position equal to the last one is no move.
+struct ComposerHoverGate: Equatable {
+    private var last: CGPoint?
+
+    /// True when `location` (window coordinates) differs from the last one seen.
+    mutating func pointerMoved(to location: CGPoint) -> Bool {
+        defer { last = location }
+        guard let last else { return false }
+        return last != location
     }
 }
 #endif
