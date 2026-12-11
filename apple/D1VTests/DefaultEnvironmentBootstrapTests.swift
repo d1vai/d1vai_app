@@ -232,6 +232,8 @@ final class DefaultEnvironmentBootstrapTests: XCTestCase {
         XCTAssertEqual(body["enable_newapi"] as? Bool, true)
         XCTAssertEqual(body["enable_database"] as? Bool, false)
         XCTAssertEqual(body["enable_storage"] as? Bool, false)
+        XCTAssertEqual(body["device_tag"] as? String, "abcd1234", "marks the project as this device's, off the project quota")
+        XCTAssertNil(body["organization_id"], "a device project is personal")
         XCTAssertEqual(daemon.defaultEnv, LocalDefaultEnv(projectId: "env-1", baseURL: "https://pai.example.test/v1"))
         let set = try XCTUnwrap(daemon.calls(LocalMethod.accountSetDefaultEnv).first)
         XCTAssertEqual(set["pai_api_key"] as? String, FakeProjectsBackend.createdKey, "the key from the creation result")
@@ -477,6 +479,18 @@ final class DefaultEnvironmentBootstrapTests: XCTestCase {
         XCTAssertTrue(DefaultEnvironmentBootstrap.matches(project("Renamed · abcd1234", kind: nil), tag: "abcd1234"))
         XCTAssertFalse(DefaultEnvironmentBootstrap.matches(project("Local Workbench · Mac · abcd12345"), tag: "abcd1234"))
         XCTAssertFalse(DefaultEnvironmentBootstrap.matches(project("Local Workbench · Mac · abcd1234", kind: "app"), tag: "abcd1234"))
+    }
+
+    func testTheServersDeviceTagWinsOverTheName() {
+        func project(_ name: String, tag: String?) -> Project {
+            Project(id: "x", name: name, kind: "dev_environment", deviceTag: tag)
+        }
+        // Renamed by the user: still this device's project.
+        XCTAssertTrue(DefaultEnvironmentBootstrap.matches(project("My keys", tag: "abcd1234"), tag: "abcd1234"))
+        // Another device's project whose name happens to end with this tag.
+        XCTAssertFalse(DefaultEnvironmentBootstrap.matches(project("Local Workbench · Mac · abcd1234", tag: "ffff0000"), tag: "abcd1234"))
+        // Older servers report no tag: the name decides.
+        XCTAssertTrue(DefaultEnvironmentBootstrap.matches(project("Local Workbench · Mac · abcd1234", tag: nil), tag: "abcd1234"))
     }
 
     // MARK: Demo mode

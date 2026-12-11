@@ -28,6 +28,9 @@ public struct Project: Codable, Hashable, Identifiable, Sendable {
     public var lastAccessedAt: String?
     /// `project_kind`: "app" or "dev_environment" (a project environment). Nil from older servers.
     public var kind: String?
+    /// `device_tag`: set on a device's default project (see `DefaultEnvironmentBootstrap`),
+    /// which does not count toward the plan's project limit. Nil otherwise and from older servers.
+    public var deviceTag: String?
 
     /// The `kind` of project environments.
     public static let devEnvironmentKind = "dev_environment"
@@ -56,6 +59,7 @@ public struct Project: Codable, Hashable, Identifiable, Sendable {
         case repositoryIsPrivate = "repository_is_private"
         case lastAccessedAt = "opcode_last_accessed_at"
         case kind = "project_kind"
+        case deviceTag = "device_tag"
     }
 
     public init(id: String, name: String, summary: String = "", createdAt: String = "", updatedAt: String = "",
@@ -65,7 +69,7 @@ public struct Project: Codable, Hashable, Identifiable, Sendable {
                 databaseId: String? = nil, payId: String? = nil, workspaceCurrentBranch: String? = nil,
                 repositoryCurrentBranch: String? = nil, repositoryFullName: String? = nil,
                 repositoryDefaultBranch: String? = nil, repositoryIsPrivate: Bool? = nil, lastAccessedAt: String? = nil,
-                kind: String? = nil) {
+                kind: String? = nil, deviceTag: String? = nil) {
         self.id = id
         self.name = name
         self.summary = summary
@@ -91,6 +95,7 @@ public struct Project: Codable, Hashable, Identifiable, Sendable {
         self.repositoryIsPrivate = repositoryIsPrivate
         self.lastAccessedAt = lastAccessedAt
         self.kind = kind
+        self.deviceTag = deviceTag
     }
 
     public init(from decoder: Decoder) throws {
@@ -120,6 +125,7 @@ public struct Project: Codable, Hashable, Identifiable, Sendable {
         repositoryIsPrivate = c.lenientBool(.repositoryIsPrivate)
         lastAccessedAt = c.lenientString(.lastAccessedAt)
         kind = c.lenientString(.kind)
+        deviceTag = c.lenientString(.deviceTag)
     }
 
     // MARK: - Derived values
