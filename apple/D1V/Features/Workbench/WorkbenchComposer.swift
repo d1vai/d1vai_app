@@ -22,11 +22,14 @@ struct WorkbenchComposer: View {
                 noticeRow(notice, state: state)
             }
             if !state.attachments.isEmpty {
-                ComposerAttachmentStrip(attachments: state.attachments) {
+                ComposerAttachmentStrip(attachments: state.attachments, onRemove: {
                     state.removeAttachment($0)
-                    // The removed chip had the focus: give it back to the field.
+                    // The removed card had the focus: give it back to the field.
                     state.requestFocus()
-                }
+                }, onEdit: {
+                    state.updatePastedText($0, to: $1)
+                    state.requestFocus()
+                })
             }
             ComposerTextView(state: state, placeholder: placeholder, font: state.font, focusRequest: state.focusRequest)
                 .frame(height: min(max(state.textHeight, 17), Self.maxTextHeight))

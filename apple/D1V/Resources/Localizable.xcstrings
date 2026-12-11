@@ -6649,6 +6649,22 @@
         }
       }
     },
+    "Edit Pasted Text" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Pasted Text"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑粘贴的文本"
+          }
+        }
+      }
+    },
     "Edit Project" : {
       "localizations" : {
         "en" : {
@@ -11187,6 +11203,22 @@
         }
       }
     },
+    "PASTED" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PASTED"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已粘贴"
+          }
+        }
+      }
+    },
     "Page Views" : {
       "localizations" : {
         "en" : {
@@ -11343,6 +11375,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "粘贴的图片"
+          }
+        }
+      }
+    },
+    "Pasted Text" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasted Text"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴的文本"
           }
         }
       }

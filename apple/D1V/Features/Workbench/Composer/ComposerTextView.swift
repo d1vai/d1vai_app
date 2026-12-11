@@ -43,8 +43,15 @@ enum ComposerKeyCommand: Equatable {
 final class ComposerNSTextView: NSTextView {
     weak var handler: (any ComposerTextViewHandler)?
     var placeholder: String = "" { didSet { needsDisplay = true } }
-    /// Pasted text longer than this becomes a `.txt` attachment.
-    static let longPasteLimit = 10_000
+    /// Pasted text longer than this many characters becomes a pasted-text card (a `.txt` attachment).
+    static let longPasteLimit = 1_000
+    /// ... and so does pasted text of more lines than this.
+    static let longPasteLineLimit = 20
+
+    /// Whether a paste is long enough to go as a card instead of into the field.
+    static func isLongPaste(_ text: String) -> Bool {
+        text.count > longPasteLimit || text.reduce(1) { $1 == "\n" ? $0 + 1 : $0 } > longPasteLineLimit
+    }
 
     /// The key event being handled, so key commands read its modifiers even when it did not come
     /// through the application's event loop (`NSApp.currentEvent` is that loop's event).
@@ -165,8 +172,25 @@ final class ComposerNSTextView: NSTextView {
         handler?.composerTextDidChange(self, isComposing: false)
     }
 
+    /// Backspace after a `/command` token removes the whole token, as for a mention chip.
+    override func deleteBackward(_ sender: Any?) {
+        let selection = selectedRange()
+        if selection.length == 0, !hasMarkedText(), let storage = textStorage,
+           let token = ComposerCommandToken.range(endingAt: selection.location, in: storage),
+           shouldChangeText(in: token, replacementString: "") {
+            storage.replaceCharacters(in: token, with: "")
+            didChangeText()
+            return
+        }
+        super.deleteBackward(sender)
+    }
+
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        // Text typed next to a token is plain text, never more of the token.
+        if typingAttributes[.composerCommand] != nil {
+            typingAttributes = ComposerCommandToken.plain(typingAttributes)
+        }
         if !stillSelecting { handler?.composerSelectionDidChange(self, isComposing: hasMarkedText()) }
     }
 
@@ -208,7 +232,7 @@ final class ComposerNSTextView: NSTextView {
         let pasteboard = handler?.composerPasteboard ?? .general
         if ComposerPasteboard.hasAttachments(pasteboard), handler?.composerAccept(pasteboard: pasteboard, in: self, isDrop: false) == true { return }
         guard let text = pasteboard.string(forType: .string), !text.isEmpty else { return }
-        if text.count > Self.longPasteLimit, handler?.composerAcceptLongText(text, in: self) == true { return }
+        if Self.isLongPaste(text), handler?.composerAcceptLongText(text, in: self) == true { return }
         // Rich text from other apps pastes as plain text in the composer's own style.
         insertText(NSAttributedString(string: text, attributes: typingAttributes), replacementRange: selectedRange())
     }

@@ -24,6 +24,8 @@ struct ComposerAttachment: Identifiable, Equatable {
     var url: URL
     var bytes: UInt64?
     var state: State
+    /// The text of a long paste (sent as the `.txt` file at `url`), shown on its card and editable.
+    var pastedText: String?
 
     var isReady: Bool { state == .ready }
 
