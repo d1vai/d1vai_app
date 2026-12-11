@@ -25,7 +25,8 @@ struct WorkbenchTranscriptView: View {
                         LiveStreamRow(stream: stream)
                             .padding(.leading, stream.key.agentPath.count > 1 ? 22 : 0)
                     }
-                    if transcript.runningTurnId != nil, transcript.live.isEmpty, transcript.pendingApprovals.isEmpty {
+                    if transcript.runningTurnId != nil, transcript.live.isEmpty, transcript.pendingApprovals.isEmpty,
+                       !transcript.endsWithLiveStepGroup {
                         WorkingIndicator()
                     }
                     if let todo = transcript.todo {
@@ -60,14 +61,28 @@ private struct TranscriptItemRows: View {
 
     var body: some View {
         let items = store.transcriptItems(for: sessionId)
+        let segments = store.transcriptSegments(for: sessionId)
+        let runningTurnId = store.runningTurnId(for: sessionId)
         // Only the latest recap offers its action buttons.
         let latestTurnEndSeq = items.last { item in
             if case .turnFinished = item.kind { return true }
             return false
         }?.seq
-        ForEach(items) { item in
-            TranscriptRow(store: store, sessionId: sessionId, item: item, isLatestTurnEnd: item.seq == latestTurnEndSeq)
-                .padding(.leading, item.isFromSubagent ? 22 : 0)
+        ForEach(segments) { segment in
+            let first = items[segment.range.lowerBound]
+            Group {
+                if segment.isStepGroup {
+                    // The trailing group of the running turn is still growing.
+                    let isLive = segment.range.upperBound == items.count && runningTurnId != nil
+                        && first.stepTurnId == runningTurnId
+                    StepGroupRow(items: items[segment.range],
+                                 previousAt: segment.range.lowerBound > 0 ? items[segment.range.lowerBound - 1].at : nil,
+                                 isLive: isLive) { store.session($0)?.title }
+                } else {
+                    TranscriptRow(store: store, sessionId: sessionId, item: first, isLatestTurnEnd: first.seq == latestTurnEndSeq)
+                }
+            }
+            .padding(.leading, first.isFromSubagent ? 22 : 0)
         }
     }
 }
@@ -344,23 +359,9 @@ struct ToolCallRow: View {
             .buttonStyle(.plain)
             .hoverHighlight()
             if expanded {
-                VStack(alignment: .leading, spacing: 8) {
-                    if call.arguments != .null {
-                        CodeBlockView(code: LocalAgentStyle.prettyJSON(call.arguments), language: "json")
-                    }
-                    if let diff = call.diff {
-                        UnifiedDiffView(diff: diff)
-                    }
-                    if let output = call.result?.output, !output.isEmpty {
-                        Text(verbatim: String(output.prefix(4000)))
-                            .font(WorkbenchTheme.Fonts.mono)
-                            .foregroundStyle(WorkbenchTheme.secondaryText)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.bottom, 8)
+                ToolCallDetail(call: call)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 8)
             }
         }
         .background(RoundedRectangle(cornerRadius: WorkbenchTheme.Metrics.cornerRadius).fill(WorkbenchTheme.fill.opacity(0.6)))
@@ -375,6 +376,97 @@ struct ToolCallRow: View {
         case .denied?: Image(systemName: "hand.raised").font(.system(size: 10)).foregroundStyle(WorkbenchTheme.Status.waiting)
         default: Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(WorkbenchTheme.Status.failure)
         }
+    }
+}
+
+/// What a tool call did: the command (or the arguments), the diff, and the output, each in a box
+/// with a copy button.
+struct ToolCallDetail: View {
+    let call: LocalToolCallEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let command = call.arguments["command"]?.stringValue {
+                CodeBlockView(code: command, language: "bash")
+            } else if let line = Self.targetLine(call) {
+                // Reads and searches: the path or the pattern says it all.
+                Text(verbatim: line)
+                    .font(WorkbenchTheme.Fonts.mono)
+                    .foregroundStyle(WorkbenchTheme.tertiaryText)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+            } else if call.arguments != .null {
+                CodeBlockView(code: LocalAgentStyle.prettyJSON(call.arguments), language: "json")
+            }
+            if let diff = call.diff {
+                UnifiedDiffView(diff: diff)
+            }
+            if let output = call.result?.output, !output.isEmpty {
+                ToolOutputBox(output: output, failed: call.hasFailed)
+            }
+        }
+    }
+
+    /// One line in place of the arguments for reads ("src/a.ts") and searches ("*.md  in src").
+    static func targetLine(_ call: LocalToolCallEntry) -> String? {
+        switch call.stepKind {
+        case .read?:
+            return call.path
+        case .search?:
+            guard let pattern = call.arguments["pattern"]?.stringValue ?? call.arguments["query"]?.stringValue else { return nil }
+            guard let path = call.arguments["path"]?.stringValue, !path.isEmpty, path != "." else { return pattern }
+            return "\(pattern)  ·  \(path)"
+        default:
+            return nil
+        }
+    }
+}
+
+/// A tool's output: monospaced, scrolling past a few hundred points, with a copy button.
+struct ToolOutputBox: View {
+    let output: String
+    var failed = false
+    @State private var copied = false
+
+    /// Characters shown; the copy button copies all of it.
+    static let shownLength = 4_000
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            ScrollView(.vertical) {
+                Text(verbatim: String(output.prefix(Self.shownLength)))
+                    .font(WorkbenchTheme.Fonts.mono)
+                    .foregroundStyle(failed ? WorkbenchTheme.Status.failure : WorkbenchTheme.secondaryText)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .padding(.trailing, 24)
+            }
+            .frame(maxHeight: 240)
+            .fixedSize(horizontal: false, vertical: true)
+            Button {
+                ChatPasteboard.copy(output)
+                copied = true
+                Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    copied = false
+                }
+            } label: {
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                    .font(.system(size: 11))
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(copied ? WorkbenchTheme.Status.success : WorkbenchTheme.tertiaryText)
+            .help(copied ? Text("Copied") : Text("Copy"))
+            .accessibilityLabel(copied ? Text("Copied") : Text("Copy"))
+            .padding(4)
+        }
+        .background(RoundedRectangle(cornerRadius: WorkbenchTheme.Metrics.cornerRadius, style: .continuous).fill(WorkbenchTheme.fill.opacity(0.6)))
+        .overlay(RoundedRectangle(cornerRadius: WorkbenchTheme.Metrics.cornerRadius, style: .continuous).strokeBorder(WorkbenchTheme.divider))
     }
 }
 

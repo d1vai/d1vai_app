@@ -317,6 +317,9 @@ public struct LocalTranscript: Equatable, Sendable {
     /// Highest seq applied; every seq up to it has been applied.
     public private(set) var lastSeq: UInt64 = 0
     public private(set) var items: [LocalTranscriptItem] = []
+    /// `items` as shown: single rows, and runs of quiet steps (thinking, reads, searches,
+    /// commands) collapsed into groups. Kept up to date as rows are appended.
+    public private(set) var segments: [LocalTranscriptSegment] = []
     /// The latest pinned step list.
     public private(set) var todo: LocalTodoList?
     /// The main agent's turn in progress.
@@ -339,6 +342,14 @@ public struct LocalTranscript: Equatable, Sendable {
 
     public init(sessionId: LocalSessionID) {
         self.sessionId = sessionId
+    }
+
+    /// True when the rows end with a step group of the running turn: that group shows the
+    /// turn's progress itself.
+    public var endsWithLiveStepGroup: Bool {
+        guard let runningTurnId, let last = segments.last, last.isStepGroup,
+              last.range.upperBound == items.count else { return false }
+        return items[last.range.lowerBound].stepTurnId == runningTurnId
     }
 
     /// True while events are waiting for earlier ones; the store backfills with `events.list`.
@@ -410,6 +421,18 @@ public struct LocalTranscript: Equatable, Sendable {
 
     private mutating func append(_ event: LocalEvent, _ kind: LocalTranscriptItem.Kind) {
         items.append(LocalTranscriptItem(seq: event.seq, at: event.at, agentPath: event.agentPath, kind: kind))
+        LocalTranscriptSegment.append(row: items.count - 1, of: items, to: &segments)
+    }
+
+    /// Replaces a tool row's call in place. A call that changes its step kind (its name arrived
+    /// late, or its result carries a diff) moves in or out of a group: the segments are rebuilt.
+    /// `old` is the call before; the kinds are only compared when the name or the diff changed.
+    private mutating func replaceCall(at row: Int, old: LocalToolCallEntry, with call: LocalToolCallEntry) {
+        items[row].kind = .tool(call)
+        guard old.name != call.name || old.diff != call.diff else { return }
+        if (old.stepKind == nil) != (call.stepKind == nil) {
+            segments = LocalTranscriptSegment.build(items)
+        }
     }
 
     private mutating func reduce(_ event: LocalEvent) {
@@ -426,10 +449,11 @@ public struct LocalTranscript: Equatable, Sendable {
             endLive(turnId: turnId, agentPath: event.agentPath, channel: .reasoning)
             append(event, .reasoning(turnId: turnId, text: text))
         case let .toolCall(turnId, callId, name, arguments):
-            if let row = toolRows[callId], case .tool(var call) = items[row].kind {
+            if let row = toolRows[callId], case .tool(let old) = items[row].kind {
+                var call = old
                 call.name = name
                 call.arguments = arguments
-                items[row].kind = .tool(call)
+                replaceCall(at: row, old: old, with: call)
             } else {
                 toolRows[callId] = items.count
                 append(event, .tool(LocalToolCallEntry(callId: callId, turnId: turnId, name: name, arguments: arguments)))
@@ -440,10 +464,11 @@ public struct LocalTranscript: Equatable, Sendable {
         case let .toolResult(turnId, callId, status, output, detail):
             let outcome = LocalToolCallEntry.Outcome(status: status, output: output, detail: detail)
             let row: Int
-            if let existing = toolRows[callId], case .tool(var call) = items[existing].kind {
+            if let existing = toolRows[callId], case .tool(let old) = items[existing].kind {
                 row = existing
+                var call = old
                 call.result = outcome
-                items[row].kind = .tool(call)
+                replaceCall(at: row, old: old, with: call)
             } else {
                 row = items.count
                 toolRows[callId] = row

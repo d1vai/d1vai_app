@@ -25,6 +25,8 @@ public final class LocalTranscriptState {
     @ObservationIgnored private var storage: LocalTranscript
     public private(set) var pendingApprovals: [LocalApprovalEntry] = []
     public private(set) var latestWrapUp: LocalWrapUp?
+    /// The main agent's turn in progress, observed apart from the live text.
+    public private(set) var runningTurnId: LocalTurnID?
 
     init(sessionId: LocalSessionID) {
         storage = LocalTranscript(sessionId: sessionId)
@@ -41,6 +43,12 @@ public final class LocalTranscriptState {
     public var items: [LocalTranscriptItem] {
         _ = eventsVersion
         return storage.items
+    }
+
+    /// The rows as shown, with quiet steps grouped: not invalidated while live text streams in.
+    public var segments: [LocalTranscriptSegment] {
+        _ = eventsVersion
+        return storage.segments
     }
 
     /// File edits, newest first: not invalidated while live text streams in.
@@ -64,6 +72,8 @@ public final class LocalTranscriptState {
         guard delta.sessionId == storage.sessionId, !delta.text.isEmpty else { return }
         storage.apply(delta)
         liveVersion &+= 1
+        // The first delta of a turn can start it before `turn.started` arrives.
+        if storage.runningTurnId != runningTurnId { runningTurnId = storage.runningTurnId }
     }
 
     func setLiveSnapshot(_ text: String) {
@@ -76,6 +86,7 @@ public final class LocalTranscriptState {
         if approvals != pendingApprovals { pendingApprovals = approvals }
         let wrapUp = storage.latestWrapUp
         if wrapUp != latestWrapUp { latestWrapUp = wrapUp }
+        if storage.runningTurnId != runningTurnId { runningTurnId = storage.runningTurnId }
     }
 }
 
@@ -171,6 +182,16 @@ public final class LocalAgentStore {
     /// A session's rows, observed apart from its live text.
     public func transcriptItems(for sessionId: LocalSessionID) -> [LocalTranscriptItem] {
         transcriptStates[sessionId]?.items ?? []
+    }
+
+    /// A session's rows as shown (quiet steps grouped), observed apart from its live text.
+    public func transcriptSegments(for sessionId: LocalSessionID) -> [LocalTranscriptSegment] {
+        transcriptStates[sessionId]?.segments ?? []
+    }
+
+    /// A session's running turn, observed apart from its live text.
+    public func runningTurnId(for sessionId: LocalSessionID) -> LocalTurnID? {
+        transcriptStates[sessionId]?.runningTurnId
     }
 
     /// A session's file edits for the Changes pane, observed apart from its live text.
