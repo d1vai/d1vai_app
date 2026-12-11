@@ -44,6 +44,11 @@ settings:
     # distribution variant from any configuration:
     #   xcodebuild ... D1V_DISTRIBUTION_FLAGS=DIRECT_DISTRIBUTION
     D1V_DISTRIBUTION_FLAGS: ""
+    # The macOS entitlements file. To run the local workbench from a Debug build (it starts the
+    # local daemon, which the sandbox forbids), build with both
+    #   D1V_DISTRIBUTION_FLAGS=DIRECT_DISTRIBUTION
+    #   D1V_MACOS_ENTITLEMENTS=D1V/Resources/D1V-macOS-Direct.entitlements
+    D1V_MACOS_ENTITLEMENTS: D1V/Resources/D1V-macOS.entitlements
     D1V_PROVISIONING_PROFILE: ""
   configs:
     Debug:
@@ -70,7 +75,7 @@ targets:
       configs:
         # The dmg build is not sandboxed, so it can run the local d1v CLI.
         ReleaseDirect:
-          "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": D1V/Resources/D1V-macOS-Direct.entitlements
+          D1V_MACOS_ENTITLEMENTS: D1V/Resources/D1V-macOS-Direct.entitlements
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ai.d1v.d1vaiapp
         PRODUCT_NAME: D1V
@@ -85,7 +90,7 @@ targets:
         # also be applied to the Swift package targets and fail the build.
         PROVISIONING_PROFILE_SPECIFIER: "$(D1V_PROVISIONING_PROFILE)"
         "CODE_SIGN_ENTITLEMENTS[sdk=iphone*]": D1V/Resources/D1V-iOS.entitlements
-        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": D1V/Resources/D1V-macOS.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": "$(D1V_MACOS_ENTITLEMENTS)"
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_PREVIEWS: YES
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"

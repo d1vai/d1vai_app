@@ -31,6 +31,27 @@ public final class AppEnvironment {
     /// Community lists shared by the grid and its detail screens.
     let communityStore: CommunityStore
     @ObservationIgnored private var lastForegroundRefresh = Date()
+    #if os(macOS)
+    @ObservationIgnored private var localAgentStore: LocalAgentStore?
+
+    /// Sessions and background tasks of the local daemon. Created on first use, and only used
+    /// where `LocalWorkbench.isAvailable`. Demo mode plays a scripted daemon instead.
+    public var localAgent: LocalAgentStore {
+        if let localAgentStore { return localAgentStore }
+        let store: LocalAgentStore
+        #if DEBUG
+        if isDemo {
+            store = .scripted { DemoLocalDaemon.shared.connect() }
+        } else {
+            store = .live()
+        }
+        #else
+        store = .live()
+        #endif
+        localAgentStore = store
+        return store
+    }
+    #endif
     public var commerce: CommerceService { CommerceService(api: api) }
     public var account: AccountService { AccountService(api: api) }
 
@@ -91,6 +112,10 @@ public final class AppEnvironment {
         router.reset()
         terminal.closeAll()
         communityStore.reset()
+        #if os(macOS)
+        localAgentStore?.disconnect()
+        localAgentStore = nil
+        #endif
     }
 
     /// Reloads plan usage and the project list, and tells the visible screen to reload (File > Refresh).

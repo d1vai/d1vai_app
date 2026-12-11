@@ -1,0 +1,494 @@
+#if os(macOS)
+import SwiftUI
+
+/// The rows of a session: messages, assistant text (Markdown, from the chat feature), tool calls,
+/// approvals, recaps and markers, then any live text and the pinned step list.
+struct WorkbenchTranscriptView: View {
+    let store: LocalAgentStore
+    let session: LocalSessionInfo
+    let transcript: LocalTranscript
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    if transcript.items.isEmpty && transcript.live.isEmpty {
+                        Text("Ask the agent to do something in this folder.")
+                            .font(WorkbenchTheme.Fonts.body)
+                            .foregroundStyle(WorkbenchTheme.tertiaryText)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 60)
+                    }
+                    ForEach(transcript.items) { item in
+                        TranscriptRow(store: store, session: session, item: item,
+                                      isLatestTurnEnd: item.seq == latestTurnEndSeq)
+                            .padding(.leading, item.isFromSubagent ? 22 : 0)
+                    }
+                    ForEach(transcript.live) { stream in
+                        LiveStreamRow(stream: stream)
+                            .padding(.leading, stream.key.agentPath.count > 1 ? 22 : 0)
+                    }
+                    if transcript.runningTurnId != nil, transcript.live.isEmpty, transcript.pendingApprovals.isEmpty {
+                        WorkingIndicator()
+                    }
+                    if let todo = transcript.todo {
+                        TodoCard(todo: todo)
+                    }
+                    Color.clear.frame(height: 1).id(bottomID)
+                }
+                .frame(maxWidth: WorkbenchTheme.Metrics.contentWidth, alignment: .leading)
+                .padding(.horizontal, DS.Spacing.xl)
+                .padding(.vertical, DS.Spacing.l)
+                .frame(maxWidth: .infinity)
+            }
+            .onAppear { proxy.scrollTo(bottomID, anchor: .bottom) }
+            .onChange(of: transcript.lastSeq) { _, _ in
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(bottomID, anchor: .bottom) }
+            }
+            .onChange(of: transcript.live.map(\.text.count).reduce(0, +)) { _, _ in
+                proxy.scrollTo(bottomID, anchor: .bottom)
+            }
+        }
+    }
+
+    private let bottomID = "transcript-bottom"
+
+    /// Only the latest recap offers its action buttons.
+    private var latestTurnEndSeq: UInt64? {
+        transcript.items.last { item in
+            if case .turnFinished = item.kind { return true }
+            return false
+        }?.seq
+    }
+}
+
+private struct TranscriptRow: View {
+    @Environment(AppRouter.self) private var router
+    let store: LocalAgentStore
+    let session: LocalSessionInfo
+    let item: LocalTranscriptItem
+    let isLatestTurnEnd: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if item.isFromSubagent, showsAgentTag {
+                AgentTag(path: item.agentPath)
+            }
+            content
+        }
+    }
+
+    private var showsAgentTag: Bool {
+        switch item.kind {
+        case .assistant, .tool, .message: return true
+        default: return false
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch item.kind {
+        case let .message(source, text):
+            MessageBubble(source: source, text: text, sessions: store)
+        case let .assistant(_, text):
+            MarkdownView(text: text)
+                .textSelection(.enabled)
+        case let .reasoning(_, text):
+            ReasoningRow(text: text)
+        case .tool(let call):
+            ToolCallRow(call: call)
+        case .approval(let entry):
+            ApprovalCard(entry: entry) { decision in
+                store.respond(to: entry.approval, in: session.id, with: decision)
+            }
+        case let .turnFinished(_, outcome, wrapUp, usage):
+            if let wrapUp {
+                WrapUpBox(wrapUp: wrapUp, showsActions: isLatestTurnEnd) { label in
+                    store.send(label, to: session.id)
+                }
+            } else {
+                MarkerRow(systemImage: outcome == .completed ? "checkmark.circle" : "exclamationmark.circle",
+                          text: LocalAgentStyle.outcomeTitle(outcome),
+                          detail: usage.outputTokens > 0 ? String(localized: "\(Int(usage.inputTokens + usage.outputTokens)) tokens") : nil)
+            }
+        case let .compacted(_, summary):
+            CompactionMarker(summary: summary)
+        case let .taskNote(taskId, text):
+            TaskNoteRow(text: text, task: store.board[taskId]) {
+                store.selectedTaskId = taskId
+                router.selection = .tasks
+            }
+        case .error(let message):
+            InlineBanner(verbatim: message)
+        }
+    }
+}
+
+/// A user message on the right; messages from other sessions or the system on the left, labelled.
+private struct MessageBubble: View {
+    let source: LocalMessageSource
+    let text: String
+    let sessions: LocalAgentStore
+
+    var body: some View {
+        switch source {
+        case .user, .remoteUser:
+            VStack(alignment: .trailing, spacing: 3) {
+                if source == .remoteUser {
+                    Text("From your phone or the web")
+                        .font(WorkbenchTheme.Fonts.caption)
+                        .foregroundStyle(WorkbenchTheme.tertiaryText)
+                }
+                Text(verbatim: text)
+                    .font(WorkbenchTheme.Fonts.body)
+                    .foregroundStyle(WorkbenchTheme.text)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(WorkbenchTheme.fill))
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.leading, 60)
+        case .session(let sessionId):
+            VStack(alignment: .leading, spacing: 4) {
+                SessionTag(session: sessions.session(sessionId), sessionId: sessionId) { sessions.selectedSessionId = sessionId }
+                Text(verbatim: text).font(WorkbenchTheme.Fonts.body).foregroundStyle(WorkbenchTheme.secondaryText).textSelection(.enabled)
+            }
+        case .system, .unknown:
+            MarkerRow(systemImage: "gearshape", text: text, detail: nil)
+        }
+    }
+}
+
+private struct ReasoningRow: View {
+    let text: String
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                withAnimation(.snappy(duration: 0.15)) { expanded.toggle() }
+            } label: {
+                Label {
+                    Text("Thought")
+                } icon: {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold))
+                }
+                .font(WorkbenchTheme.Fonts.caption)
+            }
+            .buttonStyle(.ghost)
+            if expanded {
+                Text(verbatim: text)
+                    .font(WorkbenchTheme.Fonts.caption)
+                    .foregroundStyle(WorkbenchTheme.secondaryText)
+                    .textSelection(.enabled)
+                    .padding(.leading, 18)
+            }
+        }
+    }
+}
+
+/// A tool call as a collapsible row: name and subject, then arguments, output and diff.
+struct ToolCallRow: View {
+    let call: LocalToolCallEntry
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.snappy(duration: 0.15)) { expanded.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    statusIcon.frame(width: 14)
+                    Text(verbatim: call.name ?? String(localized: "Tool"))
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(WorkbenchTheme.text)
+                    if let subject = call.subject {
+                        Text(verbatim: subject)
+                            .font(WorkbenchTheme.Fonts.mono)
+                            .foregroundStyle(WorkbenchTheme.secondaryText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(WorkbenchTheme.tertiaryText)
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .hoverHighlight()
+            if expanded {
+                VStack(alignment: .leading, spacing: 8) {
+                    if call.arguments != .null {
+                        CodeBlockView(code: LocalAgentStyle.prettyJSON(call.arguments), language: "json")
+                    }
+                    if let diff = call.diff {
+                        UnifiedDiffView(diff: diff)
+                    }
+                    if let output = call.result?.output, !output.isEmpty {
+                        Text(verbatim: String(output.prefix(4000)))
+                            .font(WorkbenchTheme.Fonts.mono)
+                            .foregroundStyle(WorkbenchTheme.secondaryText)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.bottom, 8)
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: WorkbenchTheme.Metrics.cornerRadius).fill(WorkbenchTheme.fill.opacity(0.6)))
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private var statusIcon: some View {
+        switch call.result?.status {
+        case nil: ProgressView().controlSize(.mini)
+        case .ok?: Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(WorkbenchTheme.Status.success)
+        case .denied?: Image(systemName: "hand.raised").font(.system(size: 10)).foregroundStyle(WorkbenchTheme.Status.waiting)
+        default: Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(WorkbenchTheme.Status.failure)
+        }
+    }
+}
+
+/// Asks to run a tool; shows the diff for edits. Allow once / Always allow / Reject.
+struct ApprovalCard: View {
+    let entry: LocalApprovalEntry
+    let respond: (LocalDecision) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: entry.isPending ? "hand.raised.fill" : "checkmark.shield")
+                    .foregroundStyle(entry.isPending ? WorkbenchTheme.Status.waiting : WorkbenchTheme.secondaryText)
+                Text(verbatim: entry.approval.summary)
+                    .font(WorkbenchTheme.Fonts.rowTitle)
+                    .foregroundStyle(WorkbenchTheme.text)
+                Spacer()
+                TagChip(verbatim: entry.approval.tool, color: WorkbenchTheme.secondaryText, filled: false)
+            }
+            Text(verbatim: entry.approval.subject)
+                .font(WorkbenchTheme.Fonts.mono)
+                .foregroundStyle(WorkbenchTheme.secondaryText)
+                .textSelection(.enabled)
+            if let diff = entry.approval.diff, !diff.isEmpty {
+                UnifiedDiffView(diff: diff, maxHeight: 260)
+            }
+            if let decision = entry.decision {
+                Label {
+                    Text(verbatim: LocalAgentStyle.decisionTitle(decision))
+                } icon: {
+                    Image(systemName: decision.allows ? "checkmark.circle.fill" : "xmark.circle.fill")
+                        .foregroundStyle(decision.allows ? WorkbenchTheme.Status.success : WorkbenchTheme.Status.failure)
+                }
+                .font(WorkbenchTheme.Fonts.caption)
+                .foregroundStyle(WorkbenchTheme.secondaryText)
+            } else {
+                HStack(spacing: 8) {
+                    Button("Allow Once") { respond(.allowOnce) }
+                        .buttonStyle(WorkbenchFilledButtonStyle())
+                        .keyboardShortcut(.defaultAction)
+                    if let pattern = entry.approval.grantPattern {
+                        Button("Always Allow") { respond(.allowAlways) }
+                            .buttonStyle(WorkbenchOutlineButtonStyle())
+                            .help(Text("Allows \(entry.approval.tool) on \(pattern) without asking again"))
+                    }
+                    Button("Reject") { respond(.reject) }
+                        .buttonStyle(WorkbenchOutlineButtonStyle())
+                    Spacer()
+                    if entry.approval.localOnly {
+                        Text("Confirm on this Mac")
+                            .font(WorkbenchTheme.Fonts.caption)
+                            .foregroundStyle(WorkbenchTheme.tertiaryText)
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(WorkbenchTheme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .strokeBorder(entry.isPending ? WorkbenchTheme.Status.waiting.opacity(0.6) : WorkbenchTheme.divider))
+        .sceneBackdrop(slot: .approval)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
+/// The turn's recap, an optional question, and buttons that send their label as a message.
+struct WrapUpBox: View {
+    let wrapUp: LocalWrapUp
+    let showsActions: Bool
+    let send: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label {
+                Text("Where things stand")
+            } icon: {
+                Image(systemName: "flag.checkered")
+            }
+            .font(WorkbenchTheme.Fonts.sectionLabel)
+            .foregroundStyle(WorkbenchTheme.secondaryText)
+            MarkdownView(text: wrapUp.recap)
+            if let ask = wrapUp.ask {
+                Text(verbatim: ask)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(WorkbenchTheme.text)
+            }
+            if showsActions, !wrapUp.actions.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(Array(wrapUp.actions.enumerated()), id: \.offset) { index, action in
+                        if index == 0 {
+                            Button { send(action) } label: { Text(verbatim: action) }
+                                .buttonStyle(WorkbenchFilledButtonStyle())
+                        } else {
+                            Button { send(action) } label: { Text(verbatim: action) }
+                                .buttonStyle(WorkbenchOutlineButtonStyle())
+                        }
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(WorkbenchTheme.fill))
+    }
+}
+
+/// The step list of the running turn, pinned under the latest message.
+struct TodoCard: View {
+    let todo: LocalTodoList
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Steps")
+                    .font(WorkbenchTheme.Fonts.sectionLabel)
+                    .foregroundStyle(WorkbenchTheme.secondaryText)
+                Spacer()
+                Text(verbatim: "\(todo.completedCount)/\(todo.items.count)")
+                    .font(WorkbenchTheme.Fonts.caption.monospacedDigit())
+                    .foregroundStyle(WorkbenchTheme.tertiaryText)
+            }
+            ForEach(Array(todo.items.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: symbol(item.status))
+                        .font(.system(size: 11))
+                        .foregroundStyle(item.status == .inProgress ? WorkbenchTheme.Status.running
+                                         : item.status == .completed ? WorkbenchTheme.Status.success : WorkbenchTheme.tertiaryText)
+                    Text(verbatim: item.content)
+                        .font(WorkbenchTheme.Fonts.body)
+                        .foregroundStyle(item.status == .completed ? WorkbenchTheme.secondaryText : WorkbenchTheme.text)
+                        .strikethrough(item.status == .completed, color: WorkbenchTheme.tertiaryText)
+                }
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(WorkbenchTheme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(WorkbenchTheme.divider))
+    }
+
+    private func symbol(_ status: LocalTodoStatus) -> String {
+        switch status {
+        case .completed: return "checkmark.circle.fill"
+        case .inProgress: return "circle.dotted.circle"
+        case .pending, .unknown: return "circle"
+        }
+    }
+}
+
+private struct LiveStreamRow: View {
+    let stream: LocalLiveStream
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if stream.key.agentPath.count > 1 { AgentTag(path: stream.key.agentPath) }
+            if stream.key.channel == .reasoning {
+                Text(verbatim: stream.text)
+                    .font(WorkbenchTheme.Fonts.caption)
+                    .foregroundStyle(WorkbenchTheme.secondaryText)
+            } else {
+                MarkdownView(text: stream.text)
+            }
+        }
+    }
+}
+
+private struct MarkerRow: View {
+    let systemImage: String
+    let text: String
+    let detail: String?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: systemImage)
+            Text(verbatim: text)
+            if let detail {
+                Text(verbatim: "· \(detail)")
+            }
+        }
+        .font(WorkbenchTheme.Fonts.caption)
+        .foregroundStyle(WorkbenchTheme.tertiaryText)
+    }
+}
+
+private struct CompactionMarker: View {
+    let summary: String
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Rectangle().fill(WorkbenchTheme.divider).frame(height: 1)
+                Button {
+                    expanded.toggle()
+                } label: {
+                    Label("Earlier messages summarized", systemImage: "rectangle.compress.vertical")
+                        .font(WorkbenchTheme.Fonts.caption)
+                }
+                .buttonStyle(.ghost)
+                .fixedSize()
+                Rectangle().fill(WorkbenchTheme.divider).frame(height: 1)
+            }
+            if expanded {
+                Text(verbatim: summary)
+                    .font(WorkbenchTheme.Fonts.caption)
+                    .foregroundStyle(WorkbenchTheme.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+        }
+    }
+}
+
+private struct TaskNoteRow: View {
+    let text: String
+    let task: LocalTaskInfo?
+    let select: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "bell")
+                .font(.system(size: 11))
+                .foregroundStyle(WorkbenchTheme.secondaryText)
+            if let task {
+                StatusDot(LocalAgentStyle.color(task.state), size: 6)
+            }
+            MarkdownView(text: text)
+            Spacer(minLength: 0)
+            if task != nil {
+                Button("Show Task", action: select)
+                    .buttonStyle(.ghost)
+                    .font(WorkbenchTheme.Fonts.caption)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: WorkbenchTheme.Metrics.cornerRadius).strokeBorder(WorkbenchTheme.divider))
+    }
+}
+#endif

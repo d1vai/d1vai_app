@@ -4,6 +4,10 @@ import SwiftUI
 /// Top-level destinations. One enum drives the iPhone tab bar and the iPad / Mac sidebar.
 public enum AppRoute: String, CaseIterable, Identifiable, Hashable, Sendable {
     case projects, terminal, community, plan, settings, account
+    /// The local workbench (direct macOS build only; see `isAvailable`).
+    case workbench
+    /// The global background-tasks page of the local workbench (direct macOS build only).
+    case tasks
 
     public var id: String { rawValue }
 
@@ -11,6 +15,22 @@ public enum AppRoute: String, CaseIterable, Identifiable, Hashable, Sendable {
     public static let tabs: [AppRoute] = [.projects, .terminal, .community, .account]
     /// Sidebar rows on iPad and Mac.
     public static let sidebar: [AppRoute] = [.projects, .terminal, .community, .plan, .settings]
+    /// Sidebar rows of the "On This Mac" section: the local workbench, when this build offers it.
+    public static var localSidebar: [AppRoute] {
+        #if os(macOS)
+        LocalWorkbench.isAvailable ? [.workbench, .tasks] : []
+        #else
+        []
+        #endif
+    }
+
+    /// False for the local-workbench routes in builds that do not offer them.
+    public var isAvailable: Bool {
+        switch self {
+        case .workbench, .tasks: return AppRoute.localSidebar.contains(self)
+        default: return true
+        }
+    }
 
     public var title: LocalizedStringKey {
         switch self {
@@ -20,6 +40,8 @@ public enum AppRoute: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .plan: return "Plan & Usage"
         case .settings: return "Settings"
         case .account: return "Account"
+        case .workbench: return "Local Workbench"
+        case .tasks: return "Background Tasks"
         }
     }
 
@@ -31,6 +53,8 @@ public enum AppRoute: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .plan: return "chart.bar.doc.horizontal"
         case .settings: return "gearshape"
         case .account: return "person.crop.circle"
+        case .workbench: return "laptopcomputer"
+        case .tasks: return "list.bullet.rectangle.portrait"
         }
     }
 
@@ -105,7 +129,7 @@ public final class AppRouter {
     @discardableResult
     public func handle(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == OAuthCallback.scheme,
-              let route = AppRoute(rawValue: (url.host ?? "").lowercased()) else {
+              let route = AppRoute(rawValue: (url.host ?? "").lowercased()), route.isAvailable else {
             return false
         }
         open(route)
