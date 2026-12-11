@@ -129,6 +129,8 @@ final class ComposerCenter {
     var sideSelection: [LocalSessionID: LocalSessionID] = [:]
     /// Sessions with a side question on its way.
     private(set) var openingSide: Set<LocalSessionID> = []
+    /// Sessions whose Side Chat pane shows the field for a new side question ("New Side Chat").
+    var composingSide: Set<LocalSessionID> = []
     /// Messages sent from the composer per session, for the prompt history.
     @ObservationIgnored var sent: [LocalSessionID: [String]] = [:]
     /// What the user typed (`/review src/`) for the text a custom command expanded to, per
@@ -237,6 +239,12 @@ final class ComposerCenter {
     func showPane(_ pane: WorkbenchInspector.Pane, for sessionId: LocalSessionID) {
         paneNonce += 1
         paneRequest = WorkbenchPaneRequest(sessionId: sessionId, pane: pane, nonce: paneNonce)
+    }
+
+    /// "New Side Chat": shows the Side Chat pane with a field for the first question.
+    func startSideChat(for sessionId: LocalSessionID) {
+        composingSide.insert(sessionId)
+        showPane(.sideChat, for: sessionId)
     }
 
     func setOpeningSide(_ opening: Bool, for sessionId: LocalSessionID) {

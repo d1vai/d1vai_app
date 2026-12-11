@@ -1593,6 +1593,16 @@
         }
       }
     },
+    "Add Tab" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加标签页"
+          }
+        }
+      }
+    },
     "Add Variable" : {
       "localizations" : {
         "en" : {
@@ -2357,6 +2367,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "提一个旁支问题，不加入此会话"
+          }
+        }
+      }
+    },
+    "Ask a side question…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "问一个旁支问题…"
           }
         }
       }
@@ -3641,6 +3661,16 @@
         }
       }
     },
+    "Clear Filter" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除筛选"
+          }
+        }
+      }
+    },
     "Clear Search" : {
       "localizations" : {
         "en" : {
@@ -3701,6 +3731,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭 %@"
+          }
+        }
+      }
+    },
+    "Close Preview" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭预览"
           }
         }
       }
@@ -7257,6 +7297,16 @@
         }
       }
     },
+    "File Contents" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件内容"
+          }
+        }
+      }
+    },
     "Files" : {
       "localizations" : {
         "en" : {
@@ -7365,6 +7415,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "筛选"
+          }
+        }
+      }
+    },
+    "Filter Files" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "筛选文件"
           }
         }
       }
@@ -9523,6 +9583,16 @@
         }
       }
     },
+    "New Side Chat" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建旁支对话"
+          }
+        }
+      }
+    },
     "New Variable" : {
       "localizations" : {
         "en" : {
@@ -10211,6 +10281,16 @@
         }
       }
     },
+    "No files match." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有匹配的文件。"
+          }
+        }
+      }
+    },
     "No files yet. Files your app uploads appear here." : {
       "localizations" : {
         "en" : {
@@ -10287,6 +10367,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "还没有输出。"
+          }
+        }
+      }
+    },
+    "No preview available." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法预览。"
           }
         }
       }
@@ -10927,6 +11017,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开工作台"
+          }
+        }
+      }
+    },
+    "Open a Tab" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开标签页"
           }
         }
       }
@@ -15623,6 +15723,16 @@
         }
       }
     },
+    "Side question" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旁支问题"
+          }
+        }
+      }
+    },
     "Sign In" : {
       "localizations" : {
         "en" : {
@@ -18309,6 +18419,16 @@
         }
       }
     },
+    "This folder can't be read." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取此文件夹。"
+          }
+        }
+      }
+    },
     "This folder has more than 10,000 files. Remove generated files and try again." : {
       "localizations" : {
         "en" : {
@@ -18369,6 +18489,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此文件夹中没有可导入的文件。"
+          }
+        }
+      }
+    },
+    "This folder is empty." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文件夹为空。"
           }
         }
       }
@@ -18789,6 +18919,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要使用技能，请在项目对话中让 D1V 智能体按名称安装。"
+          }
+        }
+      }
+    },
+    "Too large to preview (%@)." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件过大，无法预览（%@）。"
           }
         }
       }

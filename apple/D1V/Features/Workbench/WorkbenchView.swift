@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 
 /// The detail of the main window while a local session is selected in the sidebar: the session's
-/// transcript and composer, with Changes / Terminal / Tasks on the right. Sessions themselves are
+/// transcript and composer, with the side panel's tabs (Changes, Files, Terminal …) on the right. Sessions themselves are
 /// listed in the main sidebar (`LocalSessionsSidebarSections`).
 struct WorkbenchView: View {
     @Environment(AppEnvironment.self) private var environment
@@ -33,7 +33,6 @@ struct WorkbenchSessionDetail: View {
     let store: LocalAgentStore
     let session: LocalSessionInfo
 
-    @State private var pane: WorkbenchInspector.Pane = .changes
     @AppStorage("localWorkbench.inspectorVisible") private var inspectorVisible = true
 
     var body: some View {
@@ -42,20 +41,17 @@ struct WorkbenchSessionDetail: View {
                 .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
                 .layoutPriority(1)
             if inspectorVisible {
-                WorkbenchInspector(store: store, session: session, pane: $pane)
+                WorkbenchInspector(store: store, session: session)
                     .frame(minWidth: 260, idealWidth: 320, maxWidth: 400, maxHeight: .infinity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Slash commands (`/tasks`, `/btw` ...) ask for a pane: show it.
+        // ⇧⌘D, ⇧⌘F, ⌘J open their tabs.
+        .background(InspectorTabShortcuts { pane in openTab(pane) })
+        // Slash commands (`/tasks`, `/btw` ...) and "New Side Chat" ask for a pane: open its tab.
         .onChange(of: ComposerCenter.shared.paneRequest) { _, request in
             guard let request, request.sessionId == session.id else { return }
-            pane = request.pane
-            if !inspectorVisible { withAnimation(.snappy(duration: 0.2)) { inspectorVisible = true } }
-        }
-        .onChange(of: session.id) { _, _ in
-            // Another session may have no side chats: fall back to Changes.
-            if pane == .sideChat, !WorkbenchInspector.showsSideChat(store: store, sessionId: session.id) { pane = .changes }
+            openTab(request.pane)
         }
         // The session's title lives in the window toolbar, once: the window title itself is kept
         // for the Window menu and Mission Control but not drawn a second time.
@@ -75,6 +71,11 @@ struct WorkbenchSessionDetail: View {
                 }
             }
         }
+    }
+
+    private func openTab(_ pane: WorkbenchInspector.Pane) {
+        InspectorTabStore.shared.open(pane, in: session.id)
+        if !inspectorVisible { withAnimation(.snappy(duration: 0.2)) { inspectorVisible = true } }
     }
 
     private func trailing(showsAccessories: Bool) -> some View {
