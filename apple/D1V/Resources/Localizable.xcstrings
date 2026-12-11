@@ -665,6 +665,16 @@
         }
       }
     },
+    "%lld models" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个模型"
+          }
+        }
+      }
+    },
     "%lld of %lld" : {
       "localizations" : {
         "en" : {
@@ -1289,6 +1299,16 @@
         }
       }
     },
+    "API Key" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API Key"
+          }
+        }
+      }
+    },
     "API Key Created" : {
       "localizations" : {
         "en" : {
@@ -1577,6 +1597,36 @@
         }
       }
     },
+    "Add Model Provider…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加模型服务商…"
+          }
+        }
+      }
+    },
+    "Add Provider" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加服务商"
+          }
+        }
+      }
+    },
+    "Add Provider…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加服务商…"
+          }
+        }
+      }
+    },
     "Add Row" : {
       "localizations" : {
         "en" : {
@@ -1791,6 +1841,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "访问地址"
+          }
+        }
+      }
+    },
+    "Advanced" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高级"
           }
         }
       }
@@ -2131,6 +2191,16 @@
         }
       }
     },
+    "Anthropic Messages" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anthropic Messages"
+          }
+        }
+      }
+    },
     "Any Emoji" : {
       "localizations" : {
         "en" : {
@@ -2143,6 +2213,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "任意表情符号"
+          }
+        }
+      }
+    },
+    "Any OpenAI- or Anthropic-compatible service works. Your key is sent to this address, so only add services you trust." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "兼容 OpenAI 或 Anthropic 接口的服务都可以用。你的 key 会发送到这个地址，请只添加你信任的服务。"
           }
         }
       }
@@ -4289,6 +4369,16 @@
         }
       }
     },
+    "Connected · %lld models" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已连接 · %lld 个模型"
+          }
+        }
+      }
+    },
     "Connecting" : {
       "localizations" : {
         "en" : {
@@ -4829,6 +4919,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "每月费用"
+          }
+        }
+      }
+    },
+    "Could not connect" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法连接"
           }
         }
       }
@@ -6737,6 +6837,16 @@
         }
       }
     },
+    "Edit Provider" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑服务商"
+          }
+        }
+      }
+    },
     "Edit Row" : {
       "localizations" : {
         "en" : {
@@ -6961,6 +7071,16 @@
         }
       }
     },
+    "Empty uses the provider's list" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "留空则使用服务商提供的列表"
+          }
+        }
+      }
+    },
     "End Session" : {
       "localizations" : {
         "en" : {
@@ -7037,6 +7157,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "填写生产环境的值"
+          }
+        }
+      }
+    },
+    "Enter an address such as https://api.example.com/v1." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请输入类似 https://api.example.com/v1 的地址。"
           }
         }
       }
@@ -7665,6 +7795,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "订阅 %@"
+          }
+        }
+      }
+    },
+    "Get a key" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "获取 key"
           }
         }
       }
@@ -8357,6 +8497,16 @@
         }
       }
     },
+    "Its key is deleted from this Mac. Sessions using its models need another model." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它的 key 会从这台 Mac 上删除。正在使用它的模型的会话需要换一个模型。"
+          }
+        }
+      }
+    },
     "Jump to latest message" : {
       "localizations" : {
         "en" : {
@@ -8497,6 +8647,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "密钥拥有账号的全部权限，不再使用的密钥请及时删除。"
+          }
+        }
+      }
+    },
+    "Keys stay on this Mac, in a file only your account can read, and are sent only to the provider's address. D1V PAI is always available through your D1V project." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key 只保存在这台 Mac 上一个仅你的账户可读的文件里，只会发送到该服务商的地址。D1V PAI 始终可以通过你的 D1V 项目使用。"
           }
         }
       }
@@ -8863,6 +9023,16 @@
         }
       }
     },
+    "Loading…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在加载…"
+          }
+        }
+      }
+    },
     "Local Workbench" : {
       "localizations" : {
         "en" : {
@@ -9215,6 +9385,16 @@
         }
       }
     },
+    "Model Providers" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型服务商"
+          }
+        }
+      }
+    },
     "Model and effort" : {
       "localizations" : {
         "en" : {
@@ -9243,6 +9423,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "模型与模式"
+          }
+        }
+      }
+    },
+    "Models" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型"
           }
         }
       }
@@ -10445,6 +10635,16 @@
         }
       }
     },
+    "No providers yet. Add one to use its models with your own key." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有服务商。添加后即可用你自己的 key 使用它的模型。"
+          }
+        }
+      }
+    },
     "No recent folders" : {
       "localizations" : {
         "en" : {
@@ -10633,6 +10833,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "尚未部署。部署预览后即可获得访问链接。"
+          }
+        }
+      }
+    },
+    "Not needed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不需要"
           }
         }
       }
@@ -11159,6 +11369,26 @@
         }
       }
     },
+    "OpenAI Chat Completions" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAI Chat Completions"
+          }
+        }
+      }
+    },
+    "OpenAI Responses" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAI Responses"
+          }
+        }
+      }
+    },
     "OpenAI-compatible models and a project-scoped API key" : {
       "localizations" : {
         "en" : {
@@ -11491,6 +11721,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "粘贴 .env 文件的内容"
+          }
+        }
+      }
+    },
+    "Paste your key" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴你的 key"
           }
         }
       }
@@ -12759,6 +12999,26 @@
         }
       }
     },
+    "Protocol" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "协议"
+          }
+        }
+      }
+    },
+    "Provider" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务商"
+          }
+        }
+      }
+    },
     "Public" : {
       "localizations" : {
         "en" : {
@@ -13477,6 +13737,16 @@
         }
       }
     },
+    "Remove %@?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除“%@”？"
+          }
+        }
+      }
+    },
     "Remove Domain" : {
       "localizations" : {
         "en" : {
@@ -14109,6 +14379,16 @@
         }
       }
     },
+    "Runs on this Mac; no key needed." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这台 Mac 上运行，不需要 key。"
+          }
+        }
+      }
+    },
     "Save" : {
       "localizations" : {
         "en" : {
@@ -14201,6 +14481,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已保存"
+          }
+        }
+      }
+    },
+    "Saved; leave empty to keep it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存；留空则保持不变"
           }
         }
       }
@@ -17199,6 +17489,16 @@
         }
       }
     },
+    "Test Connection" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "测试连接"
+          }
+        }
+      }
+    },
     "Thanks! Your payment is being confirmed. It can take a moment to show up here." : {
       "localizations" : {
         "en" : {
@@ -17339,6 +17639,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本地 agent 无法启动"
+          }
+        }
+      }
+    },
+    "The address moved to another host, so enter its key again. The saved key is never sent to a new host." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地址换到了另一个主机，请重新输入 key。已保存的 key 不会发送到新的主机。"
           }
         }
       }
@@ -17791,6 +18101,16 @@
         }
       }
     },
+    "The local agent on this Mac is too old to manage providers. Update D1V to add one." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 上的本地服务版本太旧，无法管理服务商。请更新 D1V 后再添加。"
+          }
+        }
+      }
+    },
     "The local agent starts at login and keeps background tasks running after you quit D1V." : {
       "localizations" : {
         "en" : {
@@ -18223,6 +18543,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "思考"
+          }
+        }
+      }
+    },
+    "Third-party provider" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第三方服务商"
           }
         }
       }
@@ -19429,6 +19759,26 @@
         }
       }
     },
+    "Update D1V to add providers." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请更新 D1V 后再添加服务商。"
+          }
+        }
+      }
+    },
+    "Update D1V to test providers." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请更新 D1V 后再测试服务商。"
+          }
+        }
+      }
+    },
     "Updated %@" : {
       "localizations" : {
         "en" : {
@@ -19701,6 +20051,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用开发环境的值"
+          }
+        }
+      }
+    },
+    "Use for folders without a D1V key" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于没有 D1V key 的文件夹"
           }
         }
       }
@@ -20899,6 +21259,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的命令"
+          }
+        }
+      }
+    },
+    "Your Providers" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我的服务商"
           }
         }
       }

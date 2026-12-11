@@ -82,9 +82,19 @@ public struct LocalModelProvider: Codable, Equatable, Sendable {
     /// PAI only: true when the folder has no key of its own and the account's default
     /// environment supplies it. False when absent (older daemons).
     public var accountDefault: Bool
+    /// Profiles only: the endpoint, for editing. nil from older daemons.
+    public var baseURL: String?
+    /// Profiles only: the protocol the profile asks for.
+    public var requestedProtocol: LocalProfileProtocol?
+    /// Profiles only: models listed by hand; empty when the endpoint's list is used.
+    public var pinnedModels: [String]
+    /// Profiles only: used when a folder has no D1V key.
+    public var isDefault: Bool
 
     public init(id: String?, name: String, kind: LocalProviderKind = .profile, available: Bool = true, reason: String? = nil,
-                protocol: LocalModelProtocol = .chat, accountDefault: Bool = false, models: [LocalModelInfo] = []) {
+                protocol: LocalModelProtocol = .chat, accountDefault: Bool = false, models: [LocalModelInfo] = [],
+                baseURL: String? = nil, requestedProtocol: LocalProfileProtocol? = nil, pinnedModels: [String] = [],
+                isDefault: Bool = false) {
         self.id = id
         self.name = name
         self.kind = kind
@@ -93,11 +103,19 @@ public struct LocalModelProvider: Codable, Equatable, Sendable {
         self.protocol = `protocol`
         self.models = models
         self.accountDefault = accountDefault
+        self.baseURL = baseURL
+        self.requestedProtocol = requestedProtocol
+        self.pinnedModels = pinnedModels
+        self.isDefault = isDefault
     }
 
     enum CodingKeys: String, CodingKey {
         case id, name, kind, available, reason, `protocol`, models
         case accountDefault = "account_default"
+        case baseURL = "base_url"
+        case requestedProtocol = "requested_protocol"
+        case pinnedModels = "pinned_models"
+        case isDefault = "is_default"
     }
 
     public init(from decoder: Decoder) throws {
@@ -110,6 +128,10 @@ public struct LocalModelProvider: Codable, Equatable, Sendable {
         `protocol` = try c.decodeIfPresent(LocalModelProtocol.self, forKey: .protocol) ?? .chat
         models = try c.decodeIfPresent([LocalModelInfo].self, forKey: .models) ?? []
         accountDefault = (try? c.decodeIfPresent(Bool.self, forKey: .accountDefault)) ?? false
+        baseURL = try? c.decodeIfPresent(String.self, forKey: .baseURL)
+        requestedProtocol = try? c.decodeIfPresent(LocalProfileProtocol.self, forKey: .requestedProtocol)
+        pinnedModels = (try? c.decodeIfPresent([String].self, forKey: .pinnedModels)) ?? []
+        isDefault = (try? c.decodeIfPresent(Bool.self, forKey: .isDefault)) ?? false
     }
 
     /// True when PAI works through the account's default environment rather than the folder's key.
