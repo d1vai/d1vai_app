@@ -35,6 +35,7 @@ struct WorkbenchTranscriptView: View {
                     Color.clear.frame(height: 1).id(bottomID)
                 }
                 .frame(maxWidth: WorkbenchTheme.Metrics.contentWidth, alignment: .leading)
+                .markdownStyle(.workbench)
                 .padding(.horizontal, DS.Spacing.xl)
                 .padding(.vertical, DS.Spacing.l)
                 .frame(maxWidth: .infinity)
@@ -801,6 +802,7 @@ struct TodoCard: View {
 
 private struct LiveStreamRow: View {
     let stream: LocalLiveStream
+    @Environment(\.markdownStyle) private var markdownStyle
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -811,8 +813,8 @@ private struct LiveStreamRow: View {
                     .foregroundStyle(WorkbenchTheme.secondaryText)
             } else if stream.settledLength > 0 {
                 // The settled part renders the same on its own and is not parsed again while the
-                // rest streams in; 10 points apart, like the blocks inside one `MarkdownView`.
-                VStack(alignment: .leading, spacing: 10) {
+                // rest streams in; as far apart as the blocks inside one `MarkdownView`.
+                VStack(alignment: .leading, spacing: markdownStyle.blockSpacing) {
                     MarkdownView(text: String(stream.settledText)).equatable()
                     MarkdownView(text: String(stream.unsettledText)).equatable()
                 }

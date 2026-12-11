@@ -279,7 +279,7 @@ final class ChatSupportTests: XCTestCase {
         after
         """)
         XCTAssertEqual(blocks, [
-            .table(header: ["File", "Change"], rows: [["`a|b.ts`", "added | moved"], ["short", ""]]),
+            .table(header: ["File", "Change"], rows: [["`a|b.ts`", "added | moved"], ["short", ""]], alignments: [.leading, .trailing]),
             .paragraph("after"),
         ])
         // Half a table, as it looks mid-stream, stays text.
