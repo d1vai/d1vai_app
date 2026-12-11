@@ -19,18 +19,20 @@ struct CoverImage: View {
     let seed: String
     var systemImage = "sparkles.rectangle.stack"
 
+    // The placeholder sets the size; the image is an overlay so its fill size (larger than the
+    // frame whenever its aspect ratio differs) can't push the card wider than its grid column.
     var body: some View {
-        ZStack {
-            placeholder
-            if let url {
-                AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
+        placeholder
+            .overlay {
+                if let url {
+                    AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
+                        if let image = phase.image {
+                            image.resizable().scaledToFill()
+                        }
                     }
                 }
             }
-        }
-        .clipped()
+            .clipped()
         .accessibilityHidden(true)
     }
 
