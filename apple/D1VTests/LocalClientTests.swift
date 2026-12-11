@@ -397,10 +397,56 @@ final class LocalTransportTests: XCTestCase {
 
     func testDaemonCommandPrefersTheBundledHelper() throws {
         let bundle = try XCTUnwrap(Bundle(path: NSTemporaryDirectory()))
-        XCTAssertNil(LocalDaemonLauncher.command(bundle: bundle, cli: { nil }))
-        let cli = URL(fileURLWithPath: "/usr/local/bin/d1v")
-        XCTAssertEqual(LocalDaemonLauncher.command(bundle: bundle, cli: { cli }),
+        let home = NSTemporaryDirectory() + "no-home-\(UUID().uuidString)"
+        let fakeFiles = FakeExecutables(executables: [])
+        XCTAssertNil(LocalDaemonLauncher.command(bundle: bundle, fileManager: fakeFiles, environment: [:], home: home, cli: { nil }))
+        let cli = URL(fileURLWithPath: "/somewhere/bin/d1v")
+        XCTAssertEqual(LocalDaemonLauncher.command(bundle: bundle, fileManager: fakeFiles, environment: [:], home: home, cli: { cli }),
                        LocalDaemonLauncher.Command(executable: cli, arguments: ["daemon", "run"]))
+    }
+
+    func testDaemonCommandFindsAStandaloneDaemon() throws {
+        let bundle = try XCTUnwrap(Bundle(path: NSTemporaryDirectory()))
+        let cli = URL(fileURLWithPath: "/somewhere/bin/d1v")
+        // A d1vd beside the CLI wins over `d1v daemon run` and over the usual install places.
+        var files = FakeExecutables(executables: ["/somewhere/bin/d1vd", "/h/.local/bin/d1vd"])
+        XCTAssertEqual(LocalDaemonLauncher.command(bundle: bundle, fileManager: files, environment: [:], home: "/h", cli: { cli }),
+                       LocalDaemonLauncher.Command(executable: URL(fileURLWithPath: "/somewhere/bin/d1vd"), arguments: []))
+        // Without a CLI, the usual install places are still searched.
+        XCTAssertEqual(LocalDaemonLauncher.command(bundle: bundle, fileManager: files, environment: [:], home: "/h", cli: { nil }),
+                       LocalDaemonLauncher.Command(executable: URL(fileURLWithPath: "/h/.local/bin/d1vd"), arguments: []))
+        // $D1V_DAEMON_BIN comes before all of them.
+        files = FakeExecutables(executables: ["/custom/d1vd", "/somewhere/bin/d1vd"])
+        XCTAssertEqual(LocalDaemonLauncher.command(bundle: bundle, fileManager: files, environment: ["D1V_DAEMON_BIN": "/custom/d1vd"],
+                                                   home: "/h", cli: { cli }),
+                       LocalDaemonLauncher.Command(executable: URL(fileURLWithPath: "/custom/d1vd"), arguments: []))
+    }
+
+    /// A process that exits before its socket answers is reported at once, not after the timeout.
+    func testLaunchGivesUpAsSoonAsTheProcessExits() async throws {
+        var pid: pid_t = 0
+        let argv: [UnsafeMutablePointer<CChar>?] = [strdup("/bin/sh"), strdup("-c"), strdup("exit 2"), nil]
+        defer { argv.forEach { free($0) } }
+        XCTAssertEqual(posix_spawn(&pid, "/bin/sh", nil, nil, argv, environ), 0)
+        let socket = NSTemporaryDirectory() + "d1v-none-\(UUID().uuidString.prefix(8)).sock"
+        let start = ContinuousClock.now
+        do {
+            try await LocalDaemonLauncher.waitForSocket(path: socket, timeout: .seconds(10), process: pid, executable: "/x/d1v")
+            XCTFail("expected exitedEarly")
+        } catch let error as LocalDaemonLauncher.LaunchError {
+            guard case .exitedEarly(let executable, let status) = error else { return XCTFail("got \(error)") }
+            XCTAssertEqual(executable, "/x/d1v")
+            XCTAssertNotEqual(status, 0)
+        }
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(2))
+    }
+
+    func testLaunchProblemsAreExplained() {
+        let old = LocalAgentStyle.launchProblemDescription(.exitedEarly(executable: "/Users/a/.local/bin/d1v", status: 512))
+        XCTAssertTrue(old.contains("/Users/a/.local/bin/d1v"), old)
+        XCTAssertTrue(old.contains("too old"), old)
+        XCTAssertFalse(LocalAgentStyle.launchProblemDescription(.notInstalled).isEmpty)
+        XCTAssertTrue(LocalAgentStyle.launchProblemDescription(.exitedEarly(executable: "/a/d1vd", status: 256)).contains("/a/d1vd"))
     }
 
     func testUnixSocketPathTooLong() async {
@@ -465,5 +511,15 @@ final class LocalTransportTests: XCTestCase {
         XCTAssertEqual(lines, [#"{"jsonrpc":"2.0","id":1,"result":{"echo":true}}"#, #"{"a":1}"#, #"{"b":2}"#, #"{"jsonrpc":"2.0","id":1,"method":"hello"}"#])
         transport.close()
     }
+}
+
+/// A file manager that reports only the given paths as executable.
+private final class FakeExecutables: FileManager, @unchecked Sendable {
+    let executables: Set<String>
+    init(executables: Set<String>) {
+        self.executables = executables
+        super.init()
+    }
+    override func isExecutableFile(atPath path: String) -> Bool { executables.contains(path) }
 }
 #endif

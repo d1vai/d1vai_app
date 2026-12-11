@@ -124,6 +124,8 @@ public final class LocalAgentStore {
     public var selectedTaskId: LocalTaskID?
     /// Last failed action, shown as a banner until dismissed.
     public var lastError: String?
+    /// Why the daemon could not be started on the last attempt, while not connected.
+    public internal(set) var launchProblem: LocalDaemonLauncher.LaunchError?
 
     @ObservationIgnored let client: LocalClient
     /// Called each time the daemon (re)connects, after the lists are being reloaded.
@@ -151,8 +153,15 @@ public final class LocalAgentStore {
         let policy = LaunchPolicy()
         let launcher = LocalDaemonLauncher(socketPath: socketPath)
         let client = LocalClient(connector: {
-            if policy.mayLaunch { try await launcher.ensureRunning() }
-            return try await UnixSocketTransport.connect(path: socketPath)
+            do {
+                if policy.mayLaunch { try await launcher.ensureRunning() }
+                let transport = try await UnixSocketTransport.connect(path: socketPath)
+                policy.problem = nil
+                return transport
+            } catch let error as LocalDaemonLauncher.LaunchError {
+                policy.problem = error
+                throw error
+            }
         })
         return LocalAgentStore(client: client, launchPolicy: policy)
     }
@@ -247,6 +256,18 @@ public final class LocalAgentStore {
         }
     }
 
+    /// Forgets the last launch failure and tries to connect (and start the daemon) right away.
+    public func retryLaunch() {
+        launchPolicy?.problem = nil
+        launchProblem = nil
+        guard started else { return connect(launchDaemon: true) }
+        launchPolicy?.mayLaunch = true
+        Task { [client] in
+            await client.stop()
+            await client.start()
+        }
+    }
+
     /// Closes the connection (sign-out).
     public func disconnect() {
         Task { [client] in await client.stop() }
@@ -327,6 +348,8 @@ public final class LocalAgentStore {
                 board.upsert(task)
             case .connection(let state):
                 connection = state
+                let problem = state.isConnected ? nil : launchPolicy?.problem
+                if problem != launchProblem { launchProblem = problem }
                 if state.isConnected {
                     Task { await reload() }
                     onConnected?()
@@ -527,10 +550,17 @@ public final class LocalAgentStore {
 final class LaunchPolicy: @unchecked Sendable {
     private let lock = NSLock()
     private var value = false
+    private var lastProblem: LocalDaemonLauncher.LaunchError?
 
     var mayLaunch: Bool {
         get { lock.lock(); defer { lock.unlock() }; return value }
         set { lock.lock(); value = newValue; lock.unlock() }
+    }
+
+    /// The launch error of the last connection attempt; nil after one that connected.
+    var problem: LocalDaemonLauncher.LaunchError? {
+        get { lock.lock(); defer { lock.unlock() }; return lastProblem }
+        set { lock.lock(); lastProblem = newValue; lock.unlock() }
     }
 }
 #endif

@@ -98,15 +98,7 @@ private struct WorkbenchEmptyState: View {
     var body: some View {
         Group {
             if !store.connection.isConnected {
-                ContentUnavailableView {
-                    Label {
-                        Text(verbatim: LocalAgentStyle.connectionTitle(store.connection))
-                    } icon: {
-                        Image(systemName: "laptopcomputer")
-                    }
-                } description: {
-                    Text("Sessions run in the local agent on this Mac.")
-                }
+                LocalAgentConnectingView(store: store)
             } else if store.sessions.isEmpty {
                 ContentUnavailableView {
                     Label("No Sessions", systemImage: "bubble.left.and.text.bubble.right")
