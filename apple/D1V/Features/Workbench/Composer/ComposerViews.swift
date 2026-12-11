@@ -89,26 +89,31 @@ struct ComposerMenuView: View {
 
     private func row(_ item: ComposerMenuItem, index: Int) -> some View {
         let selected = index == menu.selection
+        // The highlighted row is filled with the accent colour (the colour of an accepted
+        // command's token in the field), its text white.
+        let primary: Color = selected ? .white : (item.isEnabled ? WorkbenchTheme.text : WorkbenchTheme.tertiaryText)
+        let secondary: Color = selected ? .white.opacity(0.8) : WorkbenchTheme.secondaryText
+        let tertiary: Color = selected ? .white.opacity(0.7) : WorkbenchTheme.tertiaryText
         return HStack(spacing: 8) {
             Image(systemName: item.systemImage)
                 .font(.system(size: 12))
-                .foregroundStyle(selected ? WorkbenchTheme.text : WorkbenchTheme.secondaryText)
+                .foregroundStyle(selected ? .white : WorkbenchTheme.secondaryText)
                 .frame(width: 18)
             Text(verbatim: item.title)
                 .font(WorkbenchTheme.Fonts.rowTitle)
-                .foregroundStyle(item.isEnabled ? WorkbenchTheme.text : WorkbenchTheme.tertiaryText)
+                .foregroundStyle(primary)
                 .lineLimit(1)
                 .layoutPriority(1)
             if let hint = item.hint {
                 Text(verbatim: hint)
                     .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(WorkbenchTheme.tertiaryText)
+                    .foregroundStyle(tertiary)
                     .lineLimit(1)
             }
             if let detail = item.detail {
                 Text(verbatim: detail)
                     .font(WorkbenchTheme.Fonts.caption)
-                    .foregroundStyle(WorkbenchTheme.secondaryText)
+                    .foregroundStyle(secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -116,12 +121,12 @@ struct ComposerMenuView: View {
             if item.isCurrent {
                 Image(systemName: "checkmark")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(WorkbenchTheme.accent)
+                    .foregroundStyle(selected ? .white : WorkbenchTheme.accent)
             }
         }
         .padding(.horizontal, 10)
         .frame(height: rowHeight)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? WorkbenchTheme.accent.opacity(0.16) : .clear)
+        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? WorkbenchTheme.accent : .clear)
             .padding(.horizontal, 4))
         .contentShape(Rectangle())
         // Only a pointer that moves takes the highlight: rows that appear or move under a resting
@@ -138,54 +143,94 @@ struct ComposerMenuView: View {
     }
 }
 
-/// The pending attachments above the text: thumbnails for images, icon and name for files.
+/// The pending attachments above the text, as cards: an image fills its card, a long paste
+/// shows its first lines (and can be edited), any other file its icon, name and size.
 struct ComposerAttachmentStrip: View {
     let attachments: [ComposerAttachment]
     let onRemove: (UUID) -> Void
+    /// Saves an edited pasted text.
+    var onEdit: ((UUID, String) -> Void)?
+
+    @State private var editing: ComposerAttachment?
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(Array(attachments.enumerated()), id: \.element.id) { index, attachment in
-                    ComposerAttachmentChip(attachment: attachment, onRemove: { onRemove(attachment.id) }) {
+            HStack(spacing: 10) {
+                ForEach(attachments) { attachment in
+                    ComposerAttachmentCard(attachment: attachment, onRemove: { onRemove(attachment.id) },
+                                           onEdit: onEdit == nil || attachment.pastedText == nil ? nil : { editing = attachment }) {
                         let ready = attachments.filter(\.isReady)
                         let selected = ready.firstIndex { $0.id == attachment.id } ?? 0
                         ComposerQuickLook.shared.toggle(ready.map(\.url), selecting: selected)
                     }
                 }
             }
-            // Room for the remove buttons, which stick out of the chips' top-right corners.
-            .padding(.top, 6)
+            .padding(.top, 1)
             .padding(.bottom, 2)
-            .padding(.trailing, 6)
+            .padding(.trailing, 1)
+        }
+        .sheet(item: $editing) { attachment in
+            ComposerPastedTextEditor(text: attachment.pastedText ?? "") { onEdit?(attachment.id, $0) }
         }
     }
 }
 
-private struct ComposerAttachmentChip: View {
+/// One attachment's card. Hover (or keyboard focus) shows its remove button; a click or Space
+/// opens Quick Look; Delete removes it.
+struct ComposerAttachmentCard: View {
     let attachment: ComposerAttachment
     let onRemove: () -> Void
+    var onEdit: (() -> Void)?
     let onOpen: () -> Void
     @State private var hovering = false
     @FocusState private var focused: Bool
 
+    static let side: CGFloat = 120
+    /// How far the remove button sticks out of the card's top-right corner.
+    static let overhang: CGFloat = 7
+    private static let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            // A button, not a tap gesture: it takes the first click in an inactive window and
-            // VoiceOver's press, like any other control.
-            Button(action: onOpen) {
-                content
-                    .contentShape(Rectangle())
+            ZStack {
+                // A button, not a tap gesture: it takes the first click in an inactive window and
+                // VoiceOver's press, like any other control.
+                Button(action: onOpen) {
+                    card
+                        .contentShape(Self.shape)
+                }
+                .buttonStyle(.plain)
+                if let onEdit {
+                Button(action: onEdit) {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(WorkbenchTheme.text)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(.thickMaterial))
+                        .overlay(Circle().strokeBorder(WorkbenchTheme.divider))
+                }
+                .buttonStyle(.plain)
+                .padding(6)
+                .frame(width: Self.side, height: Self.side, alignment: .bottomTrailing)
+                .help(Text("Edit Pasted Text"))
+                .accessibilityLabel(Text("Edit Pasted Text"))
+                }
             }
-            .buttonStyle(.plain)
+            // The remove button overlaps the card's corner; the room it sticks out into is part
+            // of this view, so all of the button takes clicks.
+            .padding(.top, Self.overhang)
+            .padding(.trailing, Self.overhang)
             Button(action: onRemove) {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 14))
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(.white, Color.black.opacity(0.65))
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(WorkbenchTheme.text)
+                    .frame(width: 20, height: 20)
+                    .background(Circle().fill(.thickMaterial))
+                    .overlay(Circle().strokeBorder(WorkbenchTheme.divider))
+                    .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .offset(x: 5, y: -5)
             .opacity(hovering || focused ? 1 : 0)
             .help(Text("Remove"))
             .accessibilityLabel(Text("Remove \(attachment.name)"))
@@ -201,58 +246,140 @@ private struct ComposerAttachmentChip: View {
             onRemove()
             return .handled
         }
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(focused ? WorkbenchTheme.accent : .clear, lineWidth: 2))
+        .overlay(alignment: .bottomLeading) {
+            Self.shape.strokeBorder(focused ? WorkbenchTheme.accent : .clear, lineWidth: 2)
+                .frame(width: Self.side, height: Self.side)
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(verbatim: attachment.name))
         .accessibilityHint(Text("Press Space to preview"))
         .accessibilityAction(named: Text("Remove"), onRemove)
     }
 
+    private var card: some View {
+        content
+            .frame(width: Self.side, height: Self.side)
+            .background(Self.shape.fill(WorkbenchTheme.fill))
+            .clipShape(Self.shape)
+            .overlay(Self.shape.strokeBorder(WorkbenchTheme.divider))
+            .help(Text(verbatim: attachment.pastedText == nil ? attachment.url.path : attachment.name))
+    }
+
     @ViewBuilder
     private var content: some View {
-        switch attachment.kind {
-        case .image:
+        if let text = attachment.pastedText {
+            pastedText(text)
+        } else if attachment.kind == .image {
             ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(WorkbenchTheme.fill)
                 if attachment.isReady {
-                    ComposerThumbnailView(url: attachment.url, size: 48)
+                    ComposerThumbnailView(url: attachment.url, size: Int(Self.side))
                 } else if case .failed = attachment.state {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(WorkbenchTheme.Status.failure)
                 } else {
                     ProgressView().controlSize(.small)
                 }
             }
-            .frame(width: 48, height: 48)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .help(Text(verbatim: attachment.name))
-        default:
-            HStack(spacing: 6) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: attachment.url.path))
-                    .resizable()
-                    .frame(width: 22, height: 22)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: attachment.name)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(WorkbenchTheme.text)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    if case .failed(let message) = attachment.state {
-                        Text(verbatim: message).font(.system(size: 10)).foregroundStyle(WorkbenchTheme.Status.failure).lineLimit(1)
-                    } else if attachment.state == .preparing {
-                        Text("Preparing…").font(.system(size: 10)).foregroundStyle(WorkbenchTheme.tertiaryText)
-                    } else {
-                        Text(verbatim: attachment.kind == .pdf ? "PDF" : (attachment.url.pathExtension.uppercased().isEmpty ? String(localized: "File") : attachment.url.pathExtension.uppercased()))
-                            .font(.system(size: 10))
-                            .foregroundStyle(WorkbenchTheme.tertiaryText)
-                    }
-                }
-                .frame(maxWidth: 160, alignment: .leading)
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 48)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(WorkbenchTheme.fill))
-            .help(Text(verbatim: attachment.url.path))
+        } else {
+            file
         }
+    }
+
+    private func pastedText(_ text: String) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            // The first lines, each cut at the card's edge rather than wrapped.
+            VStack(alignment: .leading, spacing: 1) {
+                ForEach(Array(text.split(separator: "\n", omittingEmptySubsequences: false).prefix(8).enumerated()), id: \.offset) { _, line in
+                    Text(verbatim: String(line.prefix(80)))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+                .font(.system(size: 9))
+                .foregroundStyle(WorkbenchTheme.secondaryText)
+                .padding(9)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // The lines fade out towards the label.
+                .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
+            Text("PASTED")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(WorkbenchTheme.secondaryText)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(WorkbenchTheme.surface))
+                .overlay(Capsule().strokeBorder(WorkbenchTheme.divider))
+                .padding(8)
+        }
+    }
+
+    private var file: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: attachment.url.path))
+                .resizable()
+                .frame(width: 34, height: 34)
+            Spacer(minLength: 0)
+            Text(verbatim: attachment.name)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(WorkbenchTheme.text)
+                .lineLimit(2)
+                .truncationMode(.middle)
+            if case .failed(let message) = attachment.state {
+                Text(verbatim: message).font(.system(size: 10)).foregroundStyle(WorkbenchTheme.Status.failure).lineLimit(2)
+            } else if attachment.state == .preparing {
+                Text("Preparing…").font(.system(size: 10)).foregroundStyle(WorkbenchTheme.tertiaryText)
+            } else {
+                Text(verbatim: subtitle)
+                    .font(.system(size: 10))
+                    .foregroundStyle(WorkbenchTheme.tertiaryText)
+                    .lineLimit(1)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// "CSV · 12 KB".
+    private var subtitle: String {
+        let type = attachment.kind == .pdf ? "PDF" : attachment.url.pathExtension.uppercased()
+        let parts = [type.isEmpty ? nil : type, attachment.bytes.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }]
+        let joined = parts.compactMap { $0 }.joined(separator: " · ")
+        return joined.isEmpty ? String(localized: "File") : joined
+    }
+}
+
+/// Edits a long paste's text before it is sent.
+struct ComposerPastedTextEditor: View {
+    @State var text: String
+    let onSave: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    init(text: String, onSave: @escaping (String) -> Void) {
+        _text = State(initialValue: text)
+        self.onSave = onSave
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Pasted Text")
+                .font(.headline)
+            TextEditor(text: $text)
+                .font(.system(size: 12, design: .monospaced))
+                .scrollContentBackground(.hidden)
+                .padding(6)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(WorkbenchTheme.fill))
+                .accessibilityLabel(Text("Pasted Text"))
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Save") {
+                    onSave(text)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
+        .frame(width: 560, height: 420)
     }
 }
 

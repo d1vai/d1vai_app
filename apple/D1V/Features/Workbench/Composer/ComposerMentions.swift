@@ -126,4 +126,68 @@ enum ComposerTextExport {
         return result
     }
 }
+extension NSAttributedString.Key {
+    /// A `/command` accepted from the menu (the value is its name): accent-coloured, deleted as one unit.
+    static let composerCommand = NSAttributedString.Key("ai.d1v.composer.command")
+}
+
+/// The `/name` token a command accepted from the `/` menu leaves in the field.
+@MainActor
+enum ComposerCommandToken {
+    static var color: NSColor { NSColor(WorkbenchTheme.accent) }
+
+    /// `/name` in the accent colour, then a plain space.
+    static func token(_ name: String, attributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
+        var tinted = plain(attributes)
+        tinted[.composerCommand] = name
+        tinted[.foregroundColor] = color
+        let result = NSMutableAttributedString(string: "/" + name, attributes: tinted)
+        result.append(NSAttributedString(string: " ", attributes: plain(attributes)))
+        return result
+    }
+
+    /// The attributes without the token's.
+    static func plain(_ attributes: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
+        var plain = attributes
+        plain[.composerCommand] = nil
+        plain[.foregroundColor] = NSColor.labelColor
+        return plain
+    }
+
+    /// The token that ends at `location`, if any.
+    static func range(endingAt location: Int, in text: NSAttributedString) -> NSRange? {
+        guard location > 0, location <= text.length else { return nil }
+        var range = NSRange()
+        guard text.attribute(.composerCommand, at: location - 1, longestEffectiveRange: &range,
+                             in: NSRange(location: 0, length: text.length)) != nil,
+              NSMaxRange(range) == location else { return nil }
+        return range
+    }
+
+    /// Takes the token's look off runs that no longer read `/name` (edited inside).
+    static func validate(_ storage: NSTextStorage) {
+        var broken: [NSRange] = []
+        let string = storage.string as NSString
+        storage.enumerateAttribute(.composerCommand, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard let name = value as? String else { return }
+            if string.substring(with: range) != "/" + name { broken.append(range) }
+        }
+        guard !broken.isEmpty else { return }
+        storage.beginEditing()
+        for range in broken {
+            storage.removeAttribute(.composerCommand, range: range)
+            storage.addAttribute(.foregroundColor, value: NSColor.labelColor, range: range)
+        }
+        storage.endEditing()
+    }
+
+    /// The command names marked in `text`, in order (tests, accessibility).
+    static func names(in text: NSAttributedString) -> [String] {
+        var names: [String] = []
+        text.enumerateAttribute(.composerCommand, in: NSRange(location: 0, length: text.length)) { value, _, _ in
+            if let name = value as? String { names.append(name) }
+        }
+        return names
+    }
+}
 #endif

@@ -85,16 +85,16 @@ final class ComposerViewHost {
     }
 
     /// Every element of the window's accessibility tree that has a label, a value or a title.
-    func elements() -> [Element] {
+    func elements(in root: NSView? = nil) -> [Element] {
         var result: [Element] = []
-        var queue: [Any] = [hosting]
+        var queue: [Any] = [root ?? hosting]
         var seen = Set<ObjectIdentifier>()
         while let next = queue.popLast() {
             guard let object = next as? NSObject, seen.insert(ObjectIdentifier(object)).inserted else { continue }
             let parts = ["accessibilityLabel", "accessibilityValue", "accessibilityTitle"].compactMap { Self.attribute(object, $0) as? String }
             let text = parts.filter { !$0.isEmpty }.joined(separator: " | ")
             if !text.isEmpty, let frame = (Self.attribute(object, "accessibilityFrame") as? NSValue)?.rectValue {
-                result.append(Element(object: object, text: text, frame: window.convertFromScreen(frame)))
+                result.append(Element(object: object, text: text, frame: (root?.window ?? window).convertFromScreen(frame)))
             }
             queue.append(contentsOf: (Self.attribute(object, "accessibilityChildren") as? [Any]) ?? [])
             // Nested hosting views (split views) are not always in their parent's tree.
@@ -164,7 +164,8 @@ final class ComposerViewHost {
     /// A left click at `point` (window coordinates), through the window as AppKit delivers it.
     /// The test host is not the active app (and must not take the focus from the user), so only
     /// controls that take the first click respond, as in an inactive window.
-    func click(at point: NSPoint) async {
+    func click(at point: NSPoint, in target: NSWindow? = nil) async {
+        let window = target ?? window
         eventNumber += 1
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -811,7 +812,8 @@ final class ComposerViewDrivingTests: XCTestCase {
         await view.snapshot("06a-attachment-focused.png")
         // The focused chip shows its remove button on its top-right corner.
         let focusedChip = try await waitForElement { $0.hasPrefix(long.name) }
-        await view.click(at: NSPoint(x: focusedChip.frame.maxX - 2, y: focusedChip.frame.maxY - 2))
+        // The round remove button, on the card's top-right corner: its right edge, outside the card.
+        await view.click(at: NSPoint(x: focusedChip.frame.maxX - 3, y: focusedChip.frame.maxY - 10))
         await eventually("not removed") { state.attachments.count == 2 }
         XCTAssertFalse(state.attachments.contains { $0.id == long.id })
         await eventually("the focus did not go back to the field") { self.view.window.firstResponder === textView }
@@ -1077,6 +1079,108 @@ final class ComposerViewDrivingTests: XCTestCase {
         XCTAssertEqual(state.attachments.map(\.url), [csv], "and so do its attachments")
         XCTAssertEqual(self.state("ses_emails").exported.text, "other draft")
         await view.snapshot("13-draft-restored.png")
+    }
+
+    // MARK: Cards, command tokens, the menu's highlight
+
+    func testAttachmentCardsCommandTokensAndMenuHighlight() async throws {
+        let textView = try await open("ses_docs")
+        let state = state("ses_docs")
+
+        // A paste of up to 1,000 characters on up to 20 lines goes into the field.
+        let short = String(repeating: "y", count: ComposerNSTextView.longPasteLimit)
+        pasteboard.clearContents()
+        pasteboard.setString(short, forType: .string)
+        textView.paste(nil)
+        XCTAssertEqual(textView.string, short)
+        XCTAssertTrue(state.attachments.isEmpty)
+        state.setPlainText("")
+        // More lines than that becomes a pasted-text card, though it is short.
+        let lines = (1...30).map { "line \($0): let value = compute(\($0))" }.joined(separator: "\n")
+        XCTAssertLessThan(lines.count, ComposerNSTextView.longPasteLimit)
+        pasteboard.clearContents()
+        pasteboard.setString(lines, forType: .string)
+        textView.paste(nil)
+        XCTAssertEqual(textView.string, "")
+        let pasted = try XCTUnwrap(state.attachments.first)
+        XCTAssertEqual(pasted.pastedText, lines)
+        XCTAssertEqual(try String(contentsOf: pasted.url, encoding: .utf8), lines)
+        await view.snapshot("30-paste-card.png")
+
+        // Its pencil opens the text in a sheet; Save writes the file that is sent.
+        let card = try await waitForElement { $0.hasPrefix(pasted.name) }
+        let side = ComposerAttachmentCard.side
+        await view.click(at: NSPoint(x: card.frame.minX + side - 17, y: card.frame.minY + 17))
+        await eventually("no editor") { self.view.window.attachedSheet != nil }
+        let sheet = try XCTUnwrap(view.window.attachedSheet)
+        let editor = try XCTUnwrap(ComposerViewHost.descendants(of: try XCTUnwrap(sheet.contentView)).compactMap { $0 as? NSTextView }.first)
+        XCTAssertEqual(editor.string, lines)
+        sheet.makeFirstResponder(editor)
+        editor.selectAll(nil)
+        editor.insertText("edited text", replacementRange: editor.selectedRange())
+        let save = try XCTUnwrap(view.elements(in: sheet.contentView).first { $0.text == String(localized: "Save") })
+        await view.click(at: NSPoint(x: save.frame.midX, y: save.frame.midY), in: sheet)
+        await eventually("not saved") { state.attachments.first?.pastedText == "edited text" }
+        XCTAssertEqual(try String(contentsOf: pasted.url, encoding: .utf8), "edited text")
+        await eventually("the sheet did not close") { self.view.window.attachedSheet == nil }
+
+        // An image fills its card.
+        pasteboard.clearContents()
+        pasteboard.setData(ComposerFixtures.png(width: 1200, height: 800), forType: .png)
+        textView.paste(nil)
+        let csv = folder.appendingPathComponent("report.csv")
+        try String(repeating: "a,b\n", count: 3000).write(to: csv, atomically: true, encoding: .utf8)
+        pasteboard.clearContents()
+        pasteboard.writeObjects([csv as NSURL])
+        textView.paste(nil)
+        XCTAssertEqual(state.attachments.map(\.kind), [.file, .image, .file])
+        XCTAssertEqual(state.attachments.last?.bytes, 12_000, "a file card shows its size")
+        await eventually("image not ready") { state.attachments.allSatisfy(\.isReady) }
+        await view.snapshot("31-image-card.png")
+
+        // The remove button: shown on hover or with the card focused (hover cannot be produced
+        // in a test host that is not the active app; a click focuses the card instead).
+        let image = try XCTUnwrap(state.attachments.first { $0.kind == .image })
+        let imageCard = try await waitForElement { $0.hasPrefix(image.name) }
+        await view.click(imageCard)
+        XCTAssertEqual(ComposerQuickLook.shared.urls.dropFirst(ComposerQuickLook.shared.selectedIndex).first, image.url,
+                       "a click on the card previews it")
+        await view.snapshot("32-card-hover-delete.png")
+        let focusedCard = try await waitForElement { $0.hasPrefix(image.name) }
+        await view.click(at: NSPoint(x: focusedCard.frame.maxX - 10, y: focusedCard.frame.maxY - 10))
+        await eventually("not removed") { !state.attachments.contains { $0.id == image.id } }
+        state.clear()
+
+        // A command accepted from the menu is a blue token, removed by one Backspace.
+        view.window.makeFirstResponder(textView)
+        view.type("/bt", into: textView)
+        view.press(.tab)
+        XCTAssertEqual(textView.string, "/btw ")
+        XCTAssertEqual(ComposerCommandToken.names(in: state.textStorage), ["btw"])
+        let color = state.textStorage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+        XCTAssertEqual(color, ComposerCommandToken.color)
+        view.type("why", into: textView)
+        XCTAssertEqual(ComposerCommandToken.names(in: state.textStorage), ["btw"], "text after it stays plain")
+        XCTAssertEqual(state.textStorage.attribute(.foregroundColor, at: 6, effectiveRange: nil) as? NSColor, NSColor.labelColor)
+        await view.snapshot("33-command-token-blue.png")
+        view.press(.backspace, times: 4)
+        XCTAssertEqual(textView.string, "/btw")
+        view.press(.backspace)
+        XCTAssertEqual(textView.string, "", "the token goes as a whole")
+        // Typed, not accepted: plain.
+        view.type("/foo bar", into: textView)
+        view.press(.escape)
+        XCTAssertEqual(ComposerCommandToken.names(in: state.textStorage), [])
+        view.press(.backspace, times: 5)
+        XCTAssertEqual(textView.string, "/fo", "plain text goes a character at a time")
+        state.setPlainText("")
+
+        // The highlighted menu row is filled with the same blue.
+        view.type("/", into: textView)
+        await eventually("custom commands not listed") { state.menu?.items.contains { $0.title == "/review" } == true }
+        view.press(.down, times: 2)
+        await view.snapshot("34-menu-selected-accent.png")
+        view.press(.escape)
     }
 
     // MARK: Part 2. The New Session page

@@ -144,10 +144,13 @@ struct NewSessionPage: View {
         let state = composerState
         return VStack(alignment: .leading, spacing: 10) {
             if !state.attachments.isEmpty {
-                ComposerAttachmentStrip(attachments: state.attachments) {
+                ComposerAttachmentStrip(attachments: state.attachments, onRemove: {
                     state.removeAttachment($0)
                     state.requestFocus()
-                }
+                }, onEdit: {
+                    state.updatePastedText($0, to: $1)
+                    state.requestFocus()
+                })
             }
             ComposerTextView(state: state, placeholder: String(localized: "Describe a task or ask a question"), font: state.font,
                              focusRequest: state.focusRequest)

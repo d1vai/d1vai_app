@@ -357,6 +357,7 @@ final class ComposerSessionState {
     fileprivate func textChanged(isComposing: Bool) {
         let empty = textStorage.length == 0
         if empty != isEmpty { isEmpty = empty }
+        ComposerCommandToken.validate(textStorage)
         if !replacingText, !isComposing { history.reset() }
         updateTrigger(isComposing: isComposing)
         draftHost?.composerDraftChanged(self)
@@ -623,7 +624,7 @@ final class ComposerSessionState {
         switch item.action {
         case .builtin(let builtin):
             if builtin.takesArguments {
-                replaceTrigger(trigger, with: "/\(builtin.name) ")
+                replaceTrigger(trigger, withCommand: builtin.name)
                 closeMenu()
             } else {
                 replaceTrigger(trigger, with: "")
@@ -637,7 +638,7 @@ final class ComposerSessionState {
                 closeMenu()
                 runCustom(command, arguments: "", attachments: [], mentions: [])
             } else {
-                replaceTrigger(trigger, with: "/\(command.name) ")
+                replaceTrigger(trigger, withCommand: command.name)
                 closeMenu()
             }
         case let .session(id, title):
@@ -669,6 +670,12 @@ final class ComposerSessionState {
             }
         }
         requestFocus()
+    }
+
+    /// Replaces the `/query` with the accepted command's tinted token.
+    private func replaceTrigger(_ trigger: ComposerTrigger?, withCommand name: String) {
+        guard let trigger else { return }
+        replace(trigger.range, with: ComposerCommandToken.token(name, attributes: typingAttributes(font: font)))
     }
 
     private func replaceTrigger(_ trigger: ComposerTrigger?, with text: String) {
@@ -733,6 +740,7 @@ final class ComposerSessionState {
             var attachment = ComposerAttachment(name: name, kind: kind.kind, mime: kind.mime, url: url, state: .preparing)
             if kind.kind == .file {
                 attachment.state = .ready
+                attachment.bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.uint64Value
                 attachments.append(attachment)
                 continue
             }
@@ -779,7 +787,19 @@ final class ComposerSessionState {
             let url = try ComposerOutbox.newFile(extension: "txt")
             try text.write(to: url, atomically: true, encoding: .utf8)
             attachments.append(ComposerAttachment(name: String(localized: "Pasted Text.txt"), kind: .file, mime: "text/plain", url: url,
-                                                  bytes: UInt64(text.utf8.count), state: .ready))
+                                                  bytes: UInt64(text.utf8.count), state: .ready, pastedText: text))
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Replaces the text of a pasted-text card (edited in its sheet); the file sent changes with it.
+    func updatePastedText(_ id: UUID, to text: String) {
+        guard let index = attachments.firstIndex(where: { $0.id == id }), attachments[index].pastedText != nil else { return }
+        do {
+            try text.write(to: attachments[index].url, atomically: true, encoding: .utf8)
+            attachments[index].pastedText = text
+            attachments[index].bytes = UInt64(text.utf8.count)
         } catch {
             self.error = error.localizedDescription
         }
