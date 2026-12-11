@@ -110,13 +110,24 @@ public enum DemoData {
             state.counter += 1
             let prompt = request.body?["prompt"]?.stringValue ?? ""
             let now = ISO8601DateFormatter().string(from: Date())
+            let name = request.body?["project_name"]?.stringValue
             let project = Project(
                 id: "demo-new-\(state.counter)",
-                name: prompt.split(separator: " ").prefix(3).joined(separator: " ").capitalized,
-                summary: prompt, createdAt: now, updatedAt: now, emoji: "✨", status: "creating"
+                name: name ?? prompt.split(separator: " ").prefix(3).joined(separator: " ").capitalized,
+                summary: prompt, createdAt: now, updatedAt: now, emoji: "✨", status: name == nil ? "creating" : "active"
             )
             state.projects.insert(project, at: 0)
-            return ["project": json(project), "session": nil]
+            guard request.body?["project_kind"]?.stringValue == "dev_environment" else { return ["project": json(project), "session": nil] }
+            // A project environment comes back with its provisioned variables (demo values).
+            var variables: [JSONValue] = [["key": "D1V_PROJECT_ID", "value": .string(project.id), "integration": "other"]]
+            if request.body?["enable_newapi"]?.boolValue != false {
+                variables += [["key": "D1V_PAI_API_KEY", "value": "sk-demo-pai", "integration": "newapi"],
+                              ["key": "D1V_PAI_BASE_URL", "value": "https://pai.d1v.ai/v1", "integration": "newapi"]]
+            }
+            if request.body?["enable_database"]?.boolValue != false {
+                variables.append(["key": "DATABASE_URL", "value": "postgres://demo", "integration": "database"])
+            }
+            return ["project": json(project), "session": nil, "environment_variables": .array(variables)]
         }
         server.register(.delete, "/api/projects/{id}") { request in
             state.lock.lock(); defer { state.lock.unlock() }

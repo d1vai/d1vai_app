@@ -161,6 +161,144 @@ final class LocalDaemonIntegrationTests: XCTestCase {
     }
 }
 
+/// The session options (`models.list`, `env.status`, `env.merge`, create with options, a
+/// mid-session `sessions.update`, archive of a worktree session) against a real `d1vd`.
+/// Skipped like `LocalDaemonIntegrationTests` unless `D1VD_BIN` is set.
+final class LocalDaemonSessionOptionsTests: XCTestCase {
+    private var processes: [Process] = []
+    private var root: URL!
+
+    override func tearDown() {
+        processes.forEach { $0.terminate() }
+        processes.forEach { $0.waitUntilExit() }
+        if let root { try? FileManager.default.removeItem(at: root) }
+    }
+
+    @discardableResult
+    private func run(_ path: String, _ arguments: [String], in directory: URL? = nil, environment: [String: String] = [:],
+                     wait: Bool = true) throws -> Process {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        process.currentDirectoryURL = directory
+        process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        if wait { process.waitUntilExit() } else { processes.append(process) }
+        return process
+    }
+
+    func testSessionOptionsAgainstARealDaemon() async throws {
+        guard let daemon = ProcessInfo.processInfo.environment["D1VD_BIN"], FileManager.default.isExecutableFile(atPath: daemon) else {
+            throw XCTSkip("Set D1VD_BIN to a built d1vd to run this test.")
+        }
+        root = URL(fileURLWithPath: "/tmp/d1v-it-\(UUID().uuidString.prefix(8))")
+        let project = root.appendingPathComponent("project")
+        let plain = root.appendingPathComponent("plain")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: plain, withIntermediateDirectories: true)
+
+        // A profile whose model takes an effort; nothing answers on its port, no turn runs here.
+        let providers: [String: Any] = [
+            "default": "fake",
+            "profiles": [["id": "fake", "name": "Fake", "base_url": "http://127.0.0.1:9/v1", "api_key": "k", "models": ["o4-mini", "plain-model"]]],
+        ]
+        try JSONSerialization.data(withJSONObject: providers).write(to: root.appendingPathComponent("providers.json"))
+        try run(daemon, [], environment: ["D1V_LOCAL_HOME": root.path, "D1V_LOCAL_MODEL": "o4-mini"], wait: false)
+        let socket = root.appendingPathComponent("run/d1vd.sock").path
+        for _ in 0..<100 where !UnixSocketTransport.isListening(path: socket) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let client = LocalClient(connector: { try await UnixSocketTransport.connect(path: socket) }, clientVersion: "test")
+        await client.start()
+        for _ in 0..<100 where await !client.state.isConnected {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let connected = await client.state.isConnected
+        XCTAssertTrue(connected)
+
+        // models.list: the profile and the folder's PAI key, which a folder without .env lacks.
+        let catalog = try await client.listModels(cwd: project.path)
+        let fake = try XCTUnwrap(catalog.provider("fake"))
+        XCTAssertTrue(fake.available)
+        XCTAssertEqual(fake.kind, .profile)
+        XCTAssertEqual(fake.model("o4-mini")?.supportsEffort, true)
+        XCTAssertEqual(fake.model("plain-model")?.supportsEffort, false)
+        if let pai = catalog.providers.first(where: \.isPAI) {
+            XCTAssertEqual(pai.kind, .pai)
+            XCTAssertFalse(pai.available)
+            XCTAssertFalse((pai.reason ?? "").isEmpty)
+        }
+        XCTAssertNotNil(catalog.default)
+
+        // env.status and env.merge, key names only.
+        let none = try await client.envStatus(cwd: project.path)
+        XCTAssertFalse(none.envFile)
+        let first = try await client.mergeEnv(LocalEnvMergeParams(cwd: project.path, variables: [
+            LocalEnvMergeVariable(key: "D1V_PROJECT_ID", value: "p-it"),
+            LocalEnvMergeVariable(key: "D1V_PAI_API_KEY", value: "test-key-1"),
+        ], mode: .fill))
+        XCTAssertEqual(Set(first.added), ["D1V_PROJECT_ID", "D1V_PAI_API_KEY"])
+        let bound = try await client.envStatus(cwd: project.path)
+        XCTAssertTrue(bound.envFile && bound.hasPaiKey)
+        XCTAssertEqual(bound.projectId, "p-it")
+        XCTAssertTrue(Set(bound.keys).isSuperset(of: ["D1V_PROJECT_ID", "D1V_PAI_API_KEY"]))
+        let fill = try await client.mergeEnv(LocalEnvMergeParams(cwd: project.path, variables: [
+            LocalEnvMergeVariable(key: "D1V_PAI_API_KEY", value: "test-key-2"),
+        ], mode: .fill))
+        XCTAssertEqual(fill.kept, ["D1V_PAI_API_KEY"], "fill leaves a value that is set")
+        let replace = try await client.mergeEnv(LocalEnvMergeParams(cwd: project.path, variables: [
+            LocalEnvMergeVariable(key: "D1V_PAI_API_KEY", value: "test-key-2"),
+            LocalEnvMergeVariable(key: "D1V_PROJECT_ID", value: "p-it"),
+        ], mode: .replace))
+        XCTAssertEqual(replace.replaced, ["D1V_PAI_API_KEY"])
+        XCTAssertEqual(replace.kept, ["D1V_PROJECT_ID"], "an equal value is kept")
+
+        // A worktree outside a repository is refused.
+        do {
+            _ = try await client.createSession(LocalSessionsCreateParams(cwd: plain.path, worktree: true))
+            XCTFail("a worktree outside a git repository should be refused")
+        } catch LocalClientError.rpc(let error) {
+            XCTAssertFalse(error.message.isEmpty)
+        }
+
+        // Create with options in a repository with one commit.
+        let git = "/usr/bin/git"
+        try run(git, ["init", "-q"], in: project)
+        try "hello\n".write(to: project.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
+        try run(git, ["add", "README.md"], in: project)
+        try run(git, ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init"], in: project)
+        let session = try await client.createSession(LocalSessionsCreateParams(
+            cwd: project.path, preset: .acceptEdits, provider: "fake", model: "o4-mini", effort: .high, worktree: true))
+        XCTAssertTrue(session.worktree)
+        XCTAssertEqual(session.effort, .high)
+        XCTAssertEqual(session.provider, "fake")
+        XCTAssertEqual(session.preset, .acceptEdits)
+        XCTAssertNotNil(session.branch)
+        XCTAssertNotEqual(session.cwd, project.path, "the session works in its own worktree")
+        XCTAssertNotNil(session.projectRoot)
+
+        // A mid-session change, then back to the folder's PAI key with an empty provider.
+        try await client.updateSession(LocalSessionsUpdateParams(sessionId: session.id, preset: .fullAccess, effort: .low))
+        var updated = try await client.getSession(session.id).session
+        XCTAssertEqual(updated.preset, .fullAccess)
+        XCTAssertEqual(updated.effort, .low)
+        try await client.updateSession(LocalSessionsUpdateParams(sessionId: session.id, provider: "", model: "kimi-k2.6"))
+        updated = try await client.getSession(session.id).session
+        XCTAssertNil(updated.provider)
+        XCTAssertEqual(updated.model, "kimi-k2.6")
+
+        // Archive with uncommitted changes in the worktree keeps it.
+        try "draft\n".write(to: URL(fileURLWithPath: session.cwd).appendingPathComponent("NOTES.md"), atomically: true, encoding: .utf8)
+        let archived = try await client.archiveSession(session.id)
+        XCTAssertTrue(archived.worktreeKept)
+        XCTAssertNotNil(archived.path)
+        XCTAssertFalse((archived.reason ?? "").isEmpty)
+        await client.stop()
+    }
+}
+
 /// Notifications seen so far, with a wait for the first one that matches.
 private actor Recorder {
     private var notes: [LocalNotification] = []

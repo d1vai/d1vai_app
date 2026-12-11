@@ -88,7 +88,7 @@ public final class LocalTranscriptState {
 @Observable
 public final class LocalAgentStore {
     public private(set) var connection: LocalConnectionState = .idle
-    public private(set) var directory = LocalSessionDirectory() {
+    public internal(set) var directory = LocalSessionDirectory() {
         didSet { sessionsDirty = true }
     }
     /// One state per session seen; the dictionary only changes when a session is added.
@@ -114,7 +114,7 @@ public final class LocalAgentStore {
     /// Last failed action, shown as a banner until dismissed.
     public var lastError: String?
 
-    @ObservationIgnored private let client: LocalClient
+    @ObservationIgnored let client: LocalClient
     @ObservationIgnored private let launchPolicy: LaunchPolicy?
     @ObservationIgnored private var consumer: Task<Void, Never>?
     @ObservationIgnored private var started = false
@@ -185,7 +185,7 @@ public final class LocalAgentStore {
     }
 
     /// Recomputes the stored derived values after the directory or the board changed.
-    private func refreshDerived() {
+    func refreshDerived() {
         if sessionsDirty {
             sessionsDirty = false
             let sorted = directory.sorted
@@ -372,7 +372,7 @@ public final class LocalAgentStore {
         }
     }
 
-    private func report(_ error: Error) {
+    func report(_ error: Error) {
         if case LocalClientError.notConnected = error { return }
         if case LocalClientError.disconnected = error { return }
         lastError = LocalAgentStore.message(for: error)
@@ -448,7 +448,7 @@ public final class LocalAgentStore {
 
     /// Applies `change` locally, then sends `params`. On failure the change is undone, unless
     /// the daemon has sent a newer copy meanwhile.
-    private func update(_ sessionId: LocalSessionID, _ params: LocalSessionsUpdateParams, change: (inout LocalSessionInfo) -> Void) {
+    func update(_ sessionId: LocalSessionID, _ params: LocalSessionsUpdateParams, change: (inout LocalSessionInfo) -> Void) {
         guard let before = directory.patch(sessionId, change) else { return }
         refreshDerived()
         let optimistic = directory[sessionId]
