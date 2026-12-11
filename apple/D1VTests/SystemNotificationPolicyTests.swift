@@ -90,6 +90,13 @@ final class SystemNotificationPolicyTests: XCTestCase {
                        .respond(sessionId: "s", approvalId: "ap", decision: .allowOnce))
         XCTAssertEqual(SystemNotificationPolicy.response(actionIdentifier: SystemNotificationAction.reject, payload: approval),
                        .respond(sessionId: "s", approvalId: "ap", decision: .reject))
+        XCTAssertEqual(SystemNotificationPolicy.response(actionIdentifier: SystemNotificationAction.rejectWithNote, payload: approval,
+                                                         userText: "  Use the existing button  "),
+                       .respond(sessionId: "s", approvalId: "ap", decision: .reject, feedback: "Use the existing button"))
+        XCTAssertEqual(SystemNotificationPolicy.response(actionIdentifier: SystemNotificationAction.rejectWithNote, payload: approval, userText: " \n"),
+                       .respond(sessionId: "s", approvalId: "ap", decision: .reject), "an empty note is a plain rejection")
+        XCTAssertEqual(SystemNotificationPolicy.response(actionIdentifier: SystemNotificationAction.allowOnce, payload: approval, userText: "ignored"),
+                       .respond(sessionId: "s", approvalId: "ap", decision: .allowOnce), "only a rejection carries a note")
         XCTAssertEqual(SystemNotificationPolicy.response(actionIdentifier: SystemNotificationAction.open, payload: approval), .openSession("s"))
         XCTAssertEqual(SystemNotificationPolicy.response(actionIdentifier: SystemNotificationAction.dismiss, payload: approval), SystemNotificationResponse.none)
         let task = SystemNotificationPayload(kind: .taskFailed, sessionId: "s", taskId: "t")
@@ -103,7 +110,7 @@ final class SystemNotificationPolicyTests: XCTestCase {
         XCTAssertEqual(SystemNotificationAction.dismiss, UNNotificationDismissActionIdentifier)
         let categories = SystemNotificationController.categories
         XCTAssertEqual(categories.first { $0.identifier == SystemNotificationKind.approval.rawValue }?.actions.map(\.identifier),
-                       [SystemNotificationAction.allowOnce, SystemNotificationAction.reject])
+                       [SystemNotificationAction.allowOnce, SystemNotificationAction.reject, SystemNotificationAction.rejectWithNote])
         XCTAssertEqual(categories.first { $0.identifier == SystemNotificationKind.taskFailed.rawValue }?.actions.count, 0)
         XCTAssertEqual(Set(SystemNotificationKind.allCases.map(\.rawValue)).count, 4)
     }
