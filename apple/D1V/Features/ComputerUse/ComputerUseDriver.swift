@@ -306,26 +306,29 @@ actor ComputerUseDriver {
         case .press:
             guard let chord = action.keys else { throw ComputerUseError.invalid("press needs `keys`.") }
             try refuseSecureFocus(pid: target.pid)
-            // Select All goes to the first responder, which an app in the background does not
-            // route to; select the focused text through Accessibility instead.
-            if chord.character == "a", chord.flags.intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl]) == .maskCommand,
-               let focused: AXUIElement = attribute(appElement(target.pid), kAXFocusedUIElementAttribute),
-               let text: String = attribute(focused, kAXValueAttribute) {
-                var range = CFRange(location: 0, length: (text as NSString).length)
-                if let value = AXValueCreate(.cfRange, &range),
-                   AXUIElementSetAttributeValue(focused, kAXSelectedTextRangeAttribute as CFString, value) == .success {
-                    return ("Selected all the text of the focused \(describe(focused).roleName).", nil)
+            // An app in the background does not route keys to its first responder. Editing
+            // commands go through Accessibility on the focused element, shortcuts with a menu item
+            // press that item; only what has neither is sent as a key event, flagged as unsure.
+            if let edited = try edit(chord, pid: target.pid, appName: target.name) { return edited }
+            if chord.flags.contains(.maskCommand), let item = menuItem(for: chord, pid: target.pid) {
+                let focused: AXUIElement? = attribute(appElement(target.pid), kAXFocusedUIElementAttribute)
+                let before: String? = focused.flatMap { attribute($0, kAXValueAttribute) }
+                if perform(kAXPressAction, on: item.element) {
+                    var note = ""
+                    if chord.character == "z", let focused, before != nil, (attribute(focused, kAXValueAttribute) as String?) == before {
+                        note = " The text did not change, so it may not have applied; check with computer_snapshot."
+                    }
+                    return ("Chose \(item.path) (\(chord.display)).\(note)", item.path)
                 }
             }
-            // An app in the background does not route shortcuts to its menus; press the menu
-            // item that has the shortcut instead, when there is one.
-            if chord.flags.contains(.maskCommand), let item = menuItem(for: chord, pid: target.pid) {
-                if perform(kAXPressAction, on: item.element) { return ("Pressed \(chord.display) (\(item.path)).", item.path) }
-            }
             postKey(chord.keyCode, flags: chord.flags, pid: target.pid)
-            return ("Pressed \(chord.display).", nil)
+            return ("Sent \(chord.display) as a key event. The app is in the background, so a key that is not a menu "
+                    + "shortcut or a text edit may not apply; check with computer_snapshot, and prefer click on a `ref`, "
+                    + "set_value or menu.", nil)
         case .type:
             return try await type(action.text ?? "", ref: action.ref, pid: target.pid)
+        case .copy:
+            return try copy(cut: false, pid: target.pid, appName: target.name)
         case .setValue:
             let element = try element(action.ref ?? "", pid: target.pid)
             let node = describe(element)
@@ -367,7 +370,7 @@ actor ComputerUseDriver {
             }
             let windowID = try? await windowInfo(AppTarget(pid: pid, name: appName, bundleId: nil), window: selector).windowID
             postClick(action.kind, at: CGPoint(x: frame.midX, y: frame.midY), pid: pid, windowID: windowID)
-            return ("Clicked \(label) at its center.", node.name)
+            return ("Sent a click at the center of \(label) as a mouse event (it has no Accessibility action). The app is in the background, so it may not have applied; check with computer_snapshot.", node.name)
         }
         guard let point = action.point else { throw ComputerUseError.invalid("click needs `ref` or `x`,`y`.") }
         let info = try await windowInfo(AppTarget(pid: pid, name: appName, bundleId: nil), window: selector)
@@ -389,7 +392,8 @@ actor ComputerUseDriver {
             if done { return ("Pressed \(label) at \(Int(point.x)),\(Int(point.y)).", node.name) }
         }
         postClick(action.kind, at: screen, pid: pid, windowID: info.windowID)
-        return ("Clicked at \(Int(point.x)),\(Int(point.y)).", nil)
+        return ("Sent a click at \(Int(point.x)),\(Int(point.y)) as a mouse event (nothing with an Accessibility action is "
+                + "there). The app is in the background, so it may not have applied; check with computer_snapshot.", nil)
     }
 
     /// The element of the app at a screen point, or its nearest ancestor a person would click.
@@ -447,8 +451,120 @@ actor ComputerUseDriver {
             // Some apps ignore it: type the characters, now that the element has focus.
         }
         try refuseSecureFocus(pid: pid)
+        if ref == nil, let focused = focusedText(pid: pid), insert(text, into: focused) {
+            let node = describe(focused)
+            return ("Typed “\(ComputerAction.preview(text, limit: 60))” into the focused \(node.roleName)\(node.name.map { " “\($0)”" } ?? "").", node.name)
+        }
         postText(text, pid: pid)
-        return ("Typed “\(ComputerAction.preview(text, limit: 60))”.", nil)
+        return ("Typed “\(ComputerAction.preview(text, limit: 60))” as key events; check with computer_snapshot that it arrived.", nil)
+    }
+
+    // MARK: Editing without the keyboard or the clipboard
+
+    /// The focused element when it holds editable text (it has a selection range).
+    private func focusedText(pid: pid_t) -> AXUIElement? {
+        guard let focused: AXUIElement = attribute(appElement(pid), kAXFocusedUIElementAttribute),
+              selection(of: focused) != nil else { return nil }
+        return focused
+    }
+
+    private func selection(of element: AXUIElement) -> CFRange? {
+        guard let value: AXValue = attribute(element, kAXSelectedTextRangeAttribute) else { return nil }
+        var range = CFRange()
+        return AXValueGetValue(value, .cfRange, &range) ? range : nil
+    }
+
+    private func select(_ range: CFRange, in element: AXUIElement) -> Bool {
+        var range = range
+        guard let value = AXValueCreate(.cfRange, &range) else { return false }
+        return AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value) == .success
+    }
+
+    /// Replaces the selection (or inserts at the caret); true when the value changed.
+    private func insert(_ text: String, into element: AXUIElement) -> Bool {
+        let before: String? = attribute(element, kAXValueAttribute)
+        guard AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success else { return false }
+        let after: String? = attribute(element, kAXValueAttribute)
+        return before == nil ? true : after != before
+    }
+
+    /// Copy (or cut) the selected text for the model; the user's clipboard is never touched.
+    private func copy(cut: Bool, pid: pid_t, appName: String) throws -> (output: String, targetName: String?) {
+        try refuseSecureFocus(pid: pid)
+        guard let focused = focusedText(pid: pid) else {
+            throw ComputerUseError.failed("No text field or text area has focus; click one first (or read values with computer_snapshot).")
+        }
+        let text: String = attribute(focused, kAXSelectedTextAttribute) ?? ""
+        guard !text.isEmpty else { throw ComputerUseError.failed("Nothing is selected in the focused \(describe(focused).roleName).") }
+        if cut, !insert("", into: focused) {
+            throw ComputerUseError.failed("The app did not let the selection be removed.")
+        }
+        let verb = cut ? "Cut" : "Copied"
+        return ("\(verb) \((text as NSString).length) characters (the user's clipboard was not used; insert them with type):\n"
+                + ComputerUseRules.wrap(app: appName, text: text), nil)
+    }
+
+    /// Editing keys done through Accessibility on the focused text: nil when the chord is not
+    /// one of them or nothing editable has focus.
+    private func edit(_ chord: KeyChord, pid: pid_t, appName: String) throws -> (output: String, targetName: String?)? {
+        let modifiers = chord.flags.intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl])
+        if modifiers == .maskCommand, chord.character == "v" {
+            throw ComputerUseError.invalid("D1V does not use the user's clipboard. Insert the text with type (at the caret) or set_value.")
+        }
+        guard let focused = focusedText(pid: pid), let range = selection(of: focused) else { return nil }
+        let role = describe(focused).roleName
+        let length = ((attribute(focused, kAXValueAttribute) as String?).map { ($0 as NSString).length }) ?? 0
+        let plain = modifiers.isEmpty
+        let command = modifiers == .maskCommand
+        switch chord.character {
+        case "a"? where command:
+            guard select(CFRange(location: 0, length: length), in: focused) else { return nil }
+            return ("Selected all the text of the focused \(role).", nil)
+        case "c"? where command:
+            return try copy(cut: false, pid: pid, appName: appName)
+        case "x"? where command:
+            return try copy(cut: true, pid: pid, appName: appName)
+        case nil:
+            break
+        default:
+            return nil
+        }
+        switch chord.keyCode {
+        case 51 where plain, 117 where plain:
+            // Delete the selection, or the character before (⌫) or after (⌦) the caret.
+            var target = range
+            if range.length == 0 {
+                let back = chord.keyCode == 51
+                guard back ? range.location > 0 : range.location < length else { return ("Nothing to delete there.", nil) }
+                target = CFRange(location: back ? range.location - 1 : range.location, length: 1)
+                guard select(target, in: focused) else { return nil }
+            }
+            guard insert("", into: focused) else { return nil }
+            return ("Deleted \(target.length) character(s) in the focused \(role).", nil)
+        case 123 where plain, 124 where plain:
+            // ← / →: collapse the selection, or move the caret by one.
+            let left = chord.keyCode == 123
+            let location = range.length > 0
+                ? (left ? range.location : range.location + range.length)
+                : max(0, min(length, range.location + (left ? -1 : 1)))
+            guard select(CFRange(location: location, length: 0), in: focused) else { return nil }
+            return ("Moved the caret to \(location).", nil)
+        case 126 where command, 125 where command:
+            let location = chord.keyCode == 126 ? 0 : length
+            guard select(CFRange(location: location, length: 0), in: focused) else { return nil }
+            return ("Moved the caret to the \(location == 0 ? "start" : "end") of the text.", nil)
+        case 36 where plain:
+            // Return: a new line in a text area; the field's own action elsewhere.
+            if describe(focused).role == "AXTextArea" {
+                guard insert("\n", into: focused) else { return nil }
+                return ("Inserted a new line.", nil)
+            }
+            guard perform("AXConfirm", on: focused) else { return nil }
+            return ("Confirmed the focused \(role).", nil)
+        default:
+            return nil
+        }
+
     }
 
     private func chooseMenu(_ path: [String], pid: pid_t) throws -> String {

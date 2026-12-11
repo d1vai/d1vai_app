@@ -125,7 +125,12 @@ public enum ComputerUseRules {
             - click / double_click / right_click: `ref` from computer_snapshot (preferred), or `x`,`y` in screenshot pixels.
             - type: `text`, into `ref` (inserted at its caret) or into the focused element. Never into password fields.
             - set_value: replace the value of `ref` (text fields, sliders, checkboxes with "1"/"0").
-            - press: `keys`, a key or chord: "return", "escape", "tab", "cmd+s", "cmd+shift+n", "down".
+            - copy: returns the selected text of the focused field (the user's clipboard is never used).
+            - press: `keys`, a key or chord, e.g. "return", "delete", "cmd+a", "cmd+z", "cmd+s". The app stays in the \
+            background, so prefer click on a `ref`, set_value and menu. Editing keys (select all, copy, cut, delete, \
+            arrows, return) and menu shortcuts are done through Accessibility; other keys are sent as events and may \
+            not apply. There is no paste: use type. Undo (cmd+z) may not apply to text changed this way; fix the text \
+            with set_value instead.
             - scroll: `direction` up/down/left/right, `amount` in lines (default 5), at `ref` or `x`,`y` or the window's center.
             - menu: `menu`, a path in the app's menu bar, e.g. ["File", "New Note"].
             - launch: start the app (in the background) if it is not running.
@@ -215,7 +220,7 @@ public enum ComputerAppPolicy: Equatable, Sendable {
 /// One step of `computer_act`.
 public struct ComputerAction: Equatable, Sendable {
     public enum Kind: String, CaseIterable, Sendable {
-        case click, doubleClick = "double_click", rightClick = "right_click", type, setValue = "set_value", press, scroll, menu, launch, wait
+        case click, doubleClick = "double_click", rightClick = "right_click", type, setValue = "set_value", copy, press, scroll, menu, launch, wait
     }
 
     public enum Direction: String, Sendable { case up, down, left, right }
@@ -280,13 +285,13 @@ public struct ComputerAction: Equatable, Sendable {
             self.direction = direction
         case .menu:
             guard !menu.isEmpty else { throw ComputerUseError.invalid("menu needs `menu`, a path like [\"File\", \"Save\"].") }
-        case .launch, .wait:
+        case .launch, .wait, .copy:
             break
         }
     }
 
-    /// Whether the action changes the app (everything but waiting).
-    public var acts: Bool { kind != .wait }
+    /// Whether the action changes the app (not waiting or copying).
+    public var acts: Bool { kind != .wait && kind != .copy }
 
     /// What the user sees while it runs: "Clicking “Save”", "Typing “hello”".
     public func label(target: String?) -> String {
@@ -301,6 +306,7 @@ public struct ComputerAction: Equatable, Sendable {
         case .press: return String(localized: "Pressing \(keys?.display ?? "")")
         case .scroll: return String(localized: "Scrolling")
         case .menu: return String(localized: "Choosing \(menu.joined(separator: " › "))")
+        case .copy: return String(localized: "Copying the selection")
         case .launch: return String(localized: "Opening the app")
         case .wait: return String(localized: "Waiting")
         }
