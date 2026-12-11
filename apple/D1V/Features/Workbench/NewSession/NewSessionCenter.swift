@@ -23,11 +23,17 @@ final class NewSessionCenter {
     private(set) var supportsOptions: Bool?
     /// Whether the daemon answers `env.status` / `env.merge`. Nil until known.
     private(set) var supportsEnv: Bool?
-    /// Model catalogues by folder ("" when asked without one).
-    private(set) var catalogs: [String: LocalModelsListResult] = [:]
+    /// Model catalogues by store and folder ("" when asked without one). By store too, because
+    /// a second store (tests, in the app as their host) talks to another daemon.
+    private(set) var catalogs: [CatalogKey: LocalModelsListResult] = [:]
 
-    @ObservationIgnored private var loading: Set<String> = []
-    @ObservationIgnored private var daemonVersion: String?
+    struct CatalogKey: Hashable {
+        let store: ObjectIdentifier
+        let cwd: String
+    }
+
+    @ObservationIgnored private var loading: Set<CatalogKey> = []
+    @ObservationIgnored private var daemonVersions: [ObjectIdentifier: String] = [:]
 
     private init() {}
 
@@ -55,13 +61,14 @@ final class NewSessionCenter {
 
     // MARK: Daemon capabilities
 
-    /// Forgets what the daemon supports when another daemon version is connected.
-    func noteConnection(_ state: LocalConnectionState) {
-        guard case .connected(let version) = state, version != daemonVersion else { return }
-        daemonVersion = version
+    /// Forgets what the daemon supports when another daemon version is connected to `store`.
+    func noteConnection(_ store: LocalAgentStore) {
+        let id = ObjectIdentifier(store)
+        guard case .connected(let version) = store.connection, version != daemonVersions[id] else { return }
+        daemonVersions[id] = version
         supportsOptions = nil
         supportsEnv = nil
-        catalogs = [:]
+        catalogs = catalogs.filter { $0.key.store != id }
     }
 
     func noteOptions(supported: Bool) {
@@ -79,16 +86,16 @@ final class NewSessionCenter {
         catalogs = [:]
     }
 
-    func catalog(for cwd: String?) -> LocalModelsListResult? {
-        catalogs[cwd ?? ""]
+    func catalog(for cwd: String?, store: LocalAgentStore) -> LocalModelsListResult? {
+        catalogs[CatalogKey(store: ObjectIdentifier(store), cwd: cwd ?? "")]
     }
 
     /// Reads the model catalogue of a folder (once, unless `force`). Returns it, or nil when the
     /// daemon does not list models or the call failed.
     @discardableResult
     func loadCatalog(cwd: String?, store: LocalAgentStore, force: Bool = false) async -> LocalModelsListResult? {
-        noteConnection(store.connection)
-        let key = cwd ?? ""
+        noteConnection(store)
+        let key = CatalogKey(store: ObjectIdentifier(store), cwd: cwd ?? "")
         if !force, let cached = catalogs[key] { return cached }
         guard supportsOptions != false, store.connection.isConnected, !loading.contains(key) else { return catalogs[key] }
         loading.insert(key)

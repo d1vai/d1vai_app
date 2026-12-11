@@ -488,7 +488,7 @@ final class ComposerViewDrivingTests: XCTestCase {
         let textView = try await open("ses_docs")
         let state = state("ses_docs")
         let cwd = try XCTUnwrap(store.session("ses_docs")?.cwd)
-        await eventually("no model catalogue") { NewSessionCenter.shared.catalog(for: cwd) != nil }
+        await eventually("no model catalogue") { NewSessionCenter.shared.catalog(for: cwd, store: self.store) != nil }
 
         runFromMenu("mode", in: textView, state: state)
         XCTAssertEqual(textView.string, "")
