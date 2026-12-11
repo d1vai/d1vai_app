@@ -1,0 +1,211 @@
+#if os(macOS)
+import AppKit
+import SwiftTerm
+import SwiftUI
+
+/// A login shell in a session's folder, shown in the side panel's Terminal tab.
+///
+/// One shell per session, kept alive while the user switches tabs or sessions, so a running
+/// command or a half-typed line survives. Closing the window or quitting the app closes the
+/// shell's terminal, which hangs it up.
+@MainActor
+@Observable
+final class LocalTerminal: LocalProcessTerminalViewDelegate {
+    let cwd: String
+    let view: LocalProcessTerminalView
+    /// Set when the shell has exited; the pane then offers to start a new one.
+    private(set) var exitCode: Int32??
+
+    var hasExited: Bool { exitCode != nil }
+
+    init(cwd: String) {
+        self.cwd = cwd
+        view = LocalProcessTerminalView(frame: CGRect(x: 0, y: 0, width: 320, height: 400))
+        view.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        view.processDelegate = self
+        view.optionAsMetaKey = true
+        start()
+    }
+
+    /// Starts the user's login shell in the session's folder.
+    func start() {
+        exitCode = nil
+        let shell = Self.loginShell
+        view.startProcess(executable: shell,
+                          args: [],
+                          environment: Self.environment(),
+                          execName: "-" + (shell as NSString).lastPathComponent,
+                          currentDirectory: FileManager.default.fileExists(atPath: cwd) ? cwd : NSHomeDirectory())
+    }
+
+    func restart() {
+        view.getTerminal().resetToInitialState()
+        start()
+    }
+
+    /// Ends the shell (the session went away).
+    func close() {
+        if !hasExited { view.terminate() }
+    }
+
+    func applyTheme(dark: Bool) {
+        view.nativeBackgroundColor = dark ? NSColor(red: 0.09, green: 0.09, blue: 0.10, alpha: 1) : .white
+        view.nativeForegroundColor = dark ? NSColor(red: 0.92, green: 0.92, blue: 0.94, alpha: 1) : NSColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1)
+        view.caretColor = NSColor.controlAccentColor
+    }
+
+    // MARK: - LocalProcessTerminalViewDelegate
+
+    nonisolated func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
+    nonisolated func setTerminalTitle(source: LocalProcessTerminalView, title: String) {}
+    nonisolated func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+    nonisolated func processTerminated(source: TerminalView, exitCode: Int32?) {
+        Task { @MainActor in self.exitCode = .some(exitCode) }
+    }
+
+    // MARK: - Shell
+
+    /// The user's shell from the account database, as Terminal.app picks it.
+    static var loginShell: String {
+        if let entry = getpwuid(getuid()), let shell = entry.pointee.pw_shell {
+            let path = String(cString: shell)
+            if FileManager.default.isExecutableFile(atPath: path) { return path }
+        }
+        return "/bin/zsh"
+    }
+
+    /// The app's environment with what a terminal sets: the shell rebuilds PATH and the rest from
+    /// its login files.
+    static func environment() -> [String] {
+        var env = ProcessInfo.processInfo.environment
+        env["TERM"] = "xterm-256color"
+        env["COLORTERM"] = "truecolor"
+        env["TERM_PROGRAM"] = "D1V"
+        if env["LANG"] == nil { env["LANG"] = "en_US.UTF-8" }
+        // Not meant for the user's shell.
+        for key in env.keys where key.hasPrefix("__XPC") || key.hasPrefix("XPC_") || key == "D1V_LOCAL_HOME" {
+            env[key] = nil
+        }
+        return env.map { "\($0.key)=\($0.value)" }
+    }
+}
+
+/// The open terminals, one per session.
+@MainActor
+enum LocalTerminalPool {
+    private static var terminals: [LocalSessionID: LocalTerminal] = [:]
+
+    static func terminal(for sessionId: LocalSessionID, cwd: String) -> LocalTerminal {
+        if let existing = terminals[sessionId], existing.cwd == cwd { return existing }
+        terminals[sessionId]?.close()
+        let terminal = LocalTerminal(cwd: cwd)
+        terminals[sessionId] = terminal
+        return terminal
+    }
+
+    /// Closes the shells of sessions that no longer exist.
+    static func keepOnly(_ sessionIds: Set<LocalSessionID>) {
+        for (id, terminal) in terminals where !sessionIds.contains(id) {
+            terminal.close()
+            terminals[id] = nil
+        }
+    }
+}
+
+/// The Terminal tab: the session's shell, or a prompt to start another once it has exited.
+struct LocalTerminalPane: View {
+    let sessionId: LocalSessionID
+    let cwd: String
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let terminal = LocalTerminalPool.terminal(for: sessionId, cwd: cwd)
+        ZStack {
+            LocalTerminalHost(terminal: terminal, dark: colorScheme == .dark)
+                .padding(.leading, 6)
+                .padding(.vertical, 4)
+            if terminal.hasExited {
+                VStack(spacing: DS.Spacing.s) {
+                    Text("The shell has exited.")
+                        .font(WorkbenchTheme.Fonts.caption)
+                        .foregroundStyle(WorkbenchTheme.secondaryText)
+                    Button("Restart Shell") { terminal.restart() }
+                        .buttonStyle(WorkbenchOutlineButtonStyle())
+                }
+                .padding(DS.Spacing.m)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            HStack(spacing: 2) {
+                Button {
+                    terminal.restart()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .help(Text("Restart Shell"))
+                .accessibilityLabel(Text("Restart Shell"))
+                Button {
+                    ExternalTerminal.open(cwd)
+                } label: {
+                    Image(systemName: "arrow.up.forward.app")
+                }
+                .help(Text("Open in Terminal"))
+                .accessibilityLabel(Text("Open in Terminal"))
+            }
+            .buttonStyle(.ghost)
+            .padding(2)
+            .background(.regularMaterial, in: Capsule())
+            .padding(6)
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .background(Color(nsColor: terminal.view.nativeBackgroundColor))
+    }
+}
+
+/// Puts the session's terminal view in the pane. The view itself outlives the pane.
+private struct LocalTerminalHost: NSViewRepresentable {
+    let terminal: LocalTerminal
+    let dark: Bool
+
+    func makeNSView(context: Context) -> NSView {
+        let container = NSView(frame: CGRect(x: 0, y: 0, width: 320, height: 400))
+        container.autoresizesSubviews = true
+        attach(to: container)
+        return container
+    }
+
+    func updateNSView(_ container: NSView, context: Context) {
+        if terminal.view.superview !== container { attach(to: container) }
+        terminal.applyTheme(dark: dark)
+    }
+
+    /// Takes whatever size the pane offers: the terminal reflows to it.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 320, height: proposal.height ?? 400)
+    }
+
+    private func attach(to container: NSView) {
+        let view = terminal.view
+        view.removeFromSuperview()
+        view.translatesAutoresizingMaskIntoConstraints = true
+        view.autoresizingMask = [.width, .height]
+        view.frame = container.bounds
+        container.addSubview(view)
+        terminal.applyTheme(dark: dark)
+        DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
+    }
+}
+
+/// Opens the folder in Terminal.app.
+enum ExternalTerminal {
+    static func open(_ cwd: String) {
+        let folder = URL(fileURLWithPath: cwd, isDirectory: true)
+        if let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") {
+            NSWorkspace.shared.open([folder], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
+}
+#endif

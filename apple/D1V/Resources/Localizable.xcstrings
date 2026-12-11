@@ -13669,6 +13669,16 @@
         }
       }
     },
+    "Restart Shell" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重启 Shell"
+          }
+        }
+      }
+    },
     "Restore Failed" : {
       "localizations" : {
         "en" : {
@@ -17965,6 +17975,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "终端已退出。"
+          }
+        }
+      }
+    },
+    "The shell has exited." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shell 已退出。"
           }
         }
       }
