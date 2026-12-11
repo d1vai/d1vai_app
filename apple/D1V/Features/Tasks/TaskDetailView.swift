@@ -1,4 +1,5 @@
 #if os(macOS)
+import AppKit
 import SwiftUI
 
 /// Detail of one task: command and folder, the live output tail (read with `tasks.tail` while
@@ -27,10 +28,16 @@ struct TaskDetailView: View {
         .task(id: task.id) { await pollOutput() }
     }
 
-    /// Reads new output every second until the pane goes away or the task changes.
+    /// Reads new output every second until the pane goes away or the task changes. Skips reads
+    /// while no window of the app is visible (hidden, minimized or covered); the next read after
+    /// that picks up everything from the last offset.
     private func pollOutput() async {
         output = TaskOutputBuffer()
         while !Task.isCancelled {
+            if output.nextOffset != nil, !NSApp.occlusionState.contains(.visible) {
+                try? await Task.sleep(for: .seconds(1))
+                continue
+            }
             if let result = await store.tail(task.id, offset: output.nextOffset) {
                 if !result.text.isEmpty || output.nextOffset == nil { output.append(result) }
             }
@@ -175,7 +182,7 @@ struct TaskDetailView: View {
 
     private var timeline: some View {
         let entries = TaskTimeline.entries(for: task, sessions: store.directory.byId,
-                                           notes: store.transcript(for: task.origin.sessionId).notes(for: task.id))
+                                           notes: Self.notes(for: task.id, in: store.transcriptItems(for: task.origin.sessionId)))
         return VStack(alignment: .leading, spacing: 8) {
             Text("Timeline")
                 .font(WorkbenchTheme.Fonts.sectionLabel)
@@ -194,6 +201,14 @@ struct TaskDetailView: View {
                         .foregroundStyle(WorkbenchTheme.text)
                 }
             }
+        }
+    }
+
+    /// `LocalTranscript.notes(for:)` over the rows alone, which live text does not invalidate.
+    private static func notes(for taskId: LocalTaskID, in items: [LocalTranscriptItem]) -> [LocalTranscriptItem] {
+        items.filter { item in
+            if case .taskNote(let id, _) = item.kind { return id == taskId }
+            return false
         }
     }
 

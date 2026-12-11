@@ -223,13 +223,14 @@ public actor LocalClient {
 
     func handle(line: String) async {
         let data = Data(line.utf8)
-        guard let frame = try? LocalFrame.classify(data) else { return }
-        switch frame {
+        // One pass: the header and, for a notification, its params.
+        guard let incoming = try? JSONDecoder().decode(LocalIncomingFrame.self, from: data) else { return }
+        switch incoming.frame {
         case let .response(id, error):
             guard let slot = pending.removeValue(forKey: id) else { return }
             if let error { slot.fulfill(.failure(LocalClientError.rpc(error))) } else { slot.fulfill(.success(data)) }
-        case .notification(let method):
-            if let notification = Self.decodeNotification(method: method, line: data) {
+        case .notification:
+            if let notification = incoming.notification {
                 if case .event(let event) = notification { noteSeen(event) }
                 notificationSink.yield(notification)
             }
@@ -237,6 +238,14 @@ public actor LocalClient {
             // A provider call can take a while (a browser action); keep reading meanwhile.
             Task { await self.answer(id: id, method: method, line: data) }
         }
+    }
+
+    /// Decodes a notification line the way `handle(line:)` does. Nil for other frames, unreadable
+    /// lines and malformed bodies. Used by the performance tests.
+    static func decodeIncoming(_ data: Data) -> LocalNotification? {
+        guard let incoming = try? JSONDecoder().decode(LocalIncomingFrame.self, from: data),
+              case .notification = incoming.frame else { return nil }
+        return incoming.notification
     }
 
     /// Decodes a notification line. Returns nil when a known notification has a malformed body.
@@ -428,6 +437,47 @@ public actor LocalClient {
     public func registerProvider(_ params: LocalProvidersRegisterParams) async throws {
         registeredProviders[params.provider] = params
         _ = try await call(LocalMethod.providersRegister, params, as: LocalEmpty.self)
+    }
+}
+
+/// A line classified like `LocalFrame.classify`, with a notification's params decoded in the
+/// same pass (`decodeNotification` reads the line a second time). `notification` is nil for
+/// requests, responses and notifications with a malformed body.
+struct LocalIncomingFrame: Decodable {
+    let frame: LocalFrame
+    let notification: LocalNotification?
+
+    enum CodingKeys: String, CodingKey { case jsonrpc, id, method, error, params }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        guard try c.decode(String.self, forKey: .jsonrpc) == "2.0" else { throw LocalProtocolError.notJSONRPC }
+        let id = try c.decodeIfPresent(UInt64.self, forKey: .id)
+        let method = try c.decodeIfPresent(String.self, forKey: .method)
+        switch (id, method) {
+        case let (id?, method?):
+            frame = .request(id: id, method: method)
+            notification = nil
+        case let (id?, nil):
+            frame = .response(id: id, error: try c.decodeIfPresent(LocalRPCError.self, forKey: .error))
+            notification = nil
+        case let (nil, method?):
+            frame = .notification(method: method)
+            switch method {
+            case LocalNotificationMethod.event:
+                notification = (try? c.decode(LocalEvent.self, forKey: .params)).map(LocalNotification.event)
+            case LocalNotificationMethod.streamDelta:
+                notification = (try? c.decode(LocalStreamDelta.self, forKey: .params)).map(LocalNotification.streamDelta)
+            case LocalNotificationMethod.sessionChanged:
+                notification = (try? c.decode(LocalSessionInfo.self, forKey: .params)).map(LocalNotification.sessionChanged)
+            case LocalNotificationMethod.taskChanged:
+                notification = (try? c.decode(LocalTaskInfo.self, forKey: .params)).map(LocalNotification.taskChanged)
+            default:
+                notification = .unknown(method: method)
+            }
+        case (nil, nil):
+            throw LocalProtocolError.notJSONRPC
+        }
     }
 }
 

@@ -15,7 +15,8 @@ final class SystemIntegrationCenter {
 
     /// The latest snapshot; the menu bar extra draws from it.
     private(set) var snapshot = SystemSnapshot(isConnected: false)
-    var menuBar: MenuBarModel { MenuBarModel.make(snapshot) }
+    /// Built from `snapshot` when it changes, not on every read by the menu bar views.
+    private(set) var menuBar = MenuBarModel.make(SystemSnapshot(isConnected: false))
 
     @ObservationIgnored private(set) weak var environment: AppEnvironment?
     @ObservationIgnored private var started = false
@@ -26,6 +27,9 @@ final class SystemIntegrationCenter {
     @ObservationIgnored private var quietUntil = ContinuousClock.now
     @ObservationIgnored private var wasConnected = false
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var dockBadge: String?
+    /// Sessions last handed to Spotlight; nil forces the next update.
+    @ObservationIgnored private var spotlightSessions: [LocalSessionInfo]?
     @ObservationIgnored let notifications = SystemNotificationController()
     @ObservationIgnored let spotlight = SpotlightIndexer()
     @ObservationIgnored let titler = SessionTitleProvider()
@@ -87,9 +91,17 @@ final class SystemIntegrationCenter {
 
     private func apply(_ next: SystemSnapshot) {
         let previous = snapshot
-        if next != previous { snapshot = next }
+        if next != previous {
+            snapshot = next
+            let model = MenuBarModel.make(next)
+            if model != menuBar { menuBar = model }
+        }
 
-        NSApp?.dockTile.badgeLabel = DockModel.badgeLabel(next)
+        let badge = DockModel.badgeLabel(next)
+        if badge != dockBadge {
+            dockBadge = badge
+            NSApp?.dockTile.badgeLabel = badge
+        }
 
         if next.isConnected, !wasConnected { quietUntil = .now + .seconds(3) }
         wasConnected = next.isConnected
@@ -102,7 +114,8 @@ final class SystemIntegrationCenter {
             notified = next
         }
 
-        if next.isConnected, SystemIntegrationSettings.bool(SystemIntegrationSettings.spotlight) {
+        if next.isConnected, SystemIntegrationSettings.bool(SystemIntegrationSettings.spotlight), next.sessions != spotlightSessions {
+            spotlightSessions = next.sessions
             spotlight.update(next.sessions)
         }
     }
@@ -123,8 +136,10 @@ final class SystemIntegrationCenter {
         guard isEnabled else { return }
         titler.update(enabled: SystemIntegrationSettings.bool(SystemIntegrationSettings.onDeviceTitles))
         if !SystemIntegrationSettings.bool(SystemIntegrationSettings.spotlight) {
+            spotlightSessions = nil
             spotlight.removeAll()
         } else if snapshot.isConnected {
+            spotlightSessions = snapshot.sessions
             spotlight.update(snapshot.sessions)
         }
     }

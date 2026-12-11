@@ -46,11 +46,15 @@ public struct TaskFilter: Equatable, Sendable {
     public var isActive: Bool { self != TaskFilter() }
 
     public func matches(_ task: LocalTaskInfo) -> Bool {
+        matches(task, query: search.trimmingCharacters(in: .whitespaces))
+    }
+
+    /// `matches(_:)` with the search already trimmed, for filtering many tasks.
+    func matches(_ task: LocalTaskInfo, query: String) -> Bool {
         if let sessionId, task.origin.sessionId != sessionId { return false }
         if let kind, task.kind != kind { return false }
         if !state.matches(task.state) { return false }
         if hasPorts, task.ports.isEmpty { return false }
-        let query = search.trimmingCharacters(in: .whitespaces)
         if !query.isEmpty {
             let haystack = [task.title, task.command ?? "", task.ports.map(String.init).joined(separator: " ")].joined(separator: " ")
             if !haystack.localizedCaseInsensitiveContains(query) { return false }
@@ -105,22 +109,29 @@ public enum TaskBoardModel {
     /// Active tasks first (running, waiting, queued; newest first within a state), then finished
     /// tasks by when they ended, newest first.
     public static func sorted(_ tasks: [LocalTaskInfo]) -> [LocalTaskInfo] {
-        tasks.sorted { a, b in
-            let ra = stateRank(a.state), rb = stateRank(b.state)
-            if ra != rb { return ra < rb }
-            if ra < 3 {
-                let sa = a.startedAt ?? a.createdAt, sb = b.startedAt ?? b.createdAt
-                return sa != sb ? sa > sb : a.id < b.id
-            }
-            let ea = a.endedAt ?? a.createdAt, eb = b.endedAt ?? b.createdAt
-            return ea != eb ? ea > eb : a.id < b.id
+        // Sorts small keys instead of moving whole tasks through the comparator.
+        struct Key {
+            let rank: Int
+            let time: LocalMillis
+            let index: Int
         }
+        let keys = tasks.enumerated().map { index, task -> Key in
+            let rank = stateRank(task.state)
+            let time = rank < 3 ? (task.startedAt ?? task.createdAt) : (task.endedAt ?? task.createdAt)
+            return Key(rank: rank, time: time, index: index)
+        }
+        return keys.sorted { a, b in
+            if a.rank != b.rank { return a.rank < b.rank }
+            if a.time != b.time { return a.time > b.time }
+            return tasks[a.index].id < tasks[b.index].id
+        }.map { tasks[$0.index] }
     }
 
     /// Filters, groups and sorts. Session groups with running work come first, then the most
     /// recently updated sessions; kind groups follow the protocol's kind order.
     public static func groups(tasks: [LocalTaskInfo], sessions: [LocalSessionInfo], filter: TaskFilter, grouping: TaskGrouping) -> [TaskGroup] {
-        let visible = sorted(tasks.filter(filter.matches))
+        let query = filter.search.trimmingCharacters(in: .whitespaces)
+        let visible = sorted(filter == TaskFilter() ? tasks : tasks.filter { filter.matches($0, query: query) })
         let sessionsById = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         func makeGroup(_ key: TaskGroup.Key, _ members: [LocalTaskInfo]) -> TaskGroup {
@@ -135,8 +146,12 @@ public enum TaskBoardModel {
             case .all:
                 title = String(localized: "All Tasks")
             }
-            return TaskGroup(key: key, title: title, color: color,
-                             active: members.filter { !$0.state.isTerminal }, finished: members.filter { $0.state.isTerminal })
+            var active: [LocalTaskInfo] = []
+            var finished: [LocalTaskInfo] = []
+            for task in members {
+                if task.state.isTerminal { finished.append(task) } else { active.append(task) }
+            }
+            return TaskGroup(key: key, title: title, color: color, active: active, finished: finished)
         }
 
         switch grouping {
@@ -194,6 +209,11 @@ public enum TaskBoardModel {
     /// Percent of one core: `0%`, `12%`, `140%`, with one decimal below 10.
     public static func cpu(_ percent: Float) -> String {
         percent < 10 && percent > 0 ? String(format: "%.1f%%", percent) : "\(Int(percent.rounded()))%"
+    }
+
+    /// True when `statusText` changes with the clock: a started task that is neither queued nor finished.
+    public static func statusTicks(_ task: LocalTaskInfo) -> Bool {
+        !task.state.isTerminal && task.state != .queued && task.startedAt != nil
     }
 
     /// The runtime, or for a finished task its outcome with the exit code.
@@ -319,26 +339,59 @@ public struct TaskOutputBuffer: Equatable, Sendable {
     public private(set) var text = ""
     /// Offset to read from next; nil until the first read.
     public private(set) var nextOffset: UInt64?
+    /// `text` split at every newline (so the last element is "" when it ends with one), kept up
+    /// to date as reads arrive instead of splitting the whole buffer for every view update.
+    private var rawLines: [String] = [""]
+    /// `text.count`, kept as reads arrive: counting 256 K characters on every read is O(n).
+    private var characterCount = 0
 
     public init() {}
 
     /// Appends a read. A `next_offset` that went backwards means the log was rewritten
     /// (truncated from the front), so the buffer starts over.
     public mutating func append(_ result: LocalTasksTailResult) {
-        if let nextOffset, result.nextOffset < nextOffset { text = "" }
-        text += result.text
-        if text.count > Self.limit {
-            text = String(text.suffix(Self.limit))
-            if let newline = text.firstIndex(of: "\n") { text = String(text[text.index(after: newline)...]) }
+        if let nextOffset, result.nextOffset < nextOffset {
+            text = ""
+            rawLines = [""]
+            characterCount = 0
         }
+        if let last = text.last, let first = result.text.first, (String(last) + String(first)).count == 1 {
+            // The read continues the last character (a "\r" then "\n", a combining mark):
+            // characters and lines are counted again over the whole text.
+            text += result.text
+            rawLines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            characterCount = text.count
+        } else {
+            let parts = result.text.split(separator: "\n", omittingEmptySubsequences: false)
+            rawLines[rawLines.count - 1] += parts[0]
+            rawLines.append(contentsOf: parts.dropFirst().map(String.init))
+            text += result.text
+            characterCount += result.text.count
+        }
+        if characterCount > Self.limit { dropFront() }
         nextOffset = result.nextOffset
+    }
+
+    /// Keeps the last `limit` characters, starting after the first newline in them.
+    private mutating func dropFront() {
+        let keepFrom = text.index(text.startIndex, offsetBy: characterCount - Self.limit)
+        guard let newline = text[keepFrom...].firstIndex(of: "\n") else {
+            text = String(text[keepFrom...])
+            characterCount = Self.limit
+            rawLines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            return
+        }
+        let cut = text.index(after: newline)
+        let dropped = text[..<cut]
+        rawLines.removeFirst(dropped.reduce(0) { $1 == "\n" ? $0 + 1 : $0 })
+        characterCount -= dropped.count
+        text = String(text[cut...])
     }
 
     /// Lines containing `query` (all lines when it is empty).
     public func lines(matching query: String) -> [String] {
-        let all = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let lines = rawLines.last == "" ? Array(rawLines.dropLast()) : rawLines
         let trimmed = query.trimmingCharacters(in: .whitespaces)
-        let lines = all.last == "" ? Array(all.dropLast()) : all
         guard !trimmed.isEmpty else { return lines }
         return lines.filter { $0.localizedCaseInsensitiveContains(trimmed) }
     }

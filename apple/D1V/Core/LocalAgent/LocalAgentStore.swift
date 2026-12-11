@@ -1,4 +1,7 @@
 #if os(macOS)
+#if canImport(AppKit)
+import AppKit
+#endif
 import Foundation
 import Observation
 
@@ -6,6 +9,74 @@ import Observation
 /// because the daemon runs outside the App Store sandbox.
 public enum LocalWorkbench {
     public static var isAvailable: Bool { AppDistribution.isDirect }
+}
+
+/// One session's transcript, observed on its own: a delta or event in one session invalidates
+/// only the views of that session. Approvals and the recap are copied out and only change when
+/// they do, so the system integrations are not invalidated by streaming text.
+@MainActor
+@Observable
+public final class LocalTranscriptState {
+    /// Bumped when events change the transcript; readers of `items` observe only this.
+    private var eventsVersion = 0
+    /// Bumped when live text changes.
+    private var liveVersion = 0
+    /// Mutated in place; observed through the two versions above.
+    @ObservationIgnored private var storage: LocalTranscript
+    public private(set) var pendingApprovals: [LocalApprovalEntry] = []
+    public private(set) var latestWrapUp: LocalWrapUp?
+
+    init(sessionId: LocalSessionID) {
+        storage = LocalTranscript(sessionId: sessionId)
+    }
+
+    /// The whole transcript; changes with every event and every delta.
+    public var transcript: LocalTranscript {
+        _ = eventsVersion
+        _ = liveVersion
+        return storage
+    }
+
+    /// The rows only: not invalidated while live text streams in.
+    public var items: [LocalTranscriptItem] {
+        _ = eventsVersion
+        return storage.items
+    }
+
+    /// File edits, newest first: not invalidated while live text streams in.
+    public var changes: [LocalFileChange] {
+        _ = eventsVersion
+        return storage.changes
+    }
+
+    /// Applies events in place (no copy of the rows) and refreshes the derived values.
+    func apply(_ events: some Sequence<LocalEvent>) {
+        let before = storage.lastSeq
+        for event in events { storage.apply(event) }
+        guard storage.lastSeq != before else { return }
+        // An event can also end live text (the step it streamed is complete).
+        eventsVersion &+= 1
+        liveVersion &+= 1
+        refreshDerived()
+    }
+
+    func apply(_ delta: LocalStreamDelta) {
+        guard delta.sessionId == storage.sessionId, !delta.text.isEmpty else { return }
+        storage.apply(delta)
+        liveVersion &+= 1
+    }
+
+    func setLiveSnapshot(_ text: String) {
+        storage.setLiveSnapshot(text)
+        liveVersion &+= 1
+    }
+
+    private func refreshDerived() {
+        let approvals = storage.pendingApprovals
+        if approvals != pendingApprovals { pendingApprovals = approvals }
+        let wrapUp = storage.latestWrapUp
+        if wrapUp != latestWrapUp { latestWrapUp = wrapUp }
+    }
 }
 
 /// State of the local workbench and background-tasks page, fed by a `LocalClient`.
@@ -17,9 +88,21 @@ public enum LocalWorkbench {
 @Observable
 public final class LocalAgentStore {
     public private(set) var connection: LocalConnectionState = .idle
-    public private(set) var directory = LocalSessionDirectory()
-    public private(set) var transcripts: [LocalSessionID: LocalTranscript] = [:]
-    public private(set) var board = LocalTaskBoard()
+    public private(set) var directory = LocalSessionDirectory() {
+        didSet { sessionsDirty = true }
+    }
+    /// One state per session seen; the dictionary only changes when a session is added.
+    public private(set) var transcriptStates: [LocalSessionID: LocalTranscriptState] = [:]
+    public private(set) var board = LocalTaskBoard() {
+        didSet { boardDirty = true }
+    }
+    /// Visible sessions, most recently updated first. Stored, so reading it does not sort.
+    public private(set) var sessions: [LocalSessionInfo] = []
+    /// Queued, running and waiting tasks: the sidebar badge. Only changes when the count does,
+    /// so CPU and memory ticks of tasks do not invalidate the sidebar.
+    public private(set) var activeTaskCount = 0
+    /// Active background tasks per session (the count on a sidebar row); changes only when a count does.
+    public private(set) var activeTaskCountBySession: [LocalSessionID: Int] = [:]
     /// Session shown in the workbench.
     public var selectedSessionId: LocalSessionID? {
         didSet {
@@ -38,6 +121,11 @@ public final class LocalAgentStore {
     @ObservationIgnored private var subscribedGlobally = false
     @ObservationIgnored private var openedSessions: Set<LocalSessionID> = []
     @ObservationIgnored private var backfilling: Set<LocalSessionID> = []
+    @ObservationIgnored private var sessionsDirty = false
+    @ObservationIgnored private var boardDirty = false
+    /// Notifications received since the last flush; applied together at most once per frame.
+    @ObservationIgnored private var pending: [LocalNotification] = []
+    @ObservationIgnored private var flushScheduled = false
 
     /// A store over any client; `launchPolicy` decides whether connecting may start the daemon.
     init(client: LocalClient, launchPolicy: LaunchPolicy? = nil) {
@@ -63,12 +151,8 @@ public final class LocalAgentStore {
 
     // MARK: Derived
 
-    public var sessions: [LocalSessionInfo] { directory.sorted }
     public var tasks: [LocalTaskInfo] { board.all }
-    public var activeTaskCount: Int { board.activeCount }
     public var selectedSession: LocalSessionInfo? { selectedSessionId.flatMap { directory[$0] } }
-    /// Active background tasks per session (the count on a sidebar row).
-    public var activeTaskCountBySession: [LocalSessionID: Int] { board.activeCountBySession }
 
     /// Folder a new session starts in without asking: the selected session's, else the most
     /// recently active one's. Nil when there is no session yet.
@@ -79,7 +163,41 @@ public final class LocalAgentStore {
     public func session(_ id: LocalSessionID) -> LocalSessionInfo? { directory[id] }
 
     public func transcript(for sessionId: LocalSessionID) -> LocalTranscript {
-        transcripts[sessionId] ?? LocalTranscript(sessionId: sessionId)
+        transcriptStates[sessionId]?.transcript ?? LocalTranscript(sessionId: sessionId)
+    }
+
+    /// A session's rows, observed apart from its live text.
+    public func transcriptItems(for sessionId: LocalSessionID) -> [LocalTranscriptItem] {
+        transcriptStates[sessionId]?.items ?? []
+    }
+
+    /// A session's file edits for the Changes pane, observed apart from its live text.
+    public func transcriptChanges(for sessionId: LocalSessionID) -> [LocalFileChange] {
+        transcriptStates[sessionId]?.changes ?? []
+    }
+
+    /// The observable state of a session's transcript, created on first use.
+    func transcriptState(for sessionId: LocalSessionID) -> LocalTranscriptState {
+        if let state = transcriptStates[sessionId] { return state }
+        let state = LocalTranscriptState(sessionId: sessionId)
+        transcriptStates[sessionId] = state
+        return state
+    }
+
+    /// Recomputes the stored derived values after the directory or the board changed.
+    private func refreshDerived() {
+        if sessionsDirty {
+            sessionsDirty = false
+            let sorted = directory.sorted
+            if sorted != sessions { sessions = sorted }
+        }
+        if boardDirty {
+            boardDirty = false
+            let bySession = board.activeCountBySession
+            if bySession != activeTaskCountBySession { activeTaskCountBySession = bySession }
+            let count = bySession.values.reduce(0, +)
+            if count != activeTaskCount { activeTaskCount = count }
+        }
     }
 
     // MARK: Connection
@@ -93,7 +211,7 @@ public final class LocalAgentStore {
             started = true
             consumer = Task { [weak self, client] in
                 for await notification in client.notifications {
-                    self?.apply(notification)
+                    self?.enqueue(notification)
                 }
             }
             Task { await client.start() }
@@ -111,28 +229,89 @@ public final class LocalAgentStore {
         Task { [client] in await client.stop() }
     }
 
+    /// Shortest time between two flushes: one display refresh. Deltas arrive up to a few hundred
+    /// times a second; views only need them once per frame.
+    static let flushInterval: Duration = .milliseconds(16)
+    /// While no window of the app is visible, nothing is drawn; updates are applied less often.
+    static let hiddenFlushInterval: Duration = .milliseconds(100)
+
+    /// Queues a notification from the client and schedules one flush for everything queued.
+    private func enqueue(_ notification: LocalNotification) {
+        pending.append(notification)
+        guard !flushScheduled else { return }
+        flushScheduled = true
+        let interval = Self.isAppVisible ? Self.flushInterval : Self.hiddenFlushInterval
+        Task { [weak self] in
+            try? await Task.sleep(for: interval)
+            self?.flushPending()
+        }
+    }
+
+    private static var isAppVisible: Bool {
+        #if canImport(AppKit)
+        guard let app = NSApp else { return true }
+        return app.isActive || app.occlusionState.contains(.visible)
+        #else
+        return true
+        #endif
+    }
+
+    /// Applies every queued notification, in order, in one main-actor turn, so observers see one
+    /// change for the whole batch.
+    func flushPending() {
+        flushScheduled = false
+        guard !pending.isEmpty else { return }
+        let batch = pending
+        pending.removeAll(keepingCapacity: true)
+        apply(batch)
+    }
+
     /// Routes one notification to the reducers. Internal so tests can drive it directly.
     func apply(_ notification: LocalNotification) {
-        switch notification {
-        case .event(let event):
-            var transcript = transcript(for: event.sessionId)
-            transcript.apply(event)
-            transcripts[event.sessionId] = transcript
-            if transcript.hasGap, openedSessions.contains(event.sessionId) { backfill(event.sessionId) }
-        case .streamDelta(let delta):
-            var transcript = transcript(for: delta.sessionId)
-            transcript.apply(delta)
-            transcripts[delta.sessionId] = transcript
-        case .sessionChanged(let session):
-            directory.upsert(session)
-        case .taskChanged(let task):
-            board.upsert(task)
-        case .connection(let state):
-            connection = state
-            if state.isConnected { Task { await reload() } }
-        case .unknown:
-            break
+        apply(CollectionOfOne(notification))
+    }
+
+    /// Routes notifications to the reducers, mutating in place. Consecutive events of one session
+    /// are applied together.
+    func apply(_ notifications: some Collection<LocalNotification>) {
+        var gaps: Set<LocalSessionID> = []
+        var runSession: LocalSessionID?
+        var run: [LocalEvent] = []
+        func endRun() {
+            guard let sessionId = runSession, !run.isEmpty else { return }
+            let state = transcriptState(for: sessionId)
+            state.apply(run)
+            if state.transcript.hasGap { gaps.insert(sessionId) }
+            run.removeAll(keepingCapacity: true)
+            runSession = nil
         }
+        for notification in notifications {
+            if case .event(let event) = notification {
+                if runSession != event.sessionId { endRun() }
+                runSession = event.sessionId
+                run.append(event)
+                continue
+            }
+            endRun()
+            switch notification {
+            case .event:
+                break
+            case .streamDelta(let delta):
+                transcriptState(for: delta.sessionId).apply(delta)
+            case .sessionChanged(let session):
+                directory.upsert(session)
+            case .taskChanged(let task):
+                board.upsert(task)
+            case .connection(let state):
+                connection = state
+                if state.isConnected { Task { await reload() } }
+            case .unknown:
+                break
+            }
+        }
+        endRun()
+        refreshDerived()
+        for sessionId in gaps where openedSessions.contains(sessionId) { backfill(sessionId) }
     }
 
     /// Reads the lists again and the live text of opened sessions (deltas are not replayed).
@@ -144,6 +323,7 @@ public final class LocalAgentStore {
             }
             directory.replaceAll(try await client.listSessions())
             board.replaceAll(try await client.listTasks(LocalTasksListParams(includeFinished: true)))
+            refreshDerived()
             if selectedSessionId == nil { selectedSessionId = sessions.first?.id }
             for sessionId in openedSessions {
                 await refreshLiveText(sessionId)
@@ -172,9 +352,8 @@ public final class LocalAgentStore {
     private func refreshLiveText(_ sessionId: LocalSessionID) async {
         guard let result = try? await client.getSession(sessionId) else { return }
         directory.upsert(result.session)
-        var transcript = transcript(for: sessionId)
-        transcript.setLiveSnapshot(result.liveText)
-        transcripts[sessionId] = transcript
+        refreshDerived()
+        transcriptState(for: sessionId).setLiveSnapshot(result.liveText)
     }
 
     /// Fills a gap in a transcript with `events.list`.
@@ -187,9 +366,7 @@ public final class LocalAgentStore {
             var more = true
             while more, transcript(for: sessionId).hasGap {
                 guard let page = try? await client.listEvents(LocalEventsListParams(sessionId: sessionId, afterSeq: transcript(for: sessionId).lastSeq)) else { return }
-                var transcript = transcript(for: sessionId)
-                transcript.apply(page.events)
-                transcripts[sessionId] = transcript
+                transcriptState(for: sessionId).apply(page.events)
                 more = page.hasMore && !page.events.isEmpty
             }
         }
@@ -229,6 +406,7 @@ public final class LocalAgentStore {
         do {
             let session = try await client.createSession(LocalSessionsCreateParams(cwd: folder.path))
             directory.upsert(session)
+            refreshDerived()
             selectedSessionId = session.id
         } catch {
             report(error)
@@ -272,12 +450,16 @@ public final class LocalAgentStore {
     /// the daemon has sent a newer copy meanwhile.
     private func update(_ sessionId: LocalSessionID, _ params: LocalSessionsUpdateParams, change: (inout LocalSessionInfo) -> Void) {
         guard let before = directory.patch(sessionId, change) else { return }
+        refreshDerived()
         let optimistic = directory[sessionId]
         Task { [client] in
             do {
                 try await client.updateSession(params)
             } catch {
-                if directory[sessionId] == optimistic { directory.patch(sessionId) { $0 = before } }
+                if directory[sessionId] == optimistic {
+                    directory.patch(sessionId) { $0 = before }
+                    refreshDerived()
+                }
                 report(error)
             }
         }

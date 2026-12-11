@@ -28,7 +28,7 @@ struct WorkbenchInspector: View {
             Rectangle().fill(WorkbenchTheme.divider).frame(height: 1)
             Group {
                 switch pane {
-                case .changes: ChangesPane(changes: store.transcript(for: session.id).changes)
+                case .changes: ChangesPane(changes: store.transcriptChanges(for: session.id))
                 case .terminal: TerminalPlaceholderPane(cwd: session.cwd)
                 case .tasks: SessionTasksPane(store: store, session: session)
                 }
