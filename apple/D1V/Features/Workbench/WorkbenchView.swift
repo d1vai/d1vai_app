@@ -94,10 +94,6 @@ struct WorkbenchSessionView: View {
     var body: some View {
         let transcript = store.transcript(for: session.id)
         VStack(spacing: 0) {
-            // Its own identity per session, so an edit in progress never lands on the next one.
-            WorkbenchSessionHeader(store: store, session: session)
-                .id(session.id)
-            Divider()
             if let error = store.lastError {
                 InlineBanner(verbatim: error)
                     .onTapGesture { store.lastError = nil }
@@ -105,6 +101,19 @@ struct WorkbenchSessionView: View {
             }
             WorkbenchTranscriptView(store: store, session: session, transcript: transcript)
             WorkbenchComposer(store: store, session: session, isRunning: isRunning(transcript))
+        }
+        // The session's title lives in the window toolbar, once: the window title itself is kept
+        // for the Window menu and Mission Control but not drawn a second time.
+        .toolbarTitleHidden()
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                // Its own identity per session, so an edit in progress never lands on the next one.
+                WorkbenchSessionHeader(store: store, session: session, part: .title)
+                    .id(session.id)
+            }
+            ToolbarItem(placement: .primaryAction) {
+                WorkbenchSessionHeader(store: store, session: session, part: .accessories)
+            }
         }
     }
 
@@ -115,14 +124,25 @@ struct WorkbenchSessionView: View {
 
 /// Emoji and title (both editable), state, branch and folder of a session.
 private struct WorkbenchSessionHeader: View {
+    /// The header is split over the two ends of the toolbar.
+    enum Part { case title, accessories }
+
     let store: LocalAgentStore
     let session: LocalSessionInfo
+    let part: Part
 
     @State private var draft = ""
     @State private var pickingEmoji = false
     @FocusState private var titleFocused: Bool
 
     var body: some View {
+        switch part {
+        case .title: title
+        case .accessories: accessories
+        }
+    }
+
+    private var title: some View {
         HStack(spacing: DS.Spacing.s) {
             Button {
                 pickingEmoji = true
@@ -160,8 +180,13 @@ private struct WorkbenchSessionHeader: View {
                 }
                 .help(Text("Rename"))
                 .layoutPriority(1)
+        }
+        .frame(minWidth: 220, idealWidth: 420, maxWidth: 520, alignment: .leading)
+    }
+
+    private var accessories: some View {
+        HStack(spacing: DS.Spacing.s) {
             TagChip(verbatim: LocalAgentStyle.title(session.state), color: LocalAgentStyle.color(session.state))
-            Spacer(minLength: DS.Spacing.s)
             if let branch = session.branch {
                 Label {
                     Text(verbatim: branch).lineLimit(1).truncationMode(.middle)
@@ -169,34 +194,26 @@ private struct WorkbenchSessionHeader: View {
                     // A worktree of its own gets a distinct glyph.
                     Image(systemName: session.worktree ? "square.stack.3d.down.right" : "arrow.triangle.branch")
                 }
+                // Toolbars default to icon-only labels, and already draw their own glass.
+                .labelStyle(.titleAndIcon)
                 .font(WorkbenchTheme.Fonts.chip)
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .workbenchChipBackground()
                 .fixedSize()
                 .help(session.worktree ? Text("Branch of the session's own worktree") : Text("Branch"))
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(session.worktree ? Text("Worktree branch") : Text("Branch"))
                 .accessibilityValue(Text(verbatim: branch))
             }
-            Text(verbatim: (session.folder as NSString).abbreviatingWithTildeInPath)
-                .font(WorkbenchTheme.Fonts.caption)
-                .foregroundStyle(WorkbenchTheme.tertiaryText)
-                .lineLimit(1)
-                .truncationMode(.head)
-                .help(Text(verbatim: session.cwd))
             Button {
                 LocalSessionActions.revealInFinder(session.cwd)
             } label: {
                 Image(systemName: "folder")
             }
             .buttonStyle(.ghost)
-            .help(Text("Show in Finder"))
+            // The path is one hover away; spelling it out crowded the branch out of the toolbar.
+            .help(Text(verbatim: (session.folder as NSString).abbreviatingWithTildeInPath))
             .accessibilityLabel(Text("Show in Finder"))
         }
-        .padding(.horizontal, DS.Spacing.l)
-        .padding(.vertical, DS.Spacing.s)
     }
 
     private func commit() {
@@ -210,6 +227,16 @@ private struct WorkbenchSessionHeader: View {
 }
 
 extension View {
+    /// Keeps the window title out of the toolbar where the system allows it (macOS 15 and later).
+    @ViewBuilder
+    func toolbarTitleHidden() -> some View {
+        if #available(macOS 15.0, *) {
+            toolbar(removing: .title)
+        } else {
+            self
+        }
+    }
+
     /// A capsule behind a small chip: Liquid Glass on macOS 26 and later, a material before.
     @ViewBuilder
     func workbenchChipBackground() -> some View {
