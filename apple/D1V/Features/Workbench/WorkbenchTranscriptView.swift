@@ -99,7 +99,16 @@ private struct TranscriptRow: View {
     private var content: some View {
         switch item.kind {
         case let .message(source, text):
-            MessageBubble(source: source, text: text, sessions: store)
+            if let result = LocalBackgroundResult.parse(text) {
+                let task = result.taskId.flatMap { store.board[$0] }
+                BackgroundResultRow(result: result, task: task) {
+                    guard let task else { return }
+                    store.selectedTaskId = task.id
+                    router.selection = .tasks
+                }
+            } else {
+                MessageBubble(source: source, text: text, sessions: store)
+            }
         case let .assistant(_, text):
             MarkdownView(text: text)
                 .textSelection(.enabled)
@@ -108,8 +117,8 @@ private struct TranscriptRow: View {
         case .tool(let call):
             ToolCallRow(call: call)
         case .approval(let entry):
-            ApprovalCard(entry: entry) { decision in
-                Task { _ = await store.respondAuthenticated(to: entry.approval, in: sessionId, with: decision) }
+            ApprovalCard(entry: entry) { decision, feedback in
+                Task { _ = await store.respondAuthenticated(to: entry.approval, in: sessionId, with: decision, feedback: feedback) }
             }
         case let .turnFinished(_, outcome, wrapUp, usage):
             if let wrapUp {
@@ -268,9 +277,19 @@ struct ToolCallRow: View {
 }
 
 /// Asks to run a tool; shows the diff for edits. Allow once / Always allow / Reject.
+///
+/// Reject alone ends the turn. "Reject with Note…" opens a field under the buttons: with text in
+/// it, Reject (or ⌘↩) tells the agent what to do instead and the turn goes on; Esc closes it.
 struct ApprovalCard: View {
     let entry: LocalApprovalEntry
-    let respond: (LocalDecision) -> Void
+    /// The decision, and for a rejection the note for the agent (nil when there is none).
+    let respond: (LocalDecision, String?) -> Void
+
+    @State private var composingNote = false
+    @State private var note = ""
+    @FocusState private var noteFocused: Bool
+
+    private var feedback: String? { LocalApprovalsRespondParams.normalized(note) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -300,23 +319,9 @@ struct ApprovalCard: View {
                 .font(WorkbenchTheme.Fonts.caption)
                 .foregroundStyle(WorkbenchTheme.secondaryText)
             } else {
-                HStack(spacing: 8) {
-                    Button("Allow Once") { respond(.allowOnce) }
-                        .buttonStyle(WorkbenchFilledButtonStyle())
-                        .keyboardShortcut(.defaultAction)
-                    if let pattern = entry.approval.grantPattern {
-                        Button("Always Allow") { respond(.allowAlways) }
-                            .buttonStyle(WorkbenchOutlineButtonStyle())
-                            .help(Text("Allows \(entry.approval.tool) on \(pattern) without asking again"))
-                    }
-                    Button("Reject") { respond(.reject) }
-                        .buttonStyle(WorkbenchOutlineButtonStyle())
-                    Spacer()
-                    if entry.approval.localOnly {
-                        Text("Confirm on this Mac")
-                            .font(WorkbenchTheme.Fonts.caption)
-                            .foregroundStyle(WorkbenchTheme.tertiaryText)
-                    }
+                buttons
+                if composingNote {
+                    noteField
                 }
             }
         }
@@ -326,6 +331,175 @@ struct ApprovalCard: View {
             .strokeBorder(entry.isPending ? WorkbenchTheme.Status.waiting.opacity(0.6) : WorkbenchTheme.divider))
         .sceneBackdrop(slot: .approval)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 8) {
+            Button("Allow Once") { respond(.allowOnce, nil) }
+                .buttonStyle(WorkbenchFilledButtonStyle())
+                // Return belongs to the note field while it is open.
+                .keyboardShortcut(composingNote ? nil : .defaultAction)
+            if let pattern = entry.approval.grantPattern {
+                Button("Always Allow") { respond(.allowAlways, nil) }
+                    .buttonStyle(WorkbenchOutlineButtonStyle())
+                    .help(Text("Allows \(entry.approval.tool) on \(pattern) without asking again"))
+            }
+            Button(action: reject) {
+                if feedback == nil {
+                    Text("Reject")
+                } else {
+                    Text("Reject with Note")
+                }
+            }
+            .buttonStyle(WorkbenchOutlineButtonStyle())
+            .keyboardShortcut(composingNote ? KeyboardShortcut(.return, modifiers: .command) : nil)
+            .help(feedback == nil
+                  ? Text("Rejects this call and stops the turn")
+                  : Text("Rejects this call; the agent continues with your note"))
+            if !composingNote {
+                Button {
+                    withAnimation(.snappy(duration: 0.15)) { composingNote = true }
+                    noteFocused = true
+                } label: {
+                    Label("Reject with Note…", systemImage: "text.bubble")
+                        .font(WorkbenchTheme.Fonts.caption)
+                }
+                .buttonStyle(.ghost)
+                .help(Text("Tell the agent what to do instead…"))
+            }
+            Spacer()
+            if entry.approval.localOnly {
+                Text("Confirm on this Mac")
+                    .font(WorkbenchTheme.Fonts.caption)
+                    .foregroundStyle(WorkbenchTheme.tertiaryText)
+            }
+        }
+    }
+
+    private var noteField: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            TextField("Tell the agent what to do instead…", text: $note, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(WorkbenchTheme.Fonts.body)
+                .lineLimit(1...5)
+                .focused($noteFocused)
+                .onSubmit { if feedback != nil { reject() } }
+                .onExitCommand(perform: cancelNote)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(WorkbenchTheme.fill))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(noteFocused ? Color.accentColor.opacity(0.6) : WorkbenchTheme.divider))
+            HStack(spacing: 8) {
+                if feedback == nil {
+                    Text("Rejecting without a note stops the turn.")
+                } else {
+                    Text("The agent will continue with your note. ⌘↩ to send.")
+                }
+                Spacer()
+                Button("Cancel", action: cancelNote)
+                    .buttonStyle(.ghost)
+                    .keyboardShortcut(.cancelAction)
+            }
+            .font(WorkbenchTheme.Fonts.caption)
+            .foregroundStyle(WorkbenchTheme.tertiaryText)
+        }
+        .transition(.opacity)
+    }
+
+    private func reject() {
+        respond(.reject, feedback)
+    }
+
+    private func cancelNote() {
+        withAnimation(.snappy(duration: 0.15)) { composingNote = false }
+        note = ""
+        noteFocused = false
+    }
+}
+
+/// A background task's result reported to this session (`<background-result>`): one compact row
+/// with the subagent or task name, expandable to the result.
+struct BackgroundResultRow: View {
+    let result: LocalBackgroundResult
+    /// The task, when the envelope names one this client knows.
+    let task: LocalTaskInfo?
+    let showTask: () -> Void
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(.snappy(duration: 0.15)) { expanded.toggle() }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "tray.and.arrow.down")
+                            .font(.system(size: 11))
+                            .foregroundStyle(statusColor)
+                            .frame(width: 14)
+                        Text("Background result")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(WorkbenchTheme.text)
+                        if let name = result.name ?? task?.title {
+                            Text(verbatim: name)
+                                .font(WorkbenchTheme.Fonts.mono)
+                                .foregroundStyle(WorkbenchTheme.secondaryText)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        if let status = result.status {
+                            Text(verbatim: "· \(status)")
+                                .font(WorkbenchTheme.Fonts.caption)
+                                .foregroundStyle(WorkbenchTheme.tertiaryText)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(WorkbenchTheme.tertiaryText)
+                            .rotationEffect(.degrees(expanded ? 90 : 0))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Background result"))
+                .accessibilityValue(Text(verbatim: result.name ?? task?.title ?? ""))
+                if task != nil {
+                    Button("Show Task", action: showTask)
+                        .buttonStyle(.ghost)
+                        .font(WorkbenchTheme.Fonts.caption)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .hoverHighlight()
+            if expanded {
+                Group {
+                    if result.body.isEmpty {
+                        Text("No output")
+                            .font(WorkbenchTheme.Fonts.caption)
+                            .foregroundStyle(WorkbenchTheme.tertiaryText)
+                    } else {
+                        MarkdownView(text: result.body)
+                            .textSelection(.enabled)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 8)
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: WorkbenchTheme.Metrics.cornerRadius).fill(WorkbenchTheme.fill.opacity(0.6)))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var statusColor: Color {
+        switch result.status?.lowercased() {
+        case "completed", "succeeded", "success", "ok", "done": return WorkbenchTheme.Status.success
+        case "failed", "error", "lost", "timed_out", "timeout": return WorkbenchTheme.Status.failure
+        case nil: return WorkbenchTheme.secondaryText
+        default: return WorkbenchTheme.Status.waiting
+        }
     }
 }
 
