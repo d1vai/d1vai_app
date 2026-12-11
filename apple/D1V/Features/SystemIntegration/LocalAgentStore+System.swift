@@ -3,9 +3,10 @@ import Foundation
 
 /// What the system integrations need from the store, kept out of `LocalAgentStore.swift`.
 extension LocalAgentStore {
-    /// Sessions (archived included), tasks, pending approvals and recaps, as plain values.
+    /// Sessions (archived included; side questions left out), tasks, pending approvals and
+    /// recaps, as plain values.
     var systemSnapshot: SystemSnapshot {
-        let sessions = directory.byId.values.sorted {
+        let sessions = directory.byId.values.filter { $0.sideOf == nil }.sorted {
             $0.updatedAt != $1.updatedAt ? $0.updatedAt > $1.updatedAt : $0.id < $1.id
         }
         var approvals: [SystemPendingApproval] = []

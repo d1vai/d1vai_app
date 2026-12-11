@@ -1,92 +1,246 @@
 #if os(macOS)
+import AppKit
 import SwiftUI
 
-/// Message field of a session. While a turn runs, the message either steers the running turn
-/// or waits in the queue until it ends, and the turn can be interrupted.
+/// Message field of a session: a native text view with `/` commands, `@` mentions of files and
+/// sessions, attachments (the + menu, paste, drag and drop) and prompt history. While a turn
+/// runs, the message either steers the running turn or waits in the queue until it ends, and
+/// the turn can be interrupted. The draft belongs to the session (`ComposerSessionState`), so
+/// it survives switching sessions.
 struct WorkbenchComposer: View {
     let store: LocalAgentStore
     let session: LocalSessionInfo
     let isRunning: Bool
 
-    @State private var text = ""
-    @State private var delivery: LocalDelivery = .queue
-    @FocusState private var focused: Bool
+    @State private var clipboardHasAttachment = false
+
+    private var center: ComposerCenter { .shared }
+    private var state: ComposerSessionState { center.state(for: session.id, store: store) }
 
     var body: some View {
+        let state = state
         VStack(alignment: .leading, spacing: 8) {
-            TextField(isRunning ? LocalizedStringKey("Add to the running turn…") : LocalizedStringKey("Message the agent…"), text: $text, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(WorkbenchTheme.Fonts.body)
-                .foregroundStyle(WorkbenchTheme.text)
-                .lineLimit(1...8)
-                .focused($focused)
-                .onSubmit(send)
-                .onKeyPress(.tab, phases: .down) { press in
-                    // ⇧⇥ cycles the permission mode, as in Claude.
-                    guard press.modifiers.contains(.shift) else { return .ignored }
-                    store.setPreset(session.preset.next(bypassAllowed: PermissionPresetMemory().bypassAccepted), for: session.id)
-                    return .handled
-                }
-            HStack(spacing: 8) {
-                if isRunning {
-                    Picker(selection: $delivery) {
-                        Text("Queue").tag(LocalDelivery.queue)
-                        Text("Steer").tag(LocalDelivery.steer)
-                    } label: {
-                        EmptyView()
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                    .help(delivery == .steer ? Text("Sent before the agent's next step") : Text("Sent when the running turn ends"))
-                    Button {
-                        store.interrupt(session.id)
-                    } label: {
-                        Label("Interrupt", systemImage: "stop.circle")
-                    }
-                    .buttonStyle(.ghost)
-                    .fixedSize()
-                    .keyboardShortcut(".", modifiers: .command)
-                }
-                Spacer()
-                SessionOptionControls(store: store, session: session)
-                Button(action: send) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 12, weight: .bold))
-                        .frame(width: 22, height: 22)
-                        .foregroundStyle(.white)
-                        .background(Circle().fill(canSend ? WorkbenchTheme.accent : WorkbenchTheme.tertiaryText))
-                }
-                .buttonStyle(.plain)
-                .disabled(!canSend)
-                .keyboardShortcut(.return, modifiers: .command)
-                .help(Text("Send"))
-                .accessibilityLabel(Text("Send"))
+            if let notice = state.notice {
+                noticeRow(notice, state: state)
             }
+            if !state.attachments.isEmpty {
+                ComposerAttachmentStrip(attachments: state.attachments) { state.removeAttachment($0) }
+            }
+            ComposerTextView(state: state, placeholder: placeholder, font: state.font, focusRequest: state.focusRequest)
+                .frame(height: min(max(state.textHeight, 17), Self.maxTextHeight))
+                .id(session.id)
+            if let error = state.error {
+                Label {
+                    Text(verbatim: error)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                }
+                .font(WorkbenchTheme.Fonts.caption)
+                .foregroundStyle(WorkbenchTheme.Status.failure)
+                .onTapGesture { state.error = nil }
+            }
+            controls(state)
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(WorkbenchTheme.surface))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(WorkbenchTheme.divider))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(state.dropTargeted ? WorkbenchTheme.accent : WorkbenchTheme.divider, lineWidth: state.dropTargeted ? 2 : 1))
+        .overlay(alignment: .top) {
+            if let menu = state.menu {
+                ComposerMenuView(menu: menu, onSelect: { state.select($0) }, onAccept: { state.accept($0) })
+                    .alignmentGuide(.top) { $0[.bottom] + 6 }
+                    .transition(.opacity)
+            }
+        }
         .frame(maxWidth: WorkbenchTheme.Metrics.contentWidth)
         .padding(.horizontal, DS.Spacing.xl)
         .padding(.bottom, DS.Spacing.l)
         .padding(.top, DS.Spacing.s)
         .frame(maxWidth: .infinity)
-        .onAppear {
+        .bypassPermissionsConfirmation(isPresented: Binding(get: { state.confirmingBypass }, set: { state.confirmingBypass = $0 })) {
+            PermissionPresetMemory().confirmBypass()
+            NewSessionCenter.shared.draft.refreshDefaultPreset()
+            store.setPreset(.fullAccess, for: session.id)
+        }
+        .onChange(of: session.id, initial: true) {
+            ComposerOutbox.pruneOnce()
+            center.noteConnection(store.connection)
             // A first message that could not be sent from the New Session page.
-            if let handed = NewSessionCenter.shared.composerDrafts.removeValue(forKey: session.id) { text = handed }
-            focused = true
+            if let handed = NewSessionCenter.shared.composerDrafts.removeValue(forKey: session.id), state.isEmpty {
+                state.setPlainText(handed)
+            }
+            state.requestFocus()
         }
     }
 
-    private var canSend: Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && store.connection.isConnected
+    /// About eight lines; taller drafts scroll.
+    static let maxTextHeight: CGFloat = 8 * 17 + 2
+
+    private var placeholder: String {
+        isRunning ? String(localized: "Add to the running turn…") : String(localized: "Message the agent, / for commands, @ for files…")
     }
 
-    private func send() {
-        guard canSend else { return }
-        store.send(text, to: session.id, delivery: isRunning ? delivery : .queue)
-        text = ""
+    private func controls(_ state: ComposerSessionState) -> some View {
+        HStack(spacing: 8) {
+            attachMenu(state)
+            if isRunning {
+                Picker(selection: Binding(get: { state.delivery }, set: { state.delivery = $0 })) {
+                    Text("Queue").tag(LocalDelivery.queue)
+                    Text("Steer").tag(LocalDelivery.steer)
+                } label: {
+                    EmptyView()
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help(state.delivery == .steer ? Text("Sent before the agent's next step") : Text("Sent when the running turn ends"))
+                Button {
+                    store.interrupt(session.id)
+                } label: {
+                    Label("Interrupt", systemImage: "stop.circle")
+                }
+                .buttonStyle(.ghost)
+                .fixedSize()
+                .keyboardShortcut(".", modifiers: .command)
+            }
+            Spacer()
+            SessionOptionControls(store: store, session: session)
+            Button {
+                state.submit()
+            } label: {
+                Group {
+                    if state.isSending {
+                        ProgressView().controlSize(.mini).tint(.white)
+                    } else {
+                        Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
+                    }
+                }
+                .frame(width: 22, height: 22)
+                .foregroundStyle(.white)
+                .background(Circle().fill(state.canSend ? WorkbenchTheme.accent : WorkbenchTheme.tertiaryText))
+            }
+            .buttonStyle(.plain)
+            .disabled(!state.canSend)
+            .keyboardShortcut(.return, modifiers: .command)
+            .help(state.hasPendingEncodes ? Text("Sends when the images are ready") : Text("Send"))
+            .accessibilityLabel(Text("Send"))
+        }
+    }
+
+    private func attachMenu(_ state: ComposerSessionState) -> some View {
+        Menu {
+            Button("Add Files or Photos…") { chooseFiles(state) }
+            if clipboardHasAttachment {
+                Button("Paste from Clipboard") {
+                    if !state.acceptPasteboard(.general) { state.error = String(localized: "The clipboard has no image or file.") }
+                }
+            }
+            if !ComposerSandbox.isSandboxed {
+                Button("Take Screenshot") { state.takeScreenshot() }
+            }
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .disabled(!state.canAddAttachments)
+        .help(Text("Add attachments"))
+        .accessibilityLabel(Text("Add Attachments"))
+        // The menu is built before it opens: look at the clipboard when the pointer arrives.
+        .onHover { if $0 { clipboardHasAttachment = ComposerPasteboard.hasAttachments(.general) } }
+        .onAppear { clipboardHasAttachment = ComposerPasteboard.hasAttachments(.general) }
+    }
+
+    private func chooseFiles(_ state: ComposerSessionState) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.prompt = String(localized: "Attach")
+        let done: (NSApplication.ModalResponse) -> Void = { response in
+            guard response == .OK else { return }
+            state.addFiles(panel.urls)
+            state.requestFocus()
+        }
+        if let window = state.textView?.window {
+            panel.beginSheetModal(for: window, completionHandler: done)
+        } else {
+            panel.begin(completionHandler: done)
+        }
+    }
+
+    private func noticeRow(_ notice: ComposerNotice, state: ComposerSessionState) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: notice.systemImage)
+                .foregroundStyle(WorkbenchTheme.Status.success)
+            Text(verbatim: notice.text)
+                .foregroundStyle(WorkbenchTheme.secondaryText)
+                .lineLimit(2)
+            Spacer(minLength: 4)
+            if let sessionId = notice.sessionId {
+                Button("Open") { store.selectedSessionId = sessionId }
+                    .buttonStyle(.ghost)
+                    .help(Text(verbatim: store.session(sessionId)?.title ?? ""))
+            }
+            Button {
+                state.notice = nil
+            } label: {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(WorkbenchTheme.tertiaryText)
+            .accessibilityLabel(Text("Dismiss"))
+        }
+        .font(WorkbenchTheme.Fonts.caption)
+    }
+}
+
+/// Accepts files and images dropped anywhere on a session (the transcript too) as attachments
+/// of its composer, with a highlight while they hover.
+struct ComposerDropTarget: ViewModifier {
+    let state: ComposerSessionState
+    @State private var targeted = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if targeted {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(WorkbenchTheme.accent, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        .background(WorkbenchTheme.accent.opacity(0.05))
+                        .overlay {
+                            Label("Drop to attach", systemImage: "paperclip")
+                                .font(WorkbenchTheme.Fonts.rowTitle)
+                                .foregroundStyle(WorkbenchTheme.accent)
+                        }
+                        .padding(8)
+                        .allowsHitTesting(false)
+                }
+            }
+            .onDrop(of: [.fileURL, .image], isTargeted: $targeted) { providers in
+                load(providers)
+                return true
+            }
+    }
+
+    private func load(_ providers: [NSItemProvider]) {
+        for provider in providers {
+            if provider.hasItemConformingToTypeIdentifier("public.file-url") {
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                    guard let url else { return }
+                    Task { @MainActor in state.addFiles([url]) }
+                }
+            } else if provider.canLoadObject(ofClass: NSImage.self) {
+                _ = provider.loadDataRepresentation(forTypeIdentifier: "public.image") { data, _ in
+                    guard let data else { return }
+                    Task { @MainActor in state.addImageData(data) }
+                }
+            }
+        }
     }
 }
 #endif

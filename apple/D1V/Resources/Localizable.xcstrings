@@ -113,6 +113,38 @@
         }
       }
     },
+    "%@ could not be read as an image." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ could not be read as an image."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法将 %@ 读取为图片。"
+          }
+        }
+      }
+    },
+    "%@ is %@; images and PDFs can be at most 10 MB." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is %@; images and PDFs can be at most 10 MB."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 大小为 %2$@，图片和 PDF 最大 10 MB。"
+          }
+        }
+      }
+    },
     "%@ is bound to this folder when the session starts." : {
       "localizations" : {
         "en" : {
@@ -857,6 +889,22 @@
         }
       }
     },
+    "/%@ needs %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/%@ needs %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/%1$@ 需要 %2$@"
+          }
+        }
+      }
+    },
     "12 months" : {
       "localizations" : {
         "en" : {
@@ -969,6 +1017,54 @@
         }
       }
     },
+    "<prompt>" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "<prompt>"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "<提示词>"
+          }
+        }
+      }
+    },
+    "<question>" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "<question>"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "<问题>"
+          }
+        }
+      }
+    },
+    "<title>" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "<title>"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "<标题>"
+          }
+        }
+      }
+    },
     "A folder that the d1v CLI has linked opens its project. Any other folder can be imported as a new project." : {
       "localizations" : {
         "en" : {
@@ -1013,6 +1109,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "值已相同的键会被保留。"
+          }
+        }
+      }
+    },
+    "A message can have at most %lld attachments." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A message can have at most %lld attachments."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一条消息最多 %lld 个附件。"
           }
         }
       }
@@ -1369,6 +1481,22 @@
         }
       }
     },
+    "Add Attachments" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Attachments"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加附件"
+          }
+        }
+      }
+    },
     "Add Credit" : {
       "localizations" : {
         "en" : {
@@ -1429,6 +1557,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加邮箱…"
+          }
+        }
+      }
+    },
+    "Add Files or Photos…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Files or Photos…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加文件或照片…"
           }
         }
       }
@@ -1509,6 +1653,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加邮箱后才能设置密码。"
+          }
+        }
+      }
+    },
+    "Add attachments" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add attachments"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加附件"
           }
         }
       }
@@ -1621,6 +1781,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "访问地址"
+          }
+        }
+      }
+    },
+    "Agent" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent"
           }
         }
       }
@@ -2089,6 +2265,22 @@
         }
       }
     },
+    "Archive this session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archive this session"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "归档此会话"
+          }
+        }
+      }
+    },
     "Archived" : {
       "localizations" : {
         "en" : {
@@ -2137,6 +2329,38 @@
         }
       }
     },
+    "Ask a follow-up…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask a follow-up…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续追问…"
+          }
+        }
+      }
+    },
+    "Ask a side question without adding it to this session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask a side question without adding it to this session"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提一个旁支问题，不加入此会话"
+          }
+        }
+      }
+    },
     "Ask the Agent to Deploy" : {
       "localizations" : {
         "en" : {
@@ -2165,6 +2389,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "让 agent 在这个目录里做点什么。"
+          }
+        }
+      }
+    },
+    "Asking…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asking…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在提问…"
           }
         }
       }
@@ -2201,6 +2441,22 @@
         }
       }
     },
+    "Attach" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attach"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "附加"
+          }
+        }
+      }
+    },
     "Attach image" : {
       "localizations" : {
         "en" : {
@@ -2229,6 +2485,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已添加的图片"
+          }
+        }
+      }
+    },
+    "Attachment %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attachment %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "附件 %@"
           }
         }
       }
@@ -2905,6 +3177,54 @@
         }
       }
     },
+    "Change the model" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change the model"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换模型"
+          }
+        }
+      }
+    },
+    "Change the permission mode" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change the permission mode"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换权限模式"
+          }
+        }
+      }
+    },
+    "Change the reasoning effort" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change the reasoning effort"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "调整推理强度"
+          }
+        }
+      }
+    },
     "Changes" : {
       "localizations" : {
         "en" : {
@@ -3385,6 +3705,38 @@
         }
       }
     },
+    "Close %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭 %@"
+          }
+        }
+      }
+    },
+    "Close and archive this side chat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close and archive this side chat"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭并归档此旁支对话"
+          }
+        }
+      }
+    },
     "Cloud" : {
       "localizations" : {
         "en" : {
@@ -3561,6 +3913,22 @@
         }
       }
     },
+    "Commands" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commands"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "命令"
+          }
+        }
+      }
+    },
     "Commands and servers the agent starts show up here." : {
       "localizations" : {
         "en" : {
@@ -3653,6 +4021,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "社区"
+          }
+        }
+      }
+    },
+    "Compacting the conversation…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compacting the conversation…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在压缩对话…"
           }
         }
       }
@@ -4009,6 +4393,22 @@
         }
       }
     },
+    "Continue in a copy of this session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue in a copy of this session"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在此会话的副本中继续"
+          }
+        }
+      }
+    },
     "Continue with %@" : {
       "localizations" : {
         "en" : {
@@ -4069,6 +4469,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已拷贝"
+          }
+        }
+      }
+    },
+    "Copied the last reply." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied the last reply."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已复制最后一条回复。"
           }
         }
       }
@@ -4325,6 +4741,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "复制开发环境数据"
+          }
+        }
+      }
+    },
+    "Copy the last reply" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy the last reply"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制最后一条回复"
           }
         }
       }
@@ -6169,6 +6601,22 @@
         }
       }
     },
+    "Drop to attach" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop to attach"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "松开以添加附件"
+          }
+        }
+      }
+    },
     "Earlier messages summarized" : {
       "localizations" : {
         "en" : {
@@ -6777,6 +7225,22 @@
         }
       }
     },
+    "File" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件"
+          }
+        }
+      }
+    },
     "Files" : {
       "localizations" : {
         "en" : {
@@ -6997,6 +7461,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "跟随输出"
+          }
+        }
+      }
+    },
+    "Follow-up question" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow-up question"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追问"
+          }
+        }
+      }
+    },
+    "Forked from %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forked from %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分叉自 %@"
           }
         }
       }
@@ -7413,6 +7909,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "空闲"
+          }
+        }
+      }
+    },
+    "Image %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "图片 %@"
           }
         }
       }
@@ -8483,6 +8995,22 @@
         }
       }
     },
+    "Mentions %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mentions %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提及 %@"
+          }
+        }
+      }
+    },
     "Merge" : {
       "localizations" : {
         "en" : {
@@ -8531,18 +9059,18 @@
         }
       }
     },
-    "Message the agent…" : {
+    "Message the agent, / for commands, @ for files…" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Message the agent…"
+            "value" : "Message the agent, / for commands, @ for files…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "给 agent 发消息…"
+            "value" : "给 agent 发消息，/ 调用命令，@ 引用文件…"
           }
         }
       }
@@ -10787,6 +11315,22 @@
         }
       }
     },
+    "Paste from Clipboard" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste from Clipboard"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从剪贴板粘贴"
+          }
+        }
+      }
+    },
     "Paste the contents of a .env file" : {
       "localizations" : {
         "en" : {
@@ -10799,6 +11343,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "粘贴 .env 文件的内容"
+          }
+        }
+      }
+    },
+    "Pasted Image" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasted Image"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴的图片"
+          }
+        }
+      }
+    },
+    "Pasted Text.txt" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasted Text.txt"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴的文本.txt"
           }
         }
       }
@@ -11299,6 +11875,38 @@
         }
       }
     },
+    "Preparing…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在准备…"
+          }
+        }
+      }
+    },
+    "Press Space to preview" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press Space to preview"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按空格键预览"
+          }
+        }
+      }
+    },
     "Preview" : {
       "localizations" : {
         "en" : {
@@ -11727,6 +12335,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "项目操作"
+          }
+        }
+      }
+    },
+    "Project Commands" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Project Commands"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "项目命令"
           }
         }
       }
@@ -12673,6 +13297,22 @@
         }
       }
     },
+    "Remove %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除 %@"
+          }
+        }
+      }
+    },
     "Remove Domain" : {
       "localizations" : {
         "en" : {
@@ -12781,6 +13421,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重命名"
+          }
+        }
+      }
+    },
+    "Rename this session" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename this session"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重命名此会话"
           }
         }
       }
@@ -13327,6 +13983,22 @@
         }
       }
     },
+    "Save the conversation as Markdown" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save the conversation as Markdown"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将对话保存为 Markdown"
+          }
+        }
+      }
+    },
     "Save up to %lld%% with yearly billing" : {
       "localizations" : {
         "en" : {
@@ -13371,6 +14043,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "定时"
+          }
+        }
+      }
+    },
+    "Screenshot.png" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshot.png"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "截图.png"
           }
         }
       }
@@ -13589,6 +14277,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "搜索 %@"
+          }
+        }
+      }
+    },
+    "Searching files…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Searching files…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在搜索文件…"
           }
         }
       }
@@ -13887,6 +14591,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "智能体完成后发送"
+          }
+        }
+      }
+    },
+    "Sends when the images are ready" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sends when the images are ready"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "图片准备好后发送"
           }
         }
       }
@@ -14643,6 +15363,22 @@
         }
       }
     },
+    "Show the files this session changed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the files this session changed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示此会话改动的文件"
+          }
+        }
+      }
+    },
     "Show the preview or the code next to the chat" : {
       "localizations" : {
         "en" : {
@@ -14655,6 +15391,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在对话旁显示预览或代码"
+          }
+        }
+      }
+    },
+    "Show the terminal" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the terminal"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示终端"
+          }
+        }
+      }
+    },
+    "Show this session's tasks" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show this session's tasks"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示此会话的任务"
           }
         }
       }
@@ -14719,6 +15487,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示变量值"
+          }
+        }
+      }
+    },
+    "Side Chat" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Side Chat"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旁支对话"
           }
         }
       }
@@ -15165,6 +15949,38 @@
         }
       }
     },
+    "Start a linked session that reports back here" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a linked session that reports back here"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "启动一个关联会话，完成后向这里汇报"
+          }
+        }
+      }
+    },
+    "Start a new session in this folder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a new session in this folder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在此文件夹中新建会话"
+          }
+        }
+      }
+    },
     "Start a session in a folder on this Mac, or drop a folder on the sidebar." : {
       "localizations" : {
         "en" : {
@@ -15177,6 +15993,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在这台 Mac 上的文件夹中开始会话，或将文件夹拖到边栏。"
+          }
+        }
+      }
+    },
+    "Started a subtask. It reports back here when it is done." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Started a subtask. It reports back here when it is done."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已启动子任务，完成后会向这里汇报。"
           }
         }
       }
@@ -15517,6 +16349,22 @@
         }
       }
     },
+    "Stop the running turn" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop the running turn"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止正在运行的回合"
+          }
+        }
+      }
+    },
     "Stopped" : {
       "localizations" : {
         "en" : {
@@ -15709,6 +16557,22 @@
         }
       }
     },
+    "Subtask of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subtask of %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 的子任务"
+          }
+        }
+      }
+    },
     "Succeeded" : {
       "localizations" : {
         "en" : {
@@ -15721,6 +16585,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "成功"
+          }
+        }
+      }
+    },
+    "Suggestions" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggestions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "建议"
+          }
+        }
+      }
+    },
+    "Summarize the history to free up context" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summarize the history to free up context"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "总结历史以腾出上下文"
           }
         }
       }
@@ -15923,6 +16819,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "标签"
+          }
+        }
+      }
+    },
+    "Take Screenshot" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take Screenshot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "截屏"
           }
         }
       }
@@ -16343,6 +17255,22 @@
         }
       }
     },
+    "The clipboard has no image or file." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The clipboard has no image or file."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "剪贴板中没有图片或文件。"
+          }
+        }
+      }
+    },
     "The cloud workspace is taking too long to start. Try again in a moment." : {
       "localizations" : {
         "en" : {
@@ -16387,6 +17315,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "与工作区的连接已断开。"
+          }
+        }
+      }
+    },
+    "The conversation was compacted." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The conversation was compacted."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "对话已压缩。"
           }
         }
       }
@@ -16471,6 +17415,22 @@
         }
       }
     },
+    "The local agent did not list any models." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local agent did not list any models."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地 agent 没有列出任何模型。"
+          }
+        }
+      }
+    },
     "The local agent is a different version. Update D1V." : {
       "localizations" : {
         "en" : {
@@ -16515,6 +17475,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本地智能体未运行。"
+          }
+        }
+      }
+    },
+    "The local agent on this Mac cannot run custom commands. Update D1V to use them." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local agent on this Mac cannot run custom commands. Update D1V to use them."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 上的本地 agent 无法运行自定义命令。请更新 D1V 后使用。"
+          }
+        }
+      }
+    },
+    "The local agent on this Mac is too old for /%@. Update D1V to use it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local agent on this Mac is too old for /%@. Update D1V to use it."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 上的本地 agent 版本过旧，无法使用 /%@。请更新 D1V 后使用。"
           }
         }
       }
@@ -16909,6 +17901,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%1$@”的值与字段类型（%2$@）不匹配。"
+          }
+        }
+      }
+    },
+    "There is no reply to copy yet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is no reply to copy yet."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有可复制的回复。"
           }
         }
       }
@@ -17905,6 +18913,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "输入 %@ 以确认。"
+          }
+        }
+      }
+    },
+    "Type /btw and a question to ask something on the side, without adding it to this session." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type /btw and a question to ask something on the side, without adding it to this session."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入 /btw 加上问题，即可旁支提问，不会加入此会话。"
           }
         }
       }
@@ -19335,6 +20359,22 @@
         }
       }
     },
+    "You" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你"
+          }
+        }
+      }
+    },
     "You can close this window. The release keeps going." : {
       "localizations" : {
         "en" : {
@@ -19523,6 +20563,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已恢复你的 %@ 套餐。"
+          }
+        }
+      }
+    },
+    "Your Commands" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Commands"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的命令"
           }
         }
       }

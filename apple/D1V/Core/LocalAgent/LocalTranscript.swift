@@ -127,6 +127,8 @@ public struct LocalTranscriptItem: Identifiable, Equatable, Sendable {
     public let at: LocalMillis
     public let agentPath: [String]
     public var kind: Kind
+    /// Attachments and mentions of a message row; nil for every other row and for plain messages.
+    public var extras: LocalMessageExtras?
 
     /// True when a subagent, not the session's main agent, produced the row.
     public var isFromSubagent: Bool { agentPath.count > 1 }
@@ -438,8 +440,9 @@ public struct LocalTranscript: Equatable, Sendable {
     private mutating func reduce(_ event: LocalEvent) {
         let isMain = !event.isFromSubagent
         switch event.body {
-        case let .message(source, text):
+        case let .message(source, text, extras):
             append(event, .message(source: source, text: text))
+            if !extras.isEmpty { items[items.count - 1].extras = extras }
         case let .turnStarted(turnId):
             if isMain { runningTurnId = turnId }
         case let .assistantText(turnId, text):
@@ -579,6 +582,13 @@ public struct LocalSessionDirectory: Equatable, Sendable {
 
     public subscript(id: LocalSessionID) -> LocalSessionInfo? { byId[id] }
 
+    /// The open side questions of a session, oldest first.
+    public func sideSessions(of parentId: LocalSessionID) -> [LocalSessionInfo] {
+        byId.values.filter { $0.sideOf == parentId && $0.state != .archived }.sorted {
+            $0.createdAt != $1.createdAt ? $0.createdAt < $1.createdAt : $0.id < $1.id
+        }
+    }
+
     /// Changes a held session in place, without a version check: an optimistic edit (rename,
     /// emoji) shown until the daemon's `session.changed` replaces it. Returns the copy before.
     @discardableResult
@@ -590,9 +600,10 @@ public struct LocalSessionDirectory: Equatable, Sendable {
         return before
     }
 
-    /// Visible sessions, most recently updated first.
+    /// Visible sessions, most recently updated first. Side questions (`side_of`) are not sessions
+    /// of their own: they only show in their parent's side panel.
     public var sorted: [LocalSessionInfo] {
-        byId.values.filter { $0.state != .archived }.sorted {
+        byId.values.filter { $0.state != .archived && $0.sideOf == nil }.sorted {
             $0.updatedAt != $1.updatedAt ? $0.updatedAt > $1.updatedAt : $0.id < $1.id
         }
     }

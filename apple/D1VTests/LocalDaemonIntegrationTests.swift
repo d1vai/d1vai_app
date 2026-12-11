@@ -1,4 +1,5 @@
 #if os(macOS)
+import ImageIO
 import XCTest
 @testable import D1V
 
@@ -251,7 +252,7 @@ final class LocalDaemonIntegrationTests: XCTestCase {
         let leadId = lead.id
         let helperId = helper.id
         let received = try await events.first { note -> (LocalMessageSource, String)? in
-            if case .event(let event) = note, event.sessionId == helperId, case let .message(source, text) = event.body,
+            if case .event(let event) = note, event.sessionId == helperId, case let .message(source, text, _) = event.body,
                case .session = source {
                 return (source, text)
             }
@@ -262,7 +263,7 @@ final class LocalDaemonIntegrationTests: XCTestCase {
         XCTAssertEqual(received.1, "What is 2+2?")
 
         let notice = try await events.first { note -> LocalSessionIdleNotice? in
-            if case .event(let event) = note, event.sessionId == leadId, case let .message(.system, text) = event.body {
+            if case .event(let event) = note, event.sessionId == leadId, case let .message(.system, text, _) = event.body {
                 return LocalSessionIdleNotice.parse(text)
             }
             return nil
@@ -480,6 +481,189 @@ final class LocalDaemonSessionOptionsTests: XCTestCase {
 }
 
 /// Notifications seen so far, with a wait for the first one that matches.
+/// The composer's calls against a real `d1vd`: `files.search`, `commands.list` / `commands.expand`,
+/// a message with an image attachment and a mention, and `sessions.side`. Skipped like
+/// `LocalDaemonIntegrationTests` unless `D1VD_BIN` is set; each part is skipped when the daemon
+/// answers `method_not_found` (it predates the composer contract).
+final class LocalDaemonComposerTests: XCTestCase {
+    private var processes: [Process] = []
+    private var root: URL!
+
+    override func tearDown() {
+        processes.forEach { $0.terminate() }
+        processes.forEach { $0.waitUntilExit() }
+        if let root { try? FileManager.default.removeItem(at: root) }
+    }
+
+    /// A model that answers every request with the same short text.
+    private static let echoModel = #"""
+    import http.server, json
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("content-length", 0)))
+            chunks = [{"choices": [{"index": 0, "delta": {"role": "assistant", "content": "Because it is one file."}}]},
+                      {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 9, "completion_tokens": 3}}]
+            body = "".join("data: " + json.dumps(c) + "\n\n" for c in chunks) + "data: [DONE]\n\n"
+            self.send_response(200)
+            self.send_header("content-type", "text/event-stream")
+            self.send_header("connection", "close")
+            self.end_headers()
+            self.wfile.write(body.encode())
+        def log_message(self, *args):
+            pass
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    print(server.server_address[1], flush=True)
+    server.serve_forever()
+    """#
+
+    private func spawn(_ path: String, _ arguments: [String], environment: [String: String] = [:]) throws -> Pipe {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        processes.append(process)
+        return output
+    }
+
+    /// Runs `body`; a `method_not_found` answer means an older daemon and skips the rest.
+    private func newer<T>(_ method: String, _ body: () async throws -> T) async throws -> T {
+        do {
+            return try await body()
+        } catch where error.isMethodNotFound {
+            throw XCTSkip("This d1vd does not answer \(method) yet.")
+        }
+    }
+
+    func testComposerCallsAgainstARealDaemon() async throws {
+        guard let daemon = ProcessInfo.processInfo.environment["D1VD_BIN"], FileManager.default.isExecutableFile(atPath: daemon) else {
+            throw XCTSkip("Set D1VD_BIN to a built d1vd to run this test.")
+        }
+        root = URL(fileURLWithPath: "/tmp/d1v-it-\(UUID().uuidString.prefix(8))")
+        let project = root.appendingPathComponent("project")
+        let fm = FileManager.default
+        try fm.createDirectory(at: project.appendingPathComponent("src/parse"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: project.appendingPathComponent(".claude/commands"), withIntermediateDirectories: true)
+        try "fn main() {}\n".write(to: project.appendingPathComponent("src/parser.rs"), atomically: true, encoding: .utf8)
+        try "mod x;\n".write(to: project.appendingPathComponent("src/parse/mod.rs"), atomically: true, encoding: .utf8)
+        try "# Readme\n".write(to: project.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
+        try "---\ndescription: Review the diff\nargument-hint: [path]\n---\nReview the changes in $ARGUMENTS.\n"
+            .write(to: project.appendingPathComponent(".claude/commands/review.md"), atomically: true, encoding: .utf8)
+        // A small PNG made with ImageIO, sent as an image attachment.
+        let image = root.appendingPathComponent("shot.png")
+        let context = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        let destination = CGImageDestinationCreateWithURL(image as CFURL, "public.png" as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+
+        let modelOutput = try spawn("/usr/bin/python3", ["-c", Self.echoModel])
+        var portText = ""
+        while !portText.contains("\n") {
+            let chunk = modelOutput.fileHandleForReading.availableData
+            guard !chunk.isEmpty else { break }
+            portText += String(decoding: chunk, as: UTF8.self)
+        }
+        let port = try XCTUnwrap(Int(portText.trimmingCharacters(in: .whitespacesAndNewlines)))
+        let providers: [String: Any] = [
+            "default": "fake",
+            "profiles": [["id": "fake", "name": "Fake", "base_url": "http://127.0.0.1:\(port)/v1", "api_key": "k", "models": ["fake-model"]]],
+        ]
+        try JSONSerialization.data(withJSONObject: providers).write(to: root.appendingPathComponent("providers.json"))
+        _ = try spawn(daemon, [], environment: ["D1V_LOCAL_HOME": root.path, "D1V_LOCAL_MODEL": "fake-model"])
+        let socket = root.appendingPathComponent("run/d1vd.sock").path
+        for _ in 0..<100 where !UnixSocketTransport.isListening(path: socket) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let client = LocalClient(connector: { try await UnixSocketTransport.connect(path: socket) }, clientVersion: "test")
+        let events = Recorder()
+        let pump = Task {
+            for await note in client.notifications { await events.add(note) }
+        }
+        defer { pump.cancel() }
+        await client.start()
+        _ = try await events.first { note -> Bool? in
+            if case .connection(.connected) = note { return true }
+            return nil
+        }
+
+        // files.search: the top level (folders first), a fuzzy query, and a folder's entries.
+        let top = try await newer(LocalMethod.filesSearch) { try await client.searchFiles(LocalFilesSearchParams(cwd: project.path, query: "")) }
+        XCTAssertEqual(top.items.first?.isDirectory, true, "folders first")
+        XCTAssertTrue(top.items.contains { $0.path == "src/" }, "\(top.items)")
+        XCTAssertTrue(top.items.contains { $0.path == "README.md" })
+        XCTAssertFalse(top.items.contains { $0.path.hasPrefix(".git/") })
+        let found = try await client.searchFiles(LocalFilesSearchParams(cwd: project.path, query: "pars"))
+        XCTAssertTrue(found.items.contains { $0.path == "src/parser.rs" }, "\(found.items)")
+        let inside = try await client.searchFiles(LocalFilesSearchParams(cwd: project.path, query: "src/"))
+        XCTAssertTrue(inside.items.contains { $0.path == "src/parse/" && $0.isDirectory }, "\(inside.items)")
+
+        // commands.list and commands.expand.
+        let commands = try await newer(LocalMethod.commandsList) { try await client.listCommands(cwd: project.path) }
+        let review = try XCTUnwrap(commands.first { $0.name == "review" })
+        XCTAssertEqual(review.description, "Review the diff")
+        XCTAssertEqual(review.argumentHint, "[path]")
+        XCTAssertEqual(review.source, .project)
+        let expanded = try await client.expandCommand(LocalCommandsExpandParams(cwd: project.path, name: "review", arguments: "src/"))
+        XCTAssertTrue(expanded.contains("Review the changes in src/."), expanded)
+
+        // sessions.send with an image and a file mention; the message event carries both.
+        let session = try await client.createSession(LocalSessionsCreateParams(cwd: project.path, title: "Composer"))
+        try await client.subscribe(sessionId: session.id)
+        try await client.send(LocalSessionsSendParams(sessionId: session.id, text: "look at @src/parser.rs",
+                                                      attachments: [LocalAttachment(path: image.path, name: "shot.png", mime: "image/png", kind: .image)],
+                                                      mentions: [.file(path: "src/parser.rs")]))
+        let extras = try await events.first { note -> LocalMessageExtras? in
+            if case .event(let event) = note, event.sessionId == session.id, case let .message(.user, _, extras) = event.body { return extras }
+            return nil
+        }
+        let stored = try XCTUnwrap(extras.attachments.first)
+        XCTAssertEqual(stored.kind, .image)
+        XCTAssertEqual(stored.name, "shot.png")
+        XCTAssertNotNil(stored.size)
+        XCTAssertTrue(fm.fileExists(atPath: stored.path), "the daemon's copy of the image exists")
+        guard case let .file(path, resolved, exists)? = extras.mentions.first else { return XCTFail("expected a file mention") }
+        XCTAssertEqual(path, "src/parser.rs")
+        XCTAssertEqual(resolved.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path },
+                       project.appendingPathComponent("src/parser.rs").resolvingSymlinksInPath().path)
+        XCTAssertEqual(exists, true)
+
+        // sessions.side: a read-only side session, listed with side_of, answered by the model.
+        let side = try await newer(LocalMethod.sessionsSide) {
+            try await client.sideSession(LocalSessionsSideParams(sessionId: session.id, text: "why sqlite?"))
+        }
+        XCTAssertEqual(side.sideOf, session.id)
+        XCTAssertEqual(side.preset, .readOnly)
+        XCTAssertNotNil(side.seededThrough, "the parent's history is copied in")
+        try await client.subscribe(sessionId: side.id)
+        let note = try await events.first { note -> UInt64? in
+            if case .event(let event) = note, event.sessionId == side.id, case .message(.system, _, _) = event.body { return event.seq }
+            return nil
+        }
+        XCTAssertEqual(note, side.originNoteSeq, "the note for the model follows the copied history")
+
+        // sessions.fork: same folder, linked back, history seeded.
+        let fork = try await newer(LocalMethod.sessionsFork) { try await client.forkSession(LocalSessionsForkParams(sessionId: session.id)) }
+        XCTAssertEqual(fork.forkedFrom, session.id)
+        XCTAssertEqual(fork.cwd, session.cwd)
+        XCTAssertNil(fork.sideOf)
+        // A linked subtask records who it reports to.
+        let subtask = try await client.createSession(LocalSessionsCreateParams(cwd: project.path, reportTo: session.id))
+        XCTAssertEqual(subtask.reportTo, session.id)
+        XCTAssertEqual(subtask.originNoteSeq, 1)
+        let listed = try await client.listSessions()
+        XCTAssertEqual(listed.first { $0.id == side.id }?.sideOf, session.id)
+        let relisted = try await client.listSessions()
+        XCTAssertFalse(LocalSessionDirectory(relisted).sorted.contains { $0.id == side.id }, "the app does not list side sessions")
+        await client.stop()
+    }
+}
+
 private actor Recorder {
     private var notes: [LocalNotification] = []
     private var cursor = 0

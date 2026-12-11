@@ -121,12 +121,17 @@ private struct TranscriptRow: View {
                     store.selectedTaskId = task.id
                     router.selection = .tasks
                 }
+            } else if source == .system, let session = store.session(sessionId), session.originNoteSeq == item.seq {
+                // The note a fork or a linked subtask starts with is for the model: a divider here.
+                SessionOriginRow(session: session, origin: store.session(session.forkedFrom ?? session.reportTo ?? ""), note: text) {
+                    if let origin = session.forkedFrom ?? session.reportTo { store.selectedSessionId = origin }
+                }
             } else if source == .system, let notice = LocalSessionIdleNotice.parse(text) {
                 SessionIdleRow(notice: notice, session: store.session(notice.sessionId)) {
                     store.selectedSessionId = notice.sessionId
                 }
             } else {
-                MessageBubble(source: source, text: text, sessions: store)
+                MessageBubble(source: source, text: text, sessions: store, extras: item.extras)
             }
         case let .assistant(_, text):
             MarkdownView(text: text)
@@ -167,6 +172,8 @@ private struct MessageBubble: View {
     let source: LocalMessageSource
     let text: String
     let sessions: LocalAgentStore
+    /// Attachments and mentions sent with the message.
+    var extras: LocalMessageExtras?
 
     var body: some View {
         switch source {
@@ -177,13 +184,19 @@ private struct MessageBubble: View {
                         .font(WorkbenchTheme.Fonts.caption)
                         .foregroundStyle(WorkbenchTheme.tertiaryText)
                 }
-                Text(verbatim: text)
-                    .font(WorkbenchTheme.Fonts.body)
-                    .foregroundStyle(WorkbenchTheme.text)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(WorkbenchTheme.fill))
+                if let extras, !extras.isEmpty {
+                    MessageExtrasView(extras: extras)
+                }
+                // A message can be attachments only.
+                if !text.isEmpty {
+                    Text(verbatim: text)
+                        .font(WorkbenchTheme.Fonts.body)
+                        .foregroundStyle(WorkbenchTheme.text)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(WorkbenchTheme.fill))
+                }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.leading, 60)
