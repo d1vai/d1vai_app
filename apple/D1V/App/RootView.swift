@@ -302,10 +302,7 @@ struct SidebarRootView: View {
 
     private var accountRow: some View {
         HStack(spacing: DS.Spacing.s) {
-            Image(systemName: "person.crop.circle.fill")
-                .font(.title2)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
+            UserAvatar(url: auth.user?.picture ?? "", name: auth.user?.displayName ?? "", size: 24)
             Text(verbatim: auth.user?.displayName ?? "")
                 .font(.subheadline)
                 .foregroundStyle(Color.primary)
