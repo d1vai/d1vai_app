@@ -19,6 +19,9 @@ public final class DemoLocalDaemon: @unchecked Sendable {
     private var tasks: [LocalTaskInfo] = []
     private var outputs: [LocalTaskID: String] = [:]
     private var connections: [ScriptedLocalTransport] = []
+    private var opened = 0
+    /// How many connections clients have opened so far (a reconnect adds one).
+    public var openedConnectionCount: Int { queue.sync { opened } }
     private var timer: DispatchSourceTimer?
     private var tick = 0
     private var counter = 100
@@ -51,6 +54,7 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         }
         queue.sync {
             connections.append(transport)
+            opened += 1
             startTicking()
         }
         return transport
