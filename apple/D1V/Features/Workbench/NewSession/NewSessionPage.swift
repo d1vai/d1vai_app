@@ -5,12 +5,16 @@ import SwiftUI
 /// The New Session page (⌘N): a large composer and, under it, where the session runs, its
 /// folder, environment, worktree, model and permission mode. Sending starts the session and the
 /// page gives way to it. Shown in the workbench detail while `NewSessionCenter.isPresented`.
+///
+/// The composer is the sessions' own (`ComposerSessionState` without a session): `@` mentions of
+/// the folder's files and of sessions, the folder's custom commands, `/model`, `/effort` and
+/// `/mode` for the page's options, and attachments. The first message goes with its
+/// attachments and mentions in one `sessions.send`.
 struct NewSessionPage: View {
     let store: LocalAgentStore
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @FocusState private var composerFocused: Bool
     @State private var dropTargeted = false
     @State private var confirmingBypass = false
     @State private var creatingEnvironment = false
@@ -19,6 +23,13 @@ struct NewSessionPage: View {
 
     private var center: NewSessionCenter { .shared }
     private var draft: NewSessionModel { center.draft }
+
+    /// The composer's state; its draft is the first message.
+    private var composerState: ComposerSessionState {
+        let state = ComposerCenter.shared.draftState(store: store, host: draft)
+        if draft.composer !== state { draft.composer = state }
+        return state
+    }
 
     var body: some View {
         @Bindable var draft = draft
@@ -40,7 +51,10 @@ struct NewSessionPage: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: dropTargeted)
         .dropDestination(for: URL.self) { urls, _ in
-            guard let folder = urls.first(where: LocalSessionActions.isFolder) else { return false }
+            // A folder picks the folder; files become attachments of the first message.
+            let files = urls.filter { $0.isFileURL && !LocalSessionActions.isFolder($0) }
+            if !files.isEmpty { composerState.addFiles(files) }
+            guard let folder = urls.first(where: LocalSessionActions.isFolder) else { return !files.isEmpty }
             draft.place = .thisMac
             Task { await draft.select(folder: folder.path, store: store) }
             return true
@@ -57,12 +71,20 @@ struct NewSessionPage: View {
         }
         .task {
             store.connect(launchDaemon: true)
-            composerFocused = true
+            ComposerOutbox.pruneOnce()
+            composerState.requestFocus()
             await draft.prepare(store: store, isDemo: environment.isDemo)
         }
         .onChange(of: center.focusRequest) { _, _ in
-            composerFocused = true
+            composerState.requestFocus()
             Task { await draft.prepare(store: store, isDemo: environment.isDemo) }
+        }
+        // Return in the composer, `/mode` picking Bypass Permissions, a folder dropped on the field.
+        .onChange(of: draft.submitRequest) { _, _ in send() }
+        .onChange(of: draft.bypassRequest) { _, _ in confirmingBypass = true }
+        .onChange(of: draft.dropRequest) { _, _ in
+            guard let path = draft.requestedDrop else { return }
+            Task { await draft.select(folder: path, store: store) }
         }
         .onChange(of: store.connection.isConnected) { _, connected in
             guard connected else { return }
@@ -113,37 +135,51 @@ struct NewSessionPage: View {
 
     // MARK: Composer
 
+    /// Four lines of the composer's text at least, fourteen at most; taller drafts scroll.
+    private static let lineHeight = NSLayoutManager().defaultLineHeight(for: .systemFont(ofSize: 16))
+    private static let minTextHeight = ceil(4 * lineHeight)
+    private static let maxTextHeight = ceil(14 * lineHeight)
+
     private var composer: some View {
-        @Bindable var draft = draft
+        let state = composerState
         return VStack(alignment: .leading, spacing: 10) {
-            TextField("Describe a task or ask a question", text: $draft.text, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(.system(size: 16))
-                .foregroundStyle(WorkbenchTheme.text)
-                .lineLimit(4...14)
-                .focused($composerFocused)
-                .onSubmit(send)
-                .onKeyPress(.tab, phases: .down) { press in
-                    guard press.modifiers.contains(.shift) else { return .ignored }
-                    center.cyclePermission(store: store)
-                    return .handled
+            if !state.attachments.isEmpty {
+                ComposerAttachmentStrip(attachments: state.attachments) {
+                    state.removeAttachment($0)
+                    state.requestFocus()
                 }
-                .accessibilityLabel(Text("Task"))
+            }
+            ComposerTextView(state: state, placeholder: String(localized: "Describe a task or ask a question"), font: state.font,
+                             focusRequest: state.focusRequest)
+                .frame(height: min(max(state.textHeight, Self.minTextHeight), Self.maxTextHeight))
+            if let error = state.error {
+                Label {
+                    Text(verbatim: error)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                }
+                .font(WorkbenchTheme.Fonts.caption)
+                .foregroundStyle(WorkbenchTheme.Status.failure)
+                .onTapGesture { state.error = nil }
+            }
             HStack(spacing: 8) {
-                Button {} label: {
-                    Image(systemName: "plus")
-                        .frame(width: 22, height: 22)
-                }
-                .buttonStyle(.ghost)
-                .disabled(true)
-                .help(Text("Attachments are not available yet"))
-                .accessibilityLabel(Text("Add Attachment"))
+                ComposerAttachMenu(state: state)
                 Spacer()
                 sendButton
             }
         }
         .padding(14)
         .newSessionComposerBackground()
+        .overlay {
+            if state.dropTargeted {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(WorkbenchTheme.accent, lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
+        }
+        // Below the field (above it is the page's title), over the options.
+        .composerMenu(state, edge: .bottom, maxHeight: 220)
+        .zIndex(1)
     }
 
     private var sendButton: some View {
@@ -151,7 +187,7 @@ struct NewSessionPage: View {
         let enabled = isCloud || blocker == nil
         return Button(action: send) {
             Group {
-                if draft.isSending {
+                if draft.isSending || composerState.isSending {
                     ProgressView().controlSize(.small)
                 } else {
                     Image(systemName: isCloud ? "cloud" : "arrow.up")
@@ -291,7 +327,7 @@ struct NewSessionPage: View {
     private func openInCloud(_ project: Project) {
         let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty { UserDefaults.standard.set(text, forKey: ChatStore.draftKey(project.id)) }
-        draft.text = ""
+        draft.clearMessage()
         draft.place = .thisMac
         center.dismiss()
         let router = environment.router

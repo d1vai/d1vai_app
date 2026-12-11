@@ -5,6 +5,16 @@ import UniformTypeIdentifiers
 /// The built-in slash commands, run from a session's composer.
 extension ComposerSessionState {
     func run(_ builtin: ComposerBuiltin, arguments: String) {
+        if isDraft {
+            // The New Session page offers only the options of the session it starts.
+            switch builtin {
+            case .model: showOptionList(.model)
+            case .effort: showOptionList(.effort)
+            case .mode: showOptionList(.mode)
+            default: break
+            }
+            return
+        }
         guard let session else { return }
         error = nil
         switch builtin {

@@ -147,11 +147,13 @@ final class ComposerViewHost {
     func press(_ key: Key, modifiers: NSEvent.ModifierFlags = [], times: Int = 1) {
         var flags = modifiers
         if key == .up || key == .down { flags.insert([.numericPad, .function]) }
+        // As the keyboard reports it: ⇧⇥ types the back-tab character.
+        let characters = key == .tab && modifiers.contains(.shift) ? "\u{19}" : key.characters
         for _ in 0..<times {
             for type in [NSEvent.EventType.keyDown, .keyUp] {
                 let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
-                                             windowNumber: window.windowNumber, context: nil, characters: key.characters,
-                                             charactersIgnoringModifiers: key.characters, isARepeat: false, keyCode: key.code)!
+                                             windowNumber: window.windowNumber, context: nil, characters: characters,
+                                             charactersIgnoringModifiers: characters, isARepeat: false, keyCode: key.code)!
                 window.sendEvent(event)
             }
         }
@@ -321,7 +323,8 @@ final class ComposerViewDrivingTests: XCTestCase {
 
     /// Settings the commands write; put back after each test so the app's own are untouched.
     static let touchedKeys = [ModelChoiceMemory.choicesKey, ModelChoiceMemory.lastProviderKey, PermissionPresetMemory.defaultPresetKey,
-                              PermissionPresetMemory.bypassAcceptedKey, "localWorkbench.inspectorVisible"]
+                              PermissionPresetMemory.bypassAcceptedKey, "localWorkbench.inspectorVisible",
+                              RecentFolders.defaultsKey]
 
     override func setUp() async throws {
         for key in Self.touchedKeys { savedDefaults[key] = UserDefaults.standard.object(forKey: key) }
@@ -1074,6 +1077,164 @@ final class ComposerViewDrivingTests: XCTestCase {
         XCTAssertEqual(state.attachments.map(\.url), [csv], "and so do its attachments")
         XCTAssertEqual(self.state("ses_emails").exported.text, "other draft")
         await view.snapshot("13-draft-restored.png")
+    }
+
+    // MARK: Part 2. The New Session page
+
+    private static let shop = "/Users/avery/code/bloom-shop"
+
+    /// Shows the New Session page on `folder` and returns its composer, focused.
+    private func openNewSession(folder: String = ComposerViewDrivingTests.shop) async throws -> ComposerNSTextView {
+        let center = NewSessionCenter.shared
+        center.draft.clearMessage()
+        center.draft.place = .thisMac
+        // Not `present(folder:)`: the test host's own window would show the page too.
+        center.draft.request(folder: folder)
+        // A signed-in environment over the demo server: nothing leaves the machine.
+        let api = APIClient(baseURL: APIClient.defaultBaseURL, transport: DemoServer.shared)
+        let environment = AppEnvironment(api: api, auth: AuthStore(api: api, signedInAs: DemoData.user, token: DemoData.token), isDemo: true)
+        // One page at a time: each one starts the session on Return.
+        host?.close()
+        host = ComposerViewHost(NewSessionPage(store: store).environment(environment))
+        let draft = center.draft
+        await eventually("no composer") { await self.view.settle(); return self.view.composer(ComposerCenter.newSessionDraftId) != nil }
+        // The page's draft outlives the page: read the folder with this test's daemon.
+        await draft.select(folder: folder, store: store)
+        await eventually("folder not read") { draft.folder == folder && draft.catalog != nil && draft.environmentChoice != nil }
+        await eventually("the page's composer is not the draft's") { draft.composer === self.draftState() }
+        let textView = try XCTUnwrap(view.composer(ComposerCenter.newSessionDraftId))
+        XCTAssertTrue(textView.composerState?.isDraft == true)
+        await eventually("not focused") { await self.view.settle(); return self.view.window.firstResponder === textView }
+        return textView
+    }
+
+    private func draftState() -> ComposerSessionState {
+        ComposerCenter.shared.draftState(store: store, host: NewSessionCenter.shared.draft)
+    }
+
+    func testNewSessionComposerOptionsMentionsAndAttachments() async throws {
+        let textView = try await openNewSession()
+        let draft = NewSessionCenter.shared.draft
+        let state = draftState()
+
+        // `/` lists the session's options and the folder's custom commands, nothing else.
+        view.type("/", into: textView)
+        await eventually("custom commands not listed") { state.menu?.items.contains { $0.title == "/review" } == true }
+        XCTAssertEqual(state.menu?.items.map(\.title), ["/model", "/effort", "/mode", "/review", "/release:notes"])
+        view.press(.escape)
+        view.press(.backspace)
+
+        // /model, /effort and /mode change the page's options.
+        runFromMenu("model", in: textView, state: state)
+        XCTAssertEqual(state.menu?.mode, .model)
+        highlight("GPT-5.1", in: state)
+        view.press(.returnKey)
+        XCTAssertNil(state.menu)
+        XCTAssertEqual(draft.choice?.model, "openai/gpt-5.1")
+        XCTAssertEqual(draft.choice?.provider, "openrouter")
+        runFromMenu("effort", in: textView, state: state)
+        XCTAssertEqual(state.menu?.mode, .effort)
+        highlight(LocalEffort.high.title, in: state)
+        view.press(.returnKey)
+        XCTAssertEqual(draft.choice?.effort, .high)
+        view.type("/mode", into: textView)
+        highlight("/mode", in: state)
+        view.press(.returnKey)
+        XCTAssertEqual(state.menu?.mode, .mode)
+        highlight(PermissionPresetStyle.title(.readOnly), in: state)
+        view.press(.returnKey)
+        XCTAssertEqual(draft.preset, .readOnly)
+        // ⇧⇥ cycles it, as on the page before.
+        view.press(.tab, modifiers: .shift)
+        XCTAssertEqual(draft.preset, LocalPermissionPreset.readOnly.next(bypassAllowed: PermissionPresetMemory().bypassAccepted))
+        XCTAssertEqual(textView.string, "")
+
+        // `@` lists sessions, then the folder's files; the menu opens below the field.
+        view.type("Fix @", into: textView)
+        await eventually("no mention menu") { state.menu?.mode == .mention && state.menu?.isSearching == false }
+        let sections = state.menu?.items.map(\.section) ?? []
+        XCTAssertEqual(sections.first, String(localized: "Sessions"))
+        XCTAssertEqual(sections.last, String(localized: "Files"))
+        XCTAssertEqual(daemon.receivedParams(LocalMethod.filesSearch, as: LocalFilesSearchParams.self).last?.cwd, Self.shop)
+        let menu = try await waitForElement { $0.hasPrefix(String(localized: "Suggestions")) }
+        let field = try XCTUnwrap(textView.enclosingScrollView)
+        XCTAssertLessThanOrEqual(menu.frame.maxY, field.convert(field.bounds, to: nil).minY, "the menu is under the field")
+        XCTAssertGreaterThanOrEqual(menu.frame.minY, 0, "the menu fits in the window")
+        await view.snapshot("20-new-session-mention.png")
+        view.type("par", into: textView)
+        await eventually("files not narrowed") { state.menu?.items.first?.title == "parser.ts" && state.menu?.isSearching == false }
+        view.press(.returnKey)
+        XCTAssertEqual(state.exported.mentions, [.file(path: "src/lib/payments/parser.ts")])
+        view.type("please", into: textView)
+        XCTAssertEqual(draft.text, "Fix @src/lib/payments/parser.ts please")
+
+        // Attachments: an image and a file, pasted.
+        pasteboard.clearContents()
+        pasteboard.setData(ComposerFixtures.png(width: 1200, height: 800), forType: .png)
+        textView.paste(nil)
+        let csv = folder.appendingPathComponent("data.csv")
+        try "a,b\n1,2\n".write(to: csv, atomically: true, encoding: .utf8)
+        pasteboard.clearContents()
+        pasteboard.writeObjects([csv as NSURL])
+        textView.paste(nil)
+        XCTAssertEqual(state.attachments.map(\.kind), [.image, .file])
+        XCTAssertEqual(draft.attachmentCount, 2)
+        await eventually("image not ready") { state.attachments.allSatisfy(\.isReady) }
+        await view.snapshot("21-new-session-attachments.png")
+
+        // Return starts the session: one sessions.create, then one sessions.send with everything.
+        let before = sends().count
+        view.press(.returnKey)
+        await eventually("not started") { self.sends().count == before + 1 }
+        let create = try XCTUnwrap(daemon.receivedParams(LocalMethod.sessionsCreate, as: LocalSessionsCreateParams.self).last)
+        XCTAssertEqual(create.cwd, Self.shop)
+        XCTAssertEqual(create.model, "openai/gpt-5.1")
+        XCTAssertEqual(create.effort, .high)
+        let send = try XCTUnwrap(sends().last)
+        XCTAssertEqual(send.sessionId, store.selectedSessionId)
+        XCTAssertEqual(send.text, "Fix @src/lib/payments/parser.ts please")
+        XCTAssertEqual(send.mentions, [.file(path: "src/lib/payments/parser.ts")])
+        XCTAssertEqual(send.attachments.map(\.kind), [.image, .file])
+        XCTAssertEqual(send.attachments.last?.path, csv.path)
+        XCTAssertTrue(state.isEmpty)
+        XCTAssertTrue(state.attachments.isEmpty)
+        XCTAssertEqual(draft.text, "")
+    }
+
+    func testNewSessionStartsWithACustomCommandAndAttachmentsOnly() async throws {
+        let textView = try await openNewSession()
+        let state = draftState()
+        let draft = NewSessionCenter.shared.draft
+
+        // Nothing to send yet.
+        XCTAssertEqual(draft.sendBlocker(isConnected: true), .emptyText)
+        // An attachment alone is a message.
+        pasteboard.clearContents()
+        pasteboard.setData(ComposerFixtures.png(width: 64, height: 64), forType: .png)
+        textView.paste(nil)
+        XCTAssertNil(draft.sendBlocker(isConnected: true))
+        await eventually("image not ready") { state.attachments.first?.isReady == true }
+        let before = sends().count
+        view.press(.returnKey)
+        await eventually("not started") { self.sends().count == before + 1 }
+        XCTAssertEqual(sends().last?.text, "")
+        XCTAssertEqual(sends().last?.attachments.map(\.kind), [.image])
+
+        // A custom command is expanded; the session's transcript shows what was typed.
+        let second = try await openNewSession()
+        view.type("/rev", into: second)
+        await eventually("custom commands not listed") { state.menu?.items.first?.title == "/review" }
+        view.press(.tab)
+        XCTAssertEqual(second.string, "/review ", "the command waits for Send")
+        view.type("src/", into: second)
+        view.press(.returnKey)
+        let expanded = "Review the uncommitted changes in src/. List bugs first, then style issues, with file and line."
+        await eventually("not expanded and sent") { self.sends().last?.text == expanded }
+        let sessionId = try XCTUnwrap(store.selectedSessionId)
+        XCTAssertEqual(sends().last?.sessionId, sessionId)
+        XCTAssertEqual(ComposerCenter.shared.typedCommand(for: expanded, in: sessionId), "/review src/")
+        // Other built-ins are not offered and go as text.
+        XCTAssertFalse(state.menu?.items.contains { $0.title == "/fork" } ?? false)
     }
 }
 #endif

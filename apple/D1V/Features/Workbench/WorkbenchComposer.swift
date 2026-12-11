@@ -12,8 +12,6 @@ struct WorkbenchComposer: View {
     let session: LocalSessionInfo
     let isRunning: Bool
 
-    @State private var clipboardHasAttachment = false
-
     private var center: ComposerCenter { .shared }
     private var state: ComposerSessionState { center.state(for: session.id, store: store) }
 
@@ -49,20 +47,7 @@ struct WorkbenchComposer: View {
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(WorkbenchTheme.surface))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .strokeBorder(state.dropTargeted ? WorkbenchTheme.accent : WorkbenchTheme.divider, lineWidth: state.dropTargeted ? 2 : 1))
-        .overlay(alignment: .top) {
-            // A zero-height line along the composer's top edge; the menu hangs its bottom
-            // edge on it, so it grows upward over the transcript whatever its height.
-            Color.clear
-                .frame(height: 0)
-                .frame(maxWidth: .infinity)
-                .overlay(alignment: .bottom) {
-                    if let menu = state.menu {
-                        ComposerMenuView(menu: menu, onSelect: { state.select($0) }, onAccept: { state.accept($0) })
-                            .padding(.bottom, 6)
-                            .transition(.opacity)
-                    }
-                }
-        }
+        .composerMenu(state, edge: .top)
         .frame(maxWidth: WorkbenchTheme.Metrics.contentWidth)
         .padding(.horizontal, DS.Spacing.xl)
         .padding(.bottom, DS.Spacing.l)
@@ -93,7 +78,7 @@ struct WorkbenchComposer: View {
 
     private func controls(_ state: ComposerSessionState) -> some View {
         HStack(spacing: 8) {
-            attachMenu(state)
+            ComposerAttachMenu(state: state)
             if isRunning {
                 Picker(selection: Binding(get: { state.delivery }, set: { state.delivery = $0 })) {
                     Text("Queue").tag(LocalDelivery.queue)
@@ -138,9 +123,43 @@ struct WorkbenchComposer: View {
         }
     }
 
-    private func attachMenu(_ state: ComposerSessionState) -> some View {
+    private func noticeRow(_ notice: ComposerNotice, state: ComposerSessionState) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: notice.systemImage)
+                .foregroundStyle(WorkbenchTheme.Status.success)
+            Text(verbatim: notice.text)
+                .foregroundStyle(WorkbenchTheme.secondaryText)
+                .lineLimit(2)
+            Spacer(minLength: 4)
+            if let sessionId = notice.sessionId {
+                Button("Open") { store.selectedSessionId = sessionId }
+                    .buttonStyle(.ghost)
+                    .help(Text(verbatim: store.session(sessionId)?.title ?? ""))
+            }
+            Button {
+                state.notice = nil
+            } label: {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(WorkbenchTheme.tertiaryText)
+            .accessibilityLabel(Text("Dismiss"))
+        }
+        .font(WorkbenchTheme.Fonts.caption)
+    }
+}
+
+/// The composer's + menu: files and photos, the clipboard, a screenshot.
+struct ComposerAttachMenu: View {
+    let state: ComposerSessionState
+
+    @State private var clipboardHasAttachment = false
+
+    private var center: ComposerCenter { .shared }
+
+    var body: some View {
         Menu {
-            Button("Add Files or Photos…") { chooseFiles(state) }
+            Button("Add Files or Photos…") { chooseFiles() }
             if clipboardHasAttachment {
                 Button("Paste from Clipboard") {
                     if !state.acceptPasteboard(center.pasteboard) { state.error = String(localized: "The clipboard has no image or file.") }
@@ -166,12 +185,13 @@ struct WorkbenchComposer: View {
         .onAppear { clipboardHasAttachment = ComposerPasteboard.hasAttachments(center.pasteboard) }
     }
 
-    private func chooseFiles(_ state: ComposerSessionState) {
+    private func chooseFiles() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.prompt = String(localized: "Attach")
+        let state = state
         let done: (NSApplication.ModalResponse) -> Void = { response in
             guard response == .OK else { return }
             state.addFiles(panel.urls)
@@ -183,30 +203,25 @@ struct WorkbenchComposer: View {
             panel.begin(completionHandler: done)
         }
     }
+}
 
-    private func noticeRow(_ notice: ComposerNotice, state: ComposerSessionState) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: notice.systemImage)
-                .foregroundStyle(WorkbenchTheme.Status.success)
-            Text(verbatim: notice.text)
-                .foregroundStyle(WorkbenchTheme.secondaryText)
-                .lineLimit(2)
-            Spacer(minLength: 4)
-            if let sessionId = notice.sessionId {
-                Button("Open") { store.selectedSessionId = sessionId }
-                    .buttonStyle(.ghost)
-                    .help(Text(verbatim: store.session(sessionId)?.title ?? ""))
-            }
-            Button {
-                state.notice = nil
-            } label: {
-                Image(systemName: "xmark")
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(WorkbenchTheme.tertiaryText)
-            .accessibilityLabel(Text("Dismiss"))
+extension View {
+    /// Shows the composer's `/` and `@` menu above (`.top`) or below (`.bottom`) the view.
+    func composerMenu(_ state: ComposerSessionState, edge: VerticalEdge, maxHeight: CGFloat = 300) -> some View {
+        overlay(alignment: edge == .top ? .top : .bottom) {
+            // A zero-height line along the composer's edge; the menu hangs from it, so it grows
+            // away from the field whatever its height.
+            Color.clear
+                .frame(height: 0)
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: edge == .top ? .bottom : .top) {
+                    if let menu = state.menu {
+                        ComposerMenuView(menu: menu, onSelect: { state.select($0) }, onAccept: { state.accept($0) }, maxHeight: maxHeight)
+                            .padding(edge == .top ? .bottom : .top, 6)
+                            .transition(.opacity)
+                    }
+                }
         }
-        .font(WorkbenchTheme.Fonts.caption)
     }
 }
 
