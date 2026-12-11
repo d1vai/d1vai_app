@@ -21,6 +21,12 @@ struct WorkbenchComposer: View {
                 .lineLimit(1...8)
                 .focused($focused)
                 .onSubmit(send)
+                .onKeyPress(.tab, phases: .down) { press in
+                    // ⇧⇥ cycles the permission mode, as in Claude.
+                    guard press.modifiers.contains(.shift) else { return .ignored }
+                    store.setPreset(session.preset.next(bypassAllowed: PermissionPresetMemory().bypassAccepted), for: session.id)
+                    return .handled
+                }
             HStack(spacing: 8) {
                 if isRunning {
                     Picker(selection: $delivery) {
@@ -43,7 +49,7 @@ struct WorkbenchComposer: View {
                     .keyboardShortcut(".", modifiers: .command)
                 }
                 Spacer()
-                TagChip(verbatim: session.model, color: WorkbenchTheme.tertiaryText, filled: false)
+                SessionOptionControls(store: store, session: session)
                 Button(action: send) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 12, weight: .bold))
@@ -66,7 +72,11 @@ struct WorkbenchComposer: View {
         .padding(.bottom, DS.Spacing.l)
         .padding(.top, DS.Spacing.s)
         .frame(maxWidth: .infinity)
-        .onAppear { focused = true }
+        .onAppear {
+            // A first message that could not be sent from the New Session page.
+            if let handed = NewSessionCenter.shared.composerDrafts.removeValue(forKey: session.id) { text = handed }
+            focused = true
+        }
     }
 
     private var canSend: Bool {

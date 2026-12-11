@@ -10,8 +10,11 @@ struct WorkbenchView: View {
 
     var body: some View {
         let store = environment.localAgent
+        let showsNewSession = NewSessionCenter.shared.isPresented || (store.selectedSession == nil && store.connection.isConnected)
         Group {
-            if let session = store.selectedSession {
+            if showsNewSession {
+                NewSessionPage(store: store)
+            } else if let session = store.selectedSession {
                 WorkbenchSessionDetail(store: store, session: session)
             } else {
                 WorkbenchEmptyState(store: store)
@@ -19,7 +22,7 @@ struct WorkbenchView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .sceneBackdrop(slot: .workbench)
-        .navigationTitle(store.selectedSession.map { Text(verbatim: $0.title) } ?? Text("Local Workbench"))
+        .navigationTitle(showsNewSession ? Text("New Session") : store.selectedSession.map { Text(verbatim: $0.title) } ?? Text("Local Workbench"))
         .task { store.connect(launchDaemon: true) }
     }
 }
@@ -30,15 +33,48 @@ struct WorkbenchSessionDetail: View {
     let store: LocalAgentStore
     let session: LocalSessionInfo
 
+    @State private var pane: WorkbenchInspector.Pane = .changes
+    @AppStorage("localWorkbench.inspectorVisible") private var inspectorVisible = true
+
     var body: some View {
         HSplitView {
             WorkbenchSessionView(store: store, session: session)
                 .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
                 .layoutPriority(1)
-            WorkbenchInspector(store: store, session: session)
-                .frame(minWidth: 260, idealWidth: 320, maxWidth: 400, maxHeight: .infinity)
+            if inspectorVisible {
+                WorkbenchInspector(store: store, session: session, pane: pane)
+                    .frame(minWidth: 260, idealWidth: 320, maxWidth: 400, maxHeight: .infinity)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The session's title lives in the window toolbar, once: the window title itself is kept
+        // for the Window menu and Mission Control but not drawn a second time.
+        .toolbarTitleHidden()
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                // Its own identity per session, so an edit in progress never lands on the next one.
+                WorkbenchSessionHeader(store: store, session: session, part: .title)
+                    .id(session.id)
+            }
+            ToolbarItem { Spacer() }
+            // One item, so the pieces share a row and give way in order as the window narrows.
+            ToolbarItem(placement: .primaryAction) {
+                ViewThatFits(in: .horizontal) {
+                    trailing(showsAccessories: true)
+                    trailing(showsAccessories: false)
+                }
+            }
+        }
+    }
+
+    private func trailing(showsAccessories: Bool) -> some View {
+        HStack(spacing: DS.Spacing.m) {
+            if showsAccessories {
+                WorkbenchSessionHeader(store: store, session: session, part: .accessories)
+            }
+            WorkbenchInspectorTabs(pane: $pane, isVisible: $inspectorVisible)
+        }
+        .padding(.horizontal, 4)
     }
 }
 
@@ -91,10 +127,6 @@ struct WorkbenchSessionView: View {
     var body: some View {
         let transcript = store.transcript(for: session.id)
         VStack(spacing: 0) {
-            // Its own identity per session, so an edit in progress never lands on the next one.
-            WorkbenchSessionHeader(store: store, session: session)
-                .id(session.id)
-            Divider()
             if let error = store.lastError {
                 InlineBanner(verbatim: error)
                     .onTapGesture { store.lastError = nil }
@@ -112,14 +144,25 @@ struct WorkbenchSessionView: View {
 
 /// Emoji and title (both editable), state, branch and folder of a session.
 private struct WorkbenchSessionHeader: View {
+    /// The header is split over the two ends of the toolbar.
+    enum Part { case title, accessories }
+
     let store: LocalAgentStore
     let session: LocalSessionInfo
+    let part: Part
 
     @State private var draft = ""
     @State private var pickingEmoji = false
     @FocusState private var titleFocused: Bool
 
     var body: some View {
+        switch part {
+        case .title: title
+        case .accessories: accessories
+        }
+    }
+
+    private var title: some View {
         HStack(spacing: DS.Spacing.s) {
             Button {
                 pickingEmoji = true
@@ -157,39 +200,40 @@ private struct WorkbenchSessionHeader: View {
                 }
                 .help(Text("Rename"))
                 .layoutPriority(1)
+        }
+        .frame(minWidth: 160, idealWidth: 300, maxWidth: 380, alignment: .leading)
+    }
+
+    private var accessories: some View {
+        HStack(spacing: DS.Spacing.s) {
             TagChip(verbatim: LocalAgentStyle.title(session.state), color: LocalAgentStyle.color(session.state))
-            Spacer(minLength: DS.Spacing.s)
             if let branch = session.branch {
                 Label {
                     Text(verbatim: branch).lineLimit(1).truncationMode(.middle)
                 } icon: {
-                    Image(systemName: "arrow.triangle.branch")
+                    // A worktree of its own gets a distinct glyph.
+                    Image(systemName: session.worktree ? "square.stack.3d.down.right" : "arrow.triangle.branch")
                 }
+                // Toolbars default to icon-only labels, and already draw their own glass.
+                .labelStyle(.titleAndIcon)
                 .font(WorkbenchTheme.Fonts.chip)
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .workbenchChipBackground()
                 .fixedSize()
-                .help(Text("Branch"))
+                .help(session.worktree ? Text("Branch of the session's own worktree") : Text("Branch"))
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(session.worktree ? Text("Worktree branch") : Text("Branch"))
+                .accessibilityValue(Text(verbatim: branch))
             }
-            Text(verbatim: (session.folder as NSString).abbreviatingWithTildeInPath)
-                .font(WorkbenchTheme.Fonts.caption)
-                .foregroundStyle(WorkbenchTheme.tertiaryText)
-                .lineLimit(1)
-                .truncationMode(.head)
-                .help(Text(verbatim: session.cwd))
             Button {
                 LocalSessionActions.revealInFinder(session.cwd)
             } label: {
                 Image(systemName: "folder")
             }
             .buttonStyle(.ghost)
-            .help(Text("Show in Finder"))
+            // The path is one hover away; spelling it out crowded the branch out of the toolbar.
+            .help(Text(verbatim: (session.folder as NSString).abbreviatingWithTildeInPath))
             .accessibilityLabel(Text("Show in Finder"))
         }
-        .padding(.horizontal, DS.Spacing.l)
-        .padding(.vertical, DS.Spacing.s)
     }
 
     private func commit() {
@@ -203,6 +247,18 @@ private struct WorkbenchSessionHeader: View {
 }
 
 extension View {
+    /// Keeps the window title out of the toolbar: the view draws its own there. The title stays
+    /// set, for the Window menu and Mission Control.
+    @ViewBuilder
+    func toolbarTitleHidden() -> some View {
+        if #available(macOS 15.0, *) {
+            toolbar(removing: .title)
+        } else {
+            // macOS 14 has no SwiftUI call for this; AppKit's own switch does the same.
+            background(WindowTitleHider())
+        }
+    }
+
     /// A capsule behind a small chip: Liquid Glass on macOS 26 and later, a material before.
     @ViewBuilder
     func workbenchChipBackground() -> some View {
@@ -212,5 +268,29 @@ extension View {
             background(.regularMaterial, in: Capsule())
         }
     }
+}
+/// Hides the title text of the window this view is in, and shows it again when the view leaves.
+private struct WindowTitleHider: NSViewRepresentable {
+    final class Probe: NSView {
+        private weak var hiddenIn: NSWindow?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            restore()
+            if let window {
+                window.titleVisibility = .hidden
+                hiddenIn = window
+            }
+        }
+
+        func restore() {
+            hiddenIn?.titleVisibility = .visible
+            hiddenIn = nil
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ nsView: Probe, context: Context) {}
+    static func dismantleNSView(_ nsView: Probe, coordinator: ()) { nsView.restore() }
 }
 #endif

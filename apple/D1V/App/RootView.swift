@@ -130,6 +130,7 @@ struct SidebarRootView: View {
     @Environment(AuthStore.self) private var auth
     @Environment(MembershipStore.self) private var membership
     @State private var footerHovering = false
+    @State private var showsAccountMenu = false
     #if os(macOS)
     @State private var localSidebar = LocalSidebarState()
     #endif
@@ -137,9 +138,13 @@ struct SidebarRootView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: selection) {
-                ForEach(AppRoute.sidebar) { route in
-                    Label(route.title, systemImage: route.systemImage)
-                        .tag(SidebarItem.route(route))
+                // With the local workbench the sidebar belongs to the sessions; the cloud screens
+                // are in the account menu at the bottom.
+                if !SidebarRootView.routesLiveInAccountMenu {
+                    ForEach(AppRoute.sidebar) { route in
+                        Label(route.title, systemImage: route.systemImage)
+                            .tag(SidebarItem.route(route))
+                    }
                 }
                 #if os(macOS)
                 if LocalWorkbench.isAvailable {
@@ -188,6 +193,8 @@ struct SidebarRootView: View {
         Binding(get: {
             #if os(macOS)
             if router.selection == .workbench, LocalWorkbench.isAvailable {
+                // The New Session page selects no session.
+                if NewSessionCenter.shared.isPresented { return nil }
                 return environment.localAgent.selectedSessionId.map(SidebarItem.session)
             }
             #endif
@@ -210,16 +217,24 @@ struct SidebarRootView: View {
     /// Who is signed in and on which plan, with shortcuts to the account-level screens.
     private var accountFooter: some View {
         #if os(macOS)
-        // A menu flattens its label on the Mac, so the row is a button with a context menu instead.
+        // A menu flattens its label on the Mac, so the row is a button: it opens the account
+        // menu where that holds the cloud screens, and Plan & Usage otherwise.
         Button {
-            router.open(.plan)
+            if SidebarRootView.routesLiveInAccountMenu {
+                showsAccountMenu.toggle()
+            } else {
+                router.open(.plan)
+            }
         } label: {
             accountRow
         }
         .buttonStyle(.plain)
         .contextMenu { accountMenuItems }
         .onHover { footerHovering = $0 }
-        .help(Text("Plan & Usage"))
+        .help(SidebarRootView.routesLiveInAccountMenu ? Text("Account") : Text("Plan & Usage"))
+        .popover(isPresented: $showsAccountMenu, arrowEdge: .top) {
+            AccountMenuPopover(isPresented: $showsAccountMenu)
+        }
         .padding(DS.Spacing.s)
         .accessibilityLabel(Text("Account"))
         .accessibilityValue(Text(verbatim: "\(auth.user?.displayName ?? ""), \(membership.plan.displayName)"))
@@ -237,8 +252,27 @@ struct SidebarRootView: View {
         #endif
     }
 
+    /// True where the sidebar lists local sessions and the cloud screens moved to the account menu.
+    static var routesLiveInAccountMenu: Bool {
+        #if os(macOS)
+        LocalWorkbench.isAvailable
+        #else
+        false
+        #endif
+    }
+
     @ViewBuilder
     private var accountMenuItems: some View {
+        if SidebarRootView.routesLiveInAccountMenu {
+            ForEach([AppRoute.projects, .terminal, .community]) { route in
+                Button {
+                    router.open(route)
+                } label: {
+                    Label(route.title, systemImage: route.systemImage)
+                }
+            }
+            Divider()
+        }
         Button {
             router.open(.plan)
         } label: {
@@ -273,11 +307,75 @@ struct SidebarRootView: View {
         }
         .padding(.horizontal, DS.Spacing.m)
         .padding(.vertical, DS.Spacing.s)
-        .background(footerHovering ? AnyShapeStyle(.quaternary.opacity(0.7)) : AnyShapeStyle(.clear),
+        .background(footerHovering || showsAccountMenu ? AnyShapeStyle(.quaternary.opacity(0.7)) : AnyShapeStyle(.clear),
                     in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
     }
 }
+
+#if os(macOS)
+/// The menu behind the account row of the sidebar: who is signed in, then the cloud screens
+/// (projects, terminal, community, plan, settings) and help.
+private struct AccountMenuPopover: View {
+    @Environment(AppRouter.self) private var router
+    @Environment(AuthStore.self) private var auth
+    @Environment(MembershipStore.self) private var membership
+    @Binding var isPresented: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: DS.Spacing.s) {
+                Text(verbatim: auth.user?.displayName ?? "")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: DS.Spacing.s)
+                PlanBadge(membership.plan)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            Divider().padding(.vertical, 2)
+            ForEach([AppRoute.projects, .terminal, .community]) { route in
+                row(route.title, systemImage: route.systemImage, selected: router.selection == route) { router.open(route) }
+            }
+            Divider().padding(.vertical, 2)
+            ForEach([AppRoute.plan, .settings]) { route in
+                row(route.title, systemImage: route.systemImage, selected: router.selection == route) { router.open(route) }
+            }
+            row("Help & Docs", systemImage: "questionmark.circle", selected: false) { HelpLinks.openDocs(router: router) }
+        }
+        .padding(6)
+        .frame(width: 232)
+    }
+
+    private func row(_ title: LocalizedStringKey, systemImage: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            isPresented = false
+            action()
+        } label: {
+            HStack(spacing: DS.Spacing.s) {
+                Image(systemName: systemImage)
+                    .frame(width: 20)
+                    .foregroundStyle(.secondary)
+                Text(title)
+                Spacer(minLength: 0)
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hoverHighlight()
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+#endif
 
 /// A route's root view inside its own navigation stack.
 struct RouteStack: View {
