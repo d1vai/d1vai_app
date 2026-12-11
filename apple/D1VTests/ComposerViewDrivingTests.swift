@@ -325,7 +325,7 @@ final class ComposerViewDrivingTests: XCTestCase {
     /// Settings the commands write; put back after each test so the app's own are untouched.
     static let touchedKeys = [ModelChoiceMemory.choicesKey, ModelChoiceMemory.lastProviderKey, PermissionPresetMemory.defaultPresetKey,
                               PermissionPresetMemory.bypassAcceptedKey, "localWorkbench.inspectorVisible",
-                              RecentFolders.defaultsKey]
+                              RecentFolders.defaultsKey, InspectorTabStore.defaultsKey]
 
     override func setUp() async throws {
         for key in Self.touchedKeys { savedDefaults[key] = UserDefaults.standard.object(forKey: key) }
@@ -1055,6 +1055,89 @@ final class ComposerViewDrivingTests: XCTestCase {
         await eventually("not closed") { self.store.directory.sideSessions(of: "ses_docs").map(\.id) == [second.id] }
         await eventually("not archived") { self.daemon.receivedParams(LocalMethod.sessionsArchive, as: LocalSessionRef.self).contains { $0.sessionId == first.id } }
         await view.snapshot("09c-side-chat-closed.png")
+    }
+
+    // MARK: 7b. Side panel tabs
+
+    /// A key with modifiers, as the keyboard reports it, through the window (where SwiftUI's
+    /// keyboard shortcuts are matched).
+    private func pressShortcut(_ character: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
+        // SwiftUI matches the unshifted character.
+        let shown = character
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+                                         windowNumber: view.window.windowNumber, context: nil, characters: shown,
+                                         charactersIgnoringModifiers: shown, isARepeat: false, keyCode: keyCode)!
+            if type == .keyDown, view.window.performKeyEquivalent(with: event) { continue }
+            view.window.sendEvent(event)
+        }
+    }
+
+    func testSidePanelTabs() async throws {
+        let tabStore = InspectorTabStore.shared
+        tabStore.forget("ses_emails")
+        ComposerCenter.shared.composingSide.remove("ses_emails")
+        let textView = try await open("ses_emails")
+        let inspectorMinX = (textView.enclosingScrollView?.convert(textView.enclosingScrollView!.bounds, to: nil).maxX ?? 700) + 20
+        func tabs() -> InspectorTabs { tabStore.tabs(for: "ses_emails") }
+        _ = try await waitForElement { $0 == String(localized: "Add Tab") }
+        let changesTab = try await waitForElement { $0.hasPrefix(String(localized: "Changes")) }
+        XCTAssertGreaterThanOrEqual(changesTab.frame.minX, inspectorMinX)
+        XCTAssertNotNil(view.element { $0 == String(localized: "Close \(String(localized: "Changes"))") }, "the selected tab shows ×")
+        XCTAssertNil(view.element { $0 == String(localized: "Close \(String(localized: "Terminal"))") }, "the others only on hover")
+
+        // ⇧⌘F opens Files after the selected tab.
+        pressShortcut("f", keyCode: 3, modifiers: [.command, .shift])
+        await eventually("⇧⌘F did not open Files") { tabs().selected == .files }
+        XCTAssertEqual(tabs().tabs, [.changes, .files, .terminal])
+        _ = try await waitForElement { $0.contains(String(localized: "Filter Files")) }
+        await view.snapshot("10-side-panel-files.png")
+
+        // Terminal's × shows on hover only (which cannot be produced off screen): closed through
+        // the store, unselected, so no shell starts here. Then Files' own ×.
+        tabStore.close(.terminal, in: "ses_emails")
+        await view.click(try await waitForElement { $0 == String(localized: "Close \(String(localized: "Files"))") })
+        await eventually("Files not closed") { tabs().tabs == [.changes] }
+        XCTAssertEqual(tabs().selected, .changes, "the neighbour is selected")
+
+        // A slash command's pane request opens its tab.
+        ComposerCenter.shared.showPane(.tasks, for: "ses_emails")
+        await eventually("/tasks did not open Tasks") { tabs().selected == .tasks }
+        XCTAssertEqual(tabs().tabs, [.changes, .tasks])
+
+        // Clicking a tab selects it.
+        await view.click(try await waitForElement { $0.hasPrefix(String(localized: "Changes")) })
+        await eventually("Changes not selected") { tabs().selected == .changes }
+
+        // Closing every tab leaves the panel's own menu.
+        await view.click(try await waitForElement { $0 == String(localized: "Close \(String(localized: "Changes"))") })
+        await eventually("Changes not closed") { tabs().tabs == [.tasks] && tabs().selected == .tasks }
+        await view.click(try await waitForElement { $0 == String(localized: "Close \(String(localized: "Tasks"))") })
+        await eventually("not empty") { tabs().tabs.isEmpty }
+        _ = try await waitForElement { $0.contains(String(localized: "Open a Tab")) }
+        await view.snapshot("11-side-panel-no-tabs.png")
+
+        // New Side Chat from the empty panel: the Side Chat tab with a field for the question.
+        await view.click(try await waitForElement { $0 == String(localized: "New Side Chat") })
+        await eventually("no Side Chat tab") { tabs().tabs == [.sideChat] && tabs().selected == .sideChat }
+        XCTAssertTrue(ComposerCenter.shared.composingSide.contains("ses_emails"))
+        let field = try await waitForElement { $0.contains(String(localized: "Side question")) || $0.contains(String(localized: "Ask a side question…")) }
+        await view.click(field)
+        let editor = try XCTUnwrap(view.window.firstResponder as? NSTextView, "the question field did not take the focus")
+        XCTAssertFalse(editor is ComposerNSTextView)
+        view.type("why sqlite?", into: editor)
+        view.press(.returnKey)
+        await eventually("no side session") { self.store.directory.sideSessions(of: "ses_emails").count == 1 }
+        XCTAssertFalse(ComposerCenter.shared.composingSide.contains("ses_emails"))
+        await eventually("the answer is not in the pane") {
+            await self.view.settle()
+            return self.view.elements().contains { $0.frame.minX >= inspectorMinX && $0.text.contains("SQLite keeps the session log") }
+        }
+
+        // ⇧⌘D opens Changes after Side Chat.
+        pressShortcut("d", keyCode: 2, modifiers: [.command, .shift])
+        await eventually("⇧⌘D did not open Changes") { tabs().tabs == [.sideChat, .changes] && tabs().selected == .changes }
+        tabStore.forget("ses_emails")
     }
 
     // MARK: 8. Prompt history and drafts

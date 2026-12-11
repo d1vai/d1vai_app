@@ -15,15 +15,18 @@ struct SideChatPane: View {
         let sides = store.directory.sideSessions(of: parent.id)
         let selected = sides.first { $0.id == center.sideSelection[parent.id] } ?? sides.last
         let opening = center.openingSide.contains(parent.id)
+        let composing = center.composingSide.contains(parent.id)
         VStack(spacing: 0) {
             if !sides.isEmpty {
-                tabs(sides, selected: selected?.id)
+                tabs(sides, selected: composing ? nil : selected?.id)
                 Divider()
             }
-            if let selected {
+            if composing || (selected == nil && !opening) {
+                NewSideChatField(store: store, parent: parent, canCancel: !sides.isEmpty || opening, takesFocus: composing)
+            } else if let selected {
                 SideChatSession(store: store, side: selected)
                     .id(selected.id)
-            } else if opening {
+            } else {
                 VStack(spacing: DS.Spacing.s) {
                     ProgressView().controlSize(.small)
                     Text("Asking…")
@@ -31,10 +34,6 @@ struct SideChatPane: View {
                         .foregroundStyle(WorkbenchTheme.secondaryText)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                PaneEmptyState(systemImage: "bubble.left.and.text.bubble.right",
-                               text: Text("Type /btw and a question to ask something on the side, without adding it to this session."))
-                Spacer()
             }
         }
     }
@@ -47,6 +46,7 @@ struct SideChatPane: View {
                     HStack(spacing: 4) {
                         Button {
                             center.sideSelection[parent.id] = side.id
+                            center.composingSide.remove(parent.id)
                         } label: {
                             Text(verbatim: side.title)
                                 .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
@@ -72,6 +72,18 @@ struct SideChatPane: View {
                     .padding(.vertical, 4)
                     .background(Capsule().fill(isSelected ? WorkbenchTheme.fill : .clear))
                 }
+                Button {
+                    center.composingSide.insert(parent.id)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(WorkbenchTheme.secondaryText)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(Text("New Side Chat"))
+                .accessibilityLabel(Text("New Side Chat"))
             }
             .padding(.horizontal, DS.Spacing.s)
             .padding(.vertical, 6)
@@ -85,6 +97,69 @@ struct SideChatPane: View {
         store.refreshDerived()
         store.archive(side.id)
         if remaining == 0 { onEmpty() }
+    }
+}
+
+/// The first question of a new side chat ("New Side Chat" in the side panel's + menu, or the
+/// pane before any side chat): asked as `/btw` would.
+private struct NewSideChatField: View {
+    let store: LocalAgentStore
+    let parent: LocalSessionInfo
+    /// There is a side chat to go back to.
+    let canCancel: Bool
+    /// Asked for with "New Side Chat": the field takes the focus.
+    let takesFocus: Bool
+
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    private var center: ComposerCenter { .shared }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PaneEmptyState(systemImage: "bubble.left.and.text.bubble.right",
+                           text: Text("Type /btw and a question to ask something on the side, without adding it to this session."))
+            Spacer(minLength: 0)
+            Divider()
+            HStack(spacing: 6) {
+                TextField("Ask a side question…", text: $text, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(WorkbenchTheme.Fonts.caption)
+                    .lineLimit(1...4)
+                    .focused($focused)
+                    .onSubmit(send)
+                    .onExitCommand { if canCancel { center.composingSide.remove(parent.id) } }
+                    .accessibilityLabel(Text("Side question"))
+                Button(action: send) {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(canSend ? WorkbenchTheme.accent : WorkbenchTheme.tertiaryText)
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSend)
+                .accessibilityLabel(Text("Send"))
+            }
+            .padding(DS.Spacing.s)
+        }
+        .task(id: parent.id) {
+            guard takesFocus else { return }
+            // After the pane is in its window, so the field can take the focus.
+            try? await Task.sleep(for: .milliseconds(50))
+            focused = true
+        }
+    }
+
+    private var canSend: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && store.connection.isConnected
+            && center.supports(LocalMethod.sessionsSide)
+    }
+
+    private func send() {
+        guard canSend else { return }
+        let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        text = ""
+        center.composingSide.remove(parent.id)
+        center.state(for: parent.id, store: store).askSide(question, in: parent)
     }
 }
 

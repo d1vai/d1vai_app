@@ -1,0 +1,144 @@
+#if os(macOS)
+import XCTest
+@testable import D1V
+
+/// The side panel's tabs: opening, selecting, closing, slash-command requests, and keeping them
+/// per session across launches.
+@MainActor
+final class InspectorTabModelTests: XCTestCase {
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        suiteName = "InspectorTabModelTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    func testANewSessionStartsWithChangesAndTerminal() {
+        let store = InspectorTabStore(defaults: defaults)
+        XCTAssertEqual(store.tabs(for: "ses_a").tabs, [.changes, .terminal])
+        XCTAssertEqual(store.tabs(for: "ses_a").selected, .changes)
+    }
+
+    func testOpeningAddsAfterTheSelectedTabOrSelectsAnOpenOne() {
+        var tabs = InspectorTabs.initial
+        tabs.open(.files)
+        XCTAssertEqual(tabs.tabs, [.changes, .files, .terminal], "added after the selected tab")
+        XCTAssertEqual(tabs.selected, .files)
+        tabs.open(.tasks)
+        XCTAssertEqual(tabs.tabs, [.changes, .files, .tasks, .terminal])
+        tabs.open(.changes)
+        XCTAssertEqual(tabs.tabs, [.changes, .files, .tasks, .terminal], "an open tab is only selected")
+        XCTAssertEqual(tabs.selected, .changes)
+        tabs.select(.sideChat)
+        XCTAssertEqual(tabs.selected, .changes, "selecting a pane without a tab does nothing")
+    }
+
+    func testClosingSelectsANeighbourAndTheLastLeavesNone() {
+        var tabs = InspectorTabs(tabs: [.changes, .files, .terminal], selected: .files)
+        tabs.close(.files)
+        XCTAssertEqual(tabs.tabs, [.changes, .terminal])
+        XCTAssertEqual(tabs.selected, .terminal, "the next tab")
+        tabs.close(.terminal)
+        XCTAssertEqual(tabs.selected, .changes, "the previous one when it was the last")
+        tabs.close(.tasks)
+        XCTAssertEqual(tabs.tabs, [.changes], "closing a pane without a tab does nothing")
+        tabs.open(.files)
+        tabs.select(.changes)
+        tabs.close(.files)
+        XCTAssertEqual(tabs.selected, .changes, "closing another tab keeps the selection")
+        tabs.close(.changes)
+        XCTAssertEqual(tabs.tabs, [])
+        XCTAssertNil(tabs.selected)
+        tabs.open(.terminal)
+        XCTAssertEqual(tabs.tabs, [.terminal])
+        XCTAssertEqual(tabs.selected, .terminal)
+    }
+
+    func testTabsAreKeptPerSessionAcrossLaunches() {
+        let store = InspectorTabStore(defaults: defaults)
+        store.open(.files, in: "ses_a")
+        store.close(.changes, in: "ses_a")
+        store.open(.tasks, in: "ses_b")
+        store.select(.changes, in: "ses_b")
+        XCTAssertEqual(store.tabs(for: "ses_c"), .initial, "other sessions are untouched")
+
+        let relaunched = InspectorTabStore(defaults: defaults)
+        XCTAssertEqual(relaunched.tabs(for: "ses_a").tabs, [.files, .terminal])
+        XCTAssertEqual(relaunched.tabs(for: "ses_a").selected, .files)
+        XCTAssertEqual(relaunched.tabs(for: "ses_b").tabs, [.changes, .tasks, .terminal])
+        XCTAssertEqual(relaunched.tabs(for: "ses_b").selected, .changes)
+    }
+
+    func testAllTabsClosedIsKept() {
+        let store = InspectorTabStore(defaults: defaults)
+        store.close(.changes, in: "ses_a")
+        store.close(.terminal, in: "ses_a")
+        XCTAssertNil(InspectorTabStore(defaults: defaults).tabs(for: "ses_a").selected)
+        XCTAssertEqual(InspectorTabStore(defaults: defaults).tabs(for: "ses_a").tabs, [])
+    }
+
+    func testUnknownPanesAndDuplicatesAreDropped() throws {
+        let json = #"[{"id":"ses_a","tabs":{"tabs":["browser","files","files","terminal"],"selected":"browser"}}]"#
+        defaults.set(Data(json.utf8), forKey: InspectorTabStore.defaultsKey)
+        let tabs = InspectorTabStore(defaults: defaults).tabs(for: "ses_a")
+        XCTAssertEqual(tabs.tabs, [.files, .terminal])
+        XCTAssertEqual(tabs.selected, .files)
+
+        defaults.set(Data("not json".utf8), forKey: InspectorTabStore.defaultsKey)
+        XCTAssertEqual(InspectorTabStore(defaults: defaults).tabs(for: "ses_a"), .initial)
+    }
+
+    func testOnlyTheMostRecentSessionsAreRemembered() {
+        let store = InspectorTabStore(defaults: defaults)
+        for index in 0...InspectorTabStore.limit {
+            store.open(.files, in: "ses_\(index)")
+        }
+        let relaunched = InspectorTabStore(defaults: defaults)
+        XCTAssertEqual(relaunched.tabs(for: "ses_0"), .initial, "the oldest is forgotten")
+        XCTAssertEqual(relaunched.tabs(for: "ses_1").selected, .files)
+        XCTAssertEqual(relaunched.tabs(for: "ses_\(InspectorTabStore.limit)").selected, .files)
+    }
+
+    func testPaneRequestsOpenTheirTab() {
+        let store = InspectorTabStore(defaults: defaults)
+        store.apply(WorkbenchPaneRequest(sessionId: "ses_a", pane: .tasks, nonce: 1))
+        XCTAssertEqual(store.tabs(for: "ses_a").tabs, [.changes, .tasks, .terminal])
+        XCTAssertEqual(store.tabs(for: "ses_a").selected, .tasks)
+        store.apply(WorkbenchPaneRequest(sessionId: "ses_a", pane: .sideChat, nonce: 2))
+        XCTAssertEqual(store.tabs(for: "ses_a").tabs, [.changes, .tasks, .sideChat, .terminal])
+        store.apply(WorkbenchPaneRequest(sessionId: "ses_a", pane: .changes, nonce: 3))
+        XCTAssertEqual(store.tabs(for: "ses_a").selected, .changes)
+        XCTAssertEqual(store.tabs(for: "ses_b"), .initial)
+    }
+
+    func testTabWidthsShrinkToFitTheStrip() {
+        typealias L = InspectorTabStripLayout
+        XCTAssertEqual(L.widths(ideals: [80, 60, 90], selected: 0, available: 400), [80, 60, 90], "room for every title")
+        // Short of room: the selected tab keeps its title, the others share, the short one whole.
+        XCTAssertEqual(L.widths(ideals: [90, 60, 100, 100], selected: 0, available: 280), [90, 60, 65, 65])
+        // Very narrow: the others go down to their icon, the selected one to icon and ×.
+        let narrow = L.widths(ideals: [90, 60, 100, 100, 95], selected: 2, available: 200)
+        XCTAssertEqual(narrow[2], 200 - 4 * L.minimumWidth)
+        XCTAssertEqual(narrow.filter { $0 == L.minimumWidth }.count, 4)
+        XCTAssertLessThanOrEqual(narrow.reduce(0, +), 200)
+        let tiny = L.widths(ideals: [90, 60, 100], selected: 1, available: 50)
+        XCTAssertEqual(tiny, [L.minimumWidth, L.selectedMinimumWidth, L.minimumWidth], "never below the minimums (the strip clips)")
+        XCTAssertEqual(L.widths(ideals: [90, 100], selected: nil, available: 120), [60, 60])
+    }
+
+    func testNewSideChatAsksForTheSideChatPane() {
+        let center = ComposerCenter.shared
+        center.composingSide.remove("ses_side_test")
+        center.startSideChat(for: "ses_side_test")
+        XCTAssertTrue(center.composingSide.contains("ses_side_test"))
+        XCTAssertEqual(center.paneRequest?.pane, .sideChat)
+        XCTAssertEqual(center.paneRequest?.sessionId, "ses_side_test")
+        center.composingSide.remove("ses_side_test")
+    }
+}
+#endif
