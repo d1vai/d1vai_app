@@ -99,6 +99,32 @@ enum LocalAgentStyle {
         }
     }
 
+    /// Why the daemon could not be started, in a sentence.
+    static func launchProblemDescription(_ problem: LocalDaemonLauncher.LaunchError) -> String {
+        switch problem {
+        case .notInstalled:
+            return String(localized: "D1V couldn’t find the local agent on this Mac. Install the d1v CLI, then try again.")
+        case .exitedEarly(let executable, _) where (executable as NSString).lastPathComponent == "d1v":
+            return String(localized: "The d1v CLI at \(executable) is too old to run the local agent. Update the d1v CLI, then try again.")
+        case .exitedEarly(let executable, let status):
+            return String(localized: "The local agent (\(executable)) stopped while starting (status \(status)). The log has the details.")
+        case .spawnFailed(let code):
+            return String(localized: "The local agent couldn’t be started (error \(code)).")
+        case .socketTimeout:
+            return String(localized: "The local agent didn’t answer in time. The log has the details.")
+        }
+    }
+
+    /// Selects the daemon's log in Finder.
+    static func revealDaemonLog() {
+        let log = LocalDaemonPaths.log()
+        if FileManager.default.fileExists(atPath: log.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([log])
+        } else {
+            NSWorkspace.shared.open(log.deletingLastPathComponent().deletingLastPathComponent())
+        }
+    }
+
     /// Opens `http://localhost:<port>` in the default browser.
     static func openPort(_ port: UInt16) {
         if let url = URL(string: "http://localhost:\(port)") { NSWorkspace.shared.open(url) }
@@ -110,6 +136,72 @@ enum LocalAgentStyle {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         guard let data = try? encoder.encode(value) else { return "" }
         return String(decoding: data, as: UTF8.self)
+    }
+}
+
+/// What the workbench shows while the local agent is not connected: a quiet, native animation
+/// while it starts (after a short delay, so a fast start shows nothing), or why it could not start.
+struct LocalAgentConnectingView: View {
+    let store: LocalAgentStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Becomes true a moment after the view appears, so a start that takes a few hundred
+    /// milliseconds does not flash a placeholder.
+    @State private var visible = false
+
+    var body: some View {
+        Group {
+            if let problem = store.launchProblem {
+                ContentUnavailableView {
+                    Label("The Local Agent Couldn’t Start", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(verbatim: LocalAgentStyle.launchProblemDescription(problem))
+                } actions: {
+                    HStack {
+                        Button("Try Again") { store.retryLaunch() }
+                            .buttonStyle(.borderedProminent)
+                        Button("Show Log") { LocalAgentStyle.revealDaemonLog() }
+                    }
+                }
+                .transition(.opacity)
+            } else {
+                VStack(spacing: 14) {
+                    Image(systemName: "laptopcomputer")
+                        .font(.system(size: 44, weight: .light))
+                        .foregroundStyle(.secondary)
+                        // Core Animation drives SF Symbol effects; nothing is redrawn per frame.
+                        .symbolEffect(.pulse.wholeSymbol, options: .repeating, isActive: !reduceMotion)
+                    Text("Starting the local agent…")
+                        .font(.headline)
+                        .foregroundStyle(.secondary)
+                    Text("Sessions run in the local agent on this Mac.")
+                        .font(.subheadline)
+                        .foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .opacity(visible ? 1 : 0)
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: store.launchProblem)
+        .onAppear {
+            withAnimation(.easeOut(duration: 0.25).delay(0.3)) { visible = true }
+        }
+    }
+}
+
+/// The sidebar's line while the local agent is not connected.
+struct LocalAgentConnectingRow: View {
+    let store: LocalAgentStore
+
+    var body: some View {
+        if store.launchProblem != nil {
+            Label("Local agent couldn’t start", systemImage: "exclamationmark.triangle")
+        } else {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Starting the local agent…")
+            }
+        }
     }
 }
 

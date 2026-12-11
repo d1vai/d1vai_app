@@ -92,7 +92,7 @@ struct LocalSessionsSidebarSections: View {
                     if searching {
                         Text("No Matching Sessions")
                     } else if !store.connection.isConnected {
-                        Text(verbatim: LocalAgentStyle.connectionTitle(store.connection))
+                        LocalAgentConnectingRow(store: store)
                     } else {
                         Text("No Sessions Yet")
                     }
