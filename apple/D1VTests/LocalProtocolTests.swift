@@ -36,9 +36,14 @@ final class LocalProtocolTests: XCTestCase {
         let full = try roundTrip(LocalSessionInfo.self, """
         {"id":"s1","title":"Checkout","cwd":"/Users/a/shop","parent_id":"s0","state":"waiting","preset":"accept_edits",
          "engine":"claude_code","provider":"openrouter","model":"m-1","color":11,"last_seq":42,
-         "created_at":1765000000000,"updated_at":1765000000500}
+         "created_at":1765000000000,"updated_at":1765000000500,"emoji":"🛒","title_source":"user",
+         "project_root":"/Users/a/shop","branch":"feature/apple-pay"}
         """)
         XCTAssertEqual(full.parentId, "s0")
+        XCTAssertEqual(full.emoji, "🛒")
+        XCTAssertEqual(full.titleSource, .user)
+        XCTAssertEqual(full.projectRoot, "/Users/a/shop")
+        XCTAssertEqual(full.branch, "feature/apple-pay")
         XCTAssertEqual(full.state, .waiting)
         XCTAssertEqual(full.preset, .acceptEdits)
         XCTAssertEqual(full.engine, .claudeCode)
@@ -47,10 +52,37 @@ final class LocalProtocolTests: XCTestCase {
 
         let minimal = try roundTrip(LocalSessionInfo.self, """
         {"id":"s2","title":"","cwd":"/","state":"idle","preset":"read_only","engine":"native","model":"m","color":0,
-         "last_seq":0,"created_at":1,"updated_at":2}
+         "last_seq":0,"created_at":1,"updated_at":2,"title_source":"placeholder"}
         """)
         XCTAssertNil(minimal.parentId)
         XCTAssertNil(minimal.provider)
+        XCTAssertNil(minimal.emoji)
+        XCTAssertNil(minimal.projectRoot)
+        XCTAssertNil(minimal.branch)
+        XCTAssertEqual(minimal.folder, "/", "grouped under cwd without a project root")
+    }
+
+    func testSessionInfoFromAnOlderDaemonUsesDefaults() throws {
+        // A daemon from before emoji / title_source / project_root / branch.
+        let old = try JSONDecoder().decode(LocalSessionInfo.self, from: Data("""
+        {"id":"s3","title":"Old","cwd":"/w/app/sub","state":"idle","preset":"ask","engine":"native","model":"m","color":2,
+         "last_seq":3,"created_at":1,"updated_at":2}
+        """.utf8))
+        XCTAssertNil(old.emoji)
+        XCTAssertEqual(old.titleSource, .placeholder)
+        XCTAssertNil(old.projectRoot)
+        XCTAssertNil(old.branch)
+        XCTAssertEqual(old.folder, "/w/app/sub")
+        // Explicit nulls read as absent, and a newer title source as `unknown`.
+        let newer = try JSONDecoder().decode(LocalSessionInfo.self, from: Data("""
+        {"id":"s4","title":"New","cwd":"/w","state":"idle","preset":"ask","engine":"native","model":"m","color":2,
+         "last_seq":3,"created_at":1,"updated_at":2,"emoji":null,"title_source":"imported","project_root":null,"branch":null}
+        """.utf8))
+        XCTAssertEqual(newer.titleSource, .unknown)
+        XCTAssertNil(newer.emoji)
+        for source in ["placeholder", "auto", "user"] {
+            XCTAssertNotEqual(try JSONDecoder().decode(LocalTitleSource.self, from: Data("\"\(source)\"".utf8)), .unknown)
+        }
     }
 
     func testEverySessionEnumValue() throws {
