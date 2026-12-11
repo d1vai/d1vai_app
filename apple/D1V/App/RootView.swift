@@ -130,33 +130,43 @@ struct SidebarRootView: View {
     @Environment(AuthStore.self) private var auth
     @Environment(MembershipStore.self) private var membership
     @State private var footerHovering = false
+    #if os(macOS)
+    @State private var localSidebar = LocalSidebarState()
+    #endif
 
     var body: some View {
         NavigationSplitView {
             List(selection: selection) {
                 ForEach(AppRoute.sidebar) { route in
                     Label(route.title, systemImage: route.systemImage)
-                        .tag(route)
+                        .tag(SidebarItem.route(route))
                 }
                 #if os(macOS)
-                Section("On This Mac") {
-                    ForEach(AppRoute.localSidebar) { route in
-                        Label(route.title, systemImage: route.systemImage)
-                            .badge(route == .tasks ? localTaskBadge : 0)
-                            .tag(route)
+                if LocalWorkbench.isAvailable {
+                    // New Session, Search, Background Tasks, then the sessions by project folder.
+                    LocalSessionsSidebarSections(store: environment.localAgent, ui: localSidebar)
+                } else {
+                    Section("On This Mac") {
+                        Button {
+                            router.shellSheet = .openFolder
+                        } label: {
+                            Label("Open Folder…", systemImage: "folder")
+                        }
+                        .buttonStyle(.plain)
                     }
-                    Button {
-                        router.shellSheet = .openFolder
-                    } label: {
-                        Label("Open Folder…", systemImage: "folder")
-                    }
-                    .buttonStyle(.plain)
                 }
                 #endif
             }
+            #if os(macOS)
+            .modifier(LocalSessionsSidebarBehavior(ui: localSidebar))
+            #endif
             .navigationTitle(Text(verbatim: "D1V"))
             #if os(macOS)
-            .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
+            .navigationSplitViewColumnWidth(
+                min: LocalWorkbench.isAvailable ? 230 : 200,
+                ideal: LocalWorkbench.isAvailable ? 280 : 230,
+                max: LocalWorkbench.isAvailable ? 420 : 320
+            )
             #endif
             .safeAreaInset(edge: .bottom, spacing: 0) { accountFooter }
         } detail: {
@@ -173,15 +183,28 @@ struct SidebarRootView: View {
         #endif
     }
 
-    #if os(macOS)
-    /// Running background tasks across local sessions.
-    private var localTaskBadge: Int {
-        LocalWorkbench.isAvailable ? environment.localAgent.activeTaskCount : 0
-    }
-    #endif
-
-    private var selection: Binding<AppRoute?> {
-        Binding(get: { router.selection }, set: { if let route = $0 { router.selection = route } })
+    /// The selected row: the route, or the local session the workbench shows.
+    private var selection: Binding<SidebarItem?> {
+        Binding(get: {
+            #if os(macOS)
+            if router.selection == .workbench, LocalWorkbench.isAvailable {
+                return environment.localAgent.selectedSessionId.map(SidebarItem.session)
+            }
+            #endif
+            return .route(router.selection)
+        }, set: { item in
+            switch item {
+            case .route(let route)?:
+                router.selection = route
+            case .session(let sessionId)?:
+                #if os(macOS)
+                LocalSessionActions.select(sessionId, store: environment.localAgent, router: router)
+                #endif
+                _ = sessionId
+            case nil:
+                break
+            }
+        })
     }
 
     /// Who is signed in and on which plan, with shortcuts to the account-level screens.

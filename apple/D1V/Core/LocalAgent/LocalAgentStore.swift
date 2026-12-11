@@ -67,6 +67,14 @@ public final class LocalAgentStore {
     public var tasks: [LocalTaskInfo] { board.all }
     public var activeTaskCount: Int { board.activeCount }
     public var selectedSession: LocalSessionInfo? { selectedSessionId.flatMap { directory[$0] } }
+    /// Active background tasks per session (the count on a sidebar row).
+    public var activeTaskCountBySession: [LocalSessionID: Int] { board.activeCountBySession }
+
+    /// Folder a new session starts in without asking: the selected session's, else the most
+    /// recently active one's. Nil when there is no session yet.
+    public var defaultFolder: URL? {
+        (selectedSession ?? sessions.first).map { URL(fileURLWithPath: $0.folder, isDirectory: true) }
+    }
 
     public func session(_ id: LocalSessionID) -> LocalSessionInfo? { directory[id] }
 
@@ -145,8 +153,9 @@ public final class LocalAgentStore {
         }
     }
 
-    /// Subscribes to a session's events (replaying what this client has not seen) once.
-    private func open(_ sessionId: LocalSessionID) {
+    /// Subscribes to a session's events (replaying what this client has not seen) once. Used by
+    /// windows that show a session other than the selected one.
+    public func open(_ sessionId: LocalSessionID) {
         guard !openedSessions.contains(sessionId) else { return }
         openedSessions.insert(sessionId)
         let afterSeq = transcript(for: sessionId).lastSeq
@@ -214,10 +223,11 @@ public final class LocalAgentStore {
 
     // MARK: Session actions
 
-    /// Starts a session in `folder` and selects it.
+    /// Starts a session in `folder` and selects it. No title is sent, so the daemon names the
+    /// session (a placeholder, then a generated title) and keeps it up to date.
     public func createSession(in folder: URL) async {
         do {
-            let session = try await client.createSession(LocalSessionsCreateParams(cwd: folder.path, title: folder.lastPathComponent))
+            let session = try await client.createSession(LocalSessionsCreateParams(cwd: folder.path))
             directory.upsert(session)
             selectedSessionId = session.id
         } catch {
@@ -238,6 +248,39 @@ public final class LocalAgentStore {
 
     public func archive(_ sessionId: LocalSessionID) {
         perform { try await $0.archive(sessionId) }
+    }
+
+    /// Renames a session. The new title shows at once and becomes the user's, so the daemon
+    /// stops regenerating it. An empty title is ignored.
+    public func rename(_ sessionId: LocalSessionID, to title: String) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, directory[sessionId]?.title != trimmed else { return }
+        update(sessionId, LocalSessionsUpdateParams(sessionId: sessionId, title: trimmed)) {
+            $0.title = trimmed
+            $0.titleSource = .user
+        }
+    }
+
+    /// Changes the emoji shown before a session's title.
+    public func setEmoji(_ emoji: String, for sessionId: LocalSessionID) {
+        let trimmed = emoji.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, directory[sessionId]?.emoji != trimmed else { return }
+        update(sessionId, LocalSessionsUpdateParams(sessionId: sessionId, emoji: trimmed)) { $0.emoji = trimmed }
+    }
+
+    /// Applies `change` locally, then sends `params`. On failure the change is undone, unless
+    /// the daemon has sent a newer copy meanwhile.
+    private func update(_ sessionId: LocalSessionID, _ params: LocalSessionsUpdateParams, change: (inout LocalSessionInfo) -> Void) {
+        guard let before = directory.patch(sessionId, change) else { return }
+        let optimistic = directory[sessionId]
+        Task { [client] in
+            do {
+                try await client.updateSession(params)
+            } catch {
+                if directory[sessionId] == optimistic { directory.patch(sessionId) { $0 = before } }
+                report(error)
+            }
+        }
     }
 
     public func respond(to approval: LocalApproval, in sessionId: LocalSessionID, with decision: LocalDecision) {

@@ -1,0 +1,545 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// UI state of the local sessions in the main sidebar that more than one view touches: the
+/// search, the row being renamed, the emoji picker and the folder picker.
+@MainActor
+@Observable
+final class LocalSidebarState {
+    var query = ""
+    /// Bound to `searchable(isPresented:)`; setting it focuses the sidebar's search field (⌘K).
+    var isSearching = false
+    var renamingSessionId: LocalSessionID?
+    var emojiSessionId: LocalSessionID?
+    var pickingFolder = false
+
+    var isFiltering: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
+/// Session actions shared by the sidebar rows, their menus, the shortcuts and the detail header.
+@MainActor
+enum LocalSessionActions {
+    /// Selects a session and shows it in the main window's detail.
+    static func select(_ sessionId: LocalSessionID, store: LocalAgentStore, router: AppRouter) {
+        store.selectedSessionId = sessionId
+        router.selection = .workbench
+    }
+
+    /// New Session (⌘N): starts in the folder of the selected (or most recent) session, or asks
+    /// for a folder when there is none yet.
+    static func newSession(store: LocalAgentStore, ui: LocalSidebarState, router: AppRouter) {
+        guard let folder = store.defaultFolder else {
+            ui.pickingFolder = true
+            return
+        }
+        start(in: folder, store: store, router: router)
+    }
+
+    /// Starts a session in `folder`, remembers the folder under recents, and shows the session.
+    static func start(in folder: URL, store: LocalAgentStore, router: AppRouter) {
+        RecentFolders().remember(folder)
+        store.connect(launchDaemon: true)
+        router.selection = .workbench
+        Task { await store.createSession(in: folder) }
+    }
+
+    static func revealInFinder(_ path: String) {
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+    }
+
+    static func copyPath(_ path: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(path, forType: .string)
+    }
+
+    /// True for a URL that names an existing folder (a Finder drop may carry files too).
+    static func isFolder(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+    }
+}
+
+// MARK: - Sections
+
+/// The "On This Mac" rows and the sessions grouped by project folder. Lives inside the main
+/// sidebar's `List`, so selection, outline disclosure, VoiceOver and the arrow keys are the List's.
+struct LocalSessionsSidebarSections: View {
+    let store: LocalAgentStore
+    let ui: LocalSidebarState
+    @Environment(AppRouter.self) private var router
+    @AppStorage(SidebarCollapseState.storageKey) private var collapseStorage = ""
+
+    var body: some View {
+        let searching = ui.isFiltering
+        let groups = SessionSidebarModel.groups(sessions: store.sessions, query: ui.query)
+        let context = SessionRowContext(store: store, ui: ui, counts: store.activeTaskCountBySession, searching: searching,
+                                        collapseStorage: $collapseStorage)
+        Section("On This Mac") {
+            Button {
+                LocalSessionActions.newSession(store: store, ui: ui, router: router)
+            } label: {
+                Label("New Session", systemImage: "square.and.pencil")
+            }
+            .buttonStyle(.plain)
+            .help(Text("Start a session in the current folder. Right-click to choose another folder."))
+            .contextMenu {
+                Button("New Session in Folder…") { ui.pickingFolder = true }
+            }
+            Button {
+                ui.isSearching = true
+            } label: {
+                Label("Search", systemImage: "magnifyingglass")
+            }
+            .buttonStyle(.plain)
+            .help(Text("Search sessions by title, folder or branch"))
+            Label(AppRoute.tasks.title, systemImage: AppRoute.tasks.systemImage)
+                .badge(store.activeTaskCount)
+                .tag(SidebarItem.route(.tasks))
+        }
+        Section("Sessions") {
+            if groups.isEmpty {
+                Group {
+                    if searching {
+                        Text("No Matching Sessions")
+                    } else if !store.connection.isConnected {
+                        Text(verbatim: LocalAgentStyle.connectionTitle(store.connection))
+                    } else {
+                        Text("No Sessions Yet")
+                    }
+                }
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .selectionDisabled()
+            }
+            ForEach(groups) { group in
+                DisclosureGroup(isExpanded: context.folderExpanded(group.folder)) {
+                    ForEach(group.nodes) { node in
+                        SessionNodeRows(node: node, context: context)
+                    }
+                } label: {
+                    Label {
+                        Text(verbatim: group.title)
+                    } icon: {
+                        Image(systemName: "folder")
+                    }
+                    .help(Text(verbatim: group.folder))
+                    .contextMenu {
+                        Button("New Session in This Folder") {
+                            LocalSessionActions.start(in: URL(fileURLWithPath: group.folder, isDirectory: true), store: store, router: router)
+                        }
+                        Divider()
+                        Button("Reveal in Finder") { LocalSessionActions.revealInFinder(group.folder) }
+                        Button("Copy Path") { LocalSessionActions.copyPath(group.folder) }
+                    }
+                }
+            }
+        }
+        .onChange(of: store.selectedSessionId) { _, id in
+            // A session selected from elsewhere (a task's session tag, ⌘1…⌘9) is made visible.
+            guard let id else { return }
+            var collapse = SidebarCollapseState(storage: collapseStorage)
+            collapse.reveal(id, in: groups)
+            let stored = collapse.storage
+            if stored != collapseStorage { collapseStorage = stored }
+        }
+    }
+}
+
+/// What every session row needs from the sections above it.
+struct SessionRowContext {
+    let store: LocalAgentStore
+    let ui: LocalSidebarState
+    let counts: [LocalSessionID: Int]
+    /// While searching, every group and parent is shown expanded.
+    let searching: Bool
+    let collapseStorage: Binding<String>
+
+    func folderExpanded(_ folder: String) -> Binding<Bool> {
+        Binding(get: { searching || SidebarCollapseState(storage: collapseStorage.wrappedValue).isExpanded(folder: folder) },
+                set: { expanded in
+                    guard !searching else { return }
+                    var state = SidebarCollapseState(storage: collapseStorage.wrappedValue)
+                    state.setExpanded(expanded, folder: folder)
+                    collapseStorage.wrappedValue = state.storage
+                })
+    }
+
+    func sessionExpanded(_ sessionId: LocalSessionID) -> Binding<Bool> {
+        Binding(get: { searching || SidebarCollapseState(storage: collapseStorage.wrappedValue).isExpanded(session: sessionId) },
+                set: { expanded in
+                    guard !searching else { return }
+                    var state = SidebarCollapseState(storage: collapseStorage.wrappedValue)
+                    state.setExpanded(expanded, session: sessionId)
+                    collapseStorage.wrappedValue = state.storage
+                })
+    }
+}
+
+/// A session, and below it, in its own disclosure, the sessions it started.
+struct SessionNodeRows: View {
+    let node: SessionSidebarNode
+    let context: SessionRowContext
+
+    var body: some View {
+        if node.children.isEmpty {
+            row
+        } else {
+            DisclosureGroup(isExpanded: context.sessionExpanded(node.id)) {
+                ForEach(node.children) { child in
+                    // Type-erased: the view contains itself.
+                    AnyView(SessionNodeRows(node: child, context: context))
+                }
+            } label: {
+                row
+            }
+        }
+    }
+
+    private var row: some View {
+        SessionSidebarRow(session: node.session, runningTasks: context.counts[node.id] ?? 0, store: context.store, ui: context.ui)
+            .tag(SidebarItem.session(node.id))
+    }
+}
+
+// MARK: - Row
+
+/// `<emoji> <title>` and the state, task count and (on hover) actions of one session.
+struct SessionSidebarRow: View {
+    let session: LocalSessionInfo
+    let runningTasks: Int
+    let store: LocalAgentStore
+    @Bindable var ui: LocalSidebarState
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovering = false
+    @State private var draft = ""
+    @FocusState private var editing: Bool
+
+    private var isRenaming: Bool { ui.renamingSessionId == session.id }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(verbatim: SessionSidebarModel.emoji(session))
+                .font(.system(size: 13))
+                .frame(width: 18, alignment: .center)
+                .accessibilityHidden(true)
+            if isRenaming {
+                TextField("Session Title", text: $draft)
+                    .textFieldStyle(.plain)
+                    .focused($editing)
+                    .onSubmit(commitRename)
+                    .onExitCommand { ui.renamingSessionId = nil }
+            } else {
+                Text(verbatim: session.title)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .layoutPriority(1)
+                    // Titles arrive from the daemon a moment after the first message.
+                    .contentTransition(.interpolate)
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: session.title)
+            }
+            Spacer(minLength: 2)
+            // The actions button takes the place of the accessories on hover, so the title keeps the width.
+            ZStack(alignment: .trailing) {
+                SessionRowAccessories(state: session.state, runningTasks: runningTasks)
+                    .opacity(hovering && !isRenaming ? 0 : 1)
+                if !isRenaming {
+                    // Always in the row, shown on hover: removing it while its menu is open would
+                    // close the menu as soon as the pointer moves onto it.
+                    Menu {
+                        SessionMenuItems(session: session, runningTasks: runningTasks, store: store, ui: ui)
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .opacity(hovering ? 1 : 0)
+                    .allowsHitTesting(hovering)
+                    .help(Text("More"))
+                    .accessibilityLabel(Text("More"))
+                    .accessibilityHidden(true)
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .help(Text(verbatim: "\(session.title)\n\(session.cwd)"))
+        .popover(isPresented: emojiPickerShown, arrowEdge: .trailing) {
+            SessionEmojiPicker(current: session.emoji) { emoji in
+                store.setEmoji(emoji, for: session.id)
+                ui.emojiSessionId = nil
+            }
+        }
+        .onChange(of: isRenaming, initial: true) { _, renaming in
+            guard renaming else { return }
+            draft = session.title
+            editing = true
+        }
+        .onChange(of: editing) { _, focused in
+            if !focused, isRenaming { commitRename() }
+        }
+        .accessibilityElement(children: isRenaming ? .contain : .combine)
+        .accessibilityValue(Text(verbatim: accessibilityStatus))
+        .accessibilityAction(named: Text("Rename")) { ui.renamingSessionId = session.id }
+    }
+
+    private var emojiPickerShown: Binding<Bool> {
+        Binding(get: { ui.emojiSessionId == session.id }, set: { if !$0, ui.emojiSessionId == session.id { ui.emojiSessionId = nil } })
+    }
+
+    private var accessibilityStatus: String {
+        var parts = [LocalAgentStyle.title(session.state)]
+        if runningTasks > 0 { parts.append(String(localized: "\(runningTasks) background tasks running")) }
+        if let branch = session.branch { parts.append(branch) }
+        return parts.joined(separator: ", ")
+    }
+
+    private func commitRename() {
+        guard isRenaming else { return }
+        store.rename(session.id, to: draft)
+        ui.renamingSessionId = nil
+    }
+}
+
+/// State indicator and background-task count at the end of a session row.
+struct SessionRowAccessories: View {
+    let state: LocalSessionState
+    let runningTasks: Int
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if runningTasks > 0 {
+                HStack(spacing: 2) {
+                    Image(systemName: "arrow.triangle.branch")
+                    Text(verbatim: "\(runningTasks)")
+                        .monospacedDigit()
+                        .contentTransition(.numericText(value: Double(runningTasks)))
+                }
+                .font(.caption)
+                .foregroundStyle(contrast == .increased ? .primary : .secondary)
+                .help(Text("Background tasks running"))
+            }
+            indicator
+                .frame(width: 14, height: 14)
+                .help(Text(verbatim: LocalAgentStyle.title(state)))
+        }
+        .animation(reduceMotion ? nil : .default, value: runningTasks)
+        .animation(reduceMotion ? nil : .default, value: state)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var indicator: some View {
+        switch state {
+        case .running:
+            if reduceMotion {
+                Image(systemName: "circle.dotted")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+                    .controlSize(.mini)
+                    .transition(.opacity)
+            }
+        case .waiting:
+            Circle()
+                .fill(Color.orange)
+                .frame(width: 7, height: 7)
+                .overlay {
+                    if contrast == .increased { Circle().strokeBorder(Color.primary, lineWidth: 1) }
+                }
+                .transition(.scale.combined(with: .opacity))
+        case .interrupted:
+            InterruptedGlyph()
+                .transition(.opacity)
+        case .idle, .archived, .unknown:
+            Color.clear
+        }
+    }
+}
+
+/// The warning shown for an interrupted session; bounces once when it appears.
+private struct InterruptedGlyph: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var bounces = 0
+
+    var body: some View {
+        Image(systemName: "exclamationmark.triangle.fill")
+            .symbolRenderingMode(.multicolor)
+            .font(.system(size: 11))
+            .symbolEffect(.bounce, value: bounces)
+            .onAppear { if !reduceMotion { bounces += 1 } }
+    }
+}
+
+/// The session menu: the row's "…" button, its context menu, and the detail header.
+struct SessionMenuItems: View {
+    let session: LocalSessionInfo
+    let runningTasks: Int
+    let store: LocalAgentStore
+    let ui: LocalSidebarState
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Rename") { ui.renamingSessionId = session.id }
+        Button("Change Emoji…") { ui.emojiSessionId = session.id }
+        Button("Open in New Window") { openWindow(value: LocalSessionWindowID(sessionId: session.id)) }
+        Divider()
+        Button("Reveal Folder in Finder") { LocalSessionActions.revealInFinder(session.cwd) }
+        Button("Copy Path") { LocalSessionActions.copyPath(session.cwd) }
+        Divider()
+        Button("Stop All Tasks of This Session") { store.stopAllTasks(of: session.id) }
+            .disabled(runningTasks == 0)
+        Button("Archive") { store.archive(session.id) }
+    }
+}
+
+// MARK: - Emoji
+
+/// A small grid of gitmoji, plus a field that takes any emoji (with the system's Emoji & Symbols
+/// palette one click away).
+struct SessionEmojiPicker: View {
+    static let choices = ["✨", "🐛", "🚀", "🎨", "♻️", "⚡️", "🔥", "📝", "✅", "🔒", "🚧", "💄",
+                          "🍱", "🔧", "🌐", "📦", "🗃️", "🧪", "🔍", "💬", "🛒", "📈", "🤖", "🧹"]
+
+    let current: String?
+    let onPick: (String) -> Void
+    @State private var custom = ""
+    @FocusState private var customFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 2), count: 6), spacing: 2) {
+                ForEach(Self.choices, id: \.self) { emoji in
+                    Button {
+                        onPick(emoji)
+                    } label: {
+                        Text(verbatim: emoji)
+                            .font(.system(size: 18))
+                            .frame(width: 30, height: 30)
+                            .background(emoji == current ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear),
+                                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: emoji))
+                    .accessibilityAddTraits(emoji == current ? .isSelected : [])
+                }
+            }
+            Divider()
+            HStack(spacing: 6) {
+                TextField("Any Emoji", text: $custom)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 90)
+                    .focused($customFocused)
+                    .onSubmit(pickCustom)
+                Button("Emoji & Symbols") {
+                    customFocused = true
+                    NSApp.orderFrontCharacterPalette(nil)
+                }
+            }
+        }
+        .padding(10)
+        .onChange(of: custom) { _, _ in pickCustom() }
+    }
+
+    private func pickCustom() {
+        guard let emoji = custom.last(where: SessionSidebarModel.isEmoji) else { return }
+        onPick(String(emoji))
+    }
+}
+
+// MARK: - List behaviour
+
+/// Search, drop, folder picker, double-click / Return to rename, and the session shortcuts,
+/// added to the main sidebar's `List` in builds that offer the local workbench.
+struct LocalSessionsSidebarBehavior: ViewModifier {
+    let ui: LocalSidebarState
+    @Environment(AppEnvironment.self) private var environment
+
+    func body(content: Content) -> some View {
+        if LocalWorkbench.isAvailable {
+            decorated(content, store: environment.localAgent)
+        } else {
+            content
+        }
+    }
+
+    private func decorated(_ content: Content, store: LocalAgentStore) -> some View {
+        @Bindable var ui = ui
+        let router = environment.router
+        return content
+            .searchable(text: $ui.query, isPresented: $ui.isSearching, placement: .sidebar, prompt: Text("Search Sessions"))
+            .contextMenu(forSelectionType: SidebarItem.self) { items in
+                if items.count == 1, case .session(let id)? = items.first, let session = store.session(id) {
+                    SessionMenuItems(session: session, runningTasks: store.activeTaskCountBySession[id] ?? 0, store: store, ui: ui)
+                }
+            } primaryAction: { items in
+                // Double-click or Return on a session renames it in place.
+                if items.count == 1, case .session(let id)? = items.first { ui.renamingSessionId = id }
+            }
+            .dropDestination(for: URL.self) { urls, _ in
+                guard let folder = urls.first(where: LocalSessionActions.isFolder) else { return false }
+                LocalSessionActions.start(in: folder, store: store, router: router)
+                return true
+            }
+            .fileImporter(isPresented: $ui.pickingFolder, allowedContentTypes: [.folder]) { result in
+                guard case .success(let folder) = result else { return }
+                LocalSessionActions.start(in: folder, store: store, router: router)
+            }
+            .background { LocalSessionShortcuts(store: store, ui: ui) }
+    }
+}
+
+/// Keyboard shortcuts of the session list, as invisible buttons so they work wherever the main
+/// window has focus: ⌘N, ⌘K, ⌘1…⌘9, ⌘⇧[ and ⌘⇧].
+private struct LocalSessionShortcuts: View {
+    let store: LocalAgentStore
+    let ui: LocalSidebarState
+    @Environment(AppRouter.self) private var router
+    @AppStorage(SidebarCollapseState.storageKey) private var collapseStorage = ""
+
+    var body: some View {
+        ZStack {
+            Button("New Session") { LocalSessionActions.newSession(store: store, ui: ui, router: router) }
+                .keyboardShortcut("n", modifiers: .command)
+            Button("Search Sessions") { ui.isSearching = true }
+                .keyboardShortcut("k", modifiers: .command)
+            Button("Previous Session") { go(SessionSidebarNavigation.previous(before: current, in: order)) }
+                .keyboardShortcut("[", modifiers: [.command, .shift])
+            Button("Next Session") { go(SessionSidebarNavigation.next(after: current, in: order)) }
+                .keyboardShortcut("]", modifiers: [.command, .shift])
+            ForEach(1...9, id: \.self) { number in
+                Button("Session \(number)") { go(SessionSidebarNavigation.nth(number, in: order)) }
+                    .keyboardShortcut(KeyEquivalent(Character("\(number)")), modifiers: .command)
+            }
+        }
+        .buttonStyle(.plain)
+        .frame(width: 0, height: 0)
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// The selected session, when the detail shows one.
+    private var current: LocalSessionID? {
+        router.selection == .workbench ? store.selectedSessionId : nil
+    }
+
+    /// Sessions in on-screen order.
+    private var order: [LocalSessionID] {
+        let groups = SessionSidebarModel.groups(sessions: store.sessions, query: ui.query)
+        return SessionSidebarModel.visibleOrder(groups, collapse: SidebarCollapseState(storage: collapseStorage), expandAll: ui.isFiltering)
+    }
+
+    private func go(_ sessionId: LocalSessionID?) {
+        guard let sessionId else { return }
+        LocalSessionActions.select(sessionId, store: store, router: router)
+    }
+}
+#endif

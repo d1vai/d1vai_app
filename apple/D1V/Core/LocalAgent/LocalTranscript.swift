@@ -352,6 +352,17 @@ public struct LocalSessionDirectory: Equatable, Sendable {
 
     public subscript(id: LocalSessionID) -> LocalSessionInfo? { byId[id] }
 
+    /// Changes a held session in place, without a version check: an optimistic edit (rename,
+    /// emoji) shown until the daemon's `session.changed` replaces it. Returns the copy before.
+    @discardableResult
+    public mutating func patch(_ id: LocalSessionID, _ change: (inout LocalSessionInfo) -> Void) -> LocalSessionInfo? {
+        guard var session = byId[id] else { return nil }
+        let before = session
+        change(&session)
+        byId[id] = session
+        return before
+    }
+
     /// Visible sessions, most recently updated first.
     public var sorted: [LocalSessionInfo] {
         byId.values.filter { $0.state != .archived }.sorted {
@@ -391,5 +402,12 @@ public struct LocalTaskBoard: Equatable, Sendable {
 
     /// Queued, running and waiting tasks: the number on the sidebar badge.
     public var activeCount: Int { byId.values.filter { $0.state.isActive }.count }
+
+    /// Active tasks per session, for the counts on the sidebar's session rows.
+    public var activeCountBySession: [LocalSessionID: Int] {
+        byId.values.reduce(into: [:]) { counts, task in
+            if task.state.isActive { counts[task.origin.sessionId, default: 0] += 1 }
+        }
+    }
 }
 #endif

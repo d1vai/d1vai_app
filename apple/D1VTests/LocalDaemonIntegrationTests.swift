@@ -147,9 +147,11 @@ final class LocalDaemonIntegrationTests: XCTestCase {
         XCTAssertFalse(page.events.isEmpty)
         XCTAssertFalse(page.events.contains { if case .unknown = $0.body { return true } else { return false } })
 
-        try await client.updateSession(LocalSessionsUpdateParams(sessionId: session.id, title: "Renamed"))
+        try await client.updateSession(LocalSessionsUpdateParams(sessionId: session.id, title: "Renamed", emoji: "🐛"))
         let renamed = try await client.listSessions()
         XCTAssertEqual(renamed.first?.title, "Renamed")
+        XCTAssertEqual(renamed.first?.titleSource, .user, "a title from the user is the user's")
+        XCTAssertEqual(renamed.first?.emoji, "🐛")
         _ = try await client.listGrants()
         try await client.stopSessionTasks(session.id)
         try await client.archive(session.id)
