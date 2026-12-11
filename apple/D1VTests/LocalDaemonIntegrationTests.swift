@@ -745,6 +745,142 @@ final class LocalDaemonComposerTests: XCTestCase {
     }
 }
 
+/// The computer_* tools end to end: the app registers them on its own connection, a scripted
+/// model calls them through the real daemon, and access is per app and approved by the user.
+extension LocalDaemonIntegrationTests {
+    private static let computerModel = #"""
+    import http.server, json
+    def call(name, args, n):
+        return [{"choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": [{"index": 0, "id": "call_%d" % n, "type": "function",
+                  "function": {"name": name, "arguments": json.dumps(args)}}]}}]},
+                {"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 9, "completion_tokens": 3}}]
+    replies = [
+        call("computer_list_apps", {}, 1),
+        call("computer_snapshot", {"app": "Finder"}, 2),
+        call("computer_request_access", {"apps": ["Finder", "Terminal"], "reason": "look at a folder"}, 3),
+        call("computer_act", {"app": "Finder", "action": "wait", "ms": 10}, 4),
+    ]
+    seen = []
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
+            seen.append(sorted(t["function"]["name"] for t in body.get("tools", []) if t["function"]["name"].startswith("computer_")))
+            if replies:
+                chunks = replies.pop(0)
+            else:
+                chunks = [{"choices": [{"index": 0, "delta": {"content": "tools:" + ",".join(seen[0])}, "finish_reason": "stop"}]}]
+            out = "".join("data: " + json.dumps(c) + "\n\n" for c in chunks) + "data: [DONE]\n\n"
+            self.send_response(200)
+            self.send_header("content-type", "text/event-stream")
+            self.send_header("connection", "close")
+            self.end_headers()
+            self.wfile.write(out.encode())
+        def log_message(self, *args):
+            pass
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    print(server.server_address[1], flush=True)
+    server.serve_forever()
+    """#
+
+    func testComputerUseToolsGoThroughTheAppAndNeedAccessPerApp() async throws {
+        guard let daemon = ProcessInfo.processInfo.environment["D1VD_BIN"], FileManager.default.isExecutableFile(atPath: daemon) else {
+            throw XCTSkip("Set D1VD_BIN to a built d1vd to run this test.")
+        }
+        root = URL(fileURLWithPath: "/tmp/d1v-cu-\(UUID().uuidString.prefix(8))")
+        let project = root.appendingPathComponent("project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let (_, modelOutput) = try spawn("/usr/bin/python3", ["-c", Self.computerModel])
+        var portText = ""
+        while !portText.contains("\n") {
+            let chunk = modelOutput.fileHandleForReading.availableData
+            guard !chunk.isEmpty else { break }
+            portText += String(decoding: chunk, as: UTF8.self)
+        }
+        let port = try XCTUnwrap(Int(portText.trimmingCharacters(in: .whitespacesAndNewlines)))
+        let providers: [String: Any] = [
+            "default": "fake",
+            "profiles": [["id": "fake", "name": "Fake", "base_url": "http://127.0.0.1:\(port)/v1", "api_key": "k", "models": ["fake-model"]]],
+        ]
+        try JSONSerialization.data(withJSONObject: providers).write(to: root.appendingPathComponent("providers.json"))
+        _ = try spawn(daemon, [], environment: ["D1V_LOCAL_HOME": root.path, "D1V_LOCAL_MODEL": "fake-model"])
+        let socket = root.appendingPathComponent("run/d1vd.sock").path
+        for _ in 0..<100 where !UnixSocketTransport.isListening(path: socket) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+
+        // The app's computer connection, as ComputerUseProvider sets it up.
+        let computer = LocalClient(connector: { try await UnixSocketTransport.connect(path: socket) }, clientName: "app-computer")
+        await computer.setProviderHandler { call in await ComputerUseProvider.answer(call) }
+        try? await computer.registerProvider(ComputerUseRules.registration)
+        let drain = Task { for await _ in computer.notifications {} }
+        defer { drain.cancel() }
+        await computer.start()
+
+        let client = LocalClient(connector: { try await UnixSocketTransport.connect(path: socket) }, clientVersion: "test")
+        let events = Recorder()
+        let pump = Task { for await note in client.notifications { await events.add(note) } }
+        defer { pump.cancel() }
+        await client.start()
+        _ = try await events.first { note -> Bool? in
+            if case .connection(.connected) = note { return true }
+            return nil
+        }
+        // Let the computer connection register before the first model request.
+        try await Task.sleep(for: .milliseconds(300))
+
+        let session = try await client.createSession(LocalSessionsCreateParams(cwd: project.path, title: "Computer"))
+        try await client.subscribe(sessionId: session.id)
+        try await client.send(LocalSessionsSendParams(sessionId: session.id, text: "look at Finder"))
+
+        func result() async throws -> (LocalToolStatus, String) {
+            try await events.first { note -> (LocalToolStatus, String)? in
+                if case .event(let event) = note, case .toolResult(_, _, let status, let output, _) = event.body { return (status, output) }
+                return nil
+            }
+        }
+        func approve(_ tool: String) async throws {
+            let approval = try await events.first { note -> LocalApproval? in
+                if case .event(let event) = note, case .approvalRequested(_, let approval) = event.body { return approval }
+                return nil
+            }
+            XCTAssertEqual(approval.tool, tool)
+            try await client.respond(LocalApprovalsRespondParams(sessionId: session.id, approvalId: approval.id, decision: .allowOnce))
+        }
+
+        // 1. Listing needs no approval and comes from the app.
+        let (listStatus, list) = try await result()
+        XCTAssertEqual(listStatus, .ok, list)
+        XCTAssertTrue(list.contains("Apps running on this Mac") || list.contains("Accessibility"), list)
+        // 2. Reading an app the session was not granted is refused.
+        let (snapshotStatus, snapshot) = try await result()
+        XCTAssertNotEqual(snapshotStatus, .ok)
+        XCTAssertTrue(snapshot.contains("computer_request_access"), snapshot)
+        // 3. Asking for access is approved by the user; terminals are never granted.
+        try await approve(ComputerUseRules.requestAccess)
+        let (accessStatus, access) = try await result()
+        XCTAssertEqual(accessStatus, .ok, access)
+        XCTAssertTrue(access.contains("Finder: granted for this session"), access)
+        XCTAssertTrue(access.contains("Terminal: not available"), access)
+        // 4. Acting asks too, then runs (or says which permission D1V still needs).
+        try await approve(ComputerUseRules.act)
+        let (actStatus, act) = try await result()
+        if ComputerUseDriver.hasAccessibility {
+            XCTAssertEqual(actStatus, .ok, act)
+            XCTAssertTrue(act.contains("Waited 10 ms"), act)
+        } else {
+            XCTAssertTrue(act.contains("Accessibility permission"), act)
+        }
+        // The model was offered all five tools.
+        let text = try await events.first { note -> String? in
+            if case .event(let event) = note, case .assistantText(_, let text) = event.body, text.hasPrefix("tools:") { return text }
+            return nil
+        }
+        XCTAssertEqual(text, "tools:" + ComputerUseRules.toolNames.sorted().joined(separator: ","))
+        await computer.stop()
+        await client.stop()
+    }
+}
+
 private actor Recorder {
     private var notes: [LocalNotification] = []
     private var cursor = 0

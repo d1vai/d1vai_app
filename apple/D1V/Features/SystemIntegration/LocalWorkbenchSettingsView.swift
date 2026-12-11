@@ -8,6 +8,7 @@ struct LocalWorkbenchSettingsView: View {
     @AppStorage(SystemIntegrationSettings.requireTouchID) private var requireTouchID = false
     @AppStorage(SystemIntegrationSettings.onDeviceTitles) private var onDeviceTitles = true
     @AppStorage(SystemIntegrationSettings.spotlight) private var spotlight = true
+    @AppStorage(SystemIntegrationSettings.computerUse) private var computerUse = true
 
     @State private var daemonState = DaemonLoginItem.State.off
     @State private var daemonError: String?
@@ -38,6 +39,7 @@ struct LocalWorkbenchSettingsView: View {
                     Text("Needs macOS 26 or later with Apple Intelligence turned on. Until then, titles come from the cloud model.")
                 }
             }
+            ComputerUseSettingsSection(enabled: $computerUse)
             Section {
                 Toggle("Keep sessions running when D1V is closed", isOn: daemonBinding)
                     .disabled(daemonState == .notPackaged)
@@ -58,6 +60,7 @@ struct LocalWorkbenchSettingsView: View {
         .onAppear { daemonState = DaemonLoginItem.currentState }
         .onChange(of: onDeviceTitles) { center.settingsChanged() }
         .onChange(of: spotlight) { center.settingsChanged() }
+        .onChange(of: computerUse) { center.settingsChanged() }
     }
 
     private var daemonBinding: Binding<Bool> {
