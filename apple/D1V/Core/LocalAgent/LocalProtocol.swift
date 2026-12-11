@@ -275,11 +275,16 @@ public struct LocalSessionInfo: Codable, Equatable, Identifiable, Sendable {
     public var projectRoot: String?
     /// Git branch checked out in `cwd`, when it is a repository.
     public var branch: String?
+    /// Reasoning effort of the model, when it supports one.
+    public var effort: LocalEffort?
+    /// True when the session works in a git worktree of its own.
+    public var worktree: Bool
 
     public init(id: LocalSessionID, title: String, cwd: String, parentId: LocalSessionID? = nil, state: LocalSessionState,
                 preset: LocalPermissionPreset = .ask, engine: LocalEngine = .native, provider: String? = nil, model: String,
                 color: UInt8, lastSeq: UInt64, createdAt: LocalMillis, updatedAt: LocalMillis, emoji: String? = nil,
-                titleSource: LocalTitleSource = .placeholder, projectRoot: String? = nil, branch: String? = nil) {
+                titleSource: LocalTitleSource = .placeholder, projectRoot: String? = nil, branch: String? = nil,
+                effort: LocalEffort? = nil, worktree: Bool = false) {
         self.id = id
         self.title = title
         self.cwd = cwd
@@ -297,10 +302,12 @@ public struct LocalSessionInfo: Codable, Equatable, Identifiable, Sendable {
         self.titleSource = titleSource
         self.projectRoot = projectRoot
         self.branch = branch
+        self.effort = effort
+        self.worktree = worktree
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, cwd, state, preset, engine, provider, model, color, emoji, branch
+        case id, title, cwd, state, preset, engine, provider, model, color, emoji, branch, effort, worktree
         case parentId = "parent_id"
         case lastSeq = "last_seq"
         case createdAt = "created_at"
@@ -329,6 +336,8 @@ public struct LocalSessionInfo: Codable, Equatable, Identifiable, Sendable {
         titleSource = try c.decodeIfPresent(LocalTitleSource.self, forKey: .titleSource) ?? .placeholder
         projectRoot = try c.decodeIfPresent(String.self, forKey: .projectRoot)
         branch = try c.decodeIfPresent(String.self, forKey: .branch)
+        effort = try c.decodeIfPresent(LocalEffort.self, forKey: .effort)
+        worktree = try c.decodeIfPresent(Bool.self, forKey: .worktree) ?? false
     }
 
     /// The folder the session is grouped under in the sidebar: the project root, else `cwd`.
@@ -365,6 +374,11 @@ public enum LocalPermissionPreset: String, LocalWireEnum, CaseIterable {
     case acceptEdits = "accept_edits"
     case fullAccess = "full_access"
     case unknown
+}
+
+/// Reasoning effort of a model (`Effort`).
+public enum LocalEffort: String, LocalWireEnum, CaseIterable {
+    case low, medium, high, unknown
 }
 
 /// `Engine`.
@@ -1185,15 +1199,21 @@ public struct LocalSessionsCreateParams: Codable, Equatable, Sendable {
     public var engine: LocalEngine
     public var provider: String?
     public var model: String?
+    /// Left out when nil, so an older daemon reads the same request as before.
+    public var effort: LocalEffort?
+    /// A git worktree of its own; only sent when true. The daemon rejects it outside a repository.
+    public var worktree: Bool?
 
     public init(cwd: String, title: String? = nil, preset: LocalPermissionPreset = .ask, engine: LocalEngine = .native,
-                provider: String? = nil, model: String? = nil) {
+                provider: String? = nil, model: String? = nil, effort: LocalEffort? = nil, worktree: Bool = false) {
         self.cwd = cwd
         self.title = title
         self.preset = preset
         self.engine = engine
         self.provider = provider
         self.model = model
+        self.effort = effort
+        self.worktree = worktree ? true : nil
     }
 }
 
@@ -1254,19 +1274,22 @@ public struct LocalSessionsUpdateParams: Codable, Equatable, Sendable {
     public var provider: String?
     public var model: String?
     public var emoji: String?
+    public var effort: LocalEffort?
 
+    /// `provider: ""` switches the session back to the folder's PAI key.
     public init(sessionId: LocalSessionID, title: String? = nil, preset: LocalPermissionPreset? = nil, provider: String? = nil, model: String? = nil,
-                emoji: String? = nil) {
+                emoji: String? = nil, effort: LocalEffort? = nil) {
         self.sessionId = sessionId
         self.title = title
         self.preset = preset
         self.provider = provider
         self.model = model
         self.emoji = emoji
+        self.effort = effort
     }
 
     enum CodingKeys: String, CodingKey {
-        case title, preset, provider, model, emoji
+        case title, preset, provider, model, emoji, effort
         case sessionId = "session_id"
     }
 }

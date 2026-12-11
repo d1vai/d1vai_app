@@ -24,6 +24,9 @@ public final class DemoLocalDaemon: @unchecked Sendable {
     private var counter = 100
     /// Bumped whenever a session's titles are scheduled, so an older schedule gives way to a newer one.
     private var titleGenerations: [LocalSessionID: Int] = [:]
+    /// The `.env` of each folder: bloom-shop is bound to the Bloom Florist environment, bloom-docs
+    /// has a `.env` without one, other folders have none.
+    private var envFiles: [String: [String: String]] = [:]
     private let stepDelay: TimeInterval
     private let tickInterval: TimeInterval?
     private let titleDelay: TimeInterval
@@ -90,13 +93,19 @@ public final class DemoLocalDaemon: @unchecked Sendable {
             LocalSessionInfo(id: Self.exploreSession, title: "Map payment intents", cwd: shop + "/.d1v/worktrees/explore-2",
                              parentId: Self.checkoutSession, state: .idle, preset: .readOnly, model: "d1v-coder", color: 6, lastSeq: 0,
                              createdAt: now - 37 * minute, updatedAt: now - 30 * minute,
-                             emoji: "🔍", titleSource: .auto, projectRoot: shop, branch: "explore-2"),
+                             emoji: "🔍", titleSource: .auto, projectRoot: shop, branch: "explore-2", worktree: true),
             LocalSessionInfo(id: Self.releaseSession, title: "Speed up the release build", cwd: cli, state: .interrupted,
                              preset: .acceptEdits, model: "d1v-coder", color: 3, lastSeq: 0, createdAt: now - 300 * minute, updatedAt: now - 190 * minute,
                              emoji: "⚡️", titleSource: .auto, projectRoot: cli, branch: "perf/release-build"),
             LocalSessionInfo(id: Self.emailsSession, title: "Order emails in Spanish", cwd: shop, state: .idle,
                              preset: .ask, model: "d1v-coder", color: 9, lastSeq: 0, createdAt: now - 3_000 * minute, updatedAt: now - 2_880 * minute,
                              emoji: "🌐", titleSource: .auto, projectRoot: shop, branch: "main"),
+        ]
+
+        envFiles = [
+            shop: ["D1V_PROJECT_ID": "demo-1", "D1V_PAI_API_KEY": "sk-demo", "D1V_PAI_BASE_URL": "https://pai.d1v.ai/v1",
+                   "DATABASE_URL": "postgres://demo", "STRIPE_PUBLISHABLE_KEY": "pk_demo", "PUBLIC_SITE_URL": "http://localhost:3000"],
+            docsRoot: ["PUBLIC_SITE_URL": "http://localhost:4321", "ALGOLIA_APP_ID": "demo"],
         ]
 
         let a = Self.checkoutSession
@@ -238,12 +247,19 @@ public final class DemoLocalDaemon: @unchecked Sendable {
             return reply(LocalSessionsGetResult(session: session, liveText: ""))
         case LocalMethod.sessionsCreate:
             guard let create = params(LocalSessionsCreateParams.self) else { return fail(.invalidParams, "cwd is required") }
+            if create.worktree == true, !isGitRepository(create.cwd) {
+                return fail(.invalidParams, "\(create.cwd) is not a git repository, so the session cannot have a worktree")
+            }
             counter += 1
             let folder = (create.cwd as NSString).lastPathComponent
-            let session = LocalSessionInfo(id: "ses_\(counter)", title: create.title ?? Self.placeholderTitle, cwd: create.cwd,
-                                           state: .idle, preset: create.preset, engine: create.engine, model: create.model ?? "d1v-coder",
+            let cwd = create.worktree == true ? create.cwd + "/.d1v/worktrees/ses-\(counter)" : create.cwd
+            let session = LocalSessionInfo(id: "ses_\(counter)", title: create.title ?? Self.placeholderTitle, cwd: cwd,
+                                           state: .idle, preset: create.preset, engine: create.engine, provider: create.provider,
+                                           model: create.model ?? "d1v-coder",
                                            color: UInt8((sessions.count * 5) % 12), lastSeq: 0, createdAt: now, updatedAt: now,
-                                           titleSource: create.title == nil ? .placeholder : .user, projectRoot: create.cwd, branch: "main")
+                                           titleSource: create.title == nil ? .placeholder : .user, projectRoot: create.cwd,
+                                           branch: create.worktree == true ? "d1v/ses-\(counter)" : (isGitRepository(create.cwd) ? "main" : nil),
+                                           effort: create.effort, worktree: create.worktree == true)
             sessions.append(session)
             events[session.id] = []
             broadcast(LocalNotificationMethod.sessionChanged, session)
@@ -268,6 +284,10 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         case LocalMethod.sessionsArchive:
             guard let ref = params(LocalSessionRef.self) else { return fail(.invalidParams, "session_id") }
             queue.async { self.setState(ref.sessionId, .archived) }
+            // A worktree session's worktree is kept, as if it had uncommitted changes.
+            if let session = sessions.first(where: { $0.id == ref.sessionId }), session.worktree {
+                return reply(DemoArchiveReply(worktreeKept: true, path: session.cwd, reason: "it has uncommitted changes"))
+            }
             return reply(LocalEmpty())
         case LocalMethod.sessionsUpdate:
             guard let update = params(LocalSessionsUpdateParams.self), let index = sessions.firstIndex(where: { $0.id == update.sessionId }) else { return fail(.notFound, "no such session") }
@@ -277,7 +297,9 @@ public final class DemoLocalDaemon: @unchecked Sendable {
             }
             if let emoji = update.emoji { sessions[index].emoji = emoji }
             if let preset = update.preset { sessions[index].preset = preset }
+            if let provider = update.provider { sessions[index].provider = provider.isEmpty ? nil : provider }
             if let model = update.model { sessions[index].model = model }
+            if let effort = update.effort { sessions[index].effort = effort }
             sessions[index].updatedAt = now
             broadcast(LocalNotificationMethod.sessionChanged, sessions[index])
             return reply(LocalEmpty())
@@ -344,9 +366,81 @@ public final class DemoLocalDaemon: @unchecked Sendable {
             return reply(LocalGrantsListResult(grants: []))
         case LocalMethod.grantsRevoke, LocalMethod.providersRegister:
             return reply(LocalEmpty())
+        case LocalMethod.modelsList:
+            return reply(modelCatalog(cwd: params(LocalModelsListParams.self)?.cwd))
+        case LocalMethod.envStatus:
+            guard let status = params(LocalEnvStatusParams.self) else { return fail(.invalidParams, "cwd is required") }
+            return reply(envStatus(status.cwd))
+        case LocalMethod.envMerge:
+            guard let merge = params(LocalEnvMergeParams.self) else { return fail(.invalidParams, "cwd and variables are required") }
+            var file = envFiles[merge.cwd] ?? [:]
+            var result = LocalEnvMergeResult()
+            // The daemon's rules: fill adds missing keys and fills empty ones (reported as replaced);
+            // replace overwrites differing values. Everything else is kept.
+            for variable in merge.variables {
+                switch file[variable.key] {
+                case nil:
+                    result.added.append(variable.key)
+                case .some("") where merge.mode == .fill, .some(_) where merge.mode == .replace && file[variable.key] != variable.value:
+                    result.replaced.append(variable.key)
+                default:
+                    continue
+                }
+                file[variable.key] = variable.value
+            }
+            let changed = Set(result.added + result.replaced)
+            result.kept = file.keys.sorted().filter { !changed.contains($0) }
+            envFiles[merge.cwd] = file
+            return reply(result)
         default:
             return fail(.methodNotFound, method)
         }
+    }
+
+    // MARK: - Session options
+
+    /// What `sessions.archive` answers when it kept a worktree.
+    private struct DemoArchiveReply: Encodable {
+        let worktreeKept: Bool
+        let path: String
+        let reason: String
+        enum CodingKeys: String, CodingKey {
+            case path, reason
+            case worktreeKept = "worktree_kept"
+        }
+    }
+
+    private func envStatus(_ cwd: String) -> LocalEnvStatus {
+        guard let file = envFiles[cwd] else { return LocalEnvStatus(envFile: false) }
+        return LocalEnvStatus(envFile: true, projectId: file["D1V_PROJECT_ID"], hasPaiKey: file["D1V_PAI_API_KEY"] != nil, keys: file.keys.sorted())
+    }
+
+    /// A folder the demo treats as a repository: one of the scenario's projects, or a real one.
+    private func isGitRepository(_ cwd: String) -> Bool {
+        if sessions.contains(where: { ($0.projectRoot ?? $0.cwd) == cwd && $0.branch != nil }) { return true }
+        return NewSessionFolders.isGitRepository(cwd)
+    }
+
+    /// Three providers: the folder's PAI key (available when its `.env` has one), an OpenRouter
+    /// profile, and an Anthropic profile without a key.
+    private func modelCatalog(cwd: String?) -> LocalModelsListResult {
+        let hasPai = cwd.map { envStatus($0).hasPaiKey } ?? false
+        let pai = LocalModelProvider(id: nil, name: "D1V PAI", kind: .pai, available: hasPai,
+                                     reason: hasPai ? nil : "No D1V environment in this folder", protocol: .chat, models: [
+                                         LocalModelInfo(id: "kimi-k2.6", name: "kimi-k2.6", supportsEffort: true),
+                                         LocalModelInfo(id: "deepseek-v3.2", name: "DeepSeek V3.2", supportsEffort: true),
+                                         LocalModelInfo(id: "d1v-coder", name: "d1v-coder"),
+                                     ])
+        let openRouter = LocalModelProvider(id: "openrouter", name: "OpenRouter", kind: .profile, protocol: .responses, models: [
+            LocalModelInfo(id: "openai/gpt-5.1", name: "GPT-5.1", supportsEffort: true),
+            LocalModelInfo(id: "qwen/qwen3-coder", name: "Qwen3 Coder"),
+        ])
+        let anthropic = LocalModelProvider(id: "work-anthropic", name: "Anthropic (work)", kind: .profile, available: false,
+                                           reason: "ANTHROPIC_API_KEY is not set", protocol: .anthropic, models: [
+                                               LocalModelInfo(id: "claude-sonnet-4-5", name: "Claude Sonnet 4.5", supportsEffort: true),
+                                           ])
+        let fallback = hasPai ? LocalModelDefault(provider: nil, model: "kimi-k2.6") : LocalModelDefault(provider: "openrouter", model: "openai/gpt-5.1")
+        return LocalModelsListResult(providers: [pai, openRouter, anthropic], default: fallback)
     }
 
     // MARK: - Scripted agent (runs on `queue`)
