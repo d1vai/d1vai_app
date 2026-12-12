@@ -110,6 +110,8 @@ flutter:
   assets:
     - assets/auth/
     - assets/brand/app_icon.png
+    - assets/brand/orbit_day.png
+    - assets/brand/orbit_amber.png
     - assets/auth/github-mark.svg
     - assets/file_icons/material/
 

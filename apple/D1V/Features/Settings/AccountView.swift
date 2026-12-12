@@ -300,10 +300,6 @@ struct AboutView: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: 64, height: 64)
-                        // The artwork has an opaque white background: round it like an app icon so
-                        // it doesn't sit on a dark card as a hard white square.
-                        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                        .overlay { RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(.quaternary) }
                         .accessibilityHidden(true)
                     Text(verbatim: "D1V")
                         .font(.title2.weight(.bold))

@@ -89,11 +89,11 @@ struct LoginView: View {
 
     private var header: some View {
         VStack(spacing: DS.Spacing.l) {
+            // The Orbit mark: Day artwork in light mode, Amber in dark mode (asset appearances).
             Image("BrandLogo")
                 .resizable()
+                .scaledToFit()
                 .frame(width: 96, height: 96)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
                 .accessibilityHidden(true)
             VStack(spacing: DS.Spacing.s) {
                 Text("Sign in to D1V")
