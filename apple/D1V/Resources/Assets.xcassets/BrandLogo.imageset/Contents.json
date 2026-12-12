@@ -1,4 +1,11 @@
 {
-  "images" : [ { "filename" : "brand-logo.png", "idiom" : "universal" } ],
+  "images" : [
+    { "filename" : "orbit-day@1x.png", "idiom" : "universal", "scale" : "1x" },
+    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "orbit-amber@1x.png", "idiom" : "universal", "scale" : "1x" },
+    { "filename" : "orbit-day@2x.png", "idiom" : "universal", "scale" : "2x" },
+    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "orbit-amber@2x.png", "idiom" : "universal", "scale" : "2x" },
+    { "filename" : "orbit-day@3x.png", "idiom" : "universal", "scale" : "3x" },
+    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "orbit-amber@3x.png", "idiom" : "universal", "scale" : "3x" }
+  ],
   "info" : { "author" : "xcode", "version" : 1 }
 }

@@ -807,16 +807,16 @@ class _LoginScreenState extends State<LoginScreen> {
     final theme = Theme.of(context);
     return Column(
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(18),
-          child: Image.asset(
-            'assets/brand/app_icon.png',
-            key: const ValueKey('login_app_mark'),
-            width: 72,
-            height: 72,
-            cacheWidth: 216,
-            semanticLabel: 'd1v.ai',
-          ),
+        // Orbit mark: Day artwork in light mode, Amber in dark mode.
+        Image.asset(
+          theme.brightness == Brightness.dark
+              ? 'assets/brand/orbit_amber.png'
+              : 'assets/brand/orbit_day.png',
+          key: const ValueKey('login_app_mark'),
+          width: 72,
+          height: 72,
+          cacheWidth: 216,
+          semanticLabel: 'd1v.ai',
         ),
         const SizedBox(height: 16),
         Text(
