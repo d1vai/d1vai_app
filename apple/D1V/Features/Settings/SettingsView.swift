@@ -18,45 +18,83 @@ struct SettingsView: View {
 }
 
 #if os(macOS)
+/// The Mac settings: a sidebar of sections, as in System Settings, and the chosen page beside it.
+/// The same view fills the Settings window (⌘,) and the main window's Settings destination.
 private struct MacSettingsTabs: View {
-    fileprivate enum Tab: String, Hashable {
+    fileprivate enum Tab: String, Hashable, CaseIterable {
         case general, profile, apiKeys = "apikeys", gitHub = "github", invites, localWorkbench = "local",
              providers, about
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .general: "General"
+            case .profile: "Profile"
+            case .apiKeys: "API Keys"
+            case .gitHub: "Connected Accounts"
+            case .invites: "Invites"
+            case .localWorkbench: "Local Workbench"
+            case .providers: "Model Providers"
+            case .about: "About"
+            }
+        }
+
+        /// Outline symbols, drawn by the sidebar in the accent color like Finder's.
+        var symbol: String {
+            switch self {
+            case .general: "gearshape"
+            case .profile: "person.crop.circle"
+            case .apiKeys: "key"
+            case .gitHub: "link"
+            case .invites: "person.badge.plus"
+            case .localWorkbench: "laptopcomputer"
+            case .providers: "cpu"
+            case .about: "info.circle"
+            }
+        }
     }
 
     /// Remembered, and set by "Add Model Provider…" in the model menu before it opens Settings.
     @AppStorage(SettingsTabRequest.key) private var tab: Tab = .general
 
+    /// The stored tab, or General when it is not offered in this build.
+    private var shown: Tab {
+        if !LocalWorkbench.isAvailable, tab == .localWorkbench || tab == .providers { return .general }
+        return tab
+    }
+
     var body: some View {
-        TabView(selection: $tab) {
-            GeneralSettingsView()
-                .tabItem { Label("General", systemImage: "gearshape") }
-                .tag(Tab.general)
-            ProfileView()
-                .tabItem { Label("Profile", systemImage: "person.crop.circle") }
-                .tag(Tab.profile)
-            APIKeysView()
-                .tabItem { Label("API Keys", systemImage: "key") }
-                .tag(Tab.apiKeys)
-            GitHubConnectionView()
-                .tabItem { Label("Connected Accounts", systemImage: "link") }
-                .tag(Tab.gitHub)
-            InvitesView()
-                .tabItem { Label("Invites", systemImage: "person.badge.plus") }
-                .tag(Tab.invites)
-            if LocalWorkbench.isAvailable {
-                LocalWorkbenchSettingsView()
-                    .tabItem { Label("Local Workbench", systemImage: "laptopcomputer") }
-                    .tag(Tab.localWorkbench)
-                ProvidersSettingsView()
-                    .tabItem { Label("Model Providers", systemImage: "cpu") }
-                    .tag(Tab.providers)
+        HStack(spacing: 0) {
+            List(selection: Binding<Tab?>(get: { shown }, set: { if let new = $0 { tab = new } })) {
+                Section {
+                    row(.general)
+                    row(.profile)
+                }
+                Section("Developer") {
+                    row(.apiKeys)
+                    row(.gitHub)
+                    row(.invites)
+                }
+                if LocalWorkbench.isAvailable {
+                    Section("This Mac") {
+                        row(.localWorkbench)
+                        row(.providers)
+                    }
+                }
+                Section {
+                    row(.about)
+                }
             }
-            AboutView()
-                .tabItem { Label("About", systemImage: "info.circle") }
-                .tag(Tab.about)
+            .listStyle(.sidebar)
+            .frame(width: 216)
+
+            Divider()
+
+            page(shown)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .id(shown)
         }
-        .frame(minWidth: 500, minHeight: 380)
+        .navigationSubtitle(Text(shown.title))
+        .frame(minWidth: 720, minHeight: 460)
         .onAppear {
             #if DEBUG
             if let route = DemoRoute.current {
@@ -64,6 +102,25 @@ private struct MacSettingsTabs: View {
                 tab = Tab(rawValue: aliases[route] ?? route) ?? tab
             }
             #endif
+        }
+    }
+
+    private func row(_ tab: Tab) -> some View {
+        Label(tab.title, systemImage: tab.symbol)
+            .tag(tab)
+    }
+
+    @ViewBuilder
+    private func page(_ tab: Tab) -> some View {
+        switch tab {
+        case .general: GeneralSettingsView()
+        case .profile: ProfileView()
+        case .apiKeys: APIKeysView()
+        case .gitHub: GitHubConnectionView()
+        case .invites: InvitesView()
+        case .localWorkbench: LocalWorkbenchSettingsView()
+        case .providers: ProvidersSettingsView()
+        case .about: AboutView()
         }
     }
 }

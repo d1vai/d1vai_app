@@ -164,12 +164,14 @@ struct SettingsWindowContent: View {
     var body: some View {
         Group {
             if auth.isSignedIn {
-                NavigationStack { SettingsView() }
+                // No NavigationStack: the Mac settings never push, and a stack lets the content
+                // run up under the window's title bar.
+                SettingsView()
             } else {
                 ContentUnavailableView("Sign In to Change Settings", systemImage: "gearshape")
             }
         }
-        .frame(minWidth: 520, idealWidth: 580, minHeight: 420, idealHeight: 520)
+        .frame(minWidth: 720, idealWidth: 820, minHeight: 480, idealHeight: 580)
     }
 }
 #endif
