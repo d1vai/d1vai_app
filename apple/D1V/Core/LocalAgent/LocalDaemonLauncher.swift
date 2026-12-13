@@ -177,7 +177,16 @@ public struct LocalDaemonLauncher: Sendable {
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
-        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSID))
+        // Called from a GCD thread, which blocks most signals; a child keeps its parent's mask
+        // and dispositions, so the daemon would never see SIGTERM. Start it with none blocked
+        // and every signal at its default.
+        var noSignals = sigset_t()
+        sigemptyset(&noSignals)
+        posix_spawnattr_setsigmask(&attributes, &noSignals)
+        var allSignals = sigset_t()
+        sigfillset(&allSignals)
+        posix_spawnattr_setsigdefault(&attributes, &allSignals)
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF))
 
         let argv = ([command.executable.path] + command.arguments).map { strdup($0) } + [nil]
         defer { argv.forEach { free($0) } }
