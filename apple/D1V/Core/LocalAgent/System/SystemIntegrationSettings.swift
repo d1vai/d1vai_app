@@ -34,7 +34,8 @@ public enum SystemIntegrationSettings {
 /// The launch agent that keeps `d1vd` running when D1V is closed (`SMAppService.agent`).
 ///
 /// The bundle must contain `Contents/Library/LaunchAgents/ai.d1v.d1vd.plist` and the helper
-/// it names, `Contents/Helpers/d1vd`; until the packaging step copies both, the setting says so.
+/// it names, `Contents/Helpers/d1vd`; scripts/build_dmg.sh copies both, a development build has
+/// neither and the setting says so.
 public enum DaemonLoginItem {
     public static let plistName = "ai.d1v.d1vd.plist"
     public static let helperPath = "Contents/Helpers/d1vd"

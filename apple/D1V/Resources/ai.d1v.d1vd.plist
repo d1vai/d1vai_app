@@ -3,8 +3,8 @@
 <!--
   Launch agent for the local daemon, registered with SMAppService.agent(plistName: "ai.d1v.d1vd.plist")
   when "Keep sessions running when D1V is closed" is on (direct macOS build only).
-  Packaging: copy this file to D1V.app/Contents/Library/LaunchAgents/ and the daemon binary to
-  D1V.app/Contents/Helpers/d1vd before signing. Neither is done by the Xcode build yet.
+  Packaging: scripts/build_dmg.sh copies this file to D1V.app/Contents/Library/LaunchAgents/ and
+  the daemon binary to D1V.app/Contents/Helpers/d1vd before signing; the Xcode build does not.
 -->
 <plist version="1.0">
 <dict>
