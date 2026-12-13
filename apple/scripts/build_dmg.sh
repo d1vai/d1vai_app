@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
-# Build, sign, notarize and staple the macOS Developer ID build (D1V.dmg), with the local
-# daemon (d1vd) bundled, and optionally install it into /Applications.
+# Build, sign, notarize and staple the macOS Developer ID build for one kind of Mac, with the
+# local daemon (d1vd) bundled, and optionally install it into /Applications.
+#
+# Usually run through the two wrappers:
+#   apple/scripts/build_dmg_apple_silicon.sh   # D1V-AppleSilicon.dmg (arm64)
+#   apple/scripts/build_dmg_intel.sh           # D1V-Intel.dmg (x86_64)
 #
 # Usage:
-#   apple/scripts/build_dmg.sh                 # build D1V.dmg
-#   apple/scripts/build_dmg.sh --install       # build, then replace /Applications/D1V.app
-#   apple/scripts/build_dmg.sh --install-only  # replace /Applications/D1V.app with the last build
+#   apple/scripts/build_dmg.sh --arch arm64|x86_64 [--install | --install-only] [options]
 #
 # Options:
+#   --arch ARCH      arm64 (Apple silicon) or x86_64 (Intel). Required.
 #   --env-file PATH  App Store Connect API key file defining ASC_KEY_PATH, ASC_KEY_ID and
 #                    ASC_ISSUER_ID (default: $ASC_ENV_FILE, else ~/.appstoreconnect/admin.env).
 #                    Variables already exported take precedence over the file.
 #   --install        After building, quit D1V, move the installed copy to the Trash, copy the
 #                    new app to /Applications and open it.
-#   --install-only   Skip the build and install apple/build/release/dmg-work/D1V.app.
+#                    Only on a Mac of that kind.
+#   --install-only   Skip the build and install the last build of that kind.
 #   --no-daemon      Do not bundle d1vd (the app then looks for an installed d1v CLI).
 #
 # Optional environment:
@@ -32,15 +36,22 @@ IDENTITY="${DEVELOPER_ID_IDENTITY:-Developer ID Application: HASH CLOUD LIMITED 
 
 APPLE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="${APPLE_DIR}/build/release"
-WORK_DIR="${OUT_DIR}/dmg-work"
-ARCHIVE_PATH="${WORK_DIR}/${APP_NAME}-direct.xcarchive"
-DERIVED_DATA="${APPLE_DIR}/build/DerivedData-direct"
-APP_PATH="${WORK_DIR}/${APP_NAME}.app"
-DMG_PATH="${OUT_DIR}/${APP_NAME}.dmg"
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
+# Runs a command up to 4 times, 10 s apart: signing needs Apple's timestamp server and the
+# daemon build may download a Rust target, and a short network drop should not fail a build.
+retry() {
+  local attempt
+  for attempt in 1 2 3 4; do
+    "$@" && return 0
+    [[ ${attempt} -lt 4 ]] && { echo "retrying in 10 s: $1 …" >&2; sleep 10; }
+  done
+  return 1
+}
+
+ARCH=""
 INSTALL=0
 BUILD=1
 BUNDLE_DAEMON=1
@@ -50,12 +61,25 @@ while [[ $# -gt 0 ]]; do
     --install) INSTALL=1 ;;
     --install-only) INSTALL=1; BUILD=0 ;;
     --no-daemon) BUNDLE_DAEMON=0 ;;
+    --arch) [[ $# -ge 2 ]] || die "--arch needs arm64 or x86_64."; ARCH="$2"; shift ;;
     --env-file) [[ $# -ge 2 ]] || die "--env-file needs a path."; ENV_FILE="$2"; shift ;;
     -h|--help) sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed -e '$d' -e 's/^# \{0,1\}//'; exit 0 ;;
     *) die "Unknown option: $1 (see --help)" ;;
   esac
   shift
 done
+
+case "${ARCH}" in
+  arm64) KIND="AppleSilicon"; RUST_TARGET="aarch64-apple-darwin" ;;
+  x86_64) KIND="Intel"; RUST_TARGET="x86_64-apple-darwin" ;;
+  "") die "Give --arch arm64 or --arch x86_64 (or run build_dmg_apple_silicon.sh / build_dmg_intel.sh)." ;;
+  *) die "Unknown --arch ${ARCH}: use arm64 or x86_64." ;;
+esac
+WORK_DIR="${OUT_DIR}/dmg-work-${ARCH}"
+ARCHIVE_PATH="${WORK_DIR}/${APP_NAME}-direct.xcarchive"
+DERIVED_DATA="${APPLE_DIR}/build/DerivedData-direct-${ARCH}"
+APP_PATH="${WORK_DIR}/${APP_NAME}.app"
+DMG_PATH="${OUT_DIR}/${APP_NAME}-${KIND}.dmg"
 
 CLI_DIR="${D1V_CLI_DIR:-${APPLE_DIR}/../../d1v-cli}"
 BUNDLE_ID="ai.d1v.d1vaiapp"
@@ -65,14 +89,27 @@ INSTALL_PATH="/Applications/${APP_NAME}.app"
 # build in and open it.
 install_app() {
   [[ -d "${APP_PATH}" ]] || die "No build at ${APP_PATH}; run without --install-only first."
+  # uname -m says x86_64 under Rosetta; the hardware is what matters.
+  local host
+  host="$(sysctl -n hw.optional.arm64 2>/dev/null | grep -qx 1 && echo arm64 || echo x86_64)"
+  [[ "${host}" == "${ARCH}" ]] || die "This Mac is ${host}; the ${KIND} build is for ${ARCH} Macs. Copy ${DMG_PATH} to one instead."
   log "Installing ${APP_NAME}.app into /Applications"
   if pgrep -xq "${APP_NAME}"; then
     osascript -e "tell application id \"${BUNDLE_ID}\" to quit" >/dev/null 2>&1 || true
     for _ in $(seq 1 50); do pgrep -xq "${APP_NAME}" || break; sleep 0.2; done
     pgrep -xq "${APP_NAME}" && die "${APP_NAME} is still running (it may be asking to save); quit it and run with --install-only."
   fi
-  # A daemon started from the old bundle would keep its files open; stop only that one.
-  pkill -f "^${INSTALL_PATH}/Contents/Helpers/d1vd" 2>/dev/null || true
+  # A daemon started from the old bundle keeps running its binary from the Trash; stop only
+  # that one. Builds before the signal fix could not see SIGTERM, hence the SIGKILL fallback.
+  local daemon="^${INSTALL_PATH}/Contents/Helpers/d1vd"
+  if pgrep -f "${daemon}" >/dev/null; then
+    pkill -TERM -f "${daemon}" || true
+    for _ in $(seq 1 50); do pgrep -f "${daemon}" >/dev/null || break; sleep 0.1; done
+    if pgrep -f "${daemon}" >/dev/null; then
+      echo "the old d1vd did not stop on SIGTERM; sending SIGKILL"
+      pkill -KILL -f "${daemon}" || true
+    fi
+  fi
   if [[ -e "${INSTALL_PATH}" ]]; then
     local trashed
     trashed="${HOME}/.Trash/${APP_NAME} $(date +%Y-%m-%d-%H%M%S).app"
@@ -117,7 +154,8 @@ redact() { sed -e "s/${ASC_KEY_ID}/<key-id>/g" -e "s/${ASC_ISSUER_ID}/<issuer-id
 # Submit a file to the notary service and wait. Fails (and prints the notary log) unless
 # the submission is accepted: `notarytool submit --wait` can exit 0 for an Invalid result.
 notarize() {
-  local file="$1" result="${WORK_DIR}/notary-$(basename "$1").json" id status
+  local file="$1" result id status
+  result="${WORK_DIR}/notary-$(basename "$1").json"
   log "Notarizing $(basename "${file}")"
   xcrun notarytool submit "${file}" \
     --key "${ASC_KEY_PATH}" --key-id "${ASC_KEY_ID}" --issuer "${ASC_ISSUER_ID}" \
@@ -180,7 +218,9 @@ xcodebuild archive \
   PROVISIONING_PROFILE_SPECIFIER="" \
   ENABLE_HARDENED_RUNTIME=YES \
   CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
-  OTHER_CODE_SIGN_FLAGS="--timestamp"
+  OTHER_CODE_SIGN_FLAGS="--timestamp" \
+  ARCHS="${ARCH}" \
+  ONLY_ACTIVE_ARCH=NO
 
 ditto "${ARCHIVE_PATH}/Products/Applications/${APP_NAME}.app" "${APP_PATH}"
 
@@ -192,26 +232,28 @@ if [[ ${BUNDLE_DAEMON} -eq 1 ]]; then
   [[ -f "${CLI_DIR}/Cargo.toml" ]] || die "d1v-cli not found at ${CLI_DIR} (set D1V_CLI_DIR, or pass --no-daemon)."
   command -v cargo >/dev/null || die "cargo is not installed."
   log "Building d1vd (release) from ${CLI_DIR}"
-  DAEMON_BINS=()
-  for target in aarch64-apple-darwin x86_64-apple-darwin; do
-    if rustup target list --installed 2>/dev/null | grep -qx "${target}"; then
-      (cd "${CLI_DIR}" && cargo build --release --locked -q -p d1v-daemon --bin d1vd --target "${target}")
-      DAEMON_BINS+=("${CLI_DIR}/target/${target}/release/d1vd")
-    else
-      echo "note: Rust target ${target} is not installed; d1vd will not run natively on those Macs (rustup target add ${target})."
-    fi
-  done
-  [[ ${#DAEMON_BINS[@]} -gt 0 ]] || die "No Rust target to build d1vd for."
+  # Asked inside the checkout: d1v-cli pins its toolchain (rust-toolchain.toml).
+  if ! (cd "${CLI_DIR}" && rustup target list --installed 2>/dev/null | grep -qx "${RUST_TARGET}"); then
+    log "Adding the Rust target ${RUST_TARGET}"
+    (cd "${CLI_DIR}" && retry rustup target add "${RUST_TARGET}") || die "Could not add the Rust target ${RUST_TARGET}."
+  fi
+  (cd "${CLI_DIR}" && cargo build --release --locked -q -p d1v-daemon --bin d1vd --target "${RUST_TARGET}")
   mkdir -p "${APP_PATH}/Contents/Helpers" "${APP_PATH}/Contents/Library/LaunchAgents"
-  lipo -create "${DAEMON_BINS[@]}" -output "${APP_PATH}/Contents/Helpers/d1vd"
+  cp "${CLI_DIR}/target/${RUST_TARGET}/release/d1vd" "${APP_PATH}/Contents/Helpers/d1vd"
   cp "${APPLE_DIR}/D1V/Resources/ai.d1v.d1vd.plist" "${APP_PATH}/Contents/Library/LaunchAgents/"
-  codesign --force --sign "${IDENTITY}" --timestamp --options runtime --identifier ai.d1v.d1vd \
+  retry codesign --force --sign "${IDENTITY}" --timestamp --options runtime --identifier ai.d1v.d1vd \
     "${APP_PATH}/Contents/Helpers/d1vd"
   codesign -d --entitlements - --xml "${APP_PATH}" >"${WORK_DIR}/app.entitlements" 2>/dev/null
-  codesign --force --sign "${IDENTITY}" --timestamp --options runtime \
+  retry codesign --force --sign "${IDENTITY}" --timestamp --options runtime \
     --entitlements "${WORK_DIR}/app.entitlements" "${APP_PATH}"
-  lipo -archs "${APP_PATH}/Contents/Helpers/d1vd" | sed 's/^/d1vd architectures: /'
 fi
+# Every executable must be for this kind of Mac only.
+for binary in "${APP_PATH}/Contents/MacOS/${APP_NAME}" "${APP_PATH}/Contents/Helpers/d1vd"; do
+  [[ -f "${binary}" ]] || continue
+  archs="$(lipo -archs "${binary}")"
+  echo "$(basename "${binary}"): ${archs}"
+  [[ "${archs}" == "${ARCH}" ]] || die "$(basename "${binary}") is built for ${archs}, expected ${ARCH}."
+done
 
 log "Verifying the app signature"
 codesign --verify --deep --strict --verbose=2 "${APP_PATH}"
@@ -243,7 +285,7 @@ ditto "${APP_PATH}" "${STAGING}/${APP_NAME}.app"
 ln -s /Applications "${STAGING}/Applications"
 hdiutil create -volname "${APP_NAME}" -srcfolder "${STAGING}" -fs HFS+ -format UDZO -ov "${DMG_PATH}"
 
-codesign --force --sign "${IDENTITY}" --timestamp "${DMG_PATH}"
+retry codesign --force --sign "${IDENTITY}" --timestamp "${DMG_PATH}"
 codesign --verify --strict --verbose=2 "${DMG_PATH}"
 
 notarize "${DMG_PATH}"
