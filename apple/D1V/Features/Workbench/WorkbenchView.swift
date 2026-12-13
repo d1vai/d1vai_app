@@ -172,8 +172,7 @@ private struct WorkbenchSessionHeader: View {
             Button {
                 pickingEmoji = true
             } label: {
-                Text(verbatim: SessionSidebarModel.emoji(session))
-                    .font(.system(size: 18))
+                SessionIcon(emoji: SessionSidebarModel.emoji(session), size: 17)
                     .frame(width: 26, height: 26)
                     .contentShape(Rectangle())
             }
