@@ -35,7 +35,7 @@ public struct WorkbenchSessionWindow: View {
             Group {
                 if let session = store.session(sessionId) {
                     WorkbenchSessionDetail(store: store, session: session)
-                        .navigationTitle(Text(verbatim: "\(SessionSidebarModel.emoji(session)) \(session.title)"))
+                        .navigationTitle(Text(verbatim: session.title))
                         .navigationSubtitle(Text(verbatim: (session.folder as NSString).abbreviatingWithTildeInPath))
                 } else if store.connection.isConnected {
                     ContentUnavailableView("Session Not Found", systemImage: "questionmark.bubble",

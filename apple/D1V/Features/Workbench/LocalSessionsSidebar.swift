@@ -209,10 +209,8 @@ struct SessionSidebarRow: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(verbatim: SessionSidebarModel.emoji(session))
-                .font(.system(size: 13))
+            SessionIcon(emoji: SessionSidebarModel.emoji(session))
                 .frame(width: 18, alignment: .center)
-                .accessibilityHidden(true)
             if isRenaming {
                 TextField("Session Title", text: $draft)
                     .textFieldStyle(.plain)
@@ -390,11 +388,13 @@ struct SessionMenuItems: View {
 
 // MARK: - Emoji
 
-/// A small grid of gitmoji, plus a field that takes any emoji (with the system's Emoji & Symbols
-/// palette one click away).
+/// A grid of the gitmoji the daemon picks from, drawn as their line symbols, plus a field that
+/// takes any emoji (with the system's Emoji & Symbols palette one click away).
 struct SessionEmojiPicker: View {
-    static let choices = ["✨", "🐛", "🚀", "🎨", "♻️", "⚡️", "🔥", "📝", "✅", "🔒", "🚧", "💄",
-                          "🍱", "🔧", "🌐", "📦", "🗃️", "🧪", "🔍", "💬", "🛒", "📈", "🤖", "🧹"]
+    /// The daemon's list (d1v-agent/src/title.rs), so a picked icon is one a title could get.
+    static let choices = ["✨", "🐛", "♻️", "📝", "🎨", "⚡️", "✅", "🔧", "🚀", "🔒", "🔥", "🚑",
+                          "💄", "🏗️", "📦", "🔍", "💬", "🗃️", "🌐", "🧪", "🩹", "👷", "📈", "🧹",
+                          "🔀", "🚚", "💡", "🧑‍💻", "♿️", "🤖"]
 
     let current: String?
     let onPick: (String) -> Void
@@ -408,14 +408,14 @@ struct SessionEmojiPicker: View {
                     Button {
                         onPick(emoji)
                     } label: {
-                        Text(verbatim: emoji)
-                            .font(.system(size: 18))
+                        SessionIcon(emoji: emoji, size: 16)
                             .frame(width: 30, height: 30)
                             .background(emoji == current ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear),
                                         in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .help(Text(verbatim: emoji))
                     .accessibilityLabel(Text(verbatim: emoji))
                     .accessibilityAddTraits(emoji == current ? .isSelected : [])
                 }
