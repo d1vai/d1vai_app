@@ -1,17 +1,24 @@
 #!/usr/bin/env bash
-# Build, sign, notarize and staple the macOS Developer ID build (D1V.dmg).
+# Build, sign, notarize and staple the macOS Developer ID build (D1V.dmg), with the local
+# daemon (d1vd) bundled, and optionally install it into /Applications.
 #
 # Usage:
-#   source ~/.appstoreconnect/<name>.env   # defines the three ASC_* variables
-#   export ASC_KEY_PATH ASC_KEY_ID ASC_ISSUER_ID
-#   apple/scripts/build_dmg.sh
+#   apple/scripts/build_dmg.sh                 # build D1V.dmg
+#   apple/scripts/build_dmg.sh --install       # build, then replace /Applications/D1V.app
+#   apple/scripts/build_dmg.sh --install-only  # replace /Applications/D1V.app with the last build
 #
-# Required environment (App Store Connect API key, used only for notarization):
-#   ASC_KEY_PATH    path to the .p8 private key
-#   ASC_KEY_ID      key id
-#   ASC_ISSUER_ID   issuer id
+# Options:
+#   --env-file PATH  App Store Connect API key file defining ASC_KEY_PATH, ASC_KEY_ID and
+#                    ASC_ISSUER_ID (default: $ASC_ENV_FILE, else ~/.appstoreconnect/admin.env).
+#                    Variables already exported take precedence over the file.
+#   --install        After building, quit D1V, move the installed copy to the Trash, copy the
+#                    new app to /Applications and open it.
+#   --install-only   Skip the build and install apple/build/release/dmg-work/D1V.app.
+#   --no-daemon      Do not bundle d1vd (the app then looks for an installed d1v CLI).
+#
 # Optional environment:
 #   DEVELOPER_ID_IDENTITY  signing identity (default: the team's Developer ID Application)
+#   D1V_CLI_DIR            d1v-cli checkout that builds d1vd (default: ../../d1v-cli)
 #
 # Output: apple/build/release/D1V.dmg (git-ignored). Nothing is uploaded anywhere except
 # to Apple's notary service.
@@ -34,8 +41,70 @@ DMG_PATH="${OUT_DIR}/${APP_NAME}.dmg"
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
+INSTALL=0
+BUILD=1
+BUNDLE_DAEMON=1
+ENV_FILE="${ASC_ENV_FILE:-${HOME}/.appstoreconnect/admin.env}"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --install) INSTALL=1 ;;
+    --install-only) INSTALL=1; BUILD=0 ;;
+    --no-daemon) BUNDLE_DAEMON=0 ;;
+    --env-file) [[ $# -ge 2 ]] || die "--env-file needs a path."; ENV_FILE="$2"; shift ;;
+    -h|--help) sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed -e '$d' -e 's/^# \{0,1\}//'; exit 0 ;;
+    *) die "Unknown option: $1 (see --help)" ;;
+  esac
+  shift
+done
+
+CLI_DIR="${D1V_CLI_DIR:-${APPLE_DIR}/../../d1v-cli}"
+BUNDLE_ID="ai.d1v.d1vaiapp"
+INSTALL_PATH="/Applications/${APP_NAME}.app"
+
+# Quit the running app, move the installed copy to the Trash (recoverable), copy the new
+# build in and open it.
+install_app() {
+  [[ -d "${APP_PATH}" ]] || die "No build at ${APP_PATH}; run without --install-only first."
+  log "Installing ${APP_NAME}.app into /Applications"
+  if pgrep -xq "${APP_NAME}"; then
+    osascript -e "tell application id \"${BUNDLE_ID}\" to quit" >/dev/null 2>&1 || true
+    for _ in $(seq 1 50); do pgrep -xq "${APP_NAME}" || break; sleep 0.2; done
+    pgrep -xq "${APP_NAME}" && die "${APP_NAME} is still running (it may be asking to save); quit it and run with --install-only."
+  fi
+  # A daemon started from the old bundle would keep its files open; stop only that one.
+  pkill -f "^${INSTALL_PATH}/Contents/Helpers/d1vd" 2>/dev/null || true
+  if [[ -e "${INSTALL_PATH}" ]]; then
+    local trashed
+    trashed="${HOME}/.Trash/${APP_NAME} $(date +%Y-%m-%d-%H%M%S).app"
+    mv "${INSTALL_PATH}" "${trashed}"
+    echo "old copy moved to ${trashed}"
+  fi
+  ditto "${APP_PATH}" "${INSTALL_PATH}"
+  codesign --verify --deep --strict "${INSTALL_PATH}"
+  spctl -a -vv "${INSTALL_PATH}"
+  open "${INSTALL_PATH}"
+  echo "installed $(defaults read "${INSTALL_PATH}/Contents/Info" CFBundleShortVersionString) ($(defaults read "${INSTALL_PATH}/Contents/Info" CFBundleVersion))"
+}
+
+if [[ ${BUILD} -eq 0 ]]; then
+  install_app
+  exit 0
+fi
+
+# The key file fills in what is not already exported.
+if [[ -z "${ASC_KEY_PATH:-}" || -z "${ASC_KEY_ID:-}" || -z "${ASC_ISSUER_ID:-}" ]]; then
+  [[ -f "${ENV_FILE}" ]] || die "No App Store Connect key file at ${ENV_FILE} (use --env-file)."
+  saved_path="${ASC_KEY_PATH:-}" saved_id="${ASC_KEY_ID:-}" saved_issuer="${ASC_ISSUER_ID:-}"
+  # shellcheck disable=SC1090
+  source "${ENV_FILE}"
+  ASC_KEY_PATH="${saved_path:-${ASC_KEY_PATH:-}}"
+  ASC_KEY_ID="${saved_id:-${ASC_KEY_ID:-}}"
+  ASC_ISSUER_ID="${saved_issuer:-${ASC_ISSUER_ID:-}}"
+  ASC_KEY_PATH="${ASC_KEY_PATH/#\~/${HOME}}"
+fi
+
 for var in ASC_KEY_PATH ASC_KEY_ID ASC_ISSUER_ID; do
-  [[ -n "${!var:-}" ]] || die "${var} is not set. Source the App Store Connect key env file and export the ASC_* variables."
+  [[ -n "${!var:-}" ]] || die "${var} is not set (not exported and not in ${ENV_FILE})."
 done
 [[ -f "${ASC_KEY_PATH}" ]] || die "ASC_KEY_PATH does not point to a file."
 command -v xcodegen >/dev/null || die "xcodegen is not installed (brew install xcodegen)."
@@ -115,6 +184,35 @@ xcodebuild archive \
 
 ditto "${ARCHIVE_PATH}/Products/Applications/${APP_NAME}.app" "${APP_PATH}"
 
+# The local daemon and its launch agent: Contents/Helpers/d1vd and
+# Contents/Library/LaunchAgents/ai.d1v.d1vd.plist (see D1V/Resources/ai.d1v.d1vd.plist).
+# Adding files breaks the archive's signature, so the helper is signed and the app re-signed
+# with the entitlements it was archived with.
+if [[ ${BUNDLE_DAEMON} -eq 1 ]]; then
+  [[ -f "${CLI_DIR}/Cargo.toml" ]] || die "d1v-cli not found at ${CLI_DIR} (set D1V_CLI_DIR, or pass --no-daemon)."
+  command -v cargo >/dev/null || die "cargo is not installed."
+  log "Building d1vd (release) from ${CLI_DIR}"
+  DAEMON_BINS=()
+  for target in aarch64-apple-darwin x86_64-apple-darwin; do
+    if rustup target list --installed 2>/dev/null | grep -qx "${target}"; then
+      (cd "${CLI_DIR}" && cargo build --release --locked -q -p d1v-daemon --bin d1vd --target "${target}")
+      DAEMON_BINS+=("${CLI_DIR}/target/${target}/release/d1vd")
+    else
+      echo "note: Rust target ${target} is not installed; d1vd will not run natively on those Macs (rustup target add ${target})."
+    fi
+  done
+  [[ ${#DAEMON_BINS[@]} -gt 0 ]] || die "No Rust target to build d1vd for."
+  mkdir -p "${APP_PATH}/Contents/Helpers" "${APP_PATH}/Contents/Library/LaunchAgents"
+  lipo -create "${DAEMON_BINS[@]}" -output "${APP_PATH}/Contents/Helpers/d1vd"
+  cp "${APPLE_DIR}/D1V/Resources/ai.d1v.d1vd.plist" "${APP_PATH}/Contents/Library/LaunchAgents/"
+  codesign --force --sign "${IDENTITY}" --timestamp --options runtime --identifier ai.d1v.d1vd \
+    "${APP_PATH}/Contents/Helpers/d1vd"
+  codesign -d --entitlements - --xml "${APP_PATH}" >"${WORK_DIR}/app.entitlements" 2>/dev/null
+  codesign --force --sign "${IDENTITY}" --timestamp --options runtime \
+    --entitlements "${WORK_DIR}/app.entitlements" "${APP_PATH}"
+  lipo -archs "${APP_PATH}/Contents/Helpers/d1vd" | sed 's/^/d1vd architectures: /'
+fi
+
 log "Verifying the app signature"
 codesign --verify --deep --strict --verbose=2 "${APP_PATH}"
 verify_nested_code "${APP_PATH}"
@@ -158,3 +256,7 @@ spctl -a -t open --context context:primary-signature -v "${DMG_PATH}"
 log "Done"
 ls -lh "${DMG_PATH}"
 shasum -a 256 "${DMG_PATH}"
+
+if [[ ${INSTALL} -eq 1 ]]; then
+  install_app
+fi

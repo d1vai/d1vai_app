@@ -73,8 +73,8 @@ targets:
         excludes:
           - "Resources/Info.plist"
           - "Resources/Info-macOS-Direct.plist"
-          # Launch agent of the local daemon; belongs in Contents/Library/LaunchAgents of the
-          # direct build, which the packaging step does not do yet (see the file).
+          # Launch agent of the local daemon; scripts/build_dmg.sh puts it in
+          # Contents/Library/LaunchAgents of the direct build (see the file).
           - "Resources/ai.d1v.d1vd.plist"
           - "Resources/*.entitlements"
           # StoreKit test configuration: used by the Debug run action and the tests, never shipped.
