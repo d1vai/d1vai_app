@@ -20,8 +20,8 @@ public final class AppEnvironment {
     public let purchases: PurchaseStore
     /// Whether the D1V server can be reached; views read `@Environment(\.isOnline)`.
     public let connectivity: ConnectivityMonitor
-    /// The local workbench used without an account (chosen on the sign-in screen while
-    /// offline): sessions run on local or LAN models only. Not remembered across launches.
+    /// The local workbench used without an account (chosen on the sign-in screen): sessions run
+    /// on local or LAN models only. Remembered across launches by `RootView` until sign-in.
     public var isLocalOnly = false
 
     /// True when the local workbench may be used: signed in, or local-only without an account.

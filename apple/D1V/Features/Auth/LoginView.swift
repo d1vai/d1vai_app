@@ -41,8 +41,8 @@ struct LoginView: View {
                     .requiresOnline(true)
                     .environment(\.cloudAvailability, isOnline ? .available : .offline)
                 #if os(macOS)
-                if !isOnline, LocalWorkbench.isAvailable {
-                    LocalOnlyOffer {
+                if LocalWorkbench.isAvailable {
+                    LocalOnlyOffer(isOnline: isOnline) {
                         environment.isLocalOnly = true
                         environment.router.selection = .workbench
                     }
@@ -300,8 +300,9 @@ struct LoginButtonStyle: ButtonStyle {
 #endif
 
 #if os(macOS)
-/// Offered on the sign-in screen while offline: use the local workbench without an account.
+/// Offered on the sign-in screen: use the local workbench without an account.
 struct LocalOnlyOffer: View {
+    var isOnline = true
     let action: () -> Void
 
     var body: some View {
@@ -310,7 +311,9 @@ struct LocalOnlyOffer: View {
                 Label("Use Local Workbench Without an Account", systemImage: "laptopcomputer")
             }
             .buttonStyle(LoginButtonStyle(kind: .secondary))
-            Text("Sessions run on this Mac with local or LAN models only (for example Ollama or LM Studio). Sign in when you're back online for D1V models and cloud projects.")
+            Text(isOnline
+                 ? "Sessions run on this Mac with local or LAN models only (for example Ollama or LM Studio). Sign in any time for D1V models and cloud projects."
+                 : "Sessions run on this Mac with local or LAN models only (for example Ollama or LM Studio). Sign in when you're back online for D1V models and cloud projects.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
