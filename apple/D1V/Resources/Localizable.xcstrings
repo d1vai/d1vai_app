@@ -2717,6 +2717,16 @@
         }
       }
     },
+    "Asks a quick question on the side. This conversation is not interrupted." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在旁边快速提个问题，不会打断当前对话。"
+          }
+        }
+      }
+    },
     "Asks before editing files or running commands." : {
       "localizations" : {
         "en" : {
@@ -3373,16 +3383,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取消并编辑"
-          }
-        }
-      }
-    },
-    "Cancel and edit\nTakes the message back and puts it in the message field." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消并编辑\n撤回这条消息，放回输入框。"
           }
         }
       }
@@ -7118,16 +7118,6 @@
         }
       }
     },
-    "Edit\nOpens a new session from before this message, with the message ready to change and send. This one stays as it is." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "编辑\n从这条消息之前开一个新会话，消息已填入输入框，可修改后发送。当前会话保持不变。"
-          }
-        }
-      }
-    },
     "Edit Details…" : {
       "localizations" : {
         "en" : {
@@ -7240,6 +7230,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "agent 工作时无法编辑"
+          }
+        }
+      }
+    },
+    "Edit message" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑消息"
           }
         }
       }
@@ -8057,16 +8057,6 @@
         }
       }
     },
-    "Fork from here\nStarts a new session from this point. This one stays as it is." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "从这里分叉\n从这一处开始一个新会话，当前会话保持不变。"
-          }
-        }
-      }
-    },
     "Fork is unavailable while the agent is working" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8307,6 +8297,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "前往"
+          }
+        }
+      }
+    },
+    "Goes back to before this message and puts it in the message field. Files stay as they are." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回到这条消息之前，并把它放回输入框。文件保持不变。"
           }
         }
       }
@@ -14907,6 +14907,36 @@
         }
       }
     },
+    "Rewind" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回退"
+          }
+        }
+      }
+    },
+    "Rewind is unavailable while the agent is working" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体工作时无法回退"
+          }
+        }
+      }
+    },
+    "Rewind to before this message?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回退到这条消息之前？"
+          }
+        }
+      }
+    },
     "Right" : {
       "localizations" : {
         "en" : {
@@ -15135,6 +15165,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已保存；留空则保持不变"
+          }
+        }
+      }
+    },
+    "Saving sends this as your latest message and restarts from here." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存后会把它作为你的最新消息发送，并从这里重新开始。"
           }
         }
       }
@@ -15666,16 +15706,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "立即发送"
-          }
-        }
-      }
-    },
-    "Send now\nThe agent reads it before its next step instead of after this turn." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "立即发送\n智能体会在下一步之前读到它，而不是等这一轮结束。"
           }
         }
       }
@@ -17362,6 +17392,16 @@
         }
       }
     },
+    "Starts a new session from this point. This one stays as it is." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从这里开始一个新会话，当前会话保持不变。"
+          }
+        }
+      }
+    },
     "Starts the session with the account's default environment instead." : {
       "localizations" : {
         "en" : {
@@ -18190,6 +18230,16 @@
         }
       }
     },
+    "Takes the message back and puts it in the message field." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撤回这条消息并放回输入框。"
+          }
+        }
+      }
+    },
     "Task actions" : {
       "localizations" : {
         "en" : {
@@ -18467,6 +18517,16 @@
         }
       }
     },
+    "The agent reads it before its next step instead of after this turn." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体会在下一步之前读到它，而不是等这一轮结束。"
+          }
+        }
+      }
+    },
     "The agent runs in your cloud workspace, and this month's hours are used up. Upgrade your plan to keep building." : {
       "localizations" : {
         "en" : {
@@ -18639,6 +18699,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "与工作区的连接已断开。"
+          }
+        }
+      }
+    },
+    "The conversation goes back to just before this message, and the message is put back in the message field. Files the agent changed stay as they are." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "对话会回到这条消息之前，这条消息会放回输入框。智能体改过的文件保持不变。"
           }
         }
       }

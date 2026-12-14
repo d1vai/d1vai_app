@@ -81,15 +81,17 @@ struct PendingMessageRow: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(PendingTextButtonStyle())
-                .help(Text("Send now\nThe agent reads it before its next step instead of after this turn."))
+                .actionTooltip(Text("Send now"), detail: Text("The agent reads it before its next step instead of after this turn."))
+                .accessibilityHint(Text("The agent reads it before its next step instead of after this turn."))
                 .disabled(busy || !connected)
             }
-            TurnActionButton(systemImage: "xmark", label: Text("Cancel and edit"),
-                             help: Text("Cancel and edit\nTakes the message back and puts it in the message field.")) {
+            TurnActionButton(systemImage: TurnActionSymbol.cancel, title: Text("Cancel and edit"),
+                             detail: Text("Takes the message back and puts it in the message field.")) {
                 cancelAndEdit()
             }
             .disabled(busy || !connected)
-            TurnActionButton(systemImage: copied ? "checkmark" : "doc.on.doc", help: Text("Copy")) {
+            TurnActionButton(systemImage: copied ? TurnActionSymbol.done : TurnActionSymbol.copy,
+                             title: copied ? Text("Copied") : Text("Copy")) {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(typed ?? item.text, forType: .string)
                 copied = true

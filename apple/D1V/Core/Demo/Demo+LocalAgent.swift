@@ -547,6 +547,20 @@ public final class DemoLocalDaemon: @unchecked Sendable {
             }
             queue.async { self.runReply(to: LocalSessionsSendParams(sessionId: session.id, text: question), answer: Self.sideAnswer) }
             return reply(session)
+        case LocalMethod.sessionsRewind:
+            guard let rewind = params(LocalSessionsRewindParams.self) else { return fail(.invalidParams, "through_seq is required") }
+            guard let session = sessions.first(where: { $0.id == rewind.sessionId }) else { return fail(.notFound, "no such session") }
+            if session.parentId != nil || session.sideOf != nil {
+                return fail(.invalidParams, "only a main session can be rewound")
+            }
+            if session.state == .running || session.state == .waiting {
+                return fail(.conflict, "the session is in the middle of a turn; rewind it when the turn ends")
+            }
+            let log = events[rewind.sessionId] ?? []
+            guard rewind.throughSeq < UInt64(log.count) else { return fail(.invalidParams, "nothing to rewind: the log ends at \(log.count)") }
+            emit(rewind.sessionId, .rewound(throughSeq: rewind.throughSeq))
+            guard let appended = events[rewind.sessionId]?.last else { return fail(.internal, "not appended") }
+            return reply(appended)
         case LocalMethod.sessionsCompact:
             guard let ref = params(LocalSessionRef.self), sessions.contains(where: { $0.id == ref.sessionId }) else { return fail(.notFound, "no such session") }
             let through = UInt64(events[ref.sessionId]?.count ?? 0)

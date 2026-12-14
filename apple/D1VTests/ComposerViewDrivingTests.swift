@@ -1442,4 +1442,157 @@ final class ComposerViewDrivingTests: XCTestCase {
         XCTAssertFalse(state.menu?.items.contains { $0.title == "/fork" } ?? false)
     }
 }
+
+// MARK: Rewind and edit on a message, and the action captions
+
+extension ComposerViewDrivingTests {
+    /// The user messages of a session, oldest first.
+    private func userMessages(_ sessionId: LocalSessionID) -> [String] {
+        store.transcriptItems(for: sessionId).compactMap { item in
+            if case .message(.user, let text) = item.kind { return text }
+            return nil
+        }
+    }
+
+    /// The action button `title` under the bubble of `message`. (The bars show without a pointer
+    /// here: `TurnHoverState.alwaysVisible`, as synthetic pointer moves do not reach SwiftUI's hover.)
+    private func action(_ title: String, under message: String) async throws -> ComposerViewHost.Element {
+        let bubble = try await waitForElement { $0.hasPrefix(message) }
+        let label = String(localized: String.LocalizationValue(title))
+        _ = try await waitForElement { $0 == label }
+        let below = view.elements().filter { $0.text == label && $0.frame.maxY <= bubble.frame.minY + 2 }
+        return try XCTUnwrap(below.min { bubble.frame.minY - $0.frame.maxY < bubble.frame.minY - $1.frame.maxY }, "no \(title) under \(message)")
+    }
+
+    /// The caption trackers of the action buttons whose frame holds `element`.
+    private func tracker(of element: ComposerViewHost.Element) throws -> ActionTooltipTrackingView {
+        let center = NSPoint(x: element.frame.midX, y: element.frame.midY)
+        return try XCTUnwrap(view.views(ActionTooltipTrackingView.self).first {
+            $0.convert($0.bounds, to: nil).insetBy(dx: -1, dy: -1).contains(center)
+        }, "no caption on \(element.text)")
+    }
+
+    /// Writes the window with `windows` drawn over it where they are on screen (the caption panel,
+    /// a sheet), to `$COMPOSER_SNAPSHOT_DIR/<name>`.
+    private func compositeSnapshot(_ name: String, over windows: [NSWindow]) async {
+        guard let url = await view.snapshot(name), let base = NSImage(contentsOf: url) else { return }
+        let image = NSImage(size: base.size)
+        image.lockFocus()
+        base.draw(in: NSRect(origin: .zero, size: base.size))
+        let origin = view.window.contentLayoutRect.origin
+        for window in windows {
+            let frame = view.window.convertFromScreen(window.frame).offsetBy(dx: -origin.x, dy: -origin.y)
+            // The caption panel is transparent around the bubble, which a view cache does not
+            // keep: the bubble is drawn again from what the panel shows.
+            if window === ActionTooltipCenter.shared.captionWindow, let shown = ActionTooltipCenter.shared.shown {
+                let renderer = ImageRenderer(content: ActionTooltipBubble(title: shown.title, detail: shown.detail))
+                renderer.scale = 2
+                renderer.nsImage?.draw(in: frame)
+                continue
+            }
+            guard let content = window.contentView?.superview ?? window.contentView,
+                  let scale = Optional(window.backingScaleFactor),
+                  let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(content.bounds.width * scale), pixelsHigh: Int(content.bounds.height * scale),
+                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                             bytesPerRow: 0, bitsPerPixel: 0) else { continue }
+            rep.size = content.bounds.size
+            content.cacheDisplay(in: content.bounds, to: rep)
+            rep.draw(in: frame)
+        }
+        image.unlockFocus()
+        if let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            try? png.write(to: url)
+        }
+    }
+
+    func testRewindAndEditAMessageInPlace() async throws {
+        let alwaysVisible = TurnHoverState.alwaysVisible
+        TurnHoverState.alwaysVisible = true
+        defer { TurnHoverState.alwaysVisible = alwaysVisible }
+        let id = DemoLocalDaemon.docsSession
+        let composer = try await open(id)
+        let original = "Fix the broken links in the docs and tell me what's left."
+        XCTAssertTrue(userMessages(id).contains(original))
+        let tooltips = ActionTooltipCenter.shared
+
+        // The actions under the message, in order: fork, rewind, edit, copy.
+        let rewind = try await action("Rewind", under: original)
+        let edit = try await action("Edit", under: original)
+        let fork = try await action("Fork from here", under: original)
+        let copy = try await action("Copy", under: original)
+        XCTAssertEqual(Set([fork, rewind, edit, copy].map(\.frame.midY)).count, 1, "one line")
+        XCTAssertEqual([fork, rewind, edit, copy].map(\.frame.midX), [fork, rewind, edit, copy].map(\.frame.midX).sorted())
+
+        // A caption after a short rest, at once on the next button, gone on a click.
+        let rewindTracker = try tracker(of: rewind)
+        rewindTracker.mouseEntered(with: NSEvent())
+        XCTAssertFalse(tooltips.isShowing, "not at once")
+        await eventually("no caption") { tooltips.isShowing }
+        let panel = try XCTUnwrap(tooltips.captionWindow)
+        XCTAssertTrue(panel.ignoresMouseEvents)
+        XCTAssertGreaterThanOrEqual(panel.frame.minY, view.window.convertToScreen(rewind.frame).maxY - ActionTooltipCenter.shadowInset,
+                                    "above the button")
+        await compositeSnapshot("rewind/01-user-message-bar-tooltip.png", over: [panel])
+        rewindTracker.mouseExited(with: NSEvent())
+        XCTAssertFalse(tooltips.isShowing)
+        let editTracker = try tracker(of: edit)
+        editTracker.mouseEntered(with: NSEvent())
+        XCTAssertTrue(tooltips.isShowing, "moving along the bar shows the next caption at once")
+        await compositeSnapshot("rewind/02-edit-tooltip.png", over: [panel])
+        tooltips.dismiss()
+        XCTAssertFalse(tooltips.isShowing)
+        editTracker.mouseExited(with: NSEvent())
+
+        // Edit in place; Esc gives the bubble back untouched.
+        let editNow = try await action("Edit", under: original)
+        await view.click(editNow)
+        _ = try await waitForElement { $0.hasPrefix(String(localized: "Edit message")) }
+        let editor = try XCTUnwrap(view.views(NSTextView.self).first { $0 !== composer && $0.string == original })
+        XCTAssertTrue(view.window.firstResponder === editor, "the field takes the focus")
+        await view.snapshot("rewind/03-inline-edit.png")
+        view.press(.escape)
+        await eventually("still editing") { await self.view.settle(); return self.view.element { $0.hasPrefix(String(localized: "Edit message")) } == nil }
+        XCTAssertTrue(userMessages(id).contains(original))
+        XCTAssertTrue(daemon.receivedParams(LocalMethod.sessionsRewind, as: LocalSessionsRewindParams.self).isEmpty)
+
+        // Edit again and save with Cmd-Return: rewound to before it, the edited text sent.
+        let editAgain = try await action("Edit", under: original)
+        await view.click(editAgain)
+        let editor2 = try await {
+            await eventually("no field") { await self.view.settle(); return self.view.views(NSTextView.self).contains { $0 !== composer && $0.string == original } }
+            return try XCTUnwrap(self.view.views(NSTextView.self).first { $0 !== composer && $0.string == original })
+        }()
+        let edited = "Fix only the broken links in the guide."
+        editor2.selectAll(nil)
+        editor2.insertText(edited, replacementRange: NSRange(location: 0, length: (editor2.string as NSString).length))
+        await view.settle()
+        view.window.makeFirstResponder(editor2)
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
+                                     windowNumber: view.window.windowNumber, context: nil, characters: "\r",
+                                     charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!
+        view.window.sendEvent(event)
+        await eventually("not rewound") { !self.daemon.receivedParams(LocalMethod.sessionsRewind, as: LocalSessionsRewindParams.self).isEmpty }
+        await eventually("edited text not sent") { self.sends().contains { $0.sessionId == id && $0.text == edited } }
+        await eventually("transcript") { !self.userMessages(id).contains(original) && self.userMessages(id).contains(edited) }
+        XCTAssertEqual(composer.string, "", "an edit does not go through the message field")
+        await eventually(timeout: 10, "turn not over") { self.store.session(id)?.state == .idle && !self.store.isWorking(id) }
+
+        // Rewind: a confirmation that says files stay, then the message is back in the field.
+        await view.snapshot("rewind/04-after-edit-saved.png")
+        let rewindEdited = try await action("Rewind", under: edited)
+        await view.click(rewindEdited)
+        await eventually("no confirmation") { self.view.window.attachedSheet != nil }
+        let sheet = try XCTUnwrap(view.window.attachedSheet)
+        await view.settle()
+        await compositeSnapshot("rewind/05-rewind-confirmation.png", over: [sheet])
+        let confirm = try XCTUnwrap(view.elements(in: sheet.contentView).first { $0.text == String(localized: "Rewind") }, "\(view.elements(in: sheet.contentView).map(\.text))")
+        XCTAssertTrue(view.elements(in: sheet.contentView).contains { $0.text.contains("Files the agent changed stay as they are.") },
+                      "says files are not restored: \(view.elements(in: sheet.contentView).map(\.text))")
+        if !confirm.press() { await view.click(at: NSPoint(x: confirm.frame.midX, y: confirm.frame.midY), in: sheet) }
+        await eventually("not rewound twice") { self.daemon.receivedParams(LocalMethod.sessionsRewind, as: LocalSessionsRewindParams.self).count == 2 }
+        await eventually("message not back") { composer.string == edited }
+        XCTAssertFalse(userMessages(id).contains(edited))
+        await view.snapshot("rewind/06-after-rewind.png")
+    }
+}
 #endif

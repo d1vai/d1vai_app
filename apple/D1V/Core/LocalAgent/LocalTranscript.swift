@@ -434,6 +434,12 @@ public struct LocalFileChange: Identifiable, Equatable, Sendable {
 /// Events are applied in `seq` order exactly once: duplicates (a replay after reconnect, or the
 /// same event through two subscriptions) are dropped, and an event that arrives ahead of a gap
 /// waits until the gap is filled. Unknown event types advance `lastSeq` without adding a row.
+///
+/// A `rewound` event takes the transcript back to how it was right after its `throughSeq`: the
+/// rows after it go (a tail cut) and every change later events made to earlier rows, and to the
+/// running turn, step list and turn starts, is undone from a log of those changes. So applying the
+/// log live and replaying it from the start give the same transcript as one that never saw the
+/// undone events.
 public struct LocalTranscript: Equatable, Sendable {
     public let sessionId: LocalSessionID
     /// Highest seq applied; every seq up to it has been applied.
@@ -464,6 +470,23 @@ public struct LocalTranscript: Equatable, Sendable {
     private var planRows: [String: Int] = [:]
     /// When each turn started: its `turn_started`, else the first event of the turn.
     private var turnStarts: [LocalTurnID: LocalMillis] = [:]
+    /// What events changed in place, oldest first, so a rewind can undo it (see `Undo`).
+    private var undoLog: [Undo] = []
+
+    /// A change an event made to state that existed before it: a row it updated in place, a turn
+    /// start it noted, the running turn or the latest step list it replaced. `seq` is the event's.
+    private enum Undo: Equatable, Sendable {
+        case row(seq: UInt64, row: Int, kind: LocalTranscriptItem.Kind)
+        case turnStart(seq: UInt64, turnId: LocalTurnID)
+        case running(seq: UInt64, turnId: LocalTurnID?, startedAt: LocalMillis?)
+        case todo(seq: UInt64, list: LocalTodoList?)
+
+        var seq: UInt64 {
+            switch self {
+            case let .row(seq, _, _), let .turnStart(seq, _), let .running(seq, _, _), let .todo(seq, _): return seq
+            }
+        }
+    }
 
     /// Largest number of out-of-order events kept while waiting for a gap to fill.
     public static let maxBuffered = 2_000
@@ -555,7 +578,8 @@ public struct LocalTranscript: Equatable, Sendable {
     /// Replaces a tool row's call in place. A call that changes its step kind (its name arrived
     /// late, or its result carries a diff) moves in or out of a group: the segments are rebuilt.
     /// `old` is the call before; the kinds are only compared when the name or the diff changed.
-    private mutating func replaceCall(at row: Int, old: LocalToolCallEntry, with call: LocalToolCallEntry) {
+    private mutating func replaceCall(at row: Int, old: LocalToolCallEntry, with call: LocalToolCallEntry, seq: UInt64) {
+        undoLog.append(.row(seq: seq, row: row, kind: items[row].kind))
         items[row].kind = .tool(call)
         guard old.name != call.name || old.diff != call.diff else { return }
         if (old.stepKind == nil) != (call.stepKind == nil) {
@@ -568,8 +592,103 @@ public struct LocalTranscript: Equatable, Sendable {
     }
 
     /// Notes the first time a turn is seen.
-    private mutating func noteTurn(_ turnId: LocalTurnID, at: LocalMillis) {
-        if turnStarts[turnId] == nil { turnStarts[turnId] = at }
+    private mutating func noteTurn(_ turnId: LocalTurnID, at: LocalMillis, seq: UInt64) {
+        if turnStarts[turnId] == nil {
+            turnStarts[turnId] = at
+            undoLog.append(.turnStart(seq: seq, turnId: turnId))
+        }
+    }
+
+    /// Changes a row in place, remembering what it was.
+    private mutating func update(row: Int, to kind: LocalTranscriptItem.Kind, seq: UInt64) {
+        undoLog.append(.row(seq: seq, row: row, kind: items[row].kind))
+        items[row].kind = kind
+    }
+
+    private mutating func setRunning(_ turnId: LocalTurnID?, startedAt: LocalMillis?, seq: UInt64) {
+        undoLog.append(.running(seq: seq, turnId: runningTurnId, startedAt: runningTurnStartedAt))
+        runningTurnId = turnId
+        runningTurnStartedAt = startedAt
+    }
+
+    private mutating func setTodo(_ list: LocalTodoList?, seq: UInt64) {
+        undoLog.append(.todo(seq: seq, list: todo))
+        todo = list
+    }
+
+    /// Takes the transcript back to how it was right after event `throughSeq`. Only the tail goes:
+    /// rows after `throughSeq` are cut, and the changes later events made to what is kept are
+    /// undone newest first. Costs the size of what is undone, not of the transcript.
+    private mutating func rewind(through throughSeq: UInt64) {
+        // Rows are in seq order: the first row after the point, by binary search.
+        var low = 0
+        var high = items.count
+        while low < high {
+            let middle = (low + high) / 2
+            if items[middle].seq <= throughSeq { low = middle + 1 } else { high = middle }
+        }
+        let kept = low
+        // Undo, newest first, what later events changed on kept rows and in the scalar state.
+        var restoredRows: Set<Int> = []
+        var regroup = false
+        while let last = undoLog.last, last.seq > throughSeq {
+            undoLog.removeLast()
+            switch last {
+            case let .row(_, row, kind):
+                guard row < kept else { continue }
+                let before = items[row].stepKind == nil
+                items[row].kind = kind
+                if (items[row].stepKind == nil) != before { regroup = true }
+                restoredRows.insert(row)
+            case let .turnStart(_, turnId):
+                turnStarts[turnId] = nil
+            case let .running(_, turnId, startedAt):
+                runningTurnId = turnId
+                runningTurnStartedAt = startedAt
+            case let .todo(_, list):
+                todo = list
+            }
+        }
+        // Forget the indexes of the rows that go.
+        for row in kept..<items.count {
+            pendingApprovalRows.remove(row)
+            diffRows.remove(row)
+            switch items[row].kind {
+            case .tool(let call):
+                if toolRows[call.callId] == row { toolRows[call.callId] = nil }
+            case .approval(let entry):
+                if approvalRows[entry.approval.id] == row { approvalRows[entry.approval.id] = nil }
+            case .plan(let list):
+                let key = Self.planKey(list.turnId, list.agentPath)
+                if planRows[key] == row { planRows[key] = nil }
+            default:
+                break
+            }
+        }
+        items.removeSubrange(kept...)
+        // The indexes of restored rows follow what they hold again.
+        for row in restoredRows {
+            switch items[row].kind {
+            case .approval(let entry):
+                if entry.isPending { pendingApprovalRows.insert(row) } else { pendingApprovalRows.remove(row) }
+            case .tool(let call):
+                if let diff = call.diff, !diff.isEmpty { diffRows.insert(row) } else { diffRows.remove(row) }
+            default:
+                break
+            }
+        }
+        if regroup {
+            segments = LocalTranscriptSegment.build(items)
+        } else {
+            // Segments are in row order too: drop those that start after the cut and shorten a
+            // group that runs across it (a prefix of a group is what building it would give).
+            while let last = segments.last, last.range.lowerBound >= kept { segments.removeLast() }
+            if let last = segments.last, last.range.upperBound > kept {
+                segments[segments.count - 1].range = last.range.lowerBound..<kept
+            }
+        }
+        // Nothing streams after a rewind: the daemon refuses one while a turn runs.
+        live.removeAll()
     }
 
     private mutating func reduce(_ event: LocalEvent) {
@@ -578,7 +697,7 @@ public struct LocalTranscript: Equatable, Sendable {
         case let .turnStarted(turnId), let .assistantText(turnId, _), let .reasoning(turnId, _),
              let .toolCall(turnId, _, _, _), let .toolResult(turnId, _, _, _, _), let .approvalRequested(turnId, _),
              let .todo(turnId, _):
-            noteTurn(turnId, at: event.at)
+            noteTurn(turnId, at: event.at, seq: event.seq)
         default:
             break
         }
@@ -588,8 +707,7 @@ public struct LocalTranscript: Equatable, Sendable {
             if !extras.isEmpty { items[items.count - 1].extras = extras }
         case let .turnStarted(turnId):
             if isMain {
-                runningTurnId = turnId
-                runningTurnStartedAt = turnStarts[turnId] ?? event.at
+                setRunning(turnId, startedAt: turnStarts[turnId] ?? event.at, seq: event.seq)
             }
         case let .assistantText(turnId, text):
             endLive(turnId: turnId, agentPath: event.agentPath, channel: .text)
@@ -602,7 +720,7 @@ public struct LocalTranscript: Equatable, Sendable {
                 var call = old
                 call.name = name
                 call.arguments = arguments
-                replaceCall(at: row, old: old, with: call)
+                replaceCall(at: row, old: old, with: call, seq: event.seq)
             } else {
                 toolRows[callId] = items.count
                 append(event, .tool(LocalToolCallEntry(callId: callId, turnId: turnId, name: name, arguments: arguments)))
@@ -618,7 +736,7 @@ public struct LocalTranscript: Equatable, Sendable {
                 var call = old
                 call.result = outcome
                 call.finishedAt = event.at
-                replaceCall(at: row, old: old, with: call)
+                replaceCall(at: row, old: old, with: call, seq: event.seq)
             } else {
                 row = items.count
                 toolRows[callId] = row
@@ -629,7 +747,7 @@ public struct LocalTranscript: Equatable, Sendable {
         case let .approvalRequested(turnId, approval):
             if let row = approvalRows[approval.id], case .approval(var entry) = items[row].kind {
                 entry.approval = approval
-                items[row].kind = .approval(entry)
+                update(row: row, to: .approval(entry), seq: event.seq)
             } else {
                 approvalRows[approval.id] = items.count
                 pendingApprovalRows.insert(items.count)
@@ -639,22 +757,25 @@ public struct LocalTranscript: Equatable, Sendable {
             if let row = approvalRows[approvalId], case .approval(var entry) = items[row].kind {
                 entry.decision = decision
                 entry.decidedBy = by
-                items[row].kind = .approval(entry)
+                update(row: row, to: .approval(entry), seq: event.seq)
                 pendingApprovalRows.remove(row)
             }
         case let .todo(turnId, todoItems):
             let list = LocalTodoList.next(after: todo, turnId: turnId, agentPath: event.agentPath, items: todoItems, at: event.at)
-            todo = list
+            setTodo(list, seq: event.seq)
             // One card per turn: the first list adds it, later ones update it in place.
             let key = Self.planKey(turnId, event.agentPath)
             if let row = planRows[key], case .plan = items[row].kind {
-                items[row].kind = .plan(list)
+                update(row: row, to: .plan(list), seq: event.seq)
             } else {
                 planRows[key] = items.count
                 append(event, .plan(list))
             }
         case let .compacted(throughSeq, summary):
             append(event, .compacted(throughSeq: throughSeq, summary: summary))
+        case let .rewound(throughSeq):
+            // No row: the undone part simply goes, as in the Claude app.
+            rewind(through: throughSeq)
         case let .taskNote(taskId, text):
             // A subagent's report arrives twice: as this note and as the message that wakes
             // the parent. The message is the one shown (as a background-result row).
@@ -662,15 +783,14 @@ public struct LocalTranscript: Equatable, Sendable {
             append(event, .taskNote(taskId: taskId, text: text))
         case let .turnFinished(turnId, outcome, wrapUp, usage):
             live.removeAll { $0.key.turnId == turnId && $0.key.agentPath == event.agentPath }
-            if isMain, runningTurnId == turnId || runningTurnId == nil {
-                runningTurnId = nil
-                runningTurnStartedAt = nil
+            if isMain, runningTurnId == turnId || runningTurnId == nil, runningTurnId != nil || runningTurnStartedAt != nil {
+                setRunning(nil, startedAt: nil, seq: event.seq)
             }
             // The turn's step list stops counting.
             if let row = planRows[Self.planKey(turnId, event.agentPath)], case .plan(var list) = items[row].kind, list.endedAt == nil {
                 list.endedAt = event.at
-                items[row].kind = .plan(list)
-                if todo?.turnId == turnId, todo?.agentPath == event.agentPath { todo = list }
+                update(row: row, to: .plan(list), seq: event.seq)
+                if todo?.turnId == turnId, todo?.agentPath == event.agentPath { setTodo(list, seq: event.seq) }
             }
             append(event, .turnFinished(turnId: turnId, outcome: outcome, wrapUp: wrapUp, usage: usage))
             items[items.count - 1].turnStartedAt = turnStarts[turnId]

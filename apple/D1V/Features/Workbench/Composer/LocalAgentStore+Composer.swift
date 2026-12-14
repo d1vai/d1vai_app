@@ -56,6 +56,15 @@ extension LocalAgentStore {
         return session
     }
 
+    /// Takes the session's conversation back to just after event `throughSeq`. The returned
+    /// `rewound` event is applied at once (it also arrives as a notification; the copy that comes
+    /// second is dropped by its seq), so the rows go before the call returns.
+    func rewindSession(_ sessionId: LocalSessionID, throughSeq: UInt64) async throws {
+        let event = try await client.rewindSession(LocalSessionsRewindParams(sessionId: sessionId, throughSeq: throughSeq))
+        guard event.sessionId == sessionId else { return }
+        apply(.event(event))
+    }
+
     func compactSession(_ sessionId: LocalSessionID) async throws {
         try await client.compactSession(sessionId)
     }
