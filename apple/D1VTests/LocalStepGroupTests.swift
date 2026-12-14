@@ -65,7 +65,7 @@ final class LocalStepGroupTests: XCTestCase {
         let steps = group(transcript, 1)
         XCTAssertEqual(steps.counts, [.thought: 2, .read: 2, .search: 2, .command: 1, .todo: 1, .browse: 1])
         XCTAssertEqual(steps.summary,
-                       "Read 2 files, ran 2 searches, ran a command, used the browser, updated the steps, and thought")
+                       "Read 2 files, ran 2 searches, ran ls -la && cat README*, used the browser, updated the steps, and thought")
         XCTAssertEqual(steps.steps.map { $0.title() }, [
             "Thought for 2s", "Read .", "Searched for *.md", "Searched for TODO", "Thought for 2s",
             "Read CLOUD_FUNCTION_DESIGN.md", "Ran ls -la && cat README*", "Updated the steps", "Used the browser",
@@ -93,9 +93,9 @@ final class LocalStepGroupTests: XCTestCase {
             XCTAssertEqual(transcript.segments.count, 1)
             return group(transcript, 0).summary
         }
-        XCTAssertEqual(summary(["shell"]), "Ran a command")
+        XCTAssertEqual(summary(["shell"]), "Ran ls", "a lone short command is named")
         XCTAssertEqual(summary(["read", "read", "read"]), "Read 3 files")
-        XCTAssertEqual(summary(["read"]), "Read a file")
+        XCTAssertEqual(summary(["read"]), "Read a.txt", "a lone read names its file")
         XCTAssertEqual(summary(["glob", "shell", "shell"]), "Ran a search and ran 2 commands")
         XCTAssertEqual(summary(["think"]), "Thought")
         XCTAssertEqual(summary(["read", "think", "grep", "read"]), "Read 2 files, ran a search, and thought")
@@ -175,7 +175,7 @@ final class LocalStepGroupTests: XCTestCase {
         XCTAssertEqual(steps.failedCount, 2)
         XCTAssertEqual(steps.failedSteps.map(\.id), [4, 6])
         XCTAssertEqual(steps.failureSummary, "2 failed")
-        XCTAssertEqual(steps.fullSummary, "Read 2 files and ran a command, 2 failed")
+        XCTAssertEqual(steps.fullSummary, "Read 2 files and ran pnpm test, 2 failed")
     }
 
     /// While a step runs the group shows it in the present tense; once done, the summary.

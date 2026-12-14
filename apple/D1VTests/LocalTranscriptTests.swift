@@ -78,8 +78,8 @@ final class LocalTranscriptTests: XCTestCase {
         transcript.apply(turn())
         XCTAssertEqual(transcript.lastSeq, 7)
         XCTAssertEqual(transcript.runningTurnId, "t1")
-        // turn_started and todo add no rows; the call and its result share one row.
-        XCTAssertEqual(transcript.items.map(\.seq), [1, 3, 5, 6])
+        // turn_started adds no row; the step list is a row of its own; the call and its result share one row.
+        XCTAssertEqual(transcript.items.map(\.seq), [1, 3, 5, 6, 7])
         guard case .tool(let ls) = transcript.items[1].kind else { return XCTFail("expected tool row") }
         XCTAssertEqual(ls.name, "run")
         XCTAssertEqual(ls.subject, "ls")

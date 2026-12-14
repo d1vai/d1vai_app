@@ -145,6 +145,13 @@ public final class DemoLocalDaemon: @unchecked Sendable {
             .init(at: now - 39 * minute, body: .reasoning(turnId: "t1", text: "Checkout renders a Stripe Payment Element. Apple Pay needs a payment request button and a domain association file, so I'll map the payment code first.")),
             .init(at: now - 39 * minute, body: .toolCall(turnId: "t1", callId: "c1", name: "read_file", arguments: ["path": "src/routes/checkout/+page.svelte"])),
             .init(at: now - 39 * minute, body: .toolResult(turnId: "t1", callId: "c1", status: .ok, output: "142 lines", detail: nil)),
+            // The step list: shown once, where the turn first wrote it, and timed from its updates.
+            .init(at: now - 39 * minute, body: .todo(turnId: "t1", items: [
+                LocalTodoItem(content: "Read the checkout flow", status: .inProgress),
+                LocalTodoItem(content: "Add the Apple Pay button", status: .pending),
+                LocalTodoItem(content: "Create the payment request on the server", status: .pending),
+                LocalTodoItem(content: "Run the payment tests", status: .pending),
+            ])),
             .init(at: now - 38 * minute, body: .toolCall(turnId: "t1", callId: "c2", name: "start_task", arguments: ["kind": "dev_server", "command": "pnpm dev"])),
             .init(at: now - 38 * minute, body: .toolResult(turnId: "t1", callId: "c2", status: .ok, output: "Started task_dev_shop on :3000", detail: ["task_id": "task_dev_shop"])),
             // A subagent started earlier reports back as a background result.
@@ -161,13 +168,13 @@ public final class DemoLocalDaemon: @unchecked Sendable {
             .init(at: now - 36 * minute, agentPath: explore, body: .toolCall(turnId: "t1", callId: "c4", name: "run", arguments: ["command": "pnpm vitest --watch src/lib/payments"])),
             .init(at: now - 36 * minute, agentPath: explore, body: .toolResult(turnId: "t1", callId: "c4", status: .ok, output: "Started task_vitest", detail: ["task_id": "task_vitest"])),
             .init(at: now - 30 * minute, agentPath: explore, body: .assistantText(turnId: "t1", text: "Found three places that create a payment intent:\n\n1. `src/routes/checkout/+page.server.ts` (card)\n2. `src/routes/api/intent/+server.ts` (used by the mobile web flow)\n3. `src/lib/payments/subscription.ts` (gift subscriptions)\n\nOnly the first one is on the checkout page.")),
-            .init(at: now - 12 * minute, body: .taskNote(taskId: "task_build", text: "`pnpm build` succeeded in 41s.")),
-            .init(at: now - 3 * minute, body: .todo(turnId: "t1", items: [
+            .init(at: now - 12 * minute, body: .todo(turnId: "t1", items: [
                 LocalTodoItem(content: "Read the checkout flow", status: .completed),
                 LocalTodoItem(content: "Add the Apple Pay button", status: .inProgress),
                 LocalTodoItem(content: "Create the payment request on the server", status: .pending),
                 LocalTodoItem(content: "Run the payment tests", status: .pending),
             ])),
+            .init(at: now - 12 * minute, body: .taskNote(taskId: "task_build", text: "`pnpm build` succeeded in 41s.")),
             .init(at: now - 2 * minute, body: .assistantText(turnId: "t1", text: "The checkout only uses the **card** path, so Apple Pay goes next to the Payment Element. I'll add a `PaymentRequestButton` that only shows when the browser supports it.")),
             .init(at: now - 2 * minute, body: .toolCall(turnId: "t1", callId: "c5", name: "edit_file", arguments: ["path": "src/lib/components/PayButtons.svelte"])),
             .init(at: now - 1 * minute, body: .approvalRequested(turnId: "t1", approval: LocalApproval(
@@ -211,7 +218,8 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         // group), then a turn still exploring (a live group).
         let second: LocalMillis = 1_000
         let asked = now - 215 * minute
-        let started = now - 200 * minute
+        // A turn still running: its step group ticks.
+        let started = now - 95 * second
         let metadataError = "error: failed to load manifest for workspace member `/Users/avery/code/bloom-cli/xtask`\n\nCaused by:\n  failed to read `xtask/Cargo.toml`: No such file or directory (os error 2)"
         var release: [LocalEvent.Draft] = [
             .init(at: asked, body: .message(source: .user, text: "What is this project?")),

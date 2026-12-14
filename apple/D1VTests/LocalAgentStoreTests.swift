@@ -24,7 +24,7 @@ final class LocalAgentStoreTests: XCTestCase {
         XCTAssertEqual(store.selectedSessionId, "ses_checkout", "the first session opens by itself")
         await eventually("history not replayed") { store.transcript(for: "ses_checkout").pendingApprovals.count == 1 }
         let transcript = store.transcript(for: "ses_checkout")
-        XCTAssertEqual(transcript.lastSeq, 18)
+        XCTAssertEqual(transcript.lastSeq, 19)
         XCTAssertEqual(transcript.todo?.items.count, 4)
         XCTAssertTrue(transcript.items.contains { $0.isFromSubagent })
         XCTAssertEqual(transcript.pendingApprovals.first?.approval.grantPattern, "src/lib/**")
@@ -66,7 +66,7 @@ final class LocalAgentStoreTests: XCTestCase {
 
     func testDemoHasABackgroundResult() async {
         let (store, _) = makeStore()
-        await eventually { store.transcript(for: "ses_checkout").lastSeq == 18 }
+        await eventually { store.transcript(for: "ses_checkout").lastSeq == 19 }
         let results = store.transcript(for: "ses_checkout").items.compactMap { item -> LocalBackgroundResult? in
             if case let .message(_, text) = item.kind { return LocalBackgroundResult.parse(text) }
             return nil
@@ -99,7 +99,7 @@ final class LocalAgentStoreTests: XCTestCase {
 
     func testReconnectDoesNotDuplicateTheTranscript() async {
         let (store, daemon) = makeStore()
-        await eventually { store.transcript(for: "ses_checkout").lastSeq == 18 }
+        await eventually { store.transcript(for: "ses_checkout").lastSeq == 19 }
         let before = store.transcript(for: "ses_checkout")
         let opened = daemon.openedConnectionCount
         daemon.dropConnections()

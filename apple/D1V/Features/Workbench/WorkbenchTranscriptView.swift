@@ -2,7 +2,7 @@
 import SwiftUI
 
 /// The rows of a session: messages, assistant text (Markdown, from the chat feature), tool calls,
-/// approvals, recaps and markers, then any live text and the pinned step list.
+/// step lists, approvals, recaps and markers, then any live text and the live status line.
 struct WorkbenchTranscriptView: View {
     let store: LocalAgentStore
     let session: LocalSessionInfo
@@ -11,7 +11,7 @@ struct WorkbenchTranscriptView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: 16) {
                     if transcript.items.isEmpty && transcript.live.isEmpty {
                         Text("Ask the agent to do something in this folder.")
                             .font(WorkbenchTheme.Fonts.body)
@@ -27,17 +27,17 @@ struct WorkbenchTranscriptView: View {
                     }
                     if transcript.runningTurnId != nil, transcript.live.isEmpty, transcript.pendingApprovals.isEmpty,
                        !transcript.endsWithLiveStepGroup {
-                        WorkingIndicator()
-                    }
-                    if let todo = transcript.todo {
-                        TodoCard(todo: todo)
+                        LiveStatusLine(label: String(localized: "Working…"), since: transcript.runningTurnStartedAt)
                     }
                     Color.clear.frame(height: 1).id(bottomID)
                 }
                 .frame(maxWidth: WorkbenchTheme.Metrics.contentWidth, alignment: .leading)
                 .markdownStyle(.workbench)
                 .padding(.horizontal, DS.Spacing.xl)
-                .padding(.vertical, DS.Spacing.l)
+                // Room under the window toolbar, whose title and status chips hang over the top
+                // of the scroll view: the first message never sits against them.
+                .padding(.top, WorkbenchTheme.Metrics.transcriptTopInset)
+                .padding(.bottom, DS.Spacing.l)
                 .frame(maxWidth: .infinity)
             }
             .onAppear { proxy.scrollTo(bottomID, anchor: .bottom) }
@@ -80,7 +80,8 @@ private struct TranscriptItemRows: View {
                                  previousAt: segment.range.lowerBound > 0 ? items[segment.range.lowerBound - 1].at : nil,
                                  isLive: isLive, sessionId: sessionId) { store.session($0)?.title }
                 } else {
-                    TranscriptRow(store: store, sessionId: sessionId, item: first, isLatestTurnEnd: first.seq == latestTurnEndSeq)
+                    TranscriptRow(store: store, sessionId: sessionId, item: first, isLatestTurnEnd: first.seq == latestTurnEndSeq,
+                                  runningTurnId: runningTurnId)
                 }
             }
             .padding(.leading, first.isFromSubagent ? 22 : 0)
@@ -94,6 +95,8 @@ private struct TranscriptRow: View {
     let sessionId: LocalSessionID
     let item: LocalTranscriptItem
     let isLatestTurnEnd: Bool
+    /// The session's running turn, for the step list that is still counting.
+    var runningTurnId: LocalTurnID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -154,8 +157,10 @@ private struct TranscriptRow: View {
             } else {
                 MarkerRow(systemImage: outcome == .completed ? "checkmark.circle" : "exclamationmark.circle",
                           text: LocalAgentStyle.outcomeTitle(outcome),
-                          detail: usage.outputTokens > 0 ? String(localized: "\(Int(usage.inputTokens + usage.outputTokens)) tokens") : nil)
+                          detail: LocalAgentStyle.turnDetail(duration: item.turnDuration, usage: usage))
             }
+        case .plan(let list):
+            StepListCard(list: list, isLive: list.endedAt == nil && list.turnId == runningTurnId)
         case let .compacted(_, summary):
             CompactionMarker(summary: summary)
         case let .taskNote(taskId, text):
@@ -198,9 +203,10 @@ private struct MessageBubble: View {
                         .font(WorkbenchTheme.Fonts.body)
                         .foregroundStyle(WorkbenchTheme.text)
                         .textSelection(.enabled)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(WorkbenchTheme.fill))
+                        .lineSpacing(3)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(WorkbenchTheme.fill))
                         .help(typedCommand == nil ? Text(verbatim: "") : Text(verbatim: text))
                         .accessibilityHint(typedCommand == nil ? Text(verbatim: "") : Text(verbatim: text))
                 }
@@ -234,15 +240,15 @@ private struct SessionMessageRow: View {
             Button(action: open) {
                 HStack(spacing: 6) {
                     Image(systemName: "bubble.left.and.bubble.right")
-                        .font(.system(size: 11))
+                        .font(WorkbenchTheme.Fonts.rowIcon)
                         .foregroundStyle(WorkbenchTheme.sessionColor(session?.color ?? 11))
                     Text("From \(title)")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(WorkbenchTheme.Fonts.toolTitle)
                         .foregroundStyle(WorkbenchTheme.text)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Image(systemName: "arrow.up.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(WorkbenchTheme.Fonts.chevron)
                         .foregroundStyle(WorkbenchTheme.tertiaryText)
                 }
                 .contentShape(Rectangle())
@@ -277,11 +283,11 @@ struct SessionIdleRow: View {
         Button(action: open) {
             HStack(spacing: 8) {
                 Image(systemName: notice.state == .deleted ? "archivebox" : "moon.zzz")
-                    .font(.system(size: 11))
+                    .font(WorkbenchTheme.Fonts.rowIcon)
                     .foregroundStyle(WorkbenchTheme.secondaryText)
                     .frame(width: 14)
                 Text(notice.state == .deleted ? "\(title) was archived" : "\(title) is idle")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(WorkbenchTheme.Fonts.toolTitle)
                     .foregroundStyle(WorkbenchTheme.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -314,7 +320,7 @@ private struct ReasoningRow: View {
                 Label {
                     Text("Thought")
                 } icon: {
-                    Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold))
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right").font(WorkbenchTheme.Fonts.chevron)
                 }
                 .font(WorkbenchTheme.Fonts.caption)
             }
@@ -351,12 +357,12 @@ struct ToolCallRow: View {
                     statusIcon.frame(width: 14)
                     if let bus = call.sessionBus {
                         Text(verbatim: LocalAgentStyle.busTitle(bus, sessionTitle: sessionTitle))
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(WorkbenchTheme.Fonts.toolTitle)
                             .foregroundStyle(WorkbenchTheme.text)
                             .lineLimit(1)
                     } else {
                         Text(verbatim: call.name ?? String(localized: "Tool"))
-                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .font(WorkbenchTheme.Fonts.monoTitle)
                             .foregroundStyle(WorkbenchTheme.text)
                     }
                     if let subject = call.sessionBus.map(LocalAgentStyle.busSubject) ?? call.subject {
@@ -368,7 +374,7 @@ struct ToolCallRow: View {
                     }
                     Spacer(minLength: 4)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(WorkbenchTheme.Fonts.chevron)
                         .foregroundStyle(WorkbenchTheme.tertiaryText)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
@@ -474,7 +480,7 @@ struct ToolOutputBox: View {
                 }
             } label: {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 11))
+                    .font(WorkbenchTheme.Fonts.rowIcon)
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
@@ -649,11 +655,11 @@ struct BackgroundResultRow: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "tray.and.arrow.down")
-                            .font(.system(size: 11))
+                            .font(WorkbenchTheme.Fonts.rowIcon)
                             .foregroundStyle(statusColor)
                             .frame(width: 14)
                         Text("Background result")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(WorkbenchTheme.Fonts.toolTitle)
                             .foregroundStyle(WorkbenchTheme.text)
                         if let name = result.name ?? task?.title {
                             Text(verbatim: name)
@@ -669,7 +675,7 @@ struct BackgroundResultRow: View {
                         }
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(WorkbenchTheme.Fonts.chevron)
                             .foregroundStyle(WorkbenchTheme.tertiaryText)
                             .rotationEffect(.degrees(expanded ? 90 : 0))
                     }
@@ -735,7 +741,7 @@ struct WrapUpBox: View {
             MarkdownView(text: wrapUp.recap)
             if let ask = wrapUp.ask {
                 Text(verbatim: ask)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: WorkbenchTheme.Fonts.Size.body, weight: .semibold))
                     .foregroundStyle(WorkbenchTheme.text)
             }
             if showsActions, !wrapUp.actions.isEmpty {
@@ -758,45 +764,129 @@ struct WrapUpBox: View {
     }
 }
 
-/// The step list of the running turn, pinned under the latest message.
-struct TodoCard: View {
-    let todo: LocalTodoList
+/// A turn's step list, inline where the turn wrote it, like the Claude app's plan: a bordered
+/// card with one row per step. A finished step shows a check and how long it took, the step in
+/// progress a live glyph and its ticking time, a pending step a dashed circle.
+struct StepListCard: View {
+    let list: LocalTodoList
+    /// The turn is still running: the step in progress ticks.
+    let isLive: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Steps")
-                    .font(WorkbenchTheme.Fonts.sectionLabel)
-                    .foregroundStyle(WorkbenchTheme.secondaryText)
-                Spacer()
-                Text(verbatim: "\(todo.completedCount)/\(todo.items.count)")
-                    .font(WorkbenchTheme.Fonts.caption.monospacedDigit())
-                    .foregroundStyle(WorkbenchTheme.tertiaryText)
-            }
-            ForEach(Array(todo.items.enumerated()), id: \.offset) { _, item in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: symbol(item.status))
-                        .font(.system(size: 11))
-                        .foregroundStyle(item.status == .inProgress ? WorkbenchTheme.Status.running
-                                         : item.status == .completed ? WorkbenchTheme.Status.success : WorkbenchTheme.tertiaryText)
-                    Text(verbatim: item.content)
-                        .font(WorkbenchTheme.Fonts.body)
-                        .foregroundStyle(item.status == .completed ? WorkbenchTheme.secondaryText : WorkbenchTheme.text)
-                        .strikethrough(item.status == .completed, color: WorkbenchTheme.tertiaryText)
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Steps")
+                .font(WorkbenchTheme.Fonts.sectionLabel)
+                .foregroundStyle(WorkbenchTheme.secondaryText)
+                .padding(.horizontal, 14)
+                .padding(.top, 11)
+                .padding(.bottom, 5)
+                .accessibilityHidden(true)
+            ForEach(Array(list.items.enumerated()), id: \.offset) { index, item in
+                StepListRow(item: item, list: list, index: index, isLive: isLive)
             }
         }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(WorkbenchTheme.surface))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(WorkbenchTheme.divider))
+        .padding(.bottom, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(WorkbenchTheme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(WorkbenchTheme.divider))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Steps"))
+        .accessibilityValue(Text("\(list.completedCount) of \(list.items.count) steps done"))
+    }
+}
+
+private struct StepListRow: View {
+    let item: LocalTodoItem
+    let list: LocalTodoList
+    let index: Int
+    let isLive: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            symbol
+                .frame(width: 16)
+            Text(verbatim: item.content)
+                .font(WorkbenchTheme.Fonts.step)
+                .foregroundStyle(item.status == .completed ? WorkbenchTheme.secondaryText : WorkbenchTheme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            duration
+                .font(WorkbenchTheme.Fonts.caption)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 5)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(verbatim: statusTitle))
     }
 
-    private func symbol(_ status: LocalTodoStatus) -> String {
-        switch status {
-        case .completed: return "checkmark.circle.fill"
-        case .inProgress: return "circle.dotted.circle"
-        case .pending, .unknown: return "circle"
+    @ViewBuilder
+    private var symbol: some View {
+        switch item.status {
+        case .completed:
+            Image(systemName: "checkmark.circle")
+                .font(WorkbenchTheme.Fonts.step)
+                .foregroundStyle(WorkbenchTheme.secondaryText)
+        case .inProgress:
+            Image(systemName: "circle.dotted.circle")
+                .font(WorkbenchTheme.Fonts.step.weight(.semibold))
+                .foregroundStyle(WorkbenchTheme.Status.running)
+                .symbolEffect(.pulse, isActive: isLive)
+        case .pending, .unknown:
+            Image(systemName: "circle.dashed")
+                .font(WorkbenchTheme.Fonts.step)
+                .foregroundStyle(WorkbenchTheme.tertiaryText)
         }
+    }
+
+    @ViewBuilder
+    private var duration: some View {
+        let timing = list.timings.indices.contains(index) ? list.timings[index] : LocalTodoStepTiming()
+        switch item.status {
+        case .completed:
+            if let text = LocalDurationFormat.shown(list.duration(of: index, now: timing.finishedAt ?? 0)) {
+                Text(verbatim: text)
+                    .monospacedDigit()
+                    .foregroundStyle(WorkbenchTheme.tertiaryText)
+            }
+        case .inProgress:
+            if let start = timing.startedAt {
+                if isLive {
+                    ElapsedLabel(since: start)
+                } else if let end = list.endedAt {
+                    ElapsedLabel(since: start, until: end)
+                }
+            }
+        case .pending, .unknown:
+            EmptyView()
+        }
+    }
+
+    private var statusTitle: String {
+        switch item.status {
+        case .completed: return String(localized: "Done")
+        case .inProgress: return String(localized: "In progress")
+        case .pending, .unknown: return String(localized: "Not started")
+        }
+    }
+}
+
+/// The last line while the agent works and nothing else shows it: a small live mark, what it is
+/// doing, and how long the turn has run.
+struct LiveStatusLine: View {
+    let label: String
+    let since: LocalMillis?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            LiveActivityIndicator()
+            Text(verbatim: label)
+                .foregroundStyle(WorkbenchTheme.secondaryText)
+            if let since {
+                ElapsedLabel(since: since)
+            }
+        }
+        .font(WorkbenchTheme.Fonts.step)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -833,10 +923,7 @@ private struct MarkerRow: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: systemImage)
-            Text(verbatim: text)
-            if let detail {
-                Text(verbatim: "· \(detail)")
-            }
+            Text(verbatim: detail.map { "\(text) · \($0)" } ?? text)
         }
         .font(WorkbenchTheme.Fonts.caption)
         .foregroundStyle(WorkbenchTheme.tertiaryText)
@@ -879,7 +966,7 @@ private struct TaskNoteRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "bell")
-                .font(.system(size: 11))
+                .font(WorkbenchTheme.Fonts.rowIcon)
                 .foregroundStyle(WorkbenchTheme.secondaryText)
             if let task {
                 StatusDot(LocalAgentStyle.color(task.state), size: 6)

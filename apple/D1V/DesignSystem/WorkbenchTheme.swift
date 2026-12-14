@@ -66,19 +66,41 @@ public enum WorkbenchTheme {
         public static let sidebarIndent: CGFloat = 16
         /// Readable column width of the transcript.
         public static let contentWidth: CGFloat = 760
+        /// Space above the transcript's first row, under the window toolbar.
+        public static let transcriptTopInset: CGFloat = 28
     }
 
     // MARK: Type
 
     public enum Fonts {
-        public static let sidebarRow = Font.system(size: 13)
+        /// Point sizes of the reading text, shared by the SwiftUI fonts below, the composer's
+        /// `NSFont` and the transcript's Markdown.
+        public enum Size {
+            public static let body: CGFloat = 15
+            /// Quiet one-line rows of the transcript: step groups, markers, the live status.
+            public static let step: CGFloat = 14
+            public static let rowTitle: CGFloat = 14
+            public static let caption: CGFloat = 13
+            public static let mono: CGFloat = 13
+        }
+
+        public static let sidebarRow = Font.system(size: 14)
         public static let sidebarSection = Font.system(size: 12, weight: .medium)
         public static let sectionLabel = Font.system(size: 12, weight: .medium)
-        public static let body = Font.system(size: 14)
-        public static let rowTitle = Font.system(size: 13, weight: .medium)
-        public static let caption = Font.system(size: 12)
+        public static let body = Font.system(size: Size.body)
+        /// A step group's summary, the turn's footer, the live status line.
+        public static let step = Font.system(size: Size.step)
+        public static let rowTitle = Font.system(size: Size.rowTitle, weight: .medium)
+        /// Titles of tool and step rows inside the transcript.
+        public static let toolTitle = Font.system(size: Size.caption, weight: .semibold)
+        public static let caption = Font.system(size: Size.caption)
         public static let chip = Font.system(size: 11, weight: .medium)
-        public static let mono = Font.system(size: 12, design: .monospaced)
+        public static let mono = Font.system(size: Size.mono, design: .monospaced)
+        public static let monoTitle = Font.system(size: Size.mono, weight: .semibold, design: .monospaced)
+        /// Small glyphs in transcript rows (status icons, row symbols).
+        public static let rowIcon = Font.system(size: 12)
+        /// Disclosure chevrons.
+        public static let chevron = Font.system(size: 9, weight: .semibold)
         public static let pageTitle = Font.system(size: 22, weight: .bold)
     }
 }
