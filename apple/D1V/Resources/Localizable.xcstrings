@@ -2639,6 +2639,16 @@
         }
       }
     },
+    "Ask in side chat" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在侧边对话中提问"
+          }
+        }
+      }
+    },
     "Ask the Agent to Deploy" : {
       "localizations" : {
         "en" : {
@@ -7088,6 +7098,16 @@
         }
       }
     },
+    "Edit\nOpens a new session from before this message, with the message ready to change and send. This one stays as it is." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑\n从这条消息之前开一个新会话，消息已填入输入框，可修改后发送。当前会话保持不变。"
+          }
+        }
+      }
+    },
     "Edit Details…" : {
       "localizations" : {
         "en" : {
@@ -7190,6 +7210,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "编辑变量"
+          }
+        }
+      }
+    },
+    "Edit is unavailable while the agent is working" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "agent 工作时无法编辑"
           }
         }
       }
@@ -7993,6 +8023,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "追问"
+          }
+        }
+      }
+    },
+    "Fork from here" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从这里分叉"
+          }
+        }
+      }
+    },
+    "Fork from here\nStarts a new session from this point. This one stays as it is." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从这里分叉\n从这一处开始一个新会话，当前会话保持不变。"
+          }
+        }
+      }
+    },
+    "Fork is unavailable while the agent is working" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "agent 工作时无法分叉"
           }
         }
       }
@@ -13683,6 +13743,16 @@
         }
       }
     },
+    "Read aloud" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "朗读"
+          }
+        }
+      }
+    },
     "Read the window of %@" : {
       "localizations" : {
         "zh-Hans" : {
@@ -17498,6 +17568,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "停止生成"
+          }
+        }
+      }
+    },
+    "Stop reading" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止朗读"
           }
         }
       }

@@ -125,7 +125,9 @@ final class LocalAgentStoreTests: XCTestCase {
     }
 
     func testNewSessionTitleGoesFromPlaceholderToGenerated() async {
-        let daemon = DemoLocalDaemon(stepDelay: 0.01, tickInterval: nil, titleDelay: 0.3)
+        // The heuristic title only shows until the generated one arrives: with a short delay a
+        // busy machine could step over it between two polls, so it stays for a full second.
+        let daemon = DemoLocalDaemon(stepDelay: 0.01, tickInterval: nil, titleDelay: 1.5)
         let store = LocalAgentStore.scripted { daemon.connect() }
         store.connect(launchDaemon: false)
         await eventually { store.connection.isConnected && store.sessions.count == 5 }
@@ -133,7 +135,7 @@ final class LocalAgentStoreTests: XCTestCase {
         let id = store.selectedSessionId
         await eventually("no heuristic title") { store.selectedSession?.title == "Work in new-app" }
         XCTAssertEqual(store.selectedSession?.titleSource, .auto)
-        await eventually("no generated title") { store.selectedSession?.title == "Get new-app running" }
+        await eventually(timeout: 6, "no generated title") { store.selectedSession?.title == "Get new-app running" }
         XCTAssertEqual(store.selectedSession?.emoji, "🚀")
         XCTAssertEqual(store.selectedSessionId, id)
     }

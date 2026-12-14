@@ -284,15 +284,20 @@ public struct LocalCommandsExpandResult: Codable, Equatable, Sendable {
 public struct LocalSessionsForkParams: Codable, Equatable, Sendable {
     public var sessionId: LocalSessionID
     public var title: String?
+    /// Fork from this point: only events up to this sequence number are copied. Left out, the
+    /// whole history; a daemon that does not know it copies the whole history too.
+    public var throughSeq: UInt64?
 
-    public init(sessionId: LocalSessionID, title: String? = nil) {
+    public init(sessionId: LocalSessionID, title: String? = nil, throughSeq: UInt64? = nil) {
         self.sessionId = sessionId
         self.title = title
+        self.throughSeq = throughSeq
     }
 
     enum CodingKeys: String, CodingKey {
         case title
         case sessionId = "session_id"
+        case throughSeq = "through_seq"
     }
 }
 

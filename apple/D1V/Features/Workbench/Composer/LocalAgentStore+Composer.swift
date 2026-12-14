@@ -26,11 +26,11 @@ extension LocalAgentStore {
 
     /// Forks a session and selects the fork.
     @discardableResult
-    func forkSession(_ sessionId: LocalSessionID) async throws -> LocalSessionInfo {
-        let fork = try await client.forkSession(LocalSessionsForkParams(sessionId: sessionId))
+    func forkSession(_ sessionId: LocalSessionID, throughSeq: UInt64? = nil, select: Bool = true) async throws -> LocalSessionInfo {
+        let fork = try await client.forkSession(LocalSessionsForkParams(sessionId: sessionId, throughSeq: throughSeq))
         directory.upsert(fork)
         refreshDerived()
-        selectedSessionId = fork.id
+        if select { selectedSessionId = fork.id }
         return fork
     }
 
