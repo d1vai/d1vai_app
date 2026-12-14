@@ -15875,6 +15875,16 @@
         }
       }
     },
+    "Sessions run on this Mac with local or LAN models only (for example Ollama or LM Studio). Sign in any time for D1V models and cloud projects." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话只在这台 Mac 上运行，且只能使用本地或局域网模型（例如 Ollama 或 LM Studio）。随时登录即可使用 D1V 模型和云端项目。"
+          }
+        }
+      }
+    },
     "Sessions run on this Mac with local or LAN models only (for example Ollama or LM Studio). Sign in when you're back online for D1V models and cloud projects." : {
       "localizations" : {
         "zh-Hans" : {

@@ -4,6 +4,8 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.scenePhase) private var scenePhase
+    /// The local workbench without an account, chosen at the last launch.
+    @AppStorage("localWorkbench.localOnly") private var rememberedLocalOnly = false
 
     var body: some View {
         Group {
@@ -13,8 +15,8 @@ struct RootView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .signedOut:
                 if environment.isLocalOnly {
-                    // The local workbench without an account (offered on the sign-in screen
-                    // while offline): local and LAN models only.
+                    // The local workbench without an account (offered on the sign-in
+                    // screen): local and LAN models only.
                     MainNavigationView()
                         .modifier(ShellPresentation())
                 } else {
@@ -38,7 +40,16 @@ struct RootView: View {
             }
             #endif
             await environment.auth.restore()
+            #if os(macOS)
+            // Chosen before: open the local workbench again instead of the sign-in screen.
+            if environment.auth.phase == .signedOut, rememberedLocalOnly, LocalWorkbench.isAvailable {
+                environment.isLocalOnly = true
+            }
+            #endif
         }
+        #if os(macOS)
+        .onChange(of: environment.isLocalOnly) { _, localOnly in rememberedLocalOnly = localOnly }
+        #endif
         .task(id: environment.auth.phase) {
             if environment.auth.phase == .signedIn {
                 environment.isLocalOnly = false
