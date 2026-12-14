@@ -15,6 +15,7 @@ struct NewSessionPage: View {
 
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.cloudAvailability) private var cloudAvailability
     @State private var dropTargeted = false
     @State private var confirmingBypass = false
     @State private var creatingEnvironment = false
@@ -80,6 +81,9 @@ struct NewSessionPage: View {
             Task { await draft.prepare(store: store, isDemo: environment.isDemo) }
         }
         // Return in the composer, `/mode` picking Bypass Permissions, a folder dropped on the field.
+        .onChange(of: cloudAvailability, initial: true) { _, availability in
+            draft.setCloudAvailable(availability == .available)
+        }
         .onChange(of: draft.submitRequest) { _, _ in send() }
         .onChange(of: draft.bypassRequest) { _, _ in confirmingBypass = true }
         .onChange(of: draft.dropRequest) { _, _ in

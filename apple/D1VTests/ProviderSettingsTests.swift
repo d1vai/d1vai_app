@@ -53,8 +53,9 @@ final class ProviderSettingsTests: XCTestCase {
         draft.address = "kimi"
         XCTAssertFalse(draft.isThirdParty)
         XCTAssertNil(draft.saveParams())
+        // A LAN server (vLLM, Ollama on another machine) speaks plain HTTP, like localhost.
         draft.address = "10.0.0.5:8000/v1"
-        XCTAssertEqual(draft.normalizedAddress, "https://10.0.0.5:8000/v1")
+        XCTAssertEqual(draft.normalizedAddress, "http://10.0.0.5:8000/v1")
         draft.address = "not a url"
         XCTAssertNil(draft.saveParams())
         XCTAssertEqual(draft.problem, .badAddress)

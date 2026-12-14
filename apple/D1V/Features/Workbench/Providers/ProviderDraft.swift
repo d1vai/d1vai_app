@@ -39,9 +39,9 @@ struct ProviderDraft: Equatable {
         var text = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !text.contains(where: \.isWhitespace) else { return nil }
         if !text.contains("://") {
-            // Servers on this Mac usually speak plain HTTP.
-            let local = text.hasPrefix("localhost") || text.hasPrefix("127.0.0.1") || text.hasPrefix("[::1]")
-            text = (local ? "http://" : "https://") + text
+            // Servers on this Mac or the local network usually speak plain HTTP.
+            let host = URLComponents(string: "http://" + text)?.host ?? ""
+            text = (LocalNetworkAddress.isLocal(host: host) ? "http://" : "https://") + text
         }
         while text.hasSuffix("/") { text.removeLast() }
         guard let components = URLComponents(string: text),
@@ -62,6 +62,10 @@ struct ProviderDraft: Equatable {
     var isThirdParty: Bool { normalizedAddress != nil && known == nil }
 
     var isLocal: Bool { known?.isLocal ?? false }
+
+    /// The address is on this Mac or the local network (Ollama, LM Studio, a LAN server): it
+    /// works without the internet and usually needs no key.
+    var isOnLocalNetwork: Bool { host.map(LocalNetworkAddress.isLocal(host:)) ?? false }
 
     /// The host differs from the saved one, so the saved key will not be sent there.
     var hostChanged: Bool {
@@ -119,6 +123,31 @@ struct ProviderDraft: Equatable {
         guard let url = normalizedAddress else { return nil }
         return LocalProvidersTestParams(baseURL: url, protocol: `protocol`,
                                         apiKey: trimmedKey.isEmpty ? nil : trimmedKey, id: id)
+    }
+}
+/// Addresses that stay on this Mac or the local network.
+enum LocalNetworkAddress {
+    /// `localhost`, loopback, private IPv4 ranges (10/8, 172.16/12, 192.168/16), link-local,
+    /// `*.local` (Bonjour) and IPv6 loopback, unique-local and link-local addresses.
+    static func isLocal(host rawHost: String) -> Bool {
+        var host = rawHost.lowercased()
+        if host.hasPrefix("["), host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
+        // `KnownProvider.host(of:)` may keep the port.
+        if !host.contains("::"), host.filter({ $0 == ":" }).count == 1, let colon = host.firstIndex(of: ":") {
+            host = String(host[..<colon])
+        }
+        if host == "localhost" || host.hasSuffix(".localhost") || host.hasSuffix(".local") { return true }
+        if host.contains(":") {
+            // IPv6 (possibly with a port from `host(of:)`).
+            return host == "::1" || host.hasPrefix("::1:") || host.hasPrefix("fe80:") || host.hasPrefix("fc") || host.hasPrefix("fd")
+        }
+        let parts = host.split(separator: ".").compactMap { UInt8($0) }
+        guard parts.count == 4, host.split(separator: ".").count == 4 else { return false }
+        switch (parts[0], parts[1]) {
+        case (127, _), (10, _), (192, 168), (169, 254): return true
+        case (172, let second): return (16...31).contains(second)
+        default: return false
+        }
     }
 }
 #endif

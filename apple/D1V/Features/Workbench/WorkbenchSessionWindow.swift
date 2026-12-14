@@ -30,7 +30,7 @@ public struct WorkbenchSessionWindow: View {
 
     @ViewBuilder
     private var content: some View {
-        if LocalWorkbench.isAvailable, environment.auth.isSignedIn, let sessionId {
+        if LocalWorkbench.isAvailable, environment.canUseLocalWorkbench, let sessionId {
             let store = environment.localAgent
             Group {
                 if let session = store.session(sessionId) {

@@ -12,7 +12,14 @@ struct RootView: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .signedOut:
-                LoginView()
+                if environment.isLocalOnly {
+                    // The local workbench without an account (offered on the sign-in screen
+                    // while offline): local and LAN models only.
+                    MainNavigationView()
+                        .modifier(ShellPresentation())
+                } else {
+                    LoginView()
+                }
             case .signedIn:
                 MainNavigationView()
                     .modifier(ShellPresentation())
@@ -34,6 +41,7 @@ struct RootView: View {
         }
         .task(id: environment.auth.phase) {
             if environment.auth.phase == .signedIn {
+                environment.isLocalOnly = false
                 ShellActionCenter.shared.attach(environment)
                 #if DEBUG
                 // `-demoRoute chat` opens a project's chat directly, for screenshots.
@@ -138,6 +146,7 @@ struct SidebarRootView: View {
     @Environment(AppRouter.self) private var router
     @Environment(AuthStore.self) private var auth
     @Environment(MembershipStore.self) private var membership
+    @Environment(\.cloudAvailability) private var cloudAvailability
     @State private var footerHovering = false
     @State private var showsAccountMenu = false
     #if os(macOS)
@@ -151,7 +160,11 @@ struct SidebarRootView: View {
                 // are in the account menu at the bottom.
                 if !SidebarRootView.routesLiveInAccountMenu {
                     ForEach(AppRoute.sidebar) { route in
+                        let gate = OnlineGate.make(requiresCloud: route.requiresCloud, availability: cloudAvailability)
                         Label(route.title, systemImage: route.systemImage)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .requiresOnline(route.requiresCloud)
+                            .selectionDisabled(gate.isBlocked)
                             .tag(SidebarItem.route(route))
                     }
                 }
@@ -211,6 +224,8 @@ struct SidebarRootView: View {
         }, set: { item in
             switch item {
             case .route(let route)?:
+                // A cloud screen cannot be picked while offline (its row is dimmed too).
+                guard !OnlineGate.make(requiresCloud: route.requiresCloud, availability: cloudAvailability).isBlocked else { return }
                 router.selection = route
             case .session(let sessionId)?:
                 #if os(macOS)
@@ -224,15 +239,26 @@ struct SidebarRootView: View {
     }
 
     /// Who is signed in and on which plan, with shortcuts to the account-level screens.
+    @ViewBuilder
     private var accountFooter: some View {
+        if auth.isSignedIn {
+            signedInFooter
+        } else {
+            LocalOnlyFooter()
+        }
+    }
+
+    private var signedInFooter: some View {
         #if os(macOS)
         // A menu flattens its label on the Mac, so the row is a button: it opens the account
         // menu where that holds the cloud screens, and Plan & Usage otherwise.
         Button {
             if SidebarRootView.routesLiveInAccountMenu {
                 showsAccountMenu.toggle()
-            } else {
+            } else if cloudAvailability == .available {
                 router.open(.plan)
+            } else {
+                router.open(.settings)
             }
         } label: {
             accountRow
@@ -274,19 +300,24 @@ struct SidebarRootView: View {
     private var accountMenuItems: some View {
         if SidebarRootView.routesLiveInAccountMenu {
             ForEach([AppRoute.projects, .terminal, .community]) { route in
+                let gate = OnlineGate.make(requiresCloud: true, availability: cloudAvailability)
                 Button {
                     router.open(route)
                 } label: {
-                    Label(route.title, systemImage: route.systemImage)
+                    Label(route.title, systemImage: gate.menuIcon(route.systemImage))
                 }
+                .disabled(gate.isBlocked)
+                .help(Text(gate.message ?? ""))
             }
             Divider()
         }
+        let planGate = OnlineGate.make(requiresCloud: true, availability: cloudAvailability)
         Button {
             router.open(.plan)
         } label: {
-            Label("Plan & Usage", systemImage: AppRoute.plan.systemImage)
+            Label("Plan & Usage", systemImage: planGate.menuIcon(AppRoute.plan.systemImage))
         }
+        .disabled(planGate.isBlocked)
         Button {
             router.open(.settings)
         } label: {
@@ -343,10 +374,12 @@ private struct AccountMenuPopover: View {
             Divider().padding(.vertical, 2)
             ForEach([AppRoute.projects, .terminal, .community]) { route in
                 row(route.title, systemImage: route.systemImage, selected: router.selection == route) { router.open(route) }
+                    .requiresOnline(route.requiresCloud)
             }
             Divider().padding(.vertical, 2)
             ForEach([AppRoute.plan, .settings]) { route in
                 row(route.title, systemImage: route.systemImage, selected: router.selection == route) { router.open(route) }
+                    .requiresOnline(route.requiresCloud)
             }
             row("Help & Docs", systemImage: "questionmark.circle", selected: false) { HelpLinks.openDocs(router: router) }
         }
@@ -385,6 +418,19 @@ private struct AccountMenuPopover: View {
 
 /// A route's root view inside its own navigation stack.
 struct RouteStack: View {
+    @Environment(\.isOnline) private var isOnline
+    let route: AppRoute
+
+    var body: some View {
+        RouteStackContent(route: route)
+            // A cloud screen opened before the connection dropped keeps its saved data.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if route.requiresCloud, !isOnline { OfflineBanner() }
+            }
+    }
+}
+
+private struct RouteStackContent: View {
     @Environment(AppRouter.self) private var router
     let route: AppRoute
 
@@ -504,25 +550,87 @@ struct RouteRestoration: ViewModifier {
     @Environment(AppEnvironment.self) private var environment
     @AppStorage(RouteRestoration.routeKey) private var storedRoute = ""
     @State private var restored = false
+    @State private var launchRoute: AppRoute?
+    @State private var fallbackApplied = false
+    @Environment(\.cloudAvailability) private var cloudAvailability
 
     func body(content: Content) -> some View {
         content
             .onAppear(perform: restore)
+            // Offline at launch (the first path update comes a moment after the window): open
+            // the local workbench instead of a cloud screen, unless the user moved on already.
+            .onChange(of: cloudAvailability) { _, availability in applyLaunchFallback(availability) }
             .onChange(of: router.selection) { _, route in
-                if restored, !environment.isDemo { storedRoute = route.rawValue }
+                // The workbench shown because of an offline launch is not the user's choice.
+                if restored, !environment.isDemo, !fallbackApplied { storedRoute = route.rawValue }
+                fallbackApplied = false
             }
             .onChange(of: router.tab) { _, route in
                 if restored, !environment.isDemo { storedRoute = route.rawValue }
             }
     }
 
+    /// Offline at launch (the first path update may come a moment after the window): open the
+    /// local workbench instead of a cloud screen, unless the user moved on already.
+    private func applyLaunchFallback(_ availability: CloudAvailability) {
+        guard let launch = launchRoute, router.selection == launch else { return }
+        let gate = OnlineGate.make(requiresCloud: true, availability: availability)
+        let next = AppRoute.launchRoute(launch, gate: gate, workbenchAvailable: AppRoute.localSidebar.contains(.workbench))
+        guard next != launch else { return }
+        launchRoute = nil
+        fallbackApplied = true
+        router.selection = next
+    }
+
     private func restore() {
         guard !restored else { return }
         restored = true
+        defer {
+            launchRoute = router.selection
+            applyLaunchFallback(cloudAvailability)
+            // Only a launch counts: losing the connection later keeps the screen (and its
+            // saved data) where it is.
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(10))
+                launchRoute = nil
+            }
+        }
         // Demo launches always start from Projects (or `-demoRoute`), so screenshots are repeatable.
         guard !environment.isDemo, let route = AppRoute(rawValue: storedRoute), route != .projects, route.isAvailable,
               router.selection == .projects, router.tab == .projects else { return }
         router.selection = route.sidebarEquivalent
         if AppRoute.tabs.contains(route) { router.tab = route }
+    }
+}
+
+/// The account row of the sidebar for the local workbench used without an account: says so,
+/// and offers sign-in, which needs the connection.
+struct LocalOnlyFooter: View {
+    @Environment(AppEnvironment.self) private var environment
+
+    var body: some View {
+        HStack(spacing: DS.Spacing.s) {
+            Image(systemName: "laptopcomputer")
+                .foregroundStyle(.secondary)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Not signed in")
+                    .font(.subheadline)
+                Text("Local and LAN models only")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+            Button("Sign In") { environment.isLocalOnly = false }
+                .controlSize(.small)
+                .requiresOnline(true)
+                // Signing in needs the connection, not an account.
+                .environment(\.cloudAvailability, environment.connectivity.isOnline ? .available : .offline)
+        }
+        .padding(.horizontal, DS.Spacing.m)
+        .padding(.vertical, DS.Spacing.s)
+        .padding(DS.Spacing.s)
+        .accessibilityElement(children: .contain)
     }
 }

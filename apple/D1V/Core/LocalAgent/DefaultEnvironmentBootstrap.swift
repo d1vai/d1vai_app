@@ -37,6 +37,9 @@ final class DefaultEnvironmentBootstrap {
         case deferred
         /// Signed out (or switched account) while running.
         case cancelled
+        /// The D1V server cannot be reached: the daemon keeps the key it has, and nothing is
+        /// looked up or created. The next trigger after coming back online runs.
+        case offline
         case failed
     }
 
@@ -57,6 +60,7 @@ final class DefaultEnvironmentBootstrap {
     private let defaults: UserDefaults
     private let backoff: LocalBackoff
     private let context: @MainActor () -> Context?
+    private let isOnline: @MainActor () -> Bool
     private let now: () -> ContinuousClock.Instant
 
     private var inFlight: Task<Outcome, Never>?
@@ -71,7 +75,9 @@ final class DefaultEnvironmentBootstrap {
     init(api: APIClient, device: any DeviceIdentityProviding = MacDeviceIdentity.shared, defaults: UserDefaults = .standard,
          backoff: LocalBackoff = LocalBackoff(base: .seconds(30), maximum: .seconds(1800)),
          now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now },
+         isOnline: @escaping @MainActor () -> Bool = { true },
          context: @escaping @MainActor () -> Context?) {
+        self.isOnline = isOnline
         self.api = api
         self.device = device
         self.defaults = defaults
@@ -127,6 +133,7 @@ final class DefaultEnvironmentBootstrap {
         }
         if let inFlight { return await inFlight.value }
         guard let context = context() else { return .skipped }
+        guard isOnline() else { return .offline }
         if unsupportedVersion == context.daemonVersion { return .unsupported }
         if let notBefore, now() < notBefore { return .deferred }
         let generation = generation
@@ -185,7 +192,7 @@ final class DefaultEnvironmentBootstrap {
             notBefore = nil
             retryTask?.cancel()
             retryTask = nil
-        case .skipped, .unsupported, .deferred, .cancelled:
+        case .skipped, .unsupported, .deferred, .cancelled, .offline:
             break
         }
     }

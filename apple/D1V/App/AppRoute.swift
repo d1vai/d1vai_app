@@ -59,6 +59,22 @@ public enum AppRoute: String, CaseIterable, Identifiable, Hashable, Sendable {
         }
     }
 
+    /// True for screens that need the D1V server (and an account). Offline they are dimmed and
+    /// disabled where they are offered; Settings and the local workbench work without it.
+    public var requiresCloud: Bool {
+        switch self {
+        case .projects, .terminal, .community, .plan, .account: return true
+        case .settings, .workbench, .tasks: return false
+        }
+    }
+
+    /// The screen to show at launch instead of `route` when the cloud is not available: the
+    /// local workbench where this build has one, else `route` itself (its saved data is shown).
+    public static func launchRoute(_ route: AppRoute, gate: OnlineGate, workbenchAvailable: Bool) -> AppRoute {
+        guard route.requiresCloud, gate.isBlocked, workbenchAvailable else { return route }
+        return .workbench
+    }
+
     /// The sidebar row that stands in for this route (Account lives under Settings there).
     var sidebarEquivalent: AppRoute { self == .account ? .settings : self }
 }

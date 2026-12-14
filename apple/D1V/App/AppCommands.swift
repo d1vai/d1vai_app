@@ -12,6 +12,10 @@ struct LocalSessionSummary: Equatable {
 struct AppCommands: Commands {
     let environment: AppEnvironment
     let isSignedIn: Bool
+    /// Signed in and online: the cloud commands work.
+    let canUseCloud: Bool
+    /// Signed in, or the local workbench used without an account.
+    let canUseLocalWorkbench: Bool
     let hasOpenProject: Bool
     let selection: AppRoute
 
@@ -37,12 +41,12 @@ struct AppCommands: Commands {
             if hasWorkbench {
                 Button("New Session…") { SystemIntegrationCenter.shared.newSession() }
                     .keyboardShortcut("n", modifiers: .command)
-                    .disabled(!isSignedIn)
+                    .disabled(!canUseLocalWorkbench)
             }
             #endif
             Button("New Project") { environment.startNewProject() }
                 .keyboardShortcut("n", modifiers: hasWorkbench ? [.command, .shift] : .command)
-                .disabled(!isSignedIn)
+                .disabled(!canUseCloud)
             #if os(macOS)
             Button("Open Folder…") { environment.router.shellSheet = .openFolder }
                 .keyboardShortcut("o", modifiers: .command)
@@ -53,7 +57,7 @@ struct AppCommands: Commands {
                 Task { await environment.refreshAll() }
             }
             .keyboardShortcut("r", modifiers: .command)
-            .disabled(!isSignedIn)
+            .disabled(!canUseCloud)
         }
 
         #if os(macOS)
@@ -68,7 +72,7 @@ struct AppCommands: Commands {
                     Label(route.title, systemImage: route.systemImage)
                 }
                 .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
-                .disabled(!isSignedIn)
+                .disabled(route.requiresCloud ? !canUseCloud : !canUseLocalWorkbench)
             }
         }
 
@@ -84,7 +88,7 @@ struct AppCommands: Commands {
                 environment.router.projectsPath = NavigationPath()
             }
             .keyboardShortcut("p", modifiers: [.command, .shift])
-            .disabled(!isSignedIn)
+            .disabled(!canUseCloud)
         }
 
         #if os(macOS)
@@ -92,10 +96,10 @@ struct AppCommands: Commands {
             CommandMenu("Session") {
                 Button("Local Workbench") { SystemIntegrationCenter.shared.openWorkbench() }
                     .keyboardShortcut("l", modifiers: [.command, .shift])
-                    .disabled(!isSignedIn)
+                    .disabled(!canUseLocalWorkbench)
                 Button("Background Tasks") { SystemIntegrationCenter.shared.showBackgroundTasks() }
                     .keyboardShortcut("b", modifiers: [.command, .shift])
-                    .disabled(!isSignedIn)
+                    .disabled(!canUseLocalWorkbench)
                 Divider()
                 Button("Interrupt Session") {
                     if let localSession { environment.localAgent.interrupt(localSession.id) }
@@ -111,7 +115,7 @@ struct AppCommands: Commands {
                 // ⌘⇧P is Show All Projects; ⇧⇥ also cycles while typing in a composer.
                 Button("Cycle Permission Mode") { NewSessionCenter.shared.cyclePermission(store: environment.localAgent) }
                     .keyboardShortcut("p", modifiers: [.command, .option])
-                    .disabled(!isSignedIn || selection != .workbench)
+                    .disabled(!canUseLocalWorkbench || selection != .workbench)
             }
         }
         #endif
@@ -124,7 +128,7 @@ struct AppCommands: Commands {
                 environment.terminal.open(.workspace)
             }
             .keyboardShortcut("t", modifiers: .command)
-            .disabled(!isSignedIn)
+            .disabled(!canUseCloud)
             Divider()
             Button("Clear") { terminalSession?.clear() }
                 .keyboardShortcut("k", modifiers: .command)

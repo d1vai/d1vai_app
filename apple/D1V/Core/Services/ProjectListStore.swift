@@ -9,19 +9,32 @@ public final class ProjectListStore {
 
     @ObservationIgnored private let service: ProjectService
 
-    public init(api: APIClient) {
+    @ObservationIgnored private let cache: OfflineCache?
+    static let cacheKey = "projects"
+
+    /// - Parameter cache: keeps the last list so an offline launch still shows it.
+    public init(api: APIClient, cache: OfflineCache? = nil) {
         self.service = ProjectService(api: api)
+        self.cache = cache
+        if let cached = cache?.load([Project].self, key: Self.cacheKey) {
+            state = .loaded(cached)
+        }
     }
+
+    /// True once the list came from the server in this launch (not only from the cache).
+    @ObservationIgnored public private(set) var isFresh = false
 
     public var projects: [Project] { state.value ?? [] }
 
     /// Loads the list. Keeps showing existing data while a refresh is in flight.
     public func load(force: Bool = false) async {
-        if !force, state.value != nil { return }
+        // A cached list is shown at once but still replaced by the server's on first load.
+        if !force, state.value != nil, isFresh || cache == nil { return }
         if state.value == nil { state = .loading }
         do {
             let list = try await service.list()
-            state = .loaded(ProjectListStore.sorted(list))
+            setLoaded(ProjectListStore.sorted(list))
+            isFresh = true
         } catch {
             let apiError = error.asAPIError
             if apiError.isCancelled {
@@ -36,16 +49,23 @@ public final class ProjectListStore {
     public func upsert(_ project: Project) {
         var list = projects.filter { $0.id != project.id }
         list.append(project)
-        state = .loaded(ProjectListStore.sorted(list))
+        setLoaded(ProjectListStore.sorted(list))
     }
 
     public func delete(_ project: Project) async throws {
         try await service.delete(id: project.id)
-        state = .loaded(projects.filter { $0.id != project.id })
+        setLoaded(projects.filter { $0.id != project.id })
     }
 
     public func reset() {
         state = .idle
+        isFresh = false
+        cache?.remove(key: Self.cacheKey)
+    }
+
+    private func setLoaded(_ list: [Project]) {
+        state = .loaded(list)
+        cache?.save(list, key: Self.cacheKey)
     }
 
     public func filtered(by query: String) -> [Project] {

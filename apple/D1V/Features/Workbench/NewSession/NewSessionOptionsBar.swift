@@ -13,7 +13,11 @@ struct NewSessionOptionsBar: View {
     @State private var choosingProject = false
 
     @Environment(AppEnvironment.self) private var environment
+    @Environment(\.cloudAvailability) private var cloudAvailability
     private var center: NewSessionCenter { .shared }
+
+    /// Cloud environments and cloud places: dimmed with the reason while unavailable.
+    private var cloudGate: OnlineGate { OnlineGate.make(requiresCloud: true, availability: cloudAvailability) }
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -29,7 +33,9 @@ struct NewSessionOptionsBar: View {
         }
         .font(WorkbenchTheme.Fonts.caption)
         .padding(.horizontal, 6)
-        .task { await environment.projectList.load() }
+        .task(id: cloudAvailability) {
+            if cloudAvailability == .available { await environment.projectList.load() }
+        }
     }
 
     @ViewBuilder
@@ -68,7 +74,9 @@ struct NewSessionOptionsBar: View {
             }
             Divider()
             Section("Cloud") {
-                if projects.isEmpty {
+                if let reason = cloudGate.messageString {
+                    Label(reason, systemImage: cloudGate.systemImage ?? "wifi.slash")
+                } else if projects.isEmpty {
                     Text(environment.projectList.state.isLoading ? "Loading projects…" : "No cloud projects")
                 }
                 ForEach(projects.prefix(20)) { project in
@@ -78,9 +86,10 @@ struct NewSessionOptionsBar: View {
                         Label {
                             Text(verbatim: project.name)
                         } icon: {
-                            Image(systemName: draft.place == .cloud(project) ? "checkmark" : "cloud")
+                            Image(systemName: draft.place == .cloud(project) ? "checkmark" : cloudGate.menuIcon("cloud"))
                         }
                     }
+                    .disabled(cloudGate.isBlocked)
                 }
             }
         } label: {
@@ -175,12 +184,17 @@ struct NewSessionOptionsBar: View {
                     draft.choose(.createNew)
                     creatingEnvironment = true
                 } label: {
-                    Label("Create New Environment…", systemImage: draft.environmentChoice == .createNew ? "checkmark" : "plus.circle")
+                    Label("Create New Environment…", systemImage: draft.environmentChoice == .createNew ? "checkmark" : cloudGate.menuIcon("plus.circle"))
                 }
+                .disabled(cloudGate.isBlocked)
                 Button {
                     choosingProject = true
                 } label: {
-                    Label("Choose Environment…", systemImage: isExistingChoice ? "checkmark" : "shippingbox")
+                    Label("Choose Environment…", systemImage: isExistingChoice ? "checkmark" : cloudGate.menuIcon("shippingbox"))
+                }
+                .disabled(cloudGate.isBlocked)
+                if let reason = cloudGate.messageString {
+                    Text(verbatim: reason)
                 }
                 if draft.env != nil, !draft.hasOwnEnvironment {
                     Button {

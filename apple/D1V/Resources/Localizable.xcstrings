@@ -1769,6 +1769,16 @@
         }
       }
     },
+    "Add a local or LAN model to keep working offline." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加本地或局域网模型，离线也能继续工作。"
+          }
+        }
+      }
+    },
     "Add an email address in Profile first. The confirmation code is sent there." : {
       "localizations" : {
         "en" : {
@@ -2337,6 +2347,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "兼容 OpenAI 或 Anthropic 接口的服务都可以用。你的 key 会发送到这个地址，请只添加你信任的服务。"
+          }
+        }
+      }
+    },
+    "Any OpenAI-compatible server works, for example Ollama (http://localhost:11434/v1), LM Studio (http://localhost:1234/v1) or vLLM on another machine (http://192.168.1.20:8000/v1). Turn on \"Use for folders without a D1V key\" to make it the default." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任何兼容 OpenAI 的服务器都可以，例如 Ollama（http://localhost:11434/v1）、LM Studio（http://localhost:1234/v1），或另一台机器上的 vLLM（http://192.168.1.20:8000/v1）。打开“用于没有 D1V key 的文件夹”即可设为默认。"
           }
         }
       }
@@ -9384,6 +9404,26 @@
         }
       }
     },
+    "Local and LAN Models" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地和局域网模型"
+          }
+        }
+      }
+    },
+    "Local and LAN models only" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅限本地和局域网模型"
+          }
+        }
+      }
+    },
     "Log Actions" : {
       "localizations" : {
         "en" : {
@@ -9878,6 +9918,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "名称"
+          }
+        }
+      }
+    },
+    "Needs an internet connection" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要联网"
           }
         }
       }
@@ -11213,6 +11263,16 @@
         }
       }
     },
+    "Not signed in" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未登录"
+          }
+        }
+      }
+    },
     "Nothing Shared Yet" : {
       "localizations" : {
         "en" : {
@@ -11337,6 +11397,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这台 Mac"
+          }
+        }
+      }
+    },
+    "On this Mac or your local network" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这台 Mac 或你的局域网上"
           }
         }
       }
@@ -15619,6 +15689,16 @@
         }
       }
     },
+    "Server on My Network…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "局域网中的服务器…"
+          }
+        }
+      }
+    },
     "Services" : {
       "localizations" : {
         "en" : {
@@ -15791,6 +15871,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "会话在这台 Mac 上的本地 agent 中运行。"
+          }
+        }
+      }
+    },
+    "Sessions run on this Mac with local or LAN models only (for example Ollama or LM Studio). Sign in when you're back online for D1V models and cloud projects." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话在这台 Mac 上运行，只能使用本地或局域网模型（例如 Ollama 或 LM Studio）。恢复联网后登录，即可使用 D1V 模型和云端项目。"
           }
         }
       }
@@ -16557,6 +16647,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在这台 Mac 上登录 D1V 以查看本地会话。"
+          }
+        }
+      }
+    },
+    "Sign in to D1V to use this" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录 D1V 后才能使用"
           }
         }
       }
@@ -20455,6 +20555,16 @@
         }
       }
     },
+    "Use Local Workbench Without an Account" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不登录，使用本地工作台"
+          }
+        }
+      }
+    },
     "Use New Environment" : {
       "localizations" : {
         "en" : {
@@ -21406,6 +21516,16 @@
         }
       }
     },
+    "Without an account, sessions use the local and LAN models you add under Model Providers." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未登录时，会话使用你在“模型服务商”中添加的本地和局域网模型。"
+          }
+        }
+      }
+    },
     "Woke %@" : {
       "localizations" : {
         "en" : {
@@ -21444,6 +21564,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "处理中…"
+          }
+        }
+      }
+    },
+    "Works without the internet. A key is optional: leave it empty if the server needs none. Use Test Connection to list its models." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无需联网即可使用。Key 可选：服务器不需要时留空即可。点“测试连接”可列出它的模型。"
           }
         }
       }
@@ -21652,6 +21782,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你正在修改生产数据库。"
+          }
+        }
+      }
+    },
+    "You're offline. Local and LAN models keep working; D1V models need the internet." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前离线。本地和局域网模型照常可用；D1V 模型需要联网。"
+          }
+        }
+      }
+    },
+    "You're offline. Showing saved data; changes need an internet connection." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前离线。显示的是已保存的数据，修改需要联网。"
+          }
+        }
+      }
+    },
+    "You're offline. Sign-in needs an internet connection." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前离线。登录需要联网。"
           }
         }
       }

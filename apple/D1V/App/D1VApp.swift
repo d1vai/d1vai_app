@@ -86,6 +86,8 @@ struct D1VApp: App {
     private var commands: AppCommands {
         let session = environment.auth.isSignedIn && environment.router.selection == .terminal ? environment.terminal.selected : nil
         return AppCommands(environment: environment, isSignedIn: environment.auth.isSignedIn,
+                           canUseCloud: environment.auth.isSignedIn && environment.connectivity.isOnline,
+                           canUseLocalWorkbench: environment.canUseLocalWorkbench,
                            hasOpenProject: environment.router.hasOpenProject, selection: environment.router.selection,
                            terminalSession: session, terminalAcceptsInput: session?.acceptsInput ?? false,
                            terminalFontSize: environment.terminal.fontSize,
@@ -95,7 +97,7 @@ struct D1VApp: App {
     /// The local session on screen, for the Session menu.
     private var localSession: LocalSessionSummary? {
         #if os(macOS)
-        guard LocalWorkbench.isAvailable, environment.auth.isSignedIn, environment.router.selection == .workbench,
+        guard LocalWorkbench.isAvailable, environment.canUseLocalWorkbench, environment.router.selection == .workbench,
               let selected = environment.localAgent.selectedSession else { return nil }
         return LocalSessionSummary(id: selected.id, isRunning: selected.state == .running)
         #else

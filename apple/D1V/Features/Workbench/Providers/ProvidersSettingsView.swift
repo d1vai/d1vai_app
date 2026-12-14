@@ -5,6 +5,7 @@ import SwiftUI
 /// D1V PAI needs no entry here; it comes from the D1V project of the folder or the account.
 struct ProvidersSettingsView: View {
     @Environment(AppEnvironment.self) private var environment
+    @Environment(\.isOnline) private var isOnline
 
     @State private var providers: [LocalModelProvider] = []
     @State private var loaded = false
@@ -54,6 +55,7 @@ struct ProvidersSettingsView: View {
                     Text("Keys stay on this Mac, in a file only your account can read, and are sent only to the provider's address. D1V PAI is always available through your D1V project.")
                 }
             }
+            localModelsSection
         }
         .formStyle(.grouped)
         .onAppear { store.connect(launchDaemon: true) }
@@ -68,6 +70,42 @@ struct ProvidersSettingsView: View {
             }
         } message: {
             Text("Its key is deleted from this Mac. Sessions using its models need another model.")
+        }
+    }
+
+    /// One-click starts for models that run without the internet: on this Mac (Ollama, LM
+    /// Studio) or on a server in the local network. Each opens the editor filled in.
+    private var localModelsSection: some View {
+        Section {
+            HStack(spacing: 8) {
+                ForEach(LocalModelPresets.onThisMac, id: \.id) { provider in
+                    Button {
+                        var draft = ProviderDraft()
+                        draft.apply(provider)
+                        editing = draft
+                    } label: {
+                        Label(provider.name, systemImage: "desktopcomputer")
+                    }
+                }
+                Button {
+                    var draft = ProviderDraft()
+                    draft.address = LocalModelPresets.lanExample
+                    editing = draft
+                } label: {
+                    Label("Server on My Network…", systemImage: "network")
+                }
+                Spacer(minLength: 0)
+            }
+            .disabled(unsupported || !store.connection.isConnected)
+        } header: {
+            Text("Local and LAN Models")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if !isOnline {
+                    Label("You're offline. Local and LAN models keep working; D1V models need the internet.", systemImage: "wifi.slash")
+                }
+                Text("Any OpenAI-compatible server works, for example Ollama (http://localhost:11434/v1), LM Studio (http://localhost:1234/v1) or vLLM on another machine (http://192.168.1.20:8000/v1). Turn on \"Use for folders without a D1V key\" to make it the default.")
+            }
         }
     }
 
@@ -178,4 +216,14 @@ struct ProviderBadge: View {
 
 /// A sheet per draft; a new draft has no id, and only one sheet is open at a time.
 extension ProviderDraft: Identifiable {}
+/// Starting points for local models.
+enum LocalModelPresets {
+    /// Ollama and LM Studio, from the known providers.
+    static var onThisMac: [KnownProvider] {
+        KnownProvider.all.filter(\.isLocal)
+    }
+
+    /// Filled into the address of a LAN server, for the user to complete.
+    static let lanExample = "http://192.168."
+}
 #endif

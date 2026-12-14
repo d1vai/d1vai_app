@@ -59,6 +59,7 @@ public final class APIClient: @unchecked Sendable {
     private let encoder = JSONEncoder()
     private let lock = NSLock()
     private var unauthorizedHandler: (@Sendable () -> Void)?
+    private var reachabilityObserver: (@Sendable (ConnectivityMonitor.RequestOutcome) -> Void)?
 
     public init(baseURL: URL = APIClient.resolvedBaseURL(), transport: HTTPTransport = URLSessionTransport(), tokenBox: TokenBox = TokenBox()) {
         self.baseURL = baseURL
@@ -69,6 +70,22 @@ public final class APIClient: @unchecked Sendable {
     /// Called (on an arbitrary thread) when an authenticated request is rejected with 401.
     public func setUnauthorizedHandler(_ handler: (@Sendable () -> Void)?) {
         lock.lock(); unauthorizedHandler = handler; lock.unlock()
+    }
+
+    /// Called (on an arbitrary thread) after every request: the server answered, the request
+    /// failed with a network error, or something else went wrong. Feeds `ConnectivityMonitor`.
+    public func setReachabilityObserver(_ observer: (@Sendable (ConnectivityMonitor.RequestOutcome) -> Void)?) {
+        lock.lock(); reachabilityObserver = observer; lock.unlock()
+    }
+
+    /// Asks the server for its root page with a short timeout. True when any HTTP answer came
+    /// back (even an error status): the server is reachable. Reported to the observer too.
+    public func probe(timeout: TimeInterval = 8) async -> Bool {
+        var request = URLRequest(url: baseURL)
+        request.httpMethod = "GET"
+        request.timeoutInterval = timeout
+        request.setValue(APIClient.clientName, forHTTPHeaderField: "User-Agent")
+        return (try? await transportSend(request)) != nil
     }
 
     /// Production URL, or in DEBUG builds the `api_base_url_override` environment variable / user default.
@@ -244,10 +261,18 @@ public final class APIClient: @unchecked Sendable {
 
     private func transportSend(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         do {
-            return try await transport.send(request)
+            let result = try await transport.send(request)
+            report(.answered)
+            return result
         } catch {
+            report(ConnectivityMonitor.isNetworkError(error) ? .networkError : .other)
             throw error.asAPIError
         }
+    }
+
+    private func report(_ outcome: ConnectivityMonitor.RequestOutcome) {
+        lock.lock(); let observer = reachabilityObserver; lock.unlock()
+        observer?(outcome)
     }
 
     private func perform<T: Decodable>(_ request: URLRequest, path: String) async throws -> T {
