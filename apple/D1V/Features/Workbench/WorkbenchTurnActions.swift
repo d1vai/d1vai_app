@@ -9,8 +9,9 @@ import SwiftUI
 @MainActor
 @Observable
 final class TurnHoverState {
-    /// `-workbench.alwaysShowTurnActions YES`: the actions stay visible, for screenshots and UI checks.
-    static let alwaysVisible = UserDefaults.standard.bool(forKey: "workbench.alwaysShowTurnActions")
+    /// `-workbench.alwaysShowTurnActions YES`: the actions stay visible, for screenshots and UI checks
+    /// (and for view tests, which cannot move a real pointer).
+    static var alwaysVisible = UserDefaults.standard.bool(forKey: "workbench.alwaysShowTurnActions")
 
     private(set) var endSeq: UInt64?
     @ObservationIgnored private var clearing: Task<Void, Never>?
@@ -114,7 +115,8 @@ struct TurnActionBar: View {
         let isMain = session.map { $0.parentId == nil && !$0.isSide } ?? false
         let center = ComposerCenter.shared
         HStack(spacing: 2) {
-            action(copied ? "checkmark" : "doc.on.doc", help: Text("Copy")) {
+            TurnActionButton(systemImage: copied ? TurnActionSymbol.done : TurnActionSymbol.copy,
+                             title: copied ? Text("Copied") : Text("Copy")) {
                 let text = answerText
                 guard !text.isEmpty else { return }
                 NSPasteboard.general.clearContents()
@@ -126,8 +128,8 @@ struct TurnActionBar: View {
                 }
             }
             if isMain, center.supports(LocalMethod.sessionsFork) {
-                action("arrow.triangle.branch", label: Text("Fork from here"),
-                       help: Text("Fork from here\nStarts a new session from this point. This one stays as it is.")) {
+                TurnActionButton(systemImage: TurnActionSymbol.fork, title: Text("Fork from here"),
+                                 detail: Text("Starts a new session from this point. This one stays as it is.")) {
                     guard !forking else { return }
                     forking = true
                     Task {
@@ -142,11 +144,13 @@ struct TurnActionBar: View {
                 }
                 .disabled(forking || !store.connection.isConnected)
             }
-            action(isSpeaking ? "stop.fill" : "speaker.wave.2", help: isSpeaking ? Text("Stop reading") : Text("Read aloud")) {
+            TurnActionButton(systemImage: isSpeaking ? TurnActionSymbol.stopReading : TurnActionSymbol.readAloud,
+                             title: isSpeaking ? Text("Stop reading") : Text("Read aloud")) {
                 speaker.toggle(key, text: answerText)
             }
             if isMain, center.supports(LocalMethod.sessionsSide) {
-                action("bubble.left.and.text.bubble.right", help: Text("Ask in side chat")) {
+                TurnActionButton(systemImage: TurnActionSymbol.sideChat, title: Text("Ask in side chat"),
+                                 detail: Text("Asks a quick question on the side. This conversation is not interrupted.")) {
                     center.startSideChat(for: sessionId)
                 }
             }
@@ -158,6 +162,7 @@ struct TurnActionBar: View {
             }
         }
         .padding(.leading, -5)
+        .environment(\.actionTooltipsActive, visible)
         .opacity(visible ? 1 : 0)
         .animation(.easeOut(duration: 0.12), value: visible)
         .allowsHitTesting(visible)
@@ -170,14 +175,29 @@ struct TurnActionBar: View {
     private var answerText: String {
         LocalTurnAnswer.text(endingAt: endSeq, in: store.transcriptItems(for: sessionId))
     }
+}
 
-    private func action(_ systemImage: String, label: Text? = nil, help: Text, perform: @escaping () -> Void) -> some View {
-        TurnActionButton(systemImage: systemImage, label: label, help: help, perform: perform)
-    }
+/// The symbols of the action buttons: thin outline SF Symbols at regular weight, as close to the
+/// Claude app's set as SF Symbols get. All exist on macOS 14.
+enum TurnActionSymbol {
+    static let copy = "square.on.square"
+    static let done = "checkmark"
+    static let fork = "arrow.branch"
+    static let rewind = "arrow.counterclockwise"
+    static let edit = "pencil"
+    static let readAloud = "speaker.wave.2"
+    static let stopReading = "stop.circle"
+    static let sideChat = "bubble.left.and.bubble.right"
+    static let cancel = "xmark"
 }
 
 /// One of the user's messages with its actions, shown while the pointer is over it: when it was
-/// sent, fork from here, edit and copy. Fork and edit wait for the agent to finish.
+/// sent, fork from here, rewind, edit and copy. Fork, rewind and edit wait for the agent to finish.
+///
+/// Rewind takes the conversation back to just before the message (after a confirmation) and puts
+/// the message into the message field. Edit turns the bubble into a field; saving rewinds the same
+/// way and sends the edited text as the newest message, with the message's attachments and the
+/// mentions still named in the text.
 struct UserMessageRow<Bubble: View>: View {
     let store: LocalAgentStore
     let sessionId: LocalSessionID
@@ -188,31 +208,55 @@ struct UserMessageRow<Bubble: View>: View {
     @State private var hovered = false
     @State private var copied = false
     @State private var busy = false
+    @State private var confirmingRewind = false
+    @State private var editing = false
+    @State private var draft = ""
+    @State private var editError: String?
+    @FocusState private var editorFocused: Bool
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 2) {
-            bubble()
-            let visible = hovered || busy || TurnHoverState.alwaysVisible
-            actions
-                .opacity(visible ? 1 : 0)
-                .animation(.easeOut(duration: 0.12), value: visible)
-                .allowsHitTesting(visible)
-                .accessibilityHidden(!visible)
+            if editing {
+                editor
+            } else {
+                bubble()
+                let visible = hovered || busy || confirmingRewind || TurnHoverState.alwaysVisible
+                actions
+                    .environment(\.actionTooltipsActive, visible)
+                    .opacity(visible ? 1 : 0)
+                    .animation(.easeOut(duration: 0.12), value: visible)
+                    .allowsHitTesting(visible)
+                    .accessibilityHidden(!visible)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
         // The line of actions takes room only under the pointer's message, not between rows.
-        .padding(.bottom, -10)
+        .padding(.bottom, editing ? 0 : -10)
+        .confirmationDialog(Text("Rewind to before this message?"), isPresented: $confirmingRewind) {
+            Button("Rewind", role: .destructive) { rewind() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The conversation goes back to just before this message, and the message is put back in the message field. Files the agent changed stay as they are.")
+        }
+    }
+
+    /// Whether this daemon and session offer rewinding (and so in-place editing).
+    private var canRewind: Bool {
+        let session = store.session(sessionId)
+        let isMain = session.map { $0.parentId == nil && !$0.isSide } ?? false
+        return isMain && ComposerCenter.shared.supports(LocalMethod.sessionsRewind) && item.seq > 0
     }
 
     @ViewBuilder
     private var actions: some View {
         let session = store.session(sessionId)
         let isMain = session.map { $0.parentId == nil && !$0.isSide } ?? false
-        let working = session?.state == .running
+        let working = store.isWorking(sessionId)
         let center = ComposerCenter.shared
         let canFork = isMain && center.supports(LocalMethod.sessionsFork)
+        let connected = store.connection.isConnected
         HStack(spacing: 2) {
             Text(Date(timeIntervalSince1970: TimeInterval(item.at) / 1000), format: .relative(presentation: .named))
                 .font(WorkbenchTheme.Fonts.caption)
@@ -220,22 +264,32 @@ struct UserMessageRow<Bubble: View>: View {
                 .padding(.trailing, 6)
             if canFork {
                 let endSeq = LocalTurnAnswer.endSeq(afterMessage: item.seq, in: store.transcriptItems(for: sessionId))
-                TurnActionButton(systemImage: "arrow.triangle.branch", label: Text("Fork from here"),
-                                 help: endSeq == nil
+                TurnActionButton(systemImage: TurnActionSymbol.fork, title: Text("Fork from here"),
+                                 detail: endSeq == nil
                                      ? Text("Fork is unavailable while the agent is working")
-                                     : Text("Fork from here\nStarts a new session from this point. This one stays as it is.")) {
-                    fork(through: endSeq, draft: nil)
+                                     : Text("Starts a new session from this point. This one stays as it is.")) {
+                    fork(through: endSeq)
                 }
                 .disabled(endSeq == nil || busy)
-                TurnActionButton(systemImage: "pencil", label: Text("Edit"),
-                                 help: working
-                                     ? Text("Edit is unavailable while the agent is working")
-                                     : Text("Edit\nOpens a new session from before this message, with the message ready to change and send. This one stays as it is.")) {
-                    fork(through: item.seq > 0 ? item.seq - 1 : 0, draft: text)
-                }
-                .disabled(working || busy)
             }
-            TurnActionButton(systemImage: copied ? "checkmark" : "doc.on.doc", help: Text("Copy")) {
+            if canRewind {
+                TurnActionButton(systemImage: TurnActionSymbol.rewind, title: Text("Rewind"),
+                                 detail: working
+                                     ? Text("Rewind is unavailable while the agent is working")
+                                     : Text("Goes back to before this message and puts it in the message field. Files stay as they are.")) {
+                    confirmingRewind = true
+                }
+                .disabled(working || busy || !connected)
+                TurnActionButton(systemImage: TurnActionSymbol.edit, title: Text("Edit"),
+                                 detail: working
+                                     ? Text("Edit is unavailable while the agent is working")
+                                     : Text("Saving sends this as your latest message and restarts from here.")) {
+                    startEditing()
+                }
+                .disabled(working || busy || !connected)
+            }
+            TurnActionButton(systemImage: copied ? TurnActionSymbol.done : TurnActionSymbol.copy,
+                             title: copied ? Text("Copied") : Text("Copy")) {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
                 copied = true
@@ -247,19 +301,137 @@ struct UserMessageRow<Bubble: View>: View {
         }
     }
 
-    private func fork(through seq: UInt64?, draft: String?) {
+    // MARK: Editing in place
+
+    private var editor: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            if let extras = item.extras, !extras.isEmpty {
+                MessageExtrasView(extras: extras)
+            }
+            TextEditor(text: $draft)
+                .font(WorkbenchTheme.Fonts.body)
+                .scrollContentBackground(.hidden)
+                .focused($editorFocused)
+                .frame(minHeight: 40, maxHeight: 260)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 7)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(WorkbenchTheme.fill))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.accentColor.opacity(editorFocused ? 0.7 : 0.35), lineWidth: 1))
+                .onKeyPress(.escape) {
+                    cancelEditing()
+                    return .handled
+                }
+                // The field takes Return itself; ⌘Return saves (as the Save button's shortcut says).
+                .onKeyPress(keys: [.return]) { press in
+                    guard press.modifiers.contains(.command) else { return .ignored }
+                    saveEdit()
+                    return .handled
+                }
+                .accessibilityLabel(Text("Edit message"))
+            if let editError {
+                Text(verbatim: editError)
+                    .font(WorkbenchTheme.Fonts.caption)
+                    .foregroundStyle(.red)
+            }
+            HStack(spacing: 8) {
+                Text("Saving sends this as your latest message and restarts from here.")
+                    .font(WorkbenchTheme.Fonts.caption)
+                    .foregroundStyle(WorkbenchTheme.tertiaryText)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+                Button("Cancel") { cancelEditing() }
+                    .keyboardShortcut(.cancelAction)
+                    .controlSize(.small)
+                Button("Save") { saveEdit() }
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(busy || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (item.extras?.attachments.isEmpty ?? true)
+                              || store.isWorking(sessionId) || !store.connection.isConnected)
+            }
+        }
+        .padding(.leading, 60)
+    }
+
+    private func startEditing() {
+        ActionTooltipCenter.shared.dismiss()
+        draft = text
+        editError = nil
+        editing = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(30))
+            editorFocused = true
+        }
+    }
+
+    private func cancelEditing() {
+        editing = false
+        editError = nil
+    }
+
+    /// Rewinds to before the message, then sends the edited text as the newest message. If the
+    /// send fails after the rewind, the text goes to the message field so nothing is lost.
+    private func saveEdit() {
+        guard !busy, canRewind, !store.isWorking(sessionId), store.connection.isConnected else { return }
+        let edited = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let attachments = item.extras?.attachments ?? []
+        guard !edited.isEmpty || !attachments.isEmpty else { return }
+        // A mention travels with the message only while its `@label` is still in the text.
+        let mentions = (item.extras?.mentions ?? []).filter { edited.contains("@" + $0.label) }
+        busy = true
+        let center = ComposerCenter.shared
+        Task {
+            defer { busy = false }
+            do {
+                try await store.rewindSession(sessionId, throughSeq: item.seq - 1)
+            } catch {
+                if center.noteFailure(error, method: LocalMethod.sessionsRewind) { editing = false }
+                editError = LocalAgentStore.message(for: error)
+                return
+            }
+            editing = false
+            do {
+                try await store.sendMessage(edited, attachments: attachments, mentions: mentions, to: sessionId)
+            } catch {
+                let composer = center.state(for: sessionId, store: store)
+                composer.restoreCancelled(LocalInboxEntry(id: "", text: edited, attachments: attachments, mentions: mentions))
+                composer.error = LocalAgentStore.message(for: error)
+            }
+        }
+    }
+
+    // MARK: Rewind and fork
+
+    private func rewind() {
+        guard !busy, canRewind, store.connection.isConnected else { return }
+        busy = true
+        let center = ComposerCenter.shared
+        let composer = center.state(for: sessionId, store: store)
+        let extras = item.extras
+        Task {
+            defer { busy = false }
+            do {
+                try await store.rewindSession(sessionId, throughSeq: item.seq - 1)
+                // Before any draft the user has started, as "Cancel and edit" does.
+                composer.restoreCancelled(LocalInboxEntry(id: "", text: text, attachments: extras?.attachments ?? [],
+                                                          mentions: extras?.mentions ?? []))
+            } catch {
+                center.noteFailure(error, method: LocalMethod.sessionsRewind)
+                composer.error = LocalAgentStore.message(for: error)
+            }
+        }
+    }
+
+    private func fork(through seq: UInt64?) {
         guard let seq, !busy, store.connection.isConnected else { return }
         busy = true
         let center = ComposerCenter.shared
         Task {
             defer { busy = false }
             do {
-                // The new session is selected by the store; its composer picks the draft up.
-                let fork = try await store.forkSession(sessionId, throughSeq: seq, select: draft == nil)
-                if let draft {
-                    NewSessionCenter.shared.composerDrafts[fork.id] = draft
-                    store.selectedSessionId = fork.id
-                }
+                try await store.forkSession(sessionId, throughSeq: seq)
             } catch {
                 center.noteFailure(error, method: LocalMethod.sessionsFork)
                 center.state(for: sessionId, store: store).error = error.localizedDescription
@@ -268,24 +440,31 @@ struct UserMessageRow<Bubble: View>: View {
     }
 }
 
+/// A small icon button of an action bar, with a quick caption (`actionTooltip`) instead of the
+/// slow system tooltip. VoiceOver reads the title as its label and the description as its hint.
 struct TurnActionButton: View {
     let systemImage: String
-    var label: Text?
-    let help: Text
+    let title: Text
+    var detail: Text?
     let perform: () -> Void
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        Button(action: perform) {
+        Button {
+            ActionTooltipCenter.shared.dismiss()
+            perform()
+        } label: {
             Image(systemName: systemImage)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 12.5, weight: .regular))
+                .symbolRenderingMode(.monochrome)
                 .frame(width: 26, height: 24)
                 .contentShape(Rectangle())
                 .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(TurnActionButtonStyle())
-        .help(help)
-        .accessibilityLabel(label ?? help)
+        .actionTooltip(title, detail: detail)
+        .accessibilityLabel(title)
+        .accessibilityHint(detail ?? Text(verbatim: ""))
     }
 }
 

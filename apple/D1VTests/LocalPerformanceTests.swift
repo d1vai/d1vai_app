@@ -56,6 +56,38 @@ final class LocalPerformanceTests: XCTestCase {
         perf("reducer.value.\(events.count)events", median(seconds), "s")
     }
 
+    /// A rewind on a 50,000-event transcript: to the start of the last few turns (what "Rewind" or
+    /// "Edit" on a recent message does) and to the middle. Applying it is a tail cut plus undoing
+    /// what the cut events changed on kept rows, so it costs the size of the undone part; replaying
+    /// the whole log is printed beside it for scale.
+    func testRewindOnALargeTranscript() {
+        let events = Self.events
+        let last = UInt64(events.count)
+        var base = LocalTranscript(sessionId: "s1")
+        base.apply(events)
+        let replay = medianTime(runs: 3) {
+            var transcript = LocalTranscript(sessionId: "s1")
+            transcript.apply(events)
+        }
+        for (name, through) in [("recent", last - 200), ("middle", last / 2)] {
+            var cut = 0
+            var times: [Double] = []
+            for _ in 0..<3 {
+                // A transcript of its own (not a copy of `base`, whose rows would be copied on write).
+                var transcript = LocalTranscript(sessionId: "s1")
+                transcript.apply(events)
+                let start = monotonicSeconds()
+                transcript.apply(LocalEvent(sessionId: "s1", seq: last + 1, at: 0, body: .rewound(throughSeq: through)))
+                times.append(monotonicSeconds() - start)
+                cut = base.items.count - transcript.items.count
+                XCTAssertTrue(transcript.items.allSatisfy { $0.seq <= through })
+            }
+            let seconds = median(times)
+            perf("rewind.\(name).\(events.count)events.rowsCut\(cut)", seconds * 1000, "ms")
+        }
+        perf("rewind.replayWholeLog.\(events.count)events", replay * 1000, "ms")
+    }
+
     /// 50,000 events through `LocalAgentStore.apply`, the path every notification takes, with
     /// a reader of this session, a reader of another session and a sidebar reader re-armed after
     /// each event.
