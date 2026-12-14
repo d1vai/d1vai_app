@@ -4,8 +4,8 @@ import SwiftUI
 
 /// Message field of a session: a native text view with `/` commands, `@` mentions of files and
 /// sessions, attachments (the + menu, paste, drag and drop) and prompt history. While a turn
-/// runs, the message either steers the running turn or waits in the queue until it ends, and
-/// the turn can be interrupted. The draft belongs to the session (`ComposerSessionState`), so
+/// runs, Return steers the running turn, Cmd+Return queues the message until it ends, and the
+/// trailing button stops the turn. The draft belongs to the session (`ComposerSessionState`), so
 /// it survives switching sessions.
 struct WorkbenchComposer: View {
     let store: LocalAgentStore
@@ -76,54 +76,58 @@ struct WorkbenchComposer: View {
     static let maxTextHeight: CGFloat = 8 * 17 + 2
 
     private var placeholder: String {
-        isRunning ? String(localized: "Add to the running turn…") : String(localized: "Message the agent, / for commands, @ for files…")
+        isRunning ? String(localized: "Steer the agent, ⌘↩ to queue") : String(localized: "Message the agent, / for commands, @ for files…")
     }
 
     private func controls(_ state: ComposerSessionState) -> some View {
         HStack(spacing: 8) {
             ComposerAttachMenu(state: state)
+            Spacer()
+            SessionOptionControls(store: store, session: session)
             if isRunning {
-                Picker(selection: Binding(get: { state.delivery }, set: { state.delivery = $0 })) {
-                    Text("Queue").tag(LocalDelivery.queue)
-                    Text("Steer").tag(LocalDelivery.steer)
-                } label: {
-                    EmptyView()
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .help(state.delivery == .steer ? Text("Sent before the agent's next step") : Text("Sent when the running turn ends"))
+                // Like Claude: while the agent works, the trailing button stops it.
                 Button {
                     store.interrupt(session.id)
                 } label: {
-                    Label("Interrupt", systemImage: "stop.circle")
+                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                        .fill(WorkbenchTheme.page)
+                        .frame(width: 9, height: 9)
+                        .frame(width: 24, height: 24)
+                        .background(Circle().fill(WorkbenchTheme.text))
                 }
-                .buttonStyle(.ghost)
-                .fixedSize()
+                .buttonStyle(.plain)
                 .keyboardShortcut(".", modifiers: .command)
+                .help(Text("Stop (⌘.)"))
+                .accessibilityLabel(Text("Interrupt"))
             }
-            Spacer()
-            SessionOptionControls(store: store, session: session)
-            Button {
-                state.submit()
-            } label: {
-                Group {
-                    if state.isSending {
-                        ProgressView().controlSize(.mini).tint(.white)
-                    } else {
-                        Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
+            if !isRunning || state.canSend || state.isSending {
+                Button {
+                    // From the button or ⌘Return outside the field: while a turn runs it queues.
+                    if isRunning { state.submitQueued() } else { state.submit() }
+                } label: {
+                    Group {
+                        if state.isSending {
+                            ProgressView().controlSize(.mini).tint(.white)
+                        } else {
+                            Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
+                        }
                     }
+                    .frame(width: 24, height: 24)
+                    .foregroundStyle(.white)
+                    .background(Circle().fill(state.canSend ? WorkbenchTheme.accent : WorkbenchTheme.tertiaryText))
                 }
-                .frame(width: 22, height: 22)
-                .foregroundStyle(.white)
-                .background(Circle().fill(state.canSend ? WorkbenchTheme.accent : WorkbenchTheme.tertiaryText))
+                .buttonStyle(.plain)
+                .disabled(!state.canSend)
+                .keyboardShortcut(.return, modifiers: .command)
+                .help(sendHelp(state))
+                .accessibilityLabel(Text("Send"))
             }
-            .buttonStyle(.plain)
-            .disabled(!state.canSend)
-            .keyboardShortcut(.return, modifiers: .command)
-            .help(state.hasPendingEncodes ? Text("Sends when the images are ready") : Text("Send"))
-            .accessibilityLabel(Text("Send"))
         }
+    }
+
+    private func sendHelp(_ state: ComposerSessionState) -> Text {
+        if state.hasPendingEncodes { return Text("Sends when the images are ready") }
+        return isRunning ? Text("Return sends now, ⌘Return queues until the turn ends") : Text("Send")
     }
 
     private func noticeRow(_ notice: ComposerNotice, state: ComposerSessionState) -> some View {

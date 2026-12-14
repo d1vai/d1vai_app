@@ -27,7 +27,7 @@ struct WorkbenchTranscriptView: View {
                     }
                     if transcript.runningTurnId != nil, transcript.live.isEmpty, transcript.pendingApprovals.isEmpty,
                        !transcript.endsWithLiveStepGroup {
-                        LiveStatusLine(label: String(localized: "Working…"), since: transcript.runningTurnStartedAt)
+                        LiveStatusLine(label: String(localized: "Thinking"), since: transcript.runningTurnStartedAt)
                     }
                     Color.clear.frame(height: 1).id(bottomID)
                 }

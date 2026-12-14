@@ -14653,6 +14653,16 @@
         }
       }
     },
+    "Return sends now, ⌘Return queues until the turn ends" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Return 立即发送，⌘Return 排到本轮结束后发送"
+          }
+        }
+      }
+    },
     "Reusable interface pieces shared by the community appear here." : {
       "localizations" : {
         "en" : {
@@ -17280,6 +17290,16 @@
         }
       }
     },
+    "Steer the agent, ⌘↩ to queue" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "随时补充指示，⌘↩ 排到本轮之后"
+          }
+        }
+      }
+    },
     "Steps" : {
       "localizations" : {
         "en" : {
@@ -17308,6 +17328,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "停止"
+          }
+        }
+      }
+    },
+    "Stop (⌘.)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止（⌘.）"
           }
         }
       }

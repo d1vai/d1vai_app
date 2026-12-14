@@ -82,9 +82,11 @@ struct StepGroupRow: View {
 /// A small animated mark in front of the step in progress.
 struct LiveActivityIndicator: View {
     var body: some View {
-        ProgressView()
-            .controlSize(.mini)
-            .frame(width: 14, height: 14)
+        Image(systemName: "ellipsis")
+            .font(.system(size: 13, weight: .bold))
+            .foregroundStyle(WorkbenchTheme.Status.waiting)
+            .symbolEffect(.variableColor.iterative.dimInactiveLayers, options: .repeating)
+            .frame(width: 18, height: 14)
             .accessibilityHidden(true)
     }
 }
