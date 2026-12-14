@@ -158,6 +158,11 @@ enum ComposerTranscriptExport {
             case .error(let message):
                 lines.append("> ⚠️ \(message)")
                 lines.append("")
+            case .plan(let list):
+                for item in list.items {
+                    lines.append("- [\(item.status == .completed ? "x" : " ")] \(item.content)")
+                }
+                lines.append("")
             case .reasoning, .approval, .taskNote:
                 continue
             }

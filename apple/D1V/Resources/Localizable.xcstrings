@@ -760,6 +760,16 @@
         }
       }
     },
+    "%lld of %lld steps done" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已完成 %1$lld/%2$lld 步"
+          }
+        }
+      }
+    },
     "%lld people joined" : {
       "localizations" : {
         "en" : {
@@ -948,6 +958,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld 个待确认"
+          }
+        }
+      }
+    },
+    "%lldh %@m" : {
+      "comment" : "A duration of an hour or more, e.g. 1h 02m",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 小时 %@ 分"
+          }
+        }
+      }
+    },
+    "%lldm %@s" : {
+      "comment" : "A duration under an hour, e.g. 3m 05s",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 分 %@ 秒"
+          }
+        }
+      }
+    },
+    "%llds" : {
+      "comment" : "A duration under a minute, e.g. 42s",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 秒"
           }
         }
       }
@@ -11269,6 +11312,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未登录"
+          }
+        }
+      }
+    },
+    "Not started" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未开始"
           }
         }
       }
@@ -22334,6 +22387,16 @@
         }
       }
     },
+    "ran %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行了 %@"
+          }
+        }
+      }
+    },
     "ran %lld commands" : {
       "localizations" : {
         "zh-Hans" : {
@@ -22370,6 +22433,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "搜索了 1 次"
+          }
+        }
+      }
+    },
+    "read %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读取了 %@"
           }
         }
       }

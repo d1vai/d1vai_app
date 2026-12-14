@@ -40,34 +40,75 @@ struct StepGroupRow: View {
 
     private func summaryButton(_ group: LocalStepGroup, running: Bool) -> some View {
         let label = running ? (group.liveLabel ?? group.summary) : group.summary
+        let duration = running ? nil : LocalDurationFormat.shown(group.duration)
         return Button {
             withAnimation(.snappy(duration: 0.15)) { expanded.toggle() }
         } label: {
             HStack(spacing: 6) {
                 if running {
-                    ProgressView().controlSize(.mini)
+                    LiveActivityIndicator()
                 }
-                Text(verbatim: label)
-                    .foregroundStyle(WorkbenchTheme.secondaryText)
+                // One quiet line, like the Claude app: "Ran 5 commands, read a.png, 1 failed · 48s ›".
+                (Text(verbatim: label).foregroundStyle(WorkbenchTheme.secondaryText)
+                 + failureText(group)
+                 + (duration.map { Text(verbatim: " · \($0)").foregroundStyle(WorkbenchTheme.tertiaryText) } ?? Text(verbatim: "")))
                     .lineLimit(1)
                     .truncationMode(.middle)
-                if let failure = group.failureSummary {
-                    Text(verbatim: "· \(failure)")
-                        .foregroundStyle(WorkbenchTheme.Status.failure)
+                    .layoutPriority(1)
+                if running, let since = group.startedAt {
+                    ElapsedLabel(since: since)
                 }
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(WorkbenchTheme.Fonts.chevron)
                     .foregroundStyle(WorkbenchTheme.tertiaryText)
                     .rotationEffect(.degrees(expanded ? 90 : 0))
             }
-            .font(.system(size: 13))
+            .font(WorkbenchTheme.Fonts.step)
             .padding(.vertical, 2)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(verbatim: running ? label : group.fullSummary))
+        .accessibilityLabel(Text(verbatim: running ? label : [group.fullSummary, duration].compactMap { $0 }.joined(separator: ", ")))
         .accessibilityValue(expanded ? Text("Expanded") : Text("Collapsed"))
         .help(Text(verbatim: group.fullSummary))
+    }
+
+    private func failureText(_ group: LocalStepGroup) -> Text {
+        guard let failure = group.failureSummary else { return Text(verbatim: "") }
+        return Text(verbatim: ", \(failure)").foregroundStyle(WorkbenchTheme.Status.failure)
+    }
+}
+
+/// A small animated mark in front of the step in progress.
+struct LiveActivityIndicator: View {
+    var body: some View {
+        ProgressView()
+            .controlSize(.mini)
+            .frame(width: 14, height: 14)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Time since `since`, ticking every second ("42s", "3m 05s"); with `until`, a fixed duration.
+/// Only this label is redrawn each second, not the rows around it.
+struct ElapsedLabel: View {
+    let since: LocalMillis
+    var until: LocalMillis?
+
+    var body: some View {
+        Group {
+            if let until {
+                Text(verbatim: LocalDurationFormat.compact(until - since))
+            } else {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text(verbatim: LocalDurationFormat.compact(LocalDurationFormat.millis(context.date) - since))
+                }
+            }
+        }
+        .monospacedDigit()
+        .foregroundStyle(WorkbenchTheme.tertiaryText)
+        .lineLimit(1)
+        .fixedSize()
     }
 }
 
@@ -102,6 +143,12 @@ private struct StepRow: View {
         return step.title(running: step.isRunning)
     }
 
+    /// How long a finished tool call took, when a second or more.
+    private var stepDuration: String? {
+        guard let finishedAt = step.call?.finishedAt else { return nil }
+        return LocalDurationFormat.shown(finishedAt - step.item.at)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
@@ -110,13 +157,18 @@ private struct StepRow: View {
                 HStack(spacing: 8) {
                     icon.frame(width: 14)
                     Text(verbatim: title)
-                        .font(.system(size: 12))
+                        .font(WorkbenchTheme.Fonts.caption)
                         .foregroundStyle(step.hasFailed ? WorkbenchTheme.Status.failure : WorkbenchTheme.text)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 4)
+                    if let duration = stepDuration {
+                        Text(verbatim: duration)
+                            .font(WorkbenchTheme.Fonts.caption.monospacedDigit())
+                            .foregroundStyle(WorkbenchTheme.tertiaryText)
+                    }
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(WorkbenchTheme.Fonts.chevron)
                         .foregroundStyle(WorkbenchTheme.tertiaryText)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
@@ -161,7 +213,7 @@ private struct StepRow: View {
                 .foregroundStyle(step.call?.result?.status == .denied ? WorkbenchTheme.Status.waiting : WorkbenchTheme.Status.failure)
         } else {
             Image(systemName: Self.symbol(step.kind))
-                .font(.system(size: 11))
+                .font(WorkbenchTheme.Fonts.rowIcon)
                 .foregroundStyle(WorkbenchTheme.tertiaryText)
         }
     }

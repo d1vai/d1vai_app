@@ -75,9 +75,9 @@ struct MarkdownStyle: Equatable {
         )
     }()
 
-    /// The local workbench transcript: `WorkbenchTheme` colours, 14 pt body.
+    /// The local workbench transcript: `WorkbenchTheme` colours and body size (15 pt).
     static let workbench = MarkdownStyle(
-        id: "workbench", bodySize: 14,
+        id: "workbench", bodySize: WorkbenchTheme.Fonts.Size.body,
         text: .dynamic(light: 0x37352F, dark: 0xD4D4D4),
         secondaryText: .dynamic(light: 0x787774, dark: 0x9B9B9B),
         tertiaryText: .dynamic(light: 0xA5A29C, dark: 0x6B6B6B),

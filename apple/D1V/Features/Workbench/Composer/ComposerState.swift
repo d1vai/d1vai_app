@@ -298,7 +298,7 @@ final class ComposerSessionState {
     /// The last file results, kept while newer ones load (filtered to the new query).
     @ObservationIgnored private var fileHits: [LocalFileHit] = []
 
-    init(sessionId: LocalSessionID, store: LocalAgentStore, center: ComposerCenter, font: NSFont = .systemFont(ofSize: 14)) {
+    init(sessionId: LocalSessionID, store: LocalAgentStore, center: ComposerCenter, font: NSFont = .systemFont(ofSize: WorkbenchTheme.Fonts.Size.body)) {
         self.sessionId = sessionId
         self.store = store
         self.center = center

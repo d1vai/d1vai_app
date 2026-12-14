@@ -85,7 +85,7 @@ struct WorkbenchSessionDetail: View {
             }
             WorkbenchInspectorTabs(isVisible: $inspectorVisible)
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, DS.Spacing.s)
     }
 }
 
@@ -168,12 +168,12 @@ private struct WorkbenchSessionHeader: View {
     }
 
     private var title: some View {
-        HStack(spacing: DS.Spacing.s) {
+        HStack(spacing: 6) {
             Button {
                 pickingEmoji = true
             } label: {
-                SessionIcon(emoji: SessionSidebarModel.emoji(session), size: 17)
-                    .frame(width: 26, height: 26)
+                SessionIcon(emoji: SessionSidebarModel.emoji(session), size: 14)
+                    .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -187,7 +187,8 @@ private struct WorkbenchSessionHeader: View {
             }
             TextField("Session Title", text: $draft)
                 .textFieldStyle(.plain)
-                .font(.system(size: 15, weight: .semibold))
+                // The size of a window title, so the pill sits in the toolbar like one.
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(WorkbenchTheme.text)
                 .lineLimit(1)
                 .focused($titleFocused)
@@ -205,11 +206,13 @@ private struct WorkbenchSessionHeader: View {
                 .help(Text("Rename"))
                 .layoutPriority(1)
         }
-        .frame(minWidth: 160, idealWidth: 300, maxWidth: 380, alignment: .leading)
+        .padding(.leading, 4)
+        .padding(.trailing, DS.Spacing.s)
+        .frame(minWidth: 140, idealWidth: 240, maxWidth: 320, alignment: .leading)
     }
 
     private var accessories: some View {
-        HStack(spacing: DS.Spacing.s) {
+        HStack(spacing: 10) {
             TagChip(verbatim: LocalAgentStyle.title(session.state), color: LocalAgentStyle.color(session.state))
             if let branch = session.branch {
                 Label {

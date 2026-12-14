@@ -133,9 +133,12 @@ private struct InspectorTabStrip: View {
                     .frame(width: 250)
             }
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 8)
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 34, maxHeight: 34)
         .clipped()
+        // Clear of the window toolbar above, like the transcript beside it.
+        .padding(.top, 6)
+        .padding(.bottom, 2)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Side Panel"))
     }

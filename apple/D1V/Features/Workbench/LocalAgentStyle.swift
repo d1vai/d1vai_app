@@ -79,6 +79,15 @@ enum LocalAgentStyle {
         return nil
     }
 
+    /// "1m 12s · 13,074 tokens": the turn's duration (a second or more) and its tokens.
+    static func turnDetail(duration: LocalMillis?, usage: LocalUsage) -> String? {
+        let parts = [
+            LocalDurationFormat.shown(duration),
+            usage.outputTokens > 0 ? String(localized: "\(Int(usage.inputTokens + usage.outputTokens)) tokens") : nil,
+        ].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     static func outcomeTitle(_ outcome: LocalTurnOutcome) -> String {
         switch outcome {
         case .completed: return String(localized: "Turn finished")

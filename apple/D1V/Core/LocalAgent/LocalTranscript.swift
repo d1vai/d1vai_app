@@ -15,6 +15,8 @@ public struct LocalToolCallEntry: Equatable, Sendable {
     public var name: String?
     public var arguments: JSONValue
     public var result: Outcome?
+    /// When the result arrived (the result event's time); nil while the call runs.
+    public var finishedAt: LocalMillis?
 
     /// True until the result arrives.
     public var isRunning: Bool { result == nil }
@@ -115,6 +117,9 @@ public struct LocalTranscriptItem: Identifiable, Equatable, Sendable {
         case approval(LocalApprovalEntry)
         /// End of a turn, with the recap box when the agent wrote one.
         case turnFinished(turnId: LocalTurnID, outcome: LocalTurnOutcome, wrapUp: LocalWrapUp?, usage: LocalUsage)
+        /// The step list of one turn, placed where the turn first wrote it and updated in place
+        /// by the turn's later step-list events.
+        case plan(LocalTodoList)
         /// History up to `throughSeq` is summarized for the model.
         case compacted(throughSeq: UInt64, summary: String)
         case taskNote(taskId: LocalTaskID, text: String)
@@ -129,6 +134,14 @@ public struct LocalTranscriptItem: Identifiable, Equatable, Sendable {
     public var kind: Kind
     /// Attachments and mentions of a message row; nil for every other row and for plain messages.
     public var extras: LocalMessageExtras?
+    /// When the turn started, for a `turnFinished` row; nil for every other row and when unknown.
+    public var turnStartedAt: LocalMillis?
+
+    /// How long the turn of a `turnFinished` row took, nil when its start is unknown.
+    public var turnDuration: LocalMillis? {
+        guard case .turnFinished = kind, let turnStartedAt, at >= turnStartedAt else { return nil }
+        return at - turnStartedAt
+    }
 
     /// True when a subagent, not the session's main agent, produced the row.
     public var isFromSubagent: Bool { agentPath.count > 1 }
@@ -276,13 +289,120 @@ struct LiveMarkdownSplitter: Equatable, Sendable {
     }
 }
 
-/// The pinned step list of a turn.
+/// When one step of a step list started and finished, from the times of the step-list events.
+public struct LocalTodoStepTiming: Equatable, Sendable {
+    /// When the step was first seen in progress; for a step that went straight to completed,
+    /// the previous step's completion or the list's first event.
+    public var startedAt: LocalMillis?
+    /// When the step was first seen completed.
+    public var finishedAt: LocalMillis?
+
+    public init(startedAt: LocalMillis? = nil, finishedAt: LocalMillis? = nil) {
+        self.startedAt = startedAt
+        self.finishedAt = finishedAt
+    }
+}
+
+/// The step list of a turn, with how long each step took.
 public struct LocalTodoList: Equatable, Sendable {
     public var turnId: LocalTurnID
     public var agentPath: [String]
     public var items: [LocalTodoItem]
+    /// One per item.
+    public var timings: [LocalTodoStepTiming]
+    /// Time of the turn's first step-list event.
+    public var firstAt: LocalMillis
+    /// When the turn ended; a step still in progress stops counting here.
+    public var endedAt: LocalMillis?
+
+    public init(turnId: LocalTurnID, agentPath: [String], items: [LocalTodoItem], timings: [LocalTodoStepTiming]? = nil,
+                firstAt: LocalMillis = 0, endedAt: LocalMillis? = nil) {
+        self.turnId = turnId
+        self.agentPath = agentPath
+        self.items = items
+        self.timings = timings ?? Array(repeating: LocalTodoStepTiming(), count: items.count)
+        self.firstAt = firstAt
+        self.endedAt = endedAt
+    }
 
     public var completedCount: Int { items.filter { $0.status == .completed }.count }
+
+    /// How long step `index` took: start to completion for a finished step, start to `now` (or
+    /// to the turn's end) for the step in progress, nil for a pending step or an unknown start.
+    public func duration(of index: Int, now: LocalMillis) -> LocalMillis? {
+        guard items.indices.contains(index), timings.indices.contains(index),
+              let start = timings[index].startedAt else { return nil }
+        switch items[index].status {
+        case .completed:
+            guard let end = timings[index].finishedAt else { return nil }
+            return max(0, end - start)
+        case .inProgress:
+            return max(0, (endedAt ?? now) - start)
+        case .pending, .unknown:
+            return nil
+        }
+    }
+
+    /// True while a step is in progress and the turn has not ended: its time is still counting.
+    public var isTicking: Bool {
+        endedAt == nil && items.contains { $0.status == .inProgress }
+    }
+
+    /// The list after a step-list event at `at`. Only the previous list and the event are read,
+    /// so replaying the same events always gives the same times.
+    ///
+    /// Steps are matched to the previous list by their text. A step keeps the time it was first
+    /// seen in progress (within one turn) and the time it was first seen completed. A step that
+    /// is completed without having been seen in progress is timed from the completion of the
+    /// steps before it, or from the turn's first step-list event.
+    public static func next(after previous: LocalTodoList?, turnId: LocalTurnID, agentPath: [String],
+                            items: [LocalTodoItem], at: LocalMillis) -> LocalTodoList {
+        let sameTurn = previous.map { $0.turnId == turnId && $0.agentPath == agentPath } ?? false
+        let firstAt = sameTurn ? (previous?.firstAt ?? at) : at
+        // Indexes of the previous list's steps by text, first match first.
+        var earlier: [String: [Int]] = [:]
+        if let previous {
+            for (index, item) in previous.items.enumerated() { earlier[item.content, default: []].append(index) }
+        }
+        var timings: [LocalTodoStepTiming] = []
+        timings.reserveCapacity(items.count)
+        // Latest completion among the steps before the current one.
+        var lastFinish: LocalMillis?
+        for item in items {
+            var before: (status: LocalTodoStatus, timing: LocalTodoStepTiming)?
+            if let previous, var indexes = earlier[item.content], !indexes.isEmpty {
+                let index = indexes.removeFirst()
+                earlier[item.content] = indexes
+                before = (previous.items[index].status, previous.timings.indices.contains(index) ? previous.timings[index] : LocalTodoStepTiming())
+            }
+            var timing = LocalTodoStepTiming()
+            switch item.status {
+            case .inProgress:
+                if sameTurn, let before, before.status == .inProgress, let start = before.timing.startedAt {
+                    timing.startedAt = start
+                } else {
+                    timing.startedAt = at
+                }
+            case .completed:
+                if let before, before.status == .completed, before.timing.finishedAt != nil {
+                    timing = before.timing
+                } else {
+                    timing.finishedAt = at
+                    if sameTurn, let before, before.status == .inProgress, let start = before.timing.startedAt {
+                        timing.startedAt = start
+                    } else {
+                        timing.startedAt = min(at, max(lastFinish ?? firstAt, firstAt))
+                    }
+                }
+            case .pending, .unknown:
+                break
+            }
+            if let finish = timing.finishedAt { lastFinish = max(lastFinish ?? finish, finish) }
+            timings.append(timing)
+        }
+        let endedAt = sameTurn ? previous?.endedAt : nil
+        return LocalTodoList(turnId: turnId, agentPath: agentPath, items: items, timings: timings, firstAt: firstAt, endedAt: endedAt)
+    }
 }
 
 /// A file change taken from a tool result's diff, for the Changes pane.
@@ -322,10 +442,12 @@ public struct LocalTranscript: Equatable, Sendable {
     /// `items` as shown: single rows, and runs of quiet steps (thinking, reads, searches,
     /// commands) collapsed into groups. Kept up to date as rows are appended.
     public private(set) var segments: [LocalTranscriptSegment] = []
-    /// The latest pinned step list.
+    /// The latest step list, of any turn.
     public private(set) var todo: LocalTodoList?
     /// The main agent's turn in progress.
     public private(set) var runningTurnId: LocalTurnID?
+    /// When the running turn started, nil when unknown (a turn first seen through a delta).
+    public private(set) var runningTurnStartedAt: LocalMillis?
     /// Text still streaming, in the order the streams started.
     public private(set) var live: [LocalLiveStream] = []
     /// Events of types this client does not know.
@@ -338,6 +460,10 @@ public struct LocalTranscript: Equatable, Sendable {
     private var pendingApprovalRows: Set<Int> = []
     /// Rows of tool calls whose result carries a diff, for `changes`.
     private var diffRows: Set<Int> = []
+    /// The step-list row of each turn, by `planKey`.
+    private var planRows: [String: Int] = [:]
+    /// When each turn started: its `turn_started`, else the first event of the turn.
+    private var turnStarts: [LocalTurnID: LocalMillis] = [:]
 
     /// Largest number of out-of-order events kept while waiting for a gap to fill.
     public static let maxBuffered = 2_000
@@ -437,14 +563,34 @@ public struct LocalTranscript: Equatable, Sendable {
         }
     }
 
+    private static func planKey(_ turnId: LocalTurnID, _ agentPath: [String]) -> String {
+        turnId + "\u{1F}" + agentPath.joined(separator: "/")
+    }
+
+    /// Notes the first time a turn is seen.
+    private mutating func noteTurn(_ turnId: LocalTurnID, at: LocalMillis) {
+        if turnStarts[turnId] == nil { turnStarts[turnId] = at }
+    }
+
     private mutating func reduce(_ event: LocalEvent) {
         let isMain = !event.isFromSubagent
+        switch event.body {
+        case let .turnStarted(turnId), let .assistantText(turnId, _), let .reasoning(turnId, _),
+             let .toolCall(turnId, _, _, _), let .toolResult(turnId, _, _, _, _), let .approvalRequested(turnId, _),
+             let .todo(turnId, _):
+            noteTurn(turnId, at: event.at)
+        default:
+            break
+        }
         switch event.body {
         case let .message(source, text, extras):
             append(event, .message(source: source, text: text))
             if !extras.isEmpty { items[items.count - 1].extras = extras }
         case let .turnStarted(turnId):
-            if isMain { runningTurnId = turnId }
+            if isMain {
+                runningTurnId = turnId
+                runningTurnStartedAt = turnStarts[turnId] ?? event.at
+            }
         case let .assistantText(turnId, text):
             endLive(turnId: turnId, agentPath: event.agentPath, channel: .text)
             append(event, .assistant(turnId: turnId, text: text))
@@ -471,11 +617,13 @@ public struct LocalTranscript: Equatable, Sendable {
                 row = existing
                 var call = old
                 call.result = outcome
+                call.finishedAt = event.at
                 replaceCall(at: row, old: old, with: call)
             } else {
                 row = items.count
                 toolRows[callId] = row
-                append(event, .tool(LocalToolCallEntry(callId: callId, turnId: turnId, name: nil, arguments: .null, result: outcome)))
+                append(event, .tool(LocalToolCallEntry(callId: callId, turnId: turnId, name: nil, arguments: .null, result: outcome,
+                                                       finishedAt: event.at)))
             }
             if let diff = detail?["diff"]?.stringValue, !diff.isEmpty { diffRows.insert(row) } else { diffRows.remove(row) }
         case let .approvalRequested(turnId, approval):
@@ -495,7 +643,16 @@ public struct LocalTranscript: Equatable, Sendable {
                 pendingApprovalRows.remove(row)
             }
         case let .todo(turnId, todoItems):
-            todo = LocalTodoList(turnId: turnId, agentPath: event.agentPath, items: todoItems)
+            let list = LocalTodoList.next(after: todo, turnId: turnId, agentPath: event.agentPath, items: todoItems, at: event.at)
+            todo = list
+            // One card per turn: the first list adds it, later ones update it in place.
+            let key = Self.planKey(turnId, event.agentPath)
+            if let row = planRows[key], case .plan = items[row].kind {
+                items[row].kind = .plan(list)
+            } else {
+                planRows[key] = items.count
+                append(event, .plan(list))
+            }
         case let .compacted(throughSeq, summary):
             append(event, .compacted(throughSeq: throughSeq, summary: summary))
         case let .taskNote(taskId, text):
@@ -505,8 +662,18 @@ public struct LocalTranscript: Equatable, Sendable {
             append(event, .taskNote(taskId: taskId, text: text))
         case let .turnFinished(turnId, outcome, wrapUp, usage):
             live.removeAll { $0.key.turnId == turnId && $0.key.agentPath == event.agentPath }
-            if isMain, runningTurnId == turnId || runningTurnId == nil { runningTurnId = nil }
+            if isMain, runningTurnId == turnId || runningTurnId == nil {
+                runningTurnId = nil
+                runningTurnStartedAt = nil
+            }
+            // The turn's step list stops counting.
+            if let row = planRows[Self.planKey(turnId, event.agentPath)], case .plan(var list) = items[row].kind, list.endedAt == nil {
+                list.endedAt = event.at
+                items[row].kind = .plan(list)
+                if todo?.turnId == turnId, todo?.agentPath == event.agentPath { todo = list }
+            }
             append(event, .turnFinished(turnId: turnId, outcome: outcome, wrapUp: wrapUp, usage: usage))
+            items[items.count - 1].turnStartedAt = turnStarts[turnId]
         case let .error(message):
             append(event, .error(message: message))
         case .unknown:
@@ -538,7 +705,10 @@ public struct LocalTranscript: Equatable, Sendable {
         } else {
             live.append(LocalLiveStream(key: key, text: delta.text))
         }
-        if delta.agentPath.count <= 1, runningTurnId == nil { runningTurnId = delta.turnId }
+        if delta.agentPath.count <= 1, runningTurnId == nil {
+            runningTurnId = delta.turnId
+            runningTurnStartedAt = turnStarts[delta.turnId]
+        }
     }
 
     /// Replaces the main agent's live text with `sessions.get`'s `live_text` (after a reconnect,

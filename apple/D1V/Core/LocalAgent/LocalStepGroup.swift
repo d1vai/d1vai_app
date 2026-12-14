@@ -138,6 +138,11 @@ public struct LocalStepGroup: Equatable, Sendable {
     }
 
     public var steps: [Step]
+    /// When the group's first step began: the row before a leading thought (a thought arrives
+    /// when it ends), else the first step's call. Nil for an empty group.
+    public var startedAt: LocalMillis?
+    /// When the group's last step ended: the latest result, or the latest row when none is newer.
+    public var endedAt: LocalMillis?
 
     /// `previousAt` is the time of the row before the group, for how long a leading thought took.
     public init(items: some Collection<LocalTranscriptItem>, previousAt: LocalMillis?) {
@@ -153,8 +158,19 @@ public struct LocalStepGroup: Equatable, Sendable {
             }
             steps.append(Step(item: item, kind: kind, thoughtSeconds: seconds))
             before = item.at
+            if startedAt == nil {
+                startedAt = kind == .thought ? min(previousAt ?? item.at, item.at) : item.at
+            }
+            let end = steps[steps.count - 1].call?.finishedAt ?? item.at
+            endedAt = max(endedAt ?? end, end)
         }
         self.steps = steps
+    }
+
+    /// How long the group took, start of its first step to end of its last; nil when unknown.
+    public var duration: LocalMillis? {
+        guard let startedAt, let endedAt, endedAt >= startedAt else { return nil }
+        return endedAt - startedAt
     }
 
     public var counts: [LocalStepKind: Int] {
@@ -170,7 +186,9 @@ public struct LocalStepGroup: Equatable, Sendable {
     /// Past-tense summary from the counts per kind: "Read 3 files, ran 2 searches, and thought".
     public var summary: String {
         let counts = counts
-        let parts = counts.keys.sorted().map { Self.part($0, count: counts[$0] ?? 0) }
+        let parts = counts.keys.sorted().map { kind in
+            Self.part(kind, count: counts[kind] ?? 0, single: steps.first { $0.kind == kind })
+        }
         let joined = ListFormatter.localizedString(byJoining: parts)
         return joined.prefix(1).localizedUppercase + joined.dropFirst()
     }
@@ -192,11 +210,20 @@ public struct LocalStepGroup: Equatable, Sendable {
         steps.last(where: \.isRunning).map { $0.title(running: true) }
     }
 
-    private static func part(_ kind: LocalStepKind, count: Int) -> String {
+    /// Longest command named in a summary; a longer one reads "ran a command".
+    static let namedCommandLength = 40
+
+    /// `single` is the step of that kind, used when there is exactly one: a lone read names its
+    /// file ("read README.md") and a lone short command names itself ("ran npm test").
+    private static func part(_ kind: LocalStepKind, count: Int, single: Step?) -> String {
         switch kind {
-        case .read: return count == 1 ? String(localized: "read a file") : String(localized: "read \(count) files")
+        case .read:
+            if count == 1, let name = single?.readTarget { return String(localized: "read \(name)") }
+            return count == 1 ? String(localized: "read a file") : String(localized: "read \(count) files")
         case .search: return count == 1 ? String(localized: "ran a search") : String(localized: "ran \(count) searches")
-        case .command: return count == 1 ? String(localized: "ran a command") : String(localized: "ran \(count) commands")
+        case .command:
+            if count == 1, let command = single?.shortCommand { return String(localized: "ran \(command)") }
+            return count == 1 ? String(localized: "ran a command") : String(localized: "ran \(count) commands")
         case .browse: return count == 1 ? String(localized: "used the browser") : String(localized: "used the browser \(count) times")
         case .computer: return count == 1 ? String(localized: "used an app") : String(localized: "took \(count) steps in apps")
         case .todo: return String(localized: "updated the steps")
@@ -207,6 +234,22 @@ public struct LocalStepGroup: Equatable, Sendable {
 }
 
 extension LocalStepGroup.Step {
+    /// The file a read step names, nil when it reads a folder like "." or names nothing.
+    var readTarget: String? {
+        guard kind == .read, let call else { return nil }
+        let name = Self.fileName(call.path ?? call.subject ?? "")
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty || trimmed == "." || trimmed == "/" || trimmed == ".." ? nil : trimmed
+    }
+
+    /// A one-line command short enough to name in a summary.
+    var shortCommand: String? {
+        guard kind == .command, let command = call?.arguments["command"]?.stringValue else { return nil }
+        let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains("\n"), trimmed.count <= LocalStepGroup.namedCommandLength else { return nil }
+        return trimmed
+    }
+
     /// The step's row title: "Read README.md", or while it runs "Reading README.md…".
     public func title(running: Bool = false) -> String {
         guard let call else {
@@ -269,6 +312,34 @@ extension LocalStepGroup.Step {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let newline = trimmed.firstIndex(of: "\n") else { return trimmed }
         return String(trimmed[..<newline]) + more
+    }
+}
+
+/// Compact elapsed times: "42s", "3m 05s", "1h 02m".
+public enum LocalDurationFormat {
+    /// `milliseconds` as a compact duration, rounded down to the second (or minute past an hour).
+    public static func compact(_ milliseconds: LocalMillis) -> String {
+        let seconds = max(0, milliseconds / 1000)
+        if seconds < 60 {
+            return String(localized: "\(seconds)s", comment: "A duration under a minute, e.g. 42s")
+        }
+        if seconds < 3600 {
+            let padded = String(format: "%02lld", seconds % 60)
+            return String(localized: "\(seconds / 60)m \(padded)s", comment: "A duration under an hour, e.g. 3m 05s")
+        }
+        let padded = String(format: "%02lld", (seconds % 3600) / 60)
+        return String(localized: "\(seconds / 3600)h \(padded)m", comment: "A duration of an hour or more, e.g. 1h 02m")
+    }
+
+    /// The compact duration when it is a second or more, else nil (not worth showing).
+    public static func shown(_ milliseconds: LocalMillis?) -> String? {
+        guard let milliseconds, milliseconds >= 1000 else { return nil }
+        return compact(milliseconds)
+    }
+
+    /// Milliseconds since 1970 of `date`, the clock events use.
+    public static func millis(_ date: Date) -> LocalMillis {
+        LocalMillis((date.timeIntervalSince1970 * 1000).rounded(.down))
     }
 }
 #endif
