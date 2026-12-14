@@ -31,9 +31,17 @@ struct WorkbenchComposer: View {
                     state.requestFocus()
                 })
             }
-            ComposerTextView(state: state, placeholder: placeholder, font: state.font, focusRequest: state.focusRequest)
-                .frame(height: min(max(state.textHeight, 17), Self.maxTextHeight))
-                .id(session.id)
+            // One row while the draft is one line: attach, the field, stop or send. A longer
+            // draft grows upwards and the buttons stay on its last line.
+            HStack(alignment: .bottom, spacing: 10) {
+                ComposerAttachMenu(state: state)
+                    .frame(height: 24)
+                ComposerTextView(state: state, placeholder: placeholder, font: state.font, focusRequest: state.focusRequest)
+                    .frame(height: min(max(state.textHeight, 17), Self.maxTextHeight))
+                    .padding(.vertical, 3)
+                    .id(session.id)
+                sendControls(state)
+            }
             if let error = state.error {
                 Label {
                     Text(verbatim: error)
@@ -44,16 +52,23 @@ struct WorkbenchComposer: View {
                 .foregroundStyle(WorkbenchTheme.Status.failure)
                 .onTapGesture { state.error = nil }
             }
-            controls(state)
         }
-        .padding(12)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(WorkbenchTheme.surface))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .strokeBorder(state.dropTargeted ? WorkbenchTheme.accent : WorkbenchTheme.divider, lineWidth: state.dropTargeted ? 2 : 1))
         .composerMenu(state, edge: .top)
+        .padding(.bottom, 30)
+        // Model, effort and permission mode sit under the field, not in it.
+        .overlay(alignment: .bottomTrailing) {
+            SessionOptionControls(store: store, session: session)
+                .padding(.trailing, 6)
+                .frame(height: 24)
+        }
         .frame(maxWidth: WorkbenchTheme.Metrics.contentWidth)
         .padding(.horizontal, DS.Spacing.xl)
-        .padding(.bottom, DS.Spacing.l)
+        .padding(.bottom, DS.Spacing.s)
         .padding(.top, DS.Spacing.s)
         .frame(maxWidth: .infinity)
         .bypassPermissionsConfirmation(isPresented: Binding(get: { state.confirmingBypass }, set: { state.confirmingBypass = $0 })) {
@@ -79,11 +94,8 @@ struct WorkbenchComposer: View {
         isRunning ? String(localized: "Steer the agent, ⌘↩ to queue") : String(localized: "Message the agent, / for commands, @ for files…")
     }
 
-    private func controls(_ state: ComposerSessionState) -> some View {
+    private func sendControls(_ state: ComposerSessionState) -> some View {
         HStack(spacing: 8) {
-            ComposerAttachMenu(state: state)
-            Spacer()
-            SessionOptionControls(store: store, session: session)
             if isRunning {
                 // Like Claude: while the agent works, the trailing button stops it.
                 Button {
