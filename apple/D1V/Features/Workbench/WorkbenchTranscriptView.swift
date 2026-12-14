@@ -64,6 +64,8 @@ private struct TranscriptItemRows: View {
     let store: LocalAgentStore
     let sessionId: LocalSessionID
 
+    @State private var hover = TurnHoverState()
+
     var body: some View {
         let items = store.transcriptItems(for: sessionId)
         let segments = store.transcriptSegments(for: sessionId)
@@ -73,8 +75,11 @@ private struct TranscriptItemRows: View {
             if case .turnFinished = item.kind { return true }
             return false
         }?.seq
+        // Which finished answer each row belongs to: pointing at any of them shows its actions.
+        let endSeqs = LocalTurnAnswer.endSeqs(for: items)
         ForEach(segments) { segment in
             let first = items[segment.range.lowerBound]
+            let endSeq = endSeqs[segment.range.lowerBound]
             Group {
                 if segment.isStepGroup {
                     // The trailing group of the running turn is still growing.
@@ -85,10 +90,13 @@ private struct TranscriptItemRows: View {
                                  isLive: isLive, sessionId: sessionId) { store.session($0)?.title }
                 } else {
                     TranscriptRow(store: store, sessionId: sessionId, item: first, isLatestTurnEnd: first.seq == latestTurnEndSeq,
-                                  runningTurnId: runningTurnId)
+                                  runningTurnId: runningTurnId, hover: hover)
                 }
             }
             .padding(.leading, first.isFromSubagent ? 22 : 0)
+            .onHover { inside in
+                if let endSeq { hover.set(endSeq, inside: inside) }
+            }
         }
     }
 }
@@ -101,6 +109,7 @@ private struct TranscriptRow: View {
     let isLatestTurnEnd: Bool
     /// The session's running turn, for the step list that is still counting.
     var runningTurnId: LocalTurnID?
+    let hover: TurnHoverState
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -139,8 +148,13 @@ private struct TranscriptRow: View {
                     store.selectedSessionId = notice.sessionId
                 }
             } else {
-                MessageBubble(source: source, text: text, sessions: store, extras: item.extras,
-                              typedCommand: ComposerCenter.shared.typedCommand(for: text, in: sessionId))
+                let bubble = MessageBubble(source: source, text: text, sessions: store, extras: item.extras,
+                                           typedCommand: ComposerCenter.shared.typedCommand(for: text, in: sessionId))
+                if source == .user || source == .remoteUser {
+                    UserMessageRow(store: store, sessionId: sessionId, item: item, text: text) { bubble }
+                } else {
+                    bubble
+                }
             }
         case let .assistant(_, text):
             MarkdownView(text: text)
@@ -154,14 +168,21 @@ private struct TranscriptRow: View {
                 Task { _ = await store.respondAuthenticated(to: entry.approval, in: sessionId, with: decision, feedback: feedback) }
             }
         case let .turnFinished(_, outcome, wrapUp, usage):
-            if let wrapUp {
-                WrapUpBox(wrapUp: wrapUp, showsActions: isLatestTurnEnd) { label in
-                    store.send(label, to: sessionId)
+            let detail = LocalAgentStyle.turnDetail(duration: item.turnDuration, usage: usage)
+            VStack(alignment: .leading, spacing: 6) {
+                if let wrapUp {
+                    WrapUpBox(wrapUp: wrapUp, showsActions: isLatestTurnEnd) { label in
+                        store.send(label, to: sessionId)
+                    }
+                } else if outcome != .completed {
+                    // A turn that did not finish says so all the time, not only under the pointer.
+                    MarkerRow(systemImage: "exclamationmark.circle", text: LocalAgentStyle.outcomeTitle(outcome), detail: nil)
                 }
-            } else {
-                MarkerRow(systemImage: outcome == .completed ? "checkmark.circle" : "exclamationmark.circle",
-                          text: LocalAgentStyle.outcomeTitle(outcome),
-                          detail: LocalAgentStyle.turnDetail(duration: item.turnDuration, usage: usage))
+                if !item.isFromSubagent {
+                    TurnActionBar(store: store, sessionId: sessionId, endSeq: item.seq, detail: detail, hover: hover)
+                } else if wrapUp == nil, outcome == .completed {
+                    MarkerRow(systemImage: "checkmark.circle", text: LocalAgentStyle.outcomeTitle(outcome), detail: detail)
+                }
             }
         case .plan(let list):
             StepListCard(list: list, isLive: list.endedAt == nil && list.turnId == runningTurnId)
