@@ -83,13 +83,18 @@ struct ModelEffortMenu: View {
 
     private let memory = ModelChoiceMemory()
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.isOnline) private var isOnline
 
     var body: some View {
         if let catalog, !catalog.providers.isEmpty {
             Menu {
                 ForEach(Array(catalog.providers.enumerated()), id: \.offset) { _, provider in
+                    let offline = ModelEffortMenu.isUnreachable(provider, isOnline: isOnline)
                     Section {
-                        if !provider.available {
+                        if offline {
+                            Label("Needs an internet connection", systemImage: "wifi.slash")
+                            Text("Add a local or LAN model to keep working offline.")
+                        } else if !provider.available {
                             Text(verbatim: provider.reason?.isEmpty == false ? provider.reason! : String(localized: "Unavailable"))
                         } else if provider.usesAccountDefault {
                             Text("Using your default D1V project")
@@ -104,7 +109,7 @@ struct ModelEffortMenu: View {
                                     Text(verbatim: model.displayName)
                                 }
                             }
-                            .disabled(!provider.available)
+                            .disabled(!provider.available || offline)
                             .accessibilityAddTraits(isChosen(model, of: provider) ? .isSelected : [])
                         }
                     } header: {
@@ -151,6 +156,12 @@ struct ModelEffortMenu: View {
             .accessibilityLabel(Text("Model"))
             .accessibilityValue(Text(verbatim: fallbackModel))
         }
+    }
+
+    /// D1V's own models (PAI) are in the cloud: they cannot answer while offline. Provider
+    /// profiles stay enabled, since they may be on this Mac or the local network.
+    static func isUnreachable(_ provider: LocalModelProvider, isOnline: Bool) -> Bool {
+        !isOnline && provider.kind == .pai
     }
 
     private func isChosen(_ model: LocalModelInfo, of provider: LocalModelProvider) -> Bool {

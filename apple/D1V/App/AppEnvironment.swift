@@ -18,6 +18,14 @@ public final class AppEnvironment {
     public let router: AppRouter
     /// Plans on sale, purchases and restore (StoreKit, or web checkout in the direct Mac build).
     public let purchases: PurchaseStore
+    /// Whether the D1V server can be reached; views read `@Environment(\.isOnline)`.
+    public let connectivity: ConnectivityMonitor
+    /// The local workbench used without an account (chosen on the sign-in screen while
+    /// offline): sessions run on local or LAN models only. Not remembered across launches.
+    public var isLocalOnly = false
+
+    /// True when the local workbench may be used: signed in, or local-only without an account.
+    public var canUseLocalWorkbench: Bool { auth.isSignedIn || isLocalOnly }
 
     public var users: UserService { UserService(api: api) }
     public var projects: ProjectService { ProjectService(api: api) }
@@ -78,13 +86,16 @@ public final class AppEnvironment {
     /// `DefaultEnvironmentBootstrap`). Called on sign-in, at launch when already signed in, and
     /// whenever the daemon (re)connects; does nothing until all of them hold.
     public func ensureDefaultEnvironment() {
-        guard defaultEnvironmentContext() != nil else { return }
+        // Offline: keep whatever the daemon has; this runs again when the server is back.
+        guard connectivity.isOnline, defaultEnvironmentContext() != nil else { return }
         defaultEnvironment.trigger()
     }
 
     var defaultEnvironment: DefaultEnvironmentBootstrap {
         if let defaultEnvironmentBootstrap { return defaultEnvironmentBootstrap }
-        let bootstrap = DefaultEnvironmentBootstrap(api: api) { [weak self] in self?.defaultEnvironmentContext() }
+        let bootstrap = DefaultEnvironmentBootstrap(api: api, isOnline: { [weak self] in self?.connectivity.isOnline ?? true }) { [weak self] in
+            self?.defaultEnvironmentContext()
+        }
         bootstrap.onChange = { [weak self] in self?.defaultEnvironmentChanged() }
         defaultEnvironmentBootstrap = bootstrap
         return bootstrap
@@ -108,12 +119,23 @@ public final class AppEnvironment {
     public var commerce: CommerceService { CommerceService(api: api) }
     public var account: AccountService { AccountService(api: api) }
 
-    public init(api: APIClient, auth: AuthStore, isDemo: Bool = false) {
+    /// - Parameters:
+    ///   - networkPath: the device's network path; the system's when nil.
+    ///   - cache: where the plan and project list are kept for offline launches; nil keeps
+    ///     them in memory only (demo mode, previews, tests).
+    public init(api: APIClient, auth: AuthStore, isDemo: Bool = false, networkPath: NetworkPathSource? = nil,
+                cache: OfflineCache? = nil) {
         self.api = api
         self.auth = auth
         self.isDemo = isDemo
-        self.membership = MembershipStore(api: api)
-        self.projectList = ProjectListStore(api: api)
+        self.membership = MembershipStore(api: api, cache: cache)
+        self.projectList = ProjectListStore(api: api, cache: cache)
+        let connectivity = ConnectivityMonitor(source: networkPath ?? SystemNetworkPath())
+        self.connectivity = connectivity
+        api.setReachabilityObserver { outcome in
+            Task { @MainActor in connectivity.record(outcome) }
+        }
+        connectivity.probe = { [weak api] in await api?.probe() ?? false }
         self.router = AppRouter()
         self.terminal = TerminalStore(api: api, isDemo: isDemo)
         self.communityStore = CommunityStore(api: api)
@@ -123,6 +145,18 @@ public final class AppEnvironment {
         #if DEBUG
         if isDemo { DemoCommerce.install() }
         #endif
+        connectivity.onChange = { [weak self] online in self?.connectivityChanged(online) }
+        connectivity.start()
+    }
+
+    /// Back online: catch up on what was skipped (plan, the default environment). Offline needs
+    /// nothing: cached data stays on screen and cloud controls disable themselves.
+    private func connectivityChanged(_ online: Bool) {
+        guard online, auth.isSignedIn else { return }
+        #if os(macOS)
+        ensureDefaultEnvironment()
+        #endif
+        Task { await membership.refresh() }
     }
 
     /// The environment for this launch.
@@ -131,7 +165,7 @@ public final class AppEnvironment {
         if DemoMode.isEnabled { return demo() }
         #endif
         let api = APIClient()
-        return AppEnvironment(api: api, auth: AuthStore(api: api))
+        return AppEnvironment(api: api, auth: AuthStore(api: api), cache: .standard)
     }
 
     #if DEBUG
@@ -142,7 +176,9 @@ public final class AppEnvironment {
         DemoCommunityFixtures.install()
         let api = APIClient(baseURL: APIClient.defaultBaseURL, transport: DemoServer.shared)
         let auth = AuthStore(api: api, signedInAs: DemoData.user, token: DemoData.token)
-        let environment = AppEnvironment(api: api, auth: auth, isDemo: true)
+        // Demo screenshots are always online, unless `-demoOffline 1` asks for the offline look.
+        let offline = UserDefaults.standard.bool(forKey: "demoOffline")
+        let environment = AppEnvironment(api: api, auth: auth, isDemo: true, networkPath: FixedNetworkPath(available: !offline))
         ProjectDetailDemo.install(router: environment.router)
         return environment
     }
@@ -221,6 +257,7 @@ extension View {
     /// Injects the environment and each of its stores.
     public func appEnvironment(_ environment: AppEnvironment) -> some View {
         self.environment(environment)
+            .modifier(ConnectivityEnvironment(connectivity: environment.connectivity, auth: environment.auth))
             .environment(environment.auth)
             .environment(environment.membership)
             .environment(environment.projectList)

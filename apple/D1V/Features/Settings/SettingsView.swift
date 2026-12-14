@@ -38,6 +38,15 @@ private struct MacSettingsTabs: View {
             }
         }
 
+        /// Pages that need the D1V server and an account. Offline they are dimmed and cannot be
+        /// picked; General (language, appearance), the local pages and About always work.
+        var requiresCloud: Bool {
+            switch self {
+            case .profile, .apiKeys, .gitHub, .invites: true
+            case .general, .localWorkbench, .providers, .about: false
+            }
+        }
+
         /// Outline symbols, drawn by the sidebar in the accent color like Finder's.
         var symbol: String {
             switch self {
@@ -55,16 +64,23 @@ private struct MacSettingsTabs: View {
 
     /// Remembered, and set by "Add Model Provider…" in the model menu before it opens Settings.
     @AppStorage(SettingsTabRequest.key) private var tab: Tab = .general
+    @Environment(\.cloudAvailability) private var cloudAvailability
 
-    /// The stored tab, or General when it is not offered in this build.
+    /// The stored tab, or General when it is not offered in this build or needs the
+    /// connection that is not there.
     private var shown: Tab {
         if !LocalWorkbench.isAvailable, tab == .localWorkbench || tab == .providers { return .general }
+        if gate(tab).isBlocked { return .general }
         return tab
+    }
+
+    private func gate(_ tab: Tab) -> OnlineGate {
+        OnlineGate.make(requiresCloud: tab.requiresCloud, availability: cloudAvailability)
     }
 
     var body: some View {
         HStack(spacing: 0) {
-            List(selection: Binding<Tab?>(get: { shown }, set: { if let new = $0 { tab = new } })) {
+            List(selection: Binding<Tab?>(get: { shown }, set: { if let new = $0, !gate(new).isBlocked { tab = new } })) {
                 Section {
                     row(.general)
                     row(.profile)
@@ -107,6 +123,9 @@ private struct MacSettingsTabs: View {
 
     private func row(_ tab: Tab) -> some View {
         Label(tab.title, systemImage: tab.symbol)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .requiresOnline(tab.requiresCloud)
+            .selectionDisabled(gate(tab).isBlocked)
             .tag(tab)
     }
 
@@ -140,27 +159,19 @@ private struct GeneralSettingsView: View {
     @Environment(AuthStore.self) private var auth
     @Environment(AppRouter.self) private var router
     @Environment(MembershipStore.self) private var membership
+    @Environment(AppEnvironment.self) private var environment
 
     @State private var confirmSignOut = false
 
     var body: some View {
         Form {
-            Section {
-                AccountHeader(user: auth.user)
-                LabeledContent {
-                    HStack(spacing: DS.Spacing.s) {
-                        PlanBadge(membership.plan)
-                        Button("Plan & Usage") { router.open(.plan) }
-                    }
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Plan")
-                        if let current = membership.membership {
-                            PlanFormat.sourceLine(for: current)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+            if auth.isSignedIn {
+                accountSection
+            } else {
+                Section {
+                    LocalOnlyFooter()
+                } footer: {
+                    Text("Without an account, sessions use the local and LAN models you add under Model Providers.")
                 }
             }
             Section {
@@ -171,13 +182,39 @@ private struct GeneralSettingsView: View {
                 Link(destination: AppLinks.docs) {
                     Label("Help & Docs", systemImage: "questionmark.circle")
                 }
-                Button("Sign Out", role: .destructive) { confirmSignOut = true }
+                .requiresOnline(true)
+                .environment(\.cloudAvailability, environment.connectivity.isOnline ? .available : .offline)
+                if auth.isSignedIn {
+                    Button("Sign Out", role: .destructive) { confirmSignOut = true }
+                }
             }
         }
         .formStyle(.grouped)
         .confirmationDialog("Sign out of D1V?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign Out", role: .destructive) { auth.signOut() }
             Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var accountSection: some View {
+        Section {
+            AccountHeader(user: auth.user)
+            LabeledContent {
+                HStack(spacing: DS.Spacing.s) {
+                    PlanBadge(membership.plan)
+                    Button("Plan & Usage") { router.open(.plan) }
+                        .requiresOnline()
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Plan")
+                    if let current = membership.membership {
+                        PlanFormat.sourceLine(for: current)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
         }
     }
 }

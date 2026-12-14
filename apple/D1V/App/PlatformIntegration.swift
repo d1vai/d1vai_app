@@ -160,10 +160,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 /// Content of the Settings window (⌘,).
 struct SettingsWindowContent: View {
     @Environment(AuthStore.self) private var auth
+    @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
         Group {
-            if auth.isSignedIn {
+            if auth.isSignedIn || environment.isLocalOnly {
                 // No NavigationStack: the Mac settings never push, and a stack lets the content
                 // run up under the window's title bar.
                 SettingsView()

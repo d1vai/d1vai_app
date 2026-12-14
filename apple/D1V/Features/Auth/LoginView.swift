@@ -10,7 +10,9 @@ struct LoginView: View {
     }
 
     @Environment(AuthStore.self) private var auth
+    @Environment(AppEnvironment.self) private var environment
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isOnline) private var isOnline
 
     @State private var sheet: Sheet?
     @State private var isWorking = false
@@ -32,7 +34,20 @@ struct LoginView: View {
                 if auth.sessionExpired {
                     InlineBanner("Your session has expired. Please sign in again.", systemImage: "clock.badge.exclamationmark", tone: .warning)
                 }
+                if !isOnline {
+                    InlineBanner("You're offline. Sign-in needs an internet connection.", systemImage: "wifi.slash", tone: .warning)
+                }
                 actions
+                    .requiresOnline(true)
+                    .environment(\.cloudAvailability, isOnline ? .available : .offline)
+                #if os(macOS)
+                if !isOnline, LocalWorkbench.isAvailable {
+                    LocalOnlyOffer {
+                        environment.isLocalOnly = true
+                        environment.router.selection = .workbench
+                    }
+                }
+                #endif
                 Text("By continuing you agree to the D1V Terms of Service and Privacy Policy.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -281,5 +296,26 @@ struct LoginButtonStyle: ButtonStyle {
 #if DEBUG
 #Preview {
     LoginView().appEnvironment(.demo())
+}
+#endif
+
+#if os(macOS)
+/// Offered on the sign-in screen while offline: use the local workbench without an account.
+struct LocalOnlyOffer: View {
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: DS.Spacing.s) {
+            Button(action: action) {
+                Label("Use Local Workbench Without an Account", systemImage: "laptopcomputer")
+            }
+            .buttonStyle(LoginButtonStyle(kind: .secondary))
+            Text("Sessions run on this Mac with local or LAN models only (for example Ollama or LM Studio). Sign in when you're back online for D1V models and cloud projects.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
 }
 #endif

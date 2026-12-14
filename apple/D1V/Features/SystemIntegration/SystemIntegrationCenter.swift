@@ -83,7 +83,7 @@ final class SystemIntegrationCenter {
     }
 
     private func makeSnapshot() -> SystemSnapshot {
-        guard let environment, environment.auth.isSignedIn else { return SystemSnapshot(isConnected: false) }
+        guard let environment, environment.canUseLocalWorkbench else { return SystemSnapshot(isConnected: false) }
         let store = environment.localAgent
         // Attach to a daemon that is already running; only the workbench and New Session start one.
         store.connect(launchDaemon: false)

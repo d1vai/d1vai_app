@@ -138,6 +138,14 @@ struct ProviderEditorSheet: View {
                     Link(destination: page) { Text("Get a key") }
                 }
             }
+        } else if draft.isThirdParty, draft.isOnLocalNetwork {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Image(systemName: "network").foregroundStyle(.green)
+                    Text("On this Mac or your local network")
+                }
+                Text("Works without the internet. A key is optional: leave it empty if the server needs none. Use Test Connection to list its models.")
+            }
         } else if draft.isThirdParty {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
@@ -220,6 +228,7 @@ struct ProviderEditorSheet: View {
     private var keyPrompt: String {
         if draft.isEditing { return String(localized: "Saved; leave empty to keep it") }
         if draft.isLocal { return String(localized: "Not needed") }
+        if draft.isOnLocalNetwork { return String(localized: "Optional") }
         return String(localized: "Paste your key")
     }
 

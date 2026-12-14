@@ -13,8 +13,14 @@ public final class MembershipStore {
     @ObservationIgnored private var inFlight: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
 
-    public init(api: APIClient) {
+    @ObservationIgnored private let cache: OfflineCache?
+    static let cacheKey = "membership"
+
+    /// - Parameter cache: keeps the last plan so an offline launch still shows it.
+    public init(api: APIClient, cache: OfflineCache? = nil) {
         self.service = UserService(api: api)
+        self.cache = cache
+        self.membership = cache?.load(Membership.self, key: Self.cacheKey)
     }
 
     public var plan: Plan { membership?.plan ?? .free }
@@ -51,6 +57,7 @@ public final class MembershipStore {
                 guard generation == self.generation else { return }
                 membership = loaded
                 lastError = nil
+                cache?.save(loaded, key: Self.cacheKey)
             } catch {
                 let apiError = error.asAPIError
                 if !apiError.isCancelled { lastError = apiError }
@@ -67,5 +74,6 @@ public final class MembershipStore {
         inFlight = nil
         membership = nil
         lastError = nil
+        cache?.remove(key: Self.cacheKey)
     }
 }

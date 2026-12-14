@@ -42,6 +42,13 @@ enum NewSessionEnvironment {
         hasOwnEnvironment(env) ? .folder : .createNew
     }
 
+    /// The default when the cloud may be unavailable: offline (or without an account) a folder
+    /// without an environment starts with none, since a new one cannot be created.
+    static func defaultChoice(for env: LocalEnvStatus, cloudAvailable: Bool) -> NewSessionEnvironmentChoice {
+        let choice = defaultChoice(for: env)
+        return !cloudAvailable && choice == .createNew ? .withoutEnvironment : choice
+    }
+
     /// The projects a folder can be bound to, filtered by `query` (name or summary, every word,
     /// case and diacritics ignored). Device default projects belong to the device's local agent,
     /// not to folders, so they are left out.
@@ -105,6 +112,12 @@ final class NewSessionModel {
     private(set) var envProgress: String?
     /// Waiting for the user to pick Fill or Replace.
     var pendingMerge: PendingEnvMerge?
+    /// False while the cloud is unavailable (offline, or no account): no new or cloud
+    /// environment, no cloud place. See `setCloudAvailable(_:)`.
+    private(set) var cloudAvailable = true
+    /// The environment choice that going offline replaced, put back when the cloud returns.
+    @ObservationIgnored private(set) var choiceBeforeOffline: NewSessionEnvironmentChoice?
+
     /// The last failure, shown under the composer. Nothing is cleared when something fails.
     var error: String?
     /// The last success worth a line ("Added 12 keys to .env").
@@ -268,7 +281,31 @@ final class NewSessionModel {
         let changed = previous?.envFile != newEnv.envFile || previous?.projectId != newEnv.projectId
             || previous?.hasPaiKey != newEnv.hasPaiKey
         if environmentChoice == nil || changed {
-            environmentChoice = NewSessionEnvironment.defaultChoice(for: newEnv)
+            environmentChoice = NewSessionEnvironment.defaultChoice(for: newEnv, cloudAvailable: cloudAvailable)
+            let online = NewSessionEnvironment.defaultChoice(for: newEnv)
+            choiceBeforeOffline = online != environmentChoice ? online : nil
+        }
+    }
+
+    /// The cloud became unavailable or available again. Offline, a cloud place goes back to
+    /// This Mac and a new or existing environment that still has to be made or bound becomes
+    /// No Environment (the folder's own `.env` stays); coming back restores that choice unless
+    /// the user picked another meanwhile.
+    func setCloudAvailable(_ available: Bool) {
+        guard available != cloudAvailable else { return }
+        cloudAvailable = available
+        if !available {
+            if case .cloud = place { place = .thisMac }
+            switch environmentChoice {
+            case .createNew, .existing:
+                choiceBeforeOffline = environmentChoice
+                environmentChoice = .withoutEnvironment
+            default:
+                break
+            }
+        } else if let previous = choiceBeforeOffline {
+            choiceBeforeOffline = nil
+            if environmentChoice == .withoutEnvironment { environmentChoice = previous }
         }
     }
 
@@ -293,6 +330,7 @@ final class NewSessionModel {
 
     /// Picks the folder's own environment, a new one or none.
     func choose(_ choice: NewSessionEnvironmentChoice) {
+        choiceBeforeOffline = nil
         environmentChoice = choice
     }
 

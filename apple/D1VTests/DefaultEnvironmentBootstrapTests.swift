@@ -211,9 +211,9 @@ final class DefaultEnvironmentBootstrapTests: XCTestCase {
         XCTFail("the client did not connect")
     }
 
-    private func makeBootstrap(device: (any DeviceIdentityProviding)? = nil) -> DefaultEnvironmentBootstrap {
+    private func makeBootstrap(device: (any DeviceIdentityProviding)? = nil, isOnline: @escaping @MainActor () -> Bool = { true }) -> DefaultEnvironmentBootstrap {
         let api = APIClient(baseURL: URL(string: "https://api.example.test")!, transport: backend, tokenBox: TokenBox("test-token"))
-        return DefaultEnvironmentBootstrap(api: api, device: device ?? self.device, defaults: defaults) { [weak self] in
+        return DefaultEnvironmentBootstrap(api: api, device: device ?? self.device, defaults: defaults, isOnline: isOnline) { [weak self] in
             guard let self, let userId = self.userId, let client = self.client else { return nil }
             return DefaultEnvironmentBootstrap.Context(userId: userId, client: client, daemonVersion: "0.9.0")
         }
@@ -333,6 +333,20 @@ final class DefaultEnvironmentBootstrapTests: XCTestCase {
         XCTAssertEqual(outcome, .alreadySet(projectId: "p-1"))
         XCTAssertEqual(remembered(1), "p-1")
         XCTAssertTrue(backend.creates.isEmpty)
+    }
+
+    /// Known to be offline (connectivity monitor): not a single request, no project created, and
+    /// the daemon keeps the default key it has, even one this device does not remember.
+    func testOfflineByConnectivitySendsNothingAndKeepsTheDaemonsKey() async throws {
+        let daemon = FakeAccountDaemon(defaultEnv: LocalDefaultEnv(projectId: "p-other"))
+        try await connect(daemon)
+
+        let outcome = await makeBootstrap(isOnline: { false }).run()
+
+        XCTAssertEqual(outcome, .offline)
+        XCTAssertTrue(backend.requests.isEmpty)
+        XCTAssertEqual(daemon.defaultEnv?.projectId, "p-other")
+        XCTAssertNil(remembered(1))
     }
 
     func testSkipsSilentlyOnAnOlderDaemon() async throws {

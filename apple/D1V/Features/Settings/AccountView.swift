@@ -35,6 +35,7 @@ struct AccountSettingsList: View {
                 } label: {
                     AccountHeader(user: auth.user)
                 }
+                .requiresOnline()
             }
 
             Section {
@@ -45,6 +46,7 @@ struct AccountSettingsList: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(Text("Opens Plan & Usage"))
+                .requiresOnline()
 
                 LabeledContent {
                     switch balances {
@@ -62,8 +64,11 @@ struct AccountSettingsList: View {
 
             Section {
                 NavigationLink { APIKeysView() } label: { Label("API Keys", systemImage: "key") }
+                    .requiresOnline()
                 NavigationLink { GitHubConnectionView() } label: { Label("Connected Accounts", systemImage: "link") }
+                    .requiresOnline()
                 NavigationLink { InvitesView() } label: { Label("Invites", systemImage: "person.badge.plus") }
+                    .requiresOnline()
             }
 
             Section {
