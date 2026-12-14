@@ -40,6 +40,10 @@ struct WorkbenchTranscriptView: View {
                 .padding(.bottom, DS.Spacing.l)
                 .frame(maxWidth: .infinity)
             }
+            // Off the toolbar's edge and clipped: scrolled text never shows through under the
+            // session title and the status chips.
+            .padding(.top, 1)
+            .clipped()
             .onAppear { proxy.scrollTo(bottomID, anchor: .bottom) }
             .onChange(of: transcript.lastSeq) { _, _ in
                 withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(bottomID, anchor: .bottom) }
