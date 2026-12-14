@@ -275,7 +275,8 @@ final class ComposerSessionState {
     /// A problem to show under the field (a limit, a failed command).
     var error: String?
     var notice: ComposerNotice?
-    var delivery: LocalDelivery = .queue
+    /// How a message sent while a turn runs is delivered: Return steers, Cmd+Return queues.
+    var delivery: LocalDelivery = .steer
     private(set) var menu: ComposerMenu?
     /// Height of the text, for the field's frame.
     private(set) var textHeight: CGFloat = 17
@@ -895,6 +896,14 @@ final class ComposerSessionState {
 
     // MARK: Sending
 
+    /// Cmd+Return: while a turn runs, the message waits until it ends.
+    func submitQueued() {
+        let usual = delivery
+        delivery = .queue
+        defer { delivery = usual }
+        submit()
+    }
+
     func submit() {
         closeMenu()
         guard store.connection.isConnected, !isSending else { return }
@@ -1078,7 +1087,7 @@ extension ComposerSessionState: ComposerTextViewHandler {
             }
             return true
         case .forceSubmit:
-            submit()
+            submitQueued()
             return true
         case .up(let atBoundary):
             if menu != nil {
