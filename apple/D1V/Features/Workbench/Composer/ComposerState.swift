@@ -990,6 +990,27 @@ final class ComposerSessionState {
         clearDraft()
     }
 
+    /// Puts a cancelled pending message back into the field to edit ("Cancel and edit"). A draft
+    /// the user has started stays: the message goes before it, a blank line between, as it was
+    /// written first. Its files are added after the draft's own (as far as the limit allows), and a
+    /// custom command comes back as typed. Undoable when the field is on screen.
+    func restoreCancelled(_ item: LocalInboxEntry) {
+        let text = center.typedCommand(for: item.text, in: sessionId) ?? item.text
+        if !text.isEmpty {
+            if isEmpty {
+                setPlainText(text)
+            } else {
+                let restored = NSAttributedString(string: text + "\n\n", attributes: typingAttributes(font: font))
+                replace(NSRange(location: 0, length: 0), with: restored)
+                textView?.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+            }
+        }
+        let files = item.attachments.map { URL(fileURLWithPath: $0.path) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        addFiles(files)
+        requestFocus()
+    }
+
     private func rememberSent(_ text: String) {
         center.sent[sessionId, default: []].append(text)
         history.reset()

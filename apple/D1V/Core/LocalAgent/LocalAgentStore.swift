@@ -126,6 +126,9 @@ public final class LocalAgentStore {
     public var lastError: String?
     /// Why the daemon could not be started on the last attempt, while not connected.
     public internal(set) var launchProblem: LocalDaemonLauncher.LaunchError?
+    /// Per session, the user's messages the session has not taken yet, as shown under the
+    /// transcript, oldest first. Empty sessions have no key.
+    public private(set) var pendingMessages: [LocalSessionID: [LocalInboxEntry]] = [:]
 
     @ObservationIgnored let client: LocalClient
     /// Called each time the daemon (re)connects, after the lists are being reloaded.
@@ -144,6 +147,18 @@ public final class LocalAgentStore {
     @ObservationIgnored private var pendingEdits: [LocalSessionID: LocalPendingSessionEdit] = [:]
     @ObservationIgnored private var editGeneration = 0
     @ObservationIgnored private var flushScheduled = false
+    /// The user's pending messages per session as the daemon last listed them (`pendingMessages`
+    /// shows the revealed ones).
+    @ObservationIgnored private var inbox: [LocalSessionID: [LocalInboxEntry]] = [:]
+    /// Pending items that may show. A message sent to an idle session is taken at once; it is
+    /// only revealed while the session works, or when it is still pending a moment later, so it
+    /// does not flash as pending before it shows as sent.
+    @ObservationIgnored private var revealedInbox: Set<String> = []
+    /// Bumped by every `inbox.changed` of a session, so an older `inbox.list` reply is dropped.
+    @ObservationIgnored private var inboxGenerations: [LocalSessionID: Int] = [:]
+    /// False once the daemon answered `inbox.list` with `method_not_found` (an older daemon):
+    /// no pending rows, no errors. Reset on every connection.
+    @ObservationIgnored private(set) var inboxSupported = true
 
     /// A store over any client; `launchPolicy` decides whether connecting may start the daemon.
     init(client: LocalClient, launchPolicy: LaunchPolicy? = nil) {
@@ -326,6 +341,7 @@ public final class LocalAgentStore {
         var run: [LocalEvent] = []
         func endRun() {
             guard let sessionId = runSession, !run.isEmpty else { return }
+            consumePending(sessionId, takenBy: run)
             let state = transcriptState(for: sessionId)
             state.apply(run)
             if state.transcript.hasGap { gaps.insert(sessionId) }
@@ -349,11 +365,16 @@ public final class LocalAgentStore {
                 receive(session)
             case .taskChanged(let task):
                 board.upsert(task)
+            case .inboxChanged(let changed):
+                inboxGenerations[changed.sessionId, default: 0] += 1
+                receiveInbox(changed.items, for: changed.sessionId)
             case .connection(let state):
                 connection = state
                 let problem = state.isConnected ? nil : launchPolicy?.problem
                 if problem != launchProblem { launchProblem = problem }
                 if state.isConnected {
+                    // The daemon may have been replaced by a newer one.
+                    inboxSupported = true
                     Task { await reload() }
                     onConnected?()
                 }
@@ -381,6 +402,7 @@ public final class LocalAgentStore {
             if selectedSessionId == nil { selectedSessionId = sessions.first?.id }
             for sessionId in openedSessions {
                 await refreshLiveText(sessionId)
+                await refreshPending(sessionId)
             }
         } catch {
             report(error)
@@ -397,6 +419,7 @@ public final class LocalAgentStore {
             do {
                 try await client.subscribe(sessionId: sessionId, afterSeq: afterSeq)
                 await refreshLiveText(sessionId)
+                await refreshPending(sessionId)
             } catch {
                 // Remembered by the client and re-sent once the connection is back.
             }
@@ -526,6 +549,7 @@ public final class LocalAgentStore {
 
     /// Takes a copy of a session from the daemon, keeping the fields of unfinished updates.
     private func receive(_ session: LocalSessionInfo) {
+        defer { revealPendingIfWorking(session.id) }
         guard var edit = pendingEdits[session.id] else { return directory.upsert(session) }
         if let current = directory[session.id], current.updatedAt > session.updatedAt { return }
         edit.daemon = session
@@ -577,6 +601,140 @@ public final class LocalAgentStore {
     /// Reads a task's output from `offset` (nil: the last `maxBytes`).
     public func tail(_ taskId: LocalTaskID, offset: UInt64?) async -> LocalTasksTailResult? {
         try? await client.tail(LocalTasksTailParams(taskId: taskId, offset: offset))
+    }
+
+    // MARK: Pending messages
+
+    /// The user's messages a session has not taken yet, oldest first.
+    public func pendingMessages(for sessionId: LocalSessionID) -> [LocalInboxEntry] {
+        pendingMessages[sessionId] ?? []
+    }
+
+    /// Whether the session is in the middle of a turn (or waiting for an answer in one).
+    func isWorking(_ sessionId: LocalSessionID) -> Bool {
+        if let state = directory[sessionId]?.state, state == .running || state == .waiting { return true }
+        return transcriptStates[sessionId]?.runningTurnId != nil
+    }
+
+    /// Reads a session's pending messages with `inbox.list`. Silent on a daemon without it.
+    func refreshPending(_ sessionId: LocalSessionID) async {
+        guard inboxSupported else { return }
+        let generation = inboxGenerations[sessionId, default: 0]
+        do {
+            let items = try await client.listInbox(sessionId)
+            // An `inbox.changed` that arrived meanwhile is newer than this reply.
+            guard inboxGenerations[sessionId, default: 0] == generation else { return }
+            receiveInbox(items, for: sessionId)
+        } catch where error.isMethodNotFound {
+            inboxSupported = false
+            for id in Array(inbox.keys) { receiveInbox([], for: id) }
+        } catch {
+            // Not connected or a transient failure: the next connection lists again.
+        }
+    }
+
+    /// Takes a session's whole pending list from the daemon.
+    func receiveInbox(_ items: [LocalInboxEntry], for sessionId: LocalSessionID) {
+        let mine = items.filter(\.isFromUser)
+        let gone = Set((inbox[sessionId] ?? []).map(\.id)).subtracting(mine.map(\.id))
+        revealedInbox.subtract(gone)
+        inbox[sessionId] = mine.isEmpty ? nil : mine
+        if isWorking(sessionId) {
+            revealedInbox.formUnion(mine.map(\.id))
+        } else if mine.contains(where: { !revealedInbox.contains($0.id) }) {
+            // Still pending a moment from now: the session is not going to take it by itself
+            // (stopped, or held back), so show it.
+            let ids = Set(mine.map(\.id))
+            Task { [weak self] in
+                try? await Task.sleep(for: Self.pendingRevealDelay)
+                guard let self else { return }
+                let still = Set((self.inbox[sessionId] ?? []).map(\.id)).intersection(ids)
+                guard !still.isEmpty else { return }
+                self.revealedInbox.formUnion(still)
+                self.showPending(sessionId)
+            }
+        }
+        showPending(sessionId)
+    }
+
+    /// How long a message sent to an idle session may stay pending before it shows as such.
+    static let pendingRevealDelay: Duration = .milliseconds(600)
+
+    private func revealPendingIfWorking(_ sessionId: LocalSessionID) {
+        guard let items = inbox[sessionId], isWorking(sessionId),
+              items.contains(where: { !revealedInbox.contains($0.id) }) else { return }
+        revealedInbox.formUnion(items.map(\.id))
+        showPending(sessionId)
+    }
+
+    private func showPending(_ sessionId: LocalSessionID) {
+        let shown = (inbox[sessionId] ?? []).filter { revealedInbox.contains($0.id) }
+        if shown != (pendingMessages[sessionId] ?? []) { pendingMessages[sessionId] = shown.isEmpty ? nil : shown }
+    }
+
+    /// A turn took pending messages: the `message` events come before the `inbox.changed` that
+    /// removes them, so each one drops its pending row at once and the two never show together.
+    private func consumePending(_ sessionId: LocalSessionID, takenBy events: [LocalEvent]) {
+        guard var items = inbox[sessionId] else { return }
+        var changed = false
+        for event in events {
+            guard case let .message(source, text, _) = event.body, source == .user || source == .remoteUser,
+                  !event.isFromSubagent else { continue }
+            // Replayed older messages with the same text are not this one.
+            if let index = items.firstIndex(where: { $0.text == text && $0.source == source && event.at >= $0.createdAt }) {
+                revealedInbox.remove(items[index].id)
+                items.remove(at: index)
+                changed = true
+            }
+        }
+        guard changed else { return }
+        inbox[sessionId] = items.isEmpty ? nil : items
+        showPending(sessionId)
+    }
+
+    /// What became of a pending message the user acted on.
+    public enum PendingOutcome: Equatable, Sendable {
+        case done(LocalInboxEntry)
+        /// The session took it first: it is already sent.
+        case alreadySent
+    }
+
+    /// Cancels a pending message and returns it, so its text can go back to the composer.
+    public func cancelPending(_ id: String, in sessionId: LocalSessionID) async throws -> PendingOutcome {
+        do {
+            let item = try await client.cancelInbox(LocalInboxItemRef(sessionId: sessionId, id: id))
+            dropPending(id, in: sessionId)
+            return .done(item)
+        } catch let error as LocalClientError {
+            guard case .rpc(let rpc) = error, rpc.code == .notFound else { throw error }
+            dropPending(id, in: sessionId)
+            return .alreadySent
+        }
+    }
+
+    /// "Send now": the running turn takes the message before its next step.
+    public func promotePending(_ id: String, in sessionId: LocalSessionID) async throws -> PendingOutcome {
+        do {
+            let item = try await client.promoteInbox(LocalInboxItemRef(sessionId: sessionId, id: id))
+            if var items = inbox[sessionId], let index = items.firstIndex(where: { $0.id == id }) {
+                items[index].delivery = item.delivery
+                inbox[sessionId] = items
+                showPending(sessionId)
+            }
+            return .done(item)
+        } catch let error as LocalClientError {
+            guard case .rpc(let rpc) = error, rpc.code == .notFound else { throw error }
+            dropPending(id, in: sessionId)
+            return .alreadySent
+        }
+    }
+
+    private func dropPending(_ id: String, in sessionId: LocalSessionID) {
+        guard var items = inbox[sessionId], let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items.remove(at: index)
+        revealedInbox.remove(id)
+        inbox[sessionId] = items.isEmpty ? nil : items
+        showPending(sessionId)
     }
 }
 

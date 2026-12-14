@@ -3367,6 +3367,26 @@
         }
       }
     },
+    "Cancel and edit" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消并编辑"
+          }
+        }
+      }
+    },
+    "Cancel and edit\nTakes the message back and puts it in the message field." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消并编辑\n撤回这条消息，放回输入框。"
+          }
+        }
+      }
+    },
     "Cancelled" : {
       "localizations" : {
         "en" : {
@@ -11350,6 +11370,16 @@
         }
       }
     },
+    "Not sent yet" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未发送"
+          }
+        }
+      }
+    },
     "Not sent. Try again" : {
       "localizations" : {
         "en" : {
@@ -15626,6 +15656,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重新发送确认码"
+          }
+        }
+      }
+    },
+    "Send now" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立即发送"
+          }
+        }
+      }
+    },
+    "Send now\nThe agent reads it before its next step instead of after this turn." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立即发送\n智能体会在下一步之前读到它，而不是等这一轮结束。"
           }
         }
       }
@@ -20018,6 +20068,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文件过大，无法预览（%@）。"
+          }
+        }
+      }
+    },
+    "Too late to edit: the agent has already read that message." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来不及编辑了：智能体已经读到这条消息。"
           }
         }
       }

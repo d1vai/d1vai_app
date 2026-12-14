@@ -318,9 +318,157 @@ public struct LocalSessionsSideParams: Codable, Equatable, Sendable {
     }
 }
 
+// MARK: - Pending messages (inbox)
+
+extension LocalMethod {
+    /// Params: `LocalSessionRef`; result: `LocalInboxListResult`.
+    public static let inboxList = "inbox.list"
+    /// Params: `LocalInboxItemRef`; result: the removed `LocalInboxEntry`. `not_found` once a turn took it.
+    public static let inboxCancel = "inbox.cancel"
+    /// Params: `LocalInboxItemRef`; result: the `LocalInboxEntry`, now `steer`. `not_found` once a turn took it.
+    public static let inboxPromote = "inbox.promote"
+}
+
+extension LocalNotificationMethod {
+    /// Params: `LocalInboxChanged`. Sent to clients that get the session's events.
+    public static let inboxChanged = "inbox.changed"
+}
+
+/// A message a session has not taken yet (`InboxEntry`). Once a turn takes it, it leaves the inbox
+/// and arrives as a `message` event.
+public struct LocalInboxEntry: Codable, Equatable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var text: String
+    public var delivery: LocalDelivery
+    public var source: LocalMessageSource
+    public var createdAt: LocalMillis
+    /// As the daemon stored them at send time (pictures and PDFs already copied).
+    public var attachments: [LocalAttachment]
+    public var mentions: [LocalMention]
+
+    public init(id: String, text: String, delivery: LocalDelivery = .queue, source: LocalMessageSource = .user,
+                createdAt: LocalMillis = 0, attachments: [LocalAttachment] = [], mentions: [LocalMention] = []) {
+        self.id = id
+        self.text = text
+        self.delivery = delivery
+        self.source = source
+        self.createdAt = createdAt
+        self.attachments = attachments
+        self.mentions = mentions
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, text, delivery, source, attachments, mentions
+        case createdAt = "created_at"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        delivery = try c.decodeIfPresent(LocalDelivery.self, forKey: .delivery) ?? .queue
+        source = try c.decodeIfPresent(LocalMessageSource.self, forKey: .source) ?? .user
+        createdAt = try c.decodeIfPresent(LocalMillis.self, forKey: .createdAt) ?? 0
+        attachments = try c.decodeIfPresent([LocalAttachment].self, forKey: .attachments) ?? []
+        mentions = try c.decodeIfPresent([LocalMention].self, forKey: .mentions) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(text, forKey: .text)
+        try c.encode(delivery, forKey: .delivery)
+        try c.encode(source, forKey: .source)
+        try c.encode(createdAt, forKey: .createdAt)
+        if !attachments.isEmpty { try c.encode(attachments, forKey: .attachments) }
+        if !mentions.isEmpty { try c.encode(mentions, forKey: .mentions) }
+    }
+
+    public var extras: LocalMessageExtras { LocalMessageExtras(attachments: attachments, mentions: mentions) }
+    /// Written by the person at this Mac or on another device, so shown and editable as theirs.
+    public var isFromUser: Bool { source == .user || source == .remoteUser }
+}
+
+/// `inbox.list` result: the session's pending messages, oldest first.
+public struct LocalInboxListResult: Codable, Equatable, Sendable {
+    public var items: [LocalInboxEntry]
+    public init(items: [LocalInboxEntry] = []) { self.items = items }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        items = try c.decodeIfPresent([LocalInboxEntry].self, forKey: .items) ?? []
+    }
+
+    enum CodingKeys: String, CodingKey { case items }
+}
+
+/// The params of `inbox.cancel` and `inbox.promote`.
+public struct LocalInboxItemRef: Codable, Equatable, Sendable {
+    public var sessionId: LocalSessionID
+    public var id: String
+
+    public init(sessionId: LocalSessionID, id: String) {
+        self.sessionId = sessionId
+        self.id = id
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case sessionId = "session_id"
+    }
+}
+
+/// `inbox.changed`: a session's whole pending list after an item was added, taken, cancelled or promoted.
+public struct LocalInboxChanged: Codable, Equatable, Sendable {
+    public var sessionId: LocalSessionID
+    public var items: [LocalInboxEntry]
+
+    public init(sessionId: LocalSessionID, items: [LocalInboxEntry]) {
+        self.sessionId = sessionId
+        self.items = items
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case items
+        case sessionId = "session_id"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sessionId = try c.decode(String.self, forKey: .sessionId)
+        items = try c.decodeIfPresent([LocalInboxEntry].self, forKey: .items) ?? []
+    }
+}
+
+/// `sessions.send` result. Daemons that predate the inbox methods answer `{}`.
+public struct LocalSessionsSendResult: Codable, Equatable, Sendable {
+    /// The pending item the message became.
+    public var inboxId: String?
+    public init(inboxId: String? = nil) { self.inboxId = inboxId }
+    enum CodingKeys: String, CodingKey { case inboxId = "inbox_id" }
+
+    /// Any reply counts as sent: `{}`, `null` or one with the id.
+    public init(from decoder: Decoder) throws {
+        inboxId = (try? decoder.container(keyedBy: CodingKeys.self))
+            .flatMap { try? $0.decodeIfPresent(String.self, forKey: .inboxId) }
+    }
+}
+
 // MARK: - Client
 
 extension LocalClient {
+    public func listInbox(_ sessionId: LocalSessionID) async throws -> [LocalInboxEntry] {
+        try await call(LocalMethod.inboxList, LocalSessionRef(sessionId: sessionId), as: LocalInboxListResult.self).items
+    }
+
+    public func cancelInbox(_ ref: LocalInboxItemRef) async throws -> LocalInboxEntry {
+        try await call(LocalMethod.inboxCancel, ref)
+    }
+
+    public func promoteInbox(_ ref: LocalInboxItemRef) async throws -> LocalInboxEntry {
+        try await call(LocalMethod.inboxPromote, ref)
+    }
+
     public func searchFiles(_ params: LocalFilesSearchParams) async throws -> LocalFilesSearchResult {
         try await call(LocalMethod.filesSearch, params)
     }
