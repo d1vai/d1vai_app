@@ -29,6 +29,8 @@ struct WorkbenchTranscriptView: View {
                        !transcript.endsWithLiveStepGroup {
                         LiveStatusLine(label: String(localized: "Thinking"), since: transcript.runningTurnStartedAt)
                     }
+                    // Messages the session has not taken yet, after everything it is working on.
+                    PendingMessageRows(store: store, sessionId: session.id)
                     Color.clear.frame(height: 1).id(bottomID)
                 }
                 .frame(maxWidth: WorkbenchTheme.Metrics.contentWidth, alignment: .leading)
@@ -50,6 +52,9 @@ struct WorkbenchTranscriptView: View {
             }
             .onChange(of: transcript.live.map(\.text.count).reduce(0, +)) { _, _ in
                 proxy.scrollTo(bottomID, anchor: .bottom)
+            }
+            .onChange(of: store.pendingMessages(for: session.id).map(\.id)) { _, _ in
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(bottomID, anchor: .bottom) }
             }
         }
     }

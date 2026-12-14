@@ -25,6 +25,8 @@ public enum LocalNotification: Equatable, Sendable {
     case streamDelta(LocalStreamDelta)
     case sessionChanged(LocalSessionInfo)
     case taskChanged(LocalTaskInfo)
+    /// A session's pending messages changed (`inbox.changed`).
+    case inboxChanged(LocalInboxChanged)
     /// The connection changed state. After `.connected` the client has already re-sent its
     /// subscriptions; observers reload lists and live text (deltas are not replayed).
     case connection(LocalConnectionState)
@@ -259,6 +261,8 @@ public actor LocalClient {
             return (try? LocalParams<LocalSessionInfo>.decode(line)).map(LocalNotification.sessionChanged)
         case LocalNotificationMethod.taskChanged:
             return (try? LocalParams<LocalTaskInfo>.decode(line)).map(LocalNotification.taskChanged)
+        case LocalNotificationMethod.inboxChanged:
+            return (try? LocalParams<LocalInboxChanged>.decode(line)).map(LocalNotification.inboxChanged)
         default:
             return .unknown(method: method)
         }
@@ -359,8 +363,10 @@ public actor LocalClient {
         try await call(LocalMethod.sessionsGet, LocalSessionRef(sessionId: sessionId))
     }
 
-    public func send(_ params: LocalSessionsSendParams) async throws {
-        _ = try await call(LocalMethod.sessionsSend, params, as: LocalEmpty.self)
+    /// Sends a message. Newer daemons answer with the pending item it became.
+    @discardableResult
+    public func send(_ params: LocalSessionsSendParams) async throws -> LocalSessionsSendResult {
+        try await call(LocalMethod.sessionsSend, params, as: LocalSessionsSendResult.self)
     }
 
     public func interrupt(_ sessionId: LocalSessionID) async throws {
@@ -472,6 +478,8 @@ struct LocalIncomingFrame: Decodable {
                 notification = (try? c.decode(LocalSessionInfo.self, forKey: .params)).map(LocalNotification.sessionChanged)
             case LocalNotificationMethod.taskChanged:
                 notification = (try? c.decode(LocalTaskInfo.self, forKey: .params)).map(LocalNotification.taskChanged)
+            case LocalNotificationMethod.inboxChanged:
+                notification = (try? c.decode(LocalInboxChanged.self, forKey: .params)).map(LocalNotification.inboxChanged)
             default:
                 notification = .unknown(method: method)
             }

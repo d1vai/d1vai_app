@@ -66,6 +66,96 @@ final class LocalDaemonIntegrationTests: XCTestCase {
         return (process, output)
     }
 
+    /// Pending messages against a real daemon: while a turn waits for an approval, two queued
+    /// messages are listed and announced; one is cancelled and never reaches the session, the
+    /// other is sent now and joins the running turn.
+    func testQueuedMessagesCanBeCancelledAndSentNow() async throws {
+        guard let daemon = ProcessInfo.processInfo.environment["D1VD_BIN"], FileManager.default.isExecutableFile(atPath: daemon) else {
+            throw XCTSkip("Set D1VD_BIN to a built d1vd to run this test.")
+        }
+        root = URL(fileURLWithPath: "/tmp/d1v-iq-\(UUID().uuidString.prefix(8))")
+        let project = root.appendingPathComponent("project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let (_, modelOutput) = try spawn("/usr/bin/python3", ["-c", Self.fakeModel])
+        var portText = ""
+        while !portText.contains("\n") {
+            let chunk = modelOutput.fileHandleForReading.availableData
+            guard !chunk.isEmpty else { break }
+            portText += String(decoding: chunk, as: UTF8.self)
+        }
+        let port = try XCTUnwrap(Int(portText.trimmingCharacters(in: .whitespacesAndNewlines)))
+        let providers: [String: Any] = [
+            "default": "fake",
+            "profiles": [["id": "fake", "name": "Fake", "base_url": "http://127.0.0.1:\(port)/v1", "api_key": "k", "models": ["fake-model"]]],
+        ]
+        try JSONSerialization.data(withJSONObject: providers).write(to: root.appendingPathComponent("providers.json"))
+        _ = try spawn(daemon, [], environment: ["D1V_LOCAL_HOME": root.path, "D1V_LOCAL_MODEL": "fake-model"])
+        let socket = root.appendingPathComponent("run/d1vd.sock").path
+        for _ in 0..<100 where !UnixSocketTransport.isListening(path: socket) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let client = LocalClient(connector: { try await UnixSocketTransport.connect(path: socket) }, clientVersion: "test")
+        let events = Recorder()
+        let pump = Task {
+            for await note in client.notifications { await events.add(note) }
+        }
+        defer { pump.cancel() }
+        await client.start()
+        _ = try await events.first { note -> Bool? in
+            if case .connection(.connected) = note { return true }
+            return nil
+        }
+        let session = try await client.createSession(LocalSessionsCreateParams(cwd: project.path, title: "Queue"))
+        try await client.subscribe(sessionId: session.id)
+        try await client.send(LocalSessionsSendParams(sessionId: session.id, text: "write the file"))
+        let approval = try await events.first { note -> LocalApproval? in
+            if case .event(let event) = note, case .approvalRequested(_, let approval) = event.body { return approval }
+            return nil
+        }
+
+        let dropped = try await client.send(LocalSessionsSendParams(sessionId: session.id, text: "never mind", delivery: .queue))
+        let urgent = try await client.send(LocalSessionsSendParams(sessionId: session.id, text: "use tabs", delivery: .queue))
+        let droppedId = try XCTUnwrap(dropped.inboxId)
+        let urgentId = try XCTUnwrap(urgent.inboxId)
+        let announced = try await events.first { note -> [String]? in
+            if case .inboxChanged(let changed) = note, changed.sessionId == session.id, changed.items.count == 2 { return changed.items.map(\.text) }
+            return nil
+        }
+        XCTAssertEqual(announced, ["never mind", "use tabs"])
+        let listed = try await client.listInbox(session.id)
+        XCTAssertEqual(listed.map(\.id), [droppedId, urgentId])
+        XCTAssertEqual(listed.map(\.delivery), [.queue, .queue])
+
+        let cancelled = try await client.cancelInbox(LocalInboxItemRef(sessionId: session.id, id: droppedId))
+        XCTAssertEqual(cancelled.text, "never mind")
+        do {
+            _ = try await client.cancelInbox(LocalInboxItemRef(sessionId: session.id, id: droppedId))
+            XCTFail("a second cancel must be refused")
+        } catch LocalClientError.rpc(let rpc) {
+            XCTAssertEqual(rpc.code, .notFound)
+        }
+        let promoted = try await client.promoteInbox(LocalInboxItemRef(sessionId: session.id, id: urgentId))
+        XCTAssertEqual(promoted.delivery, .steer)
+
+        try await client.respond(LocalApprovalsRespondParams(sessionId: session.id, approvalId: approval.id, decision: .allowOnce))
+        _ = try await events.first { note -> Bool? in
+            if case .event(let event) = note, case .message(_, "use tabs", _) = event.body { return true }
+            return nil
+        }
+        _ = try await events.first { note -> Bool? in
+            if case .event(let event) = note, case .turnFinished = event.body { return true }
+            return nil
+        }
+        let remaining = try await client.listInbox(session.id)
+        XCTAssertTrue(remaining.isEmpty)
+        let page = try await client.listEvents(LocalEventsListParams(sessionId: session.id))
+        let texts = page.events.compactMap { event -> String? in
+            if case .message(_, let text, _) = event.body { return text }
+            return nil
+        }
+        XCTAssertEqual(texts, ["write the file", "use tabs"], "the cancelled message never reached the session")
+    }
+
     func testAppClientDrivesARealDaemon() async throws {
         guard let daemon = ProcessInfo.processInfo.environment["D1VD_BIN"], FileManager.default.isExecutableFile(atPath: daemon) else {
             throw XCTSkip("Set D1VD_BIN to a built d1vd to run this test.")

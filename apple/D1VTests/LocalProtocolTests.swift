@@ -431,5 +431,46 @@ final class LocalProtocolTests: XCTestCase {
         XCTAssertEqual(LocalProviderMethod.call, "provider.call")
         XCTAssertEqual(LocalProtocol.version, 1)
     }
+
+    // MARK: inbox.rs
+
+    func testInboxShapesRoundTrip() throws {
+        let entry = try roundTrip(LocalInboxEntry.self, """
+        {"id":"inb_1","text":"also check the docs","delivery":"queue","source":{"kind":"user"},"created_at":5}
+        """)
+        XCTAssertEqual(entry.delivery, .queue)
+        XCTAssertTrue(entry.isFromUser)
+        XCTAssertTrue(entry.extras.isEmpty)
+        let full = try roundTrip(LocalInboxEntry.self, """
+        {"id":"inb_2","text":"see @src/a.rs","delivery":"steer","source":{"kind":"remote_user"},"created_at":6,
+         "attachments":[{"path":"/h/attachments/s1/ab.png","name":"a.png","mime":"image/png","kind":"image","size":12}],
+         "mentions":[{"kind":"file","path":"src/a.rs","exists":true}]}
+        """)
+        XCTAssertEqual(full.attachments.first?.size, 12)
+        XCTAssertEqual(full.mentions.count, 1)
+        let system = try JSONDecoder().decode(LocalInboxEntry.self, from: Data("""
+        {"id":"inb_3","text":"<task-note>","delivery":"queue","source":{"kind":"system"},"created_at":7,"later_field":1}
+        """.utf8))
+        XCTAssertFalse(system.isFromUser)
+
+        let changed = try roundTrip(LocalInboxChanged.self, """
+        {"session_id":"s1","items":[{"id":"inb_1","text":"x","delivery":"queue","source":{"kind":"user"},"created_at":5}]}
+        """)
+        XCTAssertEqual(changed.items.map(\.id), ["inb_1"])
+        try roundTrip(LocalInboxListResult.self, #"{"items":[]}"#)
+        try encodes(LocalInboxItemRef(sessionId: "s1", id: "inb_1"), as: #"{"session_id":"s1","id":"inb_1"}"#)
+        XCTAssertEqual(try JSONDecoder().decode(LocalSessionsSendResult.self, from: Data(#"{"inbox_id":"inb_9"}"#.utf8)).inboxId, "inb_9")
+        XCTAssertNil(try JSONDecoder().decode(LocalSessionsSendResult.self, from: Data("{}".utf8)).inboxId, "older daemons answer {}")
+        XCTAssertNil(try JSONDecoder().decode(LocalSessionsSendResult.self, from: Data("null".utf8)).inboxId)
+
+        XCTAssertEqual(LocalMethod.inboxList, "inbox.list")
+        XCTAssertEqual(LocalMethod.inboxCancel, "inbox.cancel")
+        XCTAssertEqual(LocalMethod.inboxPromote, "inbox.promote")
+        XCTAssertEqual(LocalNotificationMethod.inboxChanged, "inbox.changed")
+        let line = Data(#"{"jsonrpc":"2.0","method":"inbox.changed","params":{"session_id":"s1","items":[]}}"#.utf8)
+        XCTAssertEqual(LocalClient.decodeIncoming(line), .inboxChanged(LocalInboxChanged(sessionId: "s1", items: [])))
+        XCTAssertEqual(LocalClient.decodeNotification(method: "inbox.changed", line: line),
+                       .inboxChanged(LocalInboxChanged(sessionId: "s1", items: [])))
+    }
 }
 #endif

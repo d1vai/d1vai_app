@@ -37,13 +37,20 @@ public final class DemoLocalDaemon: @unchecked Sendable {
     private let stepDelay: TimeInterval
     private let tickInterval: TimeInterval?
     private let titleDelay: TimeInterval
+    /// Messages sent with `queue` while a session's turn runs, waiting for it to end (`inbox.*`).
+    private var inbox: [LocalSessionID: [LocalInboxEntry]] = [:]
+    /// False plays a daemon that predates the inbox methods: they answer `method_not_found` and
+    /// every message is answered at once, as before.
+    private let supportsInbox: Bool
 
     /// `stepDelay` paces the scripted agent; `tickInterval` nil turns resource ticks off (tests);
     /// `titleDelay` is how long a generated title takes.
-    public init(stepDelay: TimeInterval = 0.35, tickInterval: TimeInterval? = 2, titleDelay: TimeInterval = 1.5) {
+    public init(stepDelay: TimeInterval = 0.35, tickInterval: TimeInterval? = 2, titleDelay: TimeInterval = 1.5,
+                supportsInbox: Bool = true) {
         self.stepDelay = stepDelay
         self.tickInterval = tickInterval
         self.titleDelay = titleDelay
+        self.supportsInbox = supportsInbox
         seed(now: Self.now())
     }
 
@@ -348,9 +355,39 @@ public final class DemoLocalDaemon: @unchecked Sendable {
             }
             return reply(sessions[sessions.count - 1])
         case LocalMethod.sessionsSend:
-            guard let send = params(LocalSessionsSendParams.self), sessions.contains(where: { $0.id == send.sessionId }) else { return fail(.notFound, "no such session") }
-            queue.async { self.runReply(to: send) }
-            return reply(LocalEmpty())
+            guard let send = params(LocalSessionsSendParams.self), let session = sessions.first(where: { $0.id == send.sessionId }) else { return fail(.notFound, "no such session") }
+            guard supportsInbox else {
+                queue.async { self.runReply(to: send) }
+                return reply(LocalEmpty())
+            }
+            counter += 1
+            let inboxId = "inb_\(counter)"
+            // Like the daemon, a queued message waits for the running turn to end. (A session
+            // waiting for an approval answers at once here, as the demo always did.)
+            if session.state == .running, send.delivery == .queue {
+                inbox[send.sessionId, default: []].append(LocalInboxEntry(
+                    id: inboxId, text: send.text, delivery: .queue, source: .user, createdAt: now,
+                    attachments: send.attachments, mentions: send.mentions))
+                broadcastInbox(send.sessionId)
+            } else {
+                queue.async { self.runReply(to: send) }
+            }
+            return reply(LocalSessionsSendResult(inboxId: inboxId))
+        case LocalMethod.inboxList where supportsInbox:
+            guard let ref = params(LocalSessionRef.self), sessions.contains(where: { $0.id == ref.sessionId }) else { return fail(.notFound, "no such session") }
+            return reply(LocalInboxListResult(items: inbox[ref.sessionId] ?? []))
+        case LocalMethod.inboxCancel where supportsInbox:
+            guard let ref = params(LocalInboxItemRef.self), let index = inbox[ref.sessionId]?.firstIndex(where: { $0.id == ref.id }),
+                  let item = inbox[ref.sessionId]?.remove(at: index) else { return fail(.notFound, "pending message is gone") }
+            broadcastInbox(ref.sessionId)
+            return reply(item)
+        case LocalMethod.inboxPromote where supportsInbox:
+            guard let ref = params(LocalInboxItemRef.self), let index = inbox[ref.sessionId]?.firstIndex(where: { $0.id == ref.id }),
+                  var item = inbox[ref.sessionId]?.remove(at: index) else { return fail(.notFound, "pending message is gone") }
+            item.delivery = .steer
+            // The running turn reads it now (the demo's steer), then the list goes without it.
+            queue.async { self.runReply(to: Self.params(of: item, in: ref.sessionId)) { self.broadcastInbox(ref.sessionId) } }
+            return reply(item)
         case LocalMethod.sessionsInterrupt:
             guard let ref = params(LocalSessionRef.self) else { return fail(.invalidParams, "session_id") }
             queue.async {
@@ -594,6 +631,28 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         sessions[index].state = state
         sessions[index].updatedAt = Self.now()
         broadcast(LocalNotificationMethod.sessionChanged, sessions[index])
+        // Messages queued during the turn start the next one.
+        if state == .idle, !(inbox[sessionId] ?? []).isEmpty {
+            queue.async { self.drainInbox(sessionId) }
+        }
+    }
+
+    private func broadcastInbox(_ sessionId: LocalSessionID) {
+        broadcast(LocalNotificationMethod.inboxChanged, LocalInboxChanged(sessionId: sessionId, items: inbox[sessionId] ?? []))
+    }
+
+    /// Starts a turn with every queued message of an idle session, as the daemon does.
+    private func drainInbox(_ sessionId: LocalSessionID) {
+        guard sessions.first(where: { $0.id == sessionId })?.state == .idle,
+              let items = inbox.removeValue(forKey: sessionId), let first = items.first else { return }
+        runReply(to: Self.params(of: first, in: sessionId), more: items.dropFirst().map { Self.params(of: $0, in: sessionId) }) {
+            self.broadcastInbox(sessionId)
+        }
+    }
+
+    private static func params(of item: LocalInboxEntry, in sessionId: LocalSessionID) -> LocalSessionsSendParams {
+        LocalSessionsSendParams(sessionId: sessionId, text: item.text, delivery: item.delivery,
+                                attachments: item.attachments, mentions: item.mentions)
     }
 
     private func currentTurn(_ sessionId: LocalSessionID) -> LocalTurnID {
@@ -742,7 +801,10 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         }
     }
 
-    private func runReply(to send: LocalSessionsSendParams, answer cannedAnswer: String? = nil) {
+    /// Answers `send` (and `more`, sent with it) in a turn. `taken` runs right after their
+    /// `message` events, where the daemon announces that the inbox no longer holds them.
+    private func runReply(to send: LocalSessionsSendParams, answer cannedAnswer: String? = nil,
+                          more: [LocalSessionsSendParams] = [], taken: (() -> Void)? = nil) {
         let sessionId = send.sessionId
         if let session = sessions.first(where: { $0.id == sessionId }), session.titleSource != .user,
            !(events[sessionId] ?? []).contains(where: { if case .message = $0.body { return true }; return false }) {
@@ -764,7 +826,14 @@ public final class DemoLocalDaemon: @unchecked Sendable {
             return echoed
         }
         let extras = LocalMessageExtras(attachments: attachments, mentions: send.mentions)
-        var steps: [() -> Void] = [{ self.emit(sessionId, .message(source: .user, text: send.text, extras: extras)) }]
+        var steps: [() -> Void] = [{
+            self.emit(sessionId, .message(source: .user, text: send.text, extras: extras))
+            for other in more {
+                self.emit(sessionId, .message(source: .user, text: other.text,
+                                              extras: LocalMessageExtras(attachments: other.attachments, mentions: other.mentions)))
+            }
+            taken?()
+        }]
         if !running {
             steps.append { self.emit(sessionId, .turnStarted(turnId: turnId)); self.setState(sessionId, .running) }
         }

@@ -254,6 +254,135 @@ final class LocalAgentStoreTests: XCTestCase {
         XCTAssertEqual(store.lastError, "preset rejected")
     }
 
+    // MARK: Pending messages
+
+    private func messages(_ text: String, in store: LocalAgentStore, _ sessionId: LocalSessionID) -> Int {
+        store.transcriptItems(for: sessionId).filter { if case .message(_, text) = $0.kind { return true }; return false }.count
+    }
+
+    func testAQueuedMessageShowsAsPendingThenRunsAfterTheTurnWithoutShowingTwice() async {
+        // Slow steps, so the turn is still running while the message is queued.
+        let daemon = DemoLocalDaemon(stepDelay: 0.08, tickInterval: nil)
+        let store = LocalAgentStore.scripted { daemon.connect() }
+        store.connect(launchDaemon: false)
+        await eventually { store.connection.isConnected && store.sessions.count == 5 }
+        let id = DemoLocalDaemon.emailsSession
+        store.open(id)
+        store.send("Look at the crash", to: id)
+        await eventually("no turn") { store.session(id)?.state == .running }
+        store.send("Then add a test", to: id, delivery: .queue)
+        await eventually("not shown as pending") { store.pendingMessages(for: id).map(\.text) == ["Then add a test"] }
+        XCTAssertEqual(store.pendingMessages(for: id).first?.delivery, .queue)
+        XCTAssertEqual(messages("Then add a test", in: store, id), 0, "not sent yet")
+        // Until the next turn takes it, it is pending or sent, never both.
+        var both = false
+        let deadline = Date().addingTimeInterval(8)
+        while Date() < deadline, messages("Then add a test", in: store, id) == 0 {
+            try? await Task.sleep(for: .milliseconds(2))
+            if !store.pendingMessages(for: id).isEmpty, messages("Then add a test", in: store, id) > 0 { both = true }
+        }
+        if !store.pendingMessages(for: id).isEmpty, messages("Then add a test", in: store, id) > 0 { both = true }
+        XCTAssertFalse(both, "the pending row and the sent message showed together")
+        XCTAssertEqual(messages("Then add a test", in: store, id), 1)
+        XCTAssertTrue(store.pendingMessages(for: id).isEmpty)
+        XCTAssertNil(store.lastError)
+    }
+
+    func testCancelGivesTheMessageBackAndItNeverRuns() async throws {
+        let (store, _) = makeStore()
+        await eventually { store.connection.isConnected && store.sessions.count == 5 }
+        // The release session's turn keeps running in the demo.
+        let id = DemoLocalDaemon.releaseSession
+        store.open(id)
+        store.send("Draft the notes in French", to: id, delivery: .queue)
+        await eventually { store.pendingMessages(for: id).count == 1 }
+        let pending = try XCTUnwrap(store.pendingMessages(for: id).first)
+        guard case .done(let cancelled) = try await store.cancelPending(pending.id, in: id) else { return XCTFail("not cancelled") }
+        XCTAssertEqual(cancelled.text, "Draft the notes in French")
+        XCTAssertTrue(store.pendingMessages(for: id).isEmpty, "gone at once")
+        let again = try await store.cancelPending(pending.id, in: id)
+        XCTAssertEqual(again, .alreadySent, "a second cancel is too late")
+
+        // Back into the composer: into an empty field as is, before a started draft otherwise.
+        let composer = ComposerCenter.shared.state(for: id, store: store)
+        composer.restoreCancelled(cancelled)
+        XCTAssertEqual(composer.exported.text, "Draft the notes in French")
+        composer.setPlainText("and keep it short")
+        composer.restoreCancelled(cancelled)
+        XCTAssertEqual(composer.exported.text, "Draft the notes in French\n\nand keep it short")
+        composer.clear()
+        XCTAssertEqual(messages("Draft the notes in French", in: store, id), 0)
+    }
+
+    func testSendNowTurnsAQueuedMessageIntoOneTheTurnReads() async throws {
+        let (store, daemon) = makeStore()
+        await eventually { store.connection.isConnected && store.sessions.count == 5 }
+        let id = DemoLocalDaemon.releaseSession
+        store.open(id)
+        store.send("Bump the version too", to: id, delivery: .queue)
+        await eventually { store.pendingMessages(for: id).count == 1 }
+        let pending = try XCTUnwrap(store.pendingMessages(for: id).first)
+        XCTAssertTrue(store.isWorking(id), "Send now is offered")
+        guard case .done(let promoted) = try await store.promotePending(pending.id, in: id) else { return XCTFail("not promoted") }
+        XCTAssertEqual(promoted.delivery, .steer)
+        XCTAssertEqual(daemon.receivedParams(LocalMethod.inboxPromote, as: LocalInboxItemRef.self).map(\.id), [pending.id])
+        await eventually("not read by the turn") { self.messages("Bump the version too", in: store, id) == 1 }
+        await eventually { store.pendingMessages(for: id).isEmpty }
+        let late = try await store.promotePending(pending.id, in: id)
+        XCTAssertEqual(late, .alreadySent)
+    }
+
+    func testAnOlderDaemonShowsNoPendingRowsAndNoError() async {
+        let daemon = DemoLocalDaemon(stepDelay: 0.01, tickInterval: nil, supportsInbox: false)
+        let store = LocalAgentStore.scripted { daemon.connect() }
+        store.connect(launchDaemon: false)
+        await eventually { store.connection.isConnected && store.sessions.count == 5 }
+        let id = DemoLocalDaemon.releaseSession
+        store.open(id)
+        await eventually("inbox.list not tried") { !daemon.receivedParams(LocalMethod.inboxList, as: LocalSessionRef.self).isEmpty }
+        await eventually { !store.inboxSupported }
+        store.send("Anything", to: id, delivery: .queue)
+        await eventually { self.messages("Anything", in: store, id) == 1 }
+        XCTAssertTrue(store.pendingMessages.isEmpty)
+        XCTAssertNil(store.lastError)
+    }
+
+    private func session(_ id: String, state: String) throws -> LocalSessionInfo {
+        try JSONDecoder().decode(LocalSessionInfo.self, from: Data("""
+        {"id":"\(id)","title":"T","cwd":"/x","state":"\(state)","preset":"ask","engine":"native","model":"m","color":4,
+         "last_seq":0,"created_at":1,"updated_at":2}
+        """.utf8))
+    }
+
+    func testPendingRowsDoNotFlashForAnIdleSessionAndLeaveWithTheirMessage() async throws {
+        let store = LocalAgentStore.scripted { ScriptedLocalTransport() }
+        store.apply(.sessionChanged(try session("idle", state: "idle")))
+        store.apply(.sessionChanged(try session("busy", state: "running")))
+        let item = LocalInboxEntry(id: "inb_1", text: "next", createdAt: 100)
+
+        // An idle session takes a message at once: it does not show as pending first…
+        store.apply(.inboxChanged(LocalInboxChanged(sessionId: "idle", items: [item])))
+        XCTAssertTrue(store.pendingMessages(for: "idle").isEmpty)
+        store.apply(.event(LocalEvent(sessionId: "idle", seq: 1, at: 120, body: .message(source: .user, text: "next"))))
+        store.apply(.inboxChanged(LocalInboxChanged(sessionId: "idle", items: [])))
+        try await Task.sleep(for: LocalAgentStore.pendingRevealDelay + .milliseconds(150))
+        XCTAssertTrue(store.pendingMessages(for: "idle").isEmpty)
+        // …but one it does not take shows after a moment.
+        store.apply(.inboxChanged(LocalInboxChanged(sessionId: "idle", items: [item])))
+        await eventually("held message not shown") { store.pendingMessages(for: "idle") == [item] }
+
+        // While working, at once; the message event removes it before `inbox.changed` does.
+        let system = LocalInboxEntry(id: "inb_s", text: "<note>", source: .system, createdAt: 100)
+        store.apply(.inboxChanged(LocalInboxChanged(sessionId: "busy", items: [item, system])))
+        XCTAssertEqual(store.pendingMessages(for: "busy"), [item], "only the user's messages")
+        // A replayed older message with the same text is not this one.
+        store.apply(.event(LocalEvent(sessionId: "busy", seq: 1, at: 50, body: .message(source: .user, text: "next"))))
+        XCTAssertEqual(store.pendingMessages(for: "busy"), [item])
+        store.apply(.event(LocalEvent(sessionId: "busy", seq: 2, at: 150, body: .message(source: .user, text: "next"))))
+        XCTAssertTrue(store.pendingMessages(for: "busy").isEmpty)
+        XCTAssertEqual(store.transcriptItems(for: "busy").count, 2)
+    }
+
     func testAppliesNotificationsDirectly() {
         let store = LocalAgentStore.scripted { ScriptedLocalTransport() }
         let task = LocalTaskInfo(id: "k", kind: .shell, title: "t", origin: LocalOrigin(sessionId: "s"), state: .running, createdAt: 0)
