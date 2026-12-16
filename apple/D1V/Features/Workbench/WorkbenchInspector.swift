@@ -58,7 +58,7 @@ extension WorkbenchInspector.Pane {
         case .changes: return String(localized: "Changes")
         case .files: return String(localized: "Files")
         case .terminal: return String(localized: "Terminal")
-        case .tasks: return String(localized: "Tasks")
+        case .tasks: return String(localized: "Background Tasks")
         case .sideChat: return String(localized: "Side Chat")
         }
     }
@@ -471,44 +471,6 @@ private struct ChangeRow: View {
             .help(Text(verbatim: change.path))
             if expanded {
                 UnifiedDiffView(diff: change.diff, maxHeight: 400)
-            }
-        }
-    }
-}
-
-/// The session's background tasks, with "stop all".
-private struct SessionTasksPane: View {
-    @Environment(AppRouter.self) private var router
-    let store: LocalAgentStore
-    let session: LocalSessionInfo
-
-    var body: some View {
-        let tasks = TaskBoardModel.sorted(store.board.tasks(of: session.id))
-        if tasks.isEmpty {
-            PaneEmptyState(systemImage: "list.bullet.rectangle", text: Text("Commands and servers the agent starts show up here."))
-        } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text("\(tasks.filter { $0.state.isActive }.count) running")
-                            .font(WorkbenchTheme.Fonts.sectionLabel)
-                            .foregroundStyle(WorkbenchTheme.tertiaryText)
-                        Spacer()
-                        if tasks.contains(where: { $0.state.isActive }) {
-                            Button("Stop All") { store.stopAllTasks(of: session.id) }
-                                .buttonStyle(.ghost)
-                                .font(WorkbenchTheme.Fonts.caption)
-                        }
-                    }
-                    .padding(.horizontal, 6)
-                    ForEach(tasks) { task in
-                        TaskRowView(store: store, task: task, compact: true, showsSessionTag: false, isSelected: false) {
-                            store.selectedTaskId = task.id
-                            router.selection = .tasks
-                        }
-                    }
-                }
-                .padding(DS.Spacing.s)
             }
         }
     }

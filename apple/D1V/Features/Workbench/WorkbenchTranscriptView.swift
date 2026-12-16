@@ -1023,30 +1023,110 @@ private struct CompactionMarker: View {
     }
 }
 
+/// The daemon's note that a background task ended, split for one compact row:
+/// `Background task "Build" (task_…) succeeded with exit code 0 after 0.1s.` then its output.
+struct TaskNoteSummary: Equatable {
+    /// The task's title, when the note quotes one.
+    let title: String?
+    /// How it ended: "succeeded with exit code 0 after 0.1s".
+    let status: String
+    /// The rest of the note: the last output, or "(no output)".
+    let detail: String
+
+    init(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let firstLine = trimmed.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+        let head = firstLine.first.map(String.init) ?? ""
+        detail = firstLine.count > 1 ? String(firstLine[1]).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        if head.hasPrefix("Background task \""),
+           let close = head.range(of: "\" (task_", range: head.index(head.startIndex, offsetBy: 17)..<head.endIndex)
+            ?? head.range(of: "\" (", range: head.index(head.startIndex, offsetBy: 17)..<head.endIndex),
+           let paren = head.range(of: ") ", range: close.upperBound..<head.endIndex) {
+            title = String(head[head.index(head.startIndex, offsetBy: 17)..<close.lowerBound])
+            var rest = String(head[paren.upperBound...])
+            if rest.hasSuffix(".") { rest.removeLast() }
+            status = rest
+        } else {
+            title = nil
+            status = head
+        }
+    }
+}
+
+/// A background task ended: one line with its state, title and how it ended; the output folds
+/// out on click. The session's tasks live in the side panel's Background Tasks tab.
 private struct TaskNoteRow: View {
     let text: String
     let task: LocalTaskInfo?
     let select: () -> Void
+    @State private var expanded = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "bell")
-                .font(WorkbenchTheme.Fonts.rowIcon)
-                .foregroundStyle(WorkbenchTheme.secondaryText)
-            if let task {
-                StatusDot(LocalAgentStyle.color(task.state), size: 6)
+        let note = TaskNoteSummary(text)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(.snappy(duration: 0.15)) { expanded.toggle() }
+                } label: {
+                    HStack(spacing: 8) {
+                        if let task {
+                            StatusDot(LocalAgentStyle.color(task.state), size: 6)
+                        } else {
+                            Image(systemName: "bell")
+                                .font(WorkbenchTheme.Fonts.rowIcon)
+                                .foregroundStyle(WorkbenchTheme.tertiaryText)
+                        }
+                        Text(verbatim: task?.title ?? note.title ?? note.status)
+                            .font(WorkbenchTheme.Fonts.caption)
+                            .foregroundStyle(WorkbenchTheme.secondaryText)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        if task != nil || note.title != nil {
+                            Text(verbatim: task.map(Self.status) ?? note.status)
+                                .font(WorkbenchTheme.Fonts.caption)
+                                .foregroundStyle(task?.state == .failed ? WorkbenchTheme.Status.failure : WorkbenchTheme.tertiaryText)
+                                .lineLimit(1)
+                                .layoutPriority(-1)
+                        }
+                        if !note.detail.isEmpty {
+                            Image(systemName: "chevron.right")
+                                .font(WorkbenchTheme.Fonts.chevron)
+                                .foregroundStyle(WorkbenchTheme.tertiaryText)
+                                .rotationEffect(.degrees(expanded ? 90 : 0))
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(note.detail.isEmpty)
+                .accessibilityLabel(Text(verbatim: task?.title ?? note.title ?? note.status))
+                .accessibilityValue(Text(verbatim: note.status))
+                if task != nil {
+                    Button("Show Task", action: select)
+                        .buttonStyle(.ghost)
+                        .font(WorkbenchTheme.Fonts.caption)
+                }
             }
-            MarkdownView(text: text)
-            Spacer(minLength: 0)
-            if task != nil {
-                Button("Show Task", action: select)
-                    .buttonStyle(.ghost)
-                    .font(WorkbenchTheme.Fonts.caption)
+            if expanded, !note.detail.isEmpty {
+                Text(verbatim: note.detail)
+                    .font(WorkbenchTheme.Fonts.mono)
+                    .foregroundStyle(WorkbenchTheme.secondaryText)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 14)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: WorkbenchTheme.Metrics.cornerRadius).strokeBorder(WorkbenchTheme.divider))
+        .padding(.horizontal, 2)
+        .padding(.vertical, 2)
+    }
+
+    /// "Succeeded · 0s", "Failed · exit 1 · 3m 05s", in the app's language.
+    static func status(_ task: LocalTaskInfo) -> String {
+        var parts = [TaskBoardModel.stateTitle(task.state)]
+        if let code = task.exitCode, code != 0 { parts.append(String(localized: "exit \(String(code))")) }
+        if let runtime = TaskBoardModel.runtime(of: task, now: .now) { parts.append(TaskBoardModel.duration(runtime)) }
+        return parts.joined(separator: " · ")
     }
 }
 #endif
