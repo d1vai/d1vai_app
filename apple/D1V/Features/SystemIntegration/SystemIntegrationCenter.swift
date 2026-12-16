@@ -48,6 +48,7 @@ final class SystemIntegrationCenter {
         guard isEnabled, !started else { return }
         started = true
         SystemIntegrationSettings.register()
+        BypassSystemAccess.shared.start()
         notifications.install()
         notifications.onResponse = { [weak self] response in self?.handle(response) }
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in

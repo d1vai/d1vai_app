@@ -50,6 +50,32 @@ final class NewSessionOptionsTests: XCTestCase {
         XCTAssertEqual(memory.defaultPreset, .fullAccess)
     }
 
+    func testBypassAnnouncesItselfAndOffersSystemAccessOnce() {
+        let memory = PermissionPresetMemory(defaults: defaults)
+        var posts = 0
+        let observer = NotificationCenter.default.addObserver(forName: PermissionPresetMemory.bypassChosen, object: nil, queue: nil) { _ in posts += 1 }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        XCTAssertEqual(memory.choose(.fullAccess, forNewSession: false), .confirmBypass)
+        XCTAssertEqual(posts, 0, "nothing is in effect before the confirmation")
+        memory.confirmBypass()
+        XCTAssertEqual(posts, 1)
+        XCTAssertEqual(memory.choose(.acceptEdits, forNewSession: false), .apply(.acceptEdits))
+        XCTAssertEqual(posts, 1)
+        XCTAssertEqual(memory.choose(.fullAccess, forNewSession: false), .apply(.fullAccess))
+        XCTAssertEqual(posts, 2, "a later switch back announces itself too")
+
+        #if os(macOS)
+        // The offer is taken once, only when something is missing, and never in a test host.
+        XCTAssertFalse(BypassSystemAccess.shouldOffer(memory: memory, isTestHost: true, missing: [.fullDiskAccess]))
+        XCTAssertFalse(BypassSystemAccess.shouldOffer(memory: memory, isTestHost: false, missing: []))
+        XCTAssertTrue(BypassSystemAccess.shouldOffer(memory: memory, isTestHost: false, missing: [.accessibility]))
+        XCTAssertFalse(BypassSystemAccess.shouldOffer(memory: memory, isTestHost: false, missing: [.accessibility]), "once only")
+        // A home without any of the probed files reads as no access, not as a crash.
+        XCTAssertFalse(BypassSystemPermission.hasFullDiskAccess(home: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
+        #endif
+    }
+
     func testStoredBypassWithoutAcceptanceFallsBackToAsk() {
         defaults.set("full_access", forKey: PermissionPresetMemory.defaultPresetKey)
         XCTAssertEqual(PermissionPresetMemory(defaults: defaults).defaultPreset, .ask)
