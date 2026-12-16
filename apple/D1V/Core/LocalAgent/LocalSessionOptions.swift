@@ -359,6 +359,9 @@ extension LocalPermissionPreset {
 public struct PermissionPresetMemory {
     public static let bypassAcceptedKey = "localWorkbench.bypassPermissionsAccepted"
     public static let defaultPresetKey = "localWorkbench.defaultPreset"
+    public static let systemAccessOfferedKey = "localWorkbench.bypassSystemAccessOffered"
+    /// Posted (on the caller's thread) each time Bypass Permissions is put into effect.
+    public static let bypassChosen = Notification.Name("localWorkbench.bypassPermissionsChosen")
 
     /// What picking a mode leads to.
     public enum Outcome: Equatable {
@@ -388,13 +391,23 @@ public struct PermissionPresetMemory {
     public func choose(_ preset: LocalPermissionPreset, forNewSession: Bool) -> Outcome {
         if preset == .fullAccess, !bypassAccepted { return .confirmBypass }
         if forNewSession { defaults.set(preset.rawValue, forKey: Self.defaultPresetKey) }
+        if preset == .fullAccess { NotificationCenter.default.post(name: Self.bypassChosen, object: nil) }
         return .apply(preset)
+    }
+
+    /// True the first time it is called: Bypass Permissions offers the system permissions it
+    /// works best with (Accessibility, Full Disk Access) once, not on every switch.
+    public func takeSystemAccessOffer() -> Bool {
+        guard !defaults.bool(forKey: Self.systemAccessOfferedKey) else { return false }
+        defaults.set(true, forKey: Self.systemAccessOfferedKey)
+        return true
     }
 
     /// The user confirmed Bypass Permissions: never ask again, and new sessions start in it.
     public func confirmBypass() {
         defaults.set(true, forKey: Self.bypassAcceptedKey)
         defaults.set(LocalPermissionPreset.fullAccess.rawValue, forKey: Self.defaultPresetKey)
+        NotificationCenter.default.post(name: Self.bypassChosen, object: nil)
     }
 }
 

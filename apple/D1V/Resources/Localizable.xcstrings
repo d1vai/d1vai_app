@@ -8131,6 +8131,38 @@
         }
       }
     },
+    "Full Disk Access" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full Disk Access"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完全磁盘访问权限"
+          }
+        }
+      }
+    },
+    "Full Disk Access applies after D1V is reopened." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full Disk Access applies after D1V is reopened."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完全磁盘访问权限在重新打开 D1V 后生效。"
+          }
+        }
+      }
+    },
     "General" : {
       "localizations" : {
         "en" : {
@@ -8307,6 +8339,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "回到这条消息之前，并把它放回输入框。文件保持不变。"
+          }
+        }
+      }
+    },
+    "Granted" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Granted"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已授权"
           }
         }
       }
@@ -9183,12 +9231,60 @@
         }
       }
     },
+    "Let Commands Run Without Interruptions" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let Commands Run Without Interruptions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让命令运行不被打断"
+          }
+        }
+      }
+    },
     "Let agents use apps on this Mac" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "允许智能体操作这台 Mac 上的 App"
+          }
+        }
+      }
+    },
+    "Lets commands control apps and windows." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lets commands control apps and windows."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让命令可以控制应用和窗口。"
+          }
+        }
+      }
+    },
+    "Lets commands read and write files anywhere, such as Desktop and Documents." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lets commands read and write files anywhere, such as Desktop and Documents."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让命令可以读写任意位置的文件，例如桌面和文稿。"
           }
         }
       }
@@ -11742,6 +11838,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开会话"
+          }
+        }
+      }
+    },
+    "Open Settings" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开设置"
           }
         }
       }
@@ -18082,6 +18194,22 @@
         }
       }
     },
+    "System Access" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Access"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统权限"
+          }
+        }
+      }
+    },
     "System Default" : {
       "localizations" : {
         "zh-Hans" : {
@@ -21799,6 +21927,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "宽度"
+          }
+        }
+      }
+    },
+    "With Bypass Permissions, D1V no longer asks before running a command. macOS still does, unless D1V has these permissions. Turn them on in System Settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With Bypass Permissions, D1V no longer asks before running a command. macOS still does, unless D1V has these permissions. Turn them on in System Settings."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用“绕过权限”后，D1V 运行命令前不再询问。但 macOS 仍会拦截，除非 D1V 拥有以下权限。请在“系统设置”中打开。"
           }
         }
       }
