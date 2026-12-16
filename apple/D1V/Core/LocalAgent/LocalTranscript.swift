@@ -500,7 +500,8 @@ public struct LocalTranscript: Equatable, Sendable {
     public var endsWithLiveStepGroup: Bool {
         guard let runningTurnId, let last = segments.last, last.isStepGroup,
               last.range.upperBound == items.count else { return false }
-        return items[last.range.lowerBound].stepTurnId == runningTurnId
+        // A group that opens with another session's message belongs to the turn that answers it.
+        return items[last.range.lowerBound].stepKind == .message || items[last.range.upperBound - 1].stepTurnId == runningTurnId
     }
 
     /// True while events are waiting for earlier ones; the store backfills with `events.list`.

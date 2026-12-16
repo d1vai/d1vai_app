@@ -122,10 +122,12 @@ private struct TranscriptItemRows: View {
                 if segment.isStepGroup {
                     // The trailing group of the running turn is still growing.
                     let isLive = segment.range.upperBound == items.count && runningTurnId != nil
-                        && first.stepTurnId == runningTurnId
+                        && (first.stepKind == .message || items[segment.range.upperBound - 1].stepTurnId == runningTurnId)
                     StepGroupRow(items: items[segment.range],
                                  previousAt: segment.range.lowerBound > 0 ? items[segment.range.lowerBound - 1].at : nil,
-                                 isLive: isLive, sessionId: sessionId) { store.session($0)?.title }
+                                 isLive: isLive, sessionId: sessionId,
+                                 sessionTitle: { store.session($0)?.title },
+                                 openSession: { store.selectedSessionId = $0 })
                 } else {
                     TranscriptRow(store: store, sessionId: sessionId, item: first, isLatestTurnEnd: first.seq == latestTurnEndSeq,
                                   runningTurnId: runningTurnId, hover: hover)

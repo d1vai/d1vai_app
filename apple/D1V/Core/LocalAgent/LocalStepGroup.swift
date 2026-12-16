@@ -6,6 +6,8 @@ import Foundation
 /// such steps, like the Claude app's "Read 3 files, ran a command ›".
 public enum LocalStepKind: Int, CaseIterable, Comparable, Sendable {
     // Raw values order the parts of a summary.
+    /// A message another session sent (`session_send`): what the steps after it answer.
+    case message
     case read
     case search
     case command
@@ -73,8 +75,15 @@ extension LocalTranscriptItem {
         switch kind {
         case .reasoning: return .thought
         case .tool(let call): return call.stepKind
+        case .message(.session, let text): return LocalBackgroundResult.parse(text) == nil ? .message : nil
         default: return nil
         }
+    }
+
+    /// The session that sent this row's message and its title then, for a `message` step.
+    public var messageSender: (id: LocalSessionID, title: String?)? {
+        if case .message(.session(let id, let title), _) = kind { return (id, title) }
+        return nil
     }
 
     /// The turn of a reasoning or tool row.
@@ -102,8 +111,13 @@ public struct LocalTranscriptSegment: Identifiable, Equatable, Sendable {
         let item = items[index]
         let isStep = item.stepKind != nil
         // The trailing group's last row is a step; only its agent and turn need comparing.
-        if isStep, let last = segments.last, last.isStepGroup, last.range.upperBound == index,
-           items[index - 1].agentPath == item.agentPath, items[index - 1].stepTurnId == item.stepTurnId {
+        // A message from another session opens the turn that answers it: the main agent's steps
+        // right after it join its group, "Received a message, ran 2 commands".
+        let previousIsMessage = index > 0 && items[index - 1].stepKind == .message
+        let joins = previousIsMessage
+            ? !item.isFromSubagent
+            : index > 0 && items[index - 1].agentPath == item.agentPath && items[index - 1].stepTurnId == item.stepTurnId
+        if isStep, let last = segments.last, last.isStepGroup, last.range.upperBound == index, joins {
             segments[segments.count - 1].range = last.range.lowerBound..<(index + 1)
         } else {
             segments.append(LocalTranscriptSegment(range: index..<(index + 1), isStepGroup: isStep, id: item.seq))
@@ -217,6 +231,7 @@ public struct LocalStepGroup: Equatable, Sendable {
     /// file ("read README.md") and a lone short command names itself ("ran npm test").
     private static func part(_ kind: LocalStepKind, count: Int, single: Step?) -> String {
         switch kind {
+        case .message: return count == 1 ? String(localized: "received a message") : String(localized: "received \(count) messages")
         case .read:
             if count == 1, let name = single?.readTarget { return String(localized: "read \(name)") }
             return count == 1 ? String(localized: "read a file") : String(localized: "read \(count) files")
@@ -253,6 +268,7 @@ extension LocalStepGroup.Step {
     /// The step's row title: "Read README.md", or while it runs "Reading README.md…".
     public func title(running: Bool = false) -> String {
         guard let call else {
+            if kind == .message { return String(localized: "Received a message") }
             if let seconds = thoughtSeconds { return String(localized: "Thought for \(seconds)s") }
             return String(localized: "Thought")
         }
@@ -273,7 +289,7 @@ extension LocalStepGroup.Step {
             return Self.computerTitle(call, running: running)
         case .todo:
             return running ? String(localized: "Updating the steps…") : String(localized: "Updated the steps")
-        case .other, .thought:
+        case .other, .thought, .message:
             let name = call.name ?? ""
             return running ? String(localized: "Running \(name)…") : String(localized: "Used \(name)")
         }

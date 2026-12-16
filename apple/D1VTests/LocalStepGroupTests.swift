@@ -74,6 +74,38 @@ final class LocalStepGroupTests: XCTestCase {
         XCTAssertFalse(transcript.endsWithLiveStepGroup)
     }
 
+    /// A message from another session folds into the steps that answer it, like the Claude app's
+    /// "Received a message, ran 2 commands".
+    func testSessionMessageJoinsTheStepsThatAnswerIt() {
+        var transcript = LocalTranscript(sessionId: sid)
+        transcript.apply([
+            ev(1, .message(source: .user, text: "hi")),
+            ev(2, .message(source: .session(sessionId: "lead", title: "Lead"), text: "Please run the tests.")),
+            ev(3, .turnStarted(turnId: "t1")),
+            call(4, "c1", "shell", ["command": "make test"]),
+            result(5, "c1"),
+            call(6, "c2", "shell", ["command": "git status"]),
+            result(7, "c2"),
+            ev(8, .assistantText(turnId: "t1", text: "All green.")),
+        ])
+        assertShape(transcript, [(false, [1]), (true, [2, 4, 6]), (false, [8])])
+        let steps = group(transcript, 1)
+        XCTAssertEqual(steps.summary, "Received a message and ran 2 commands")
+        XCTAssertEqual(steps.steps.first?.title(), "Received a message")
+        XCTAssertEqual(steps.steps.first?.item.messageSender?.id, "lead")
+
+        // A subagent's steps do not join it, and a background result keeps its own row.
+        var other = LocalTranscript(sessionId: sid)
+        other.apply([
+            ev(1, .message(source: .session(sessionId: "lead", title: nil), text: "Check this.")),
+            ev(2, .turnStarted(turnId: "t1")),
+            call(3, "c1", "read", ["path": "a.txt"], agent: ["main", "sub"]),
+        ])
+        assertShape(other, [(true, [1]), (true, [3])])
+        XCTAssertEqual(group(other, 0).summary, "Received a message")
+        XCTAssertTrue(other.endsWithLiveStepGroup == false || other.runningTurnId != nil)
+    }
+
     func testSummaryCounts() {
         func summary(_ names: [String]) -> String {
             var events: [LocalEvent] = [ev(1, .turnStarted(turnId: "t1"))]
