@@ -79,6 +79,55 @@ final class TaskBoardModelTests: XCTestCase {
         XCTAssertTrue(TaskFilter(hasPorts: true).isActive)
     }
 
+    func testRecentWindowHidesOldFinishedTasks() {
+        let clock = now.localDate
+        let hour: LocalMillis = 3_600_000
+        var pinned = task("pinned", session: "a", state: .succeeded, started: now - 50 * hour, ended: now - 49 * hour, exit: 0)
+        pinned.lifetime = .pinned
+        let board = [
+            task("dev", .devServer, session: "a", started: now - 72 * hour),
+            task("fresh", session: "a", state: .failed, started: now - 2 * hour, ended: now - 1 * hour, exit: 1),
+            task("edge", session: "a", state: .succeeded, started: now - 25 * hour, ended: now - 24 * hour, exit: 0),
+            task("old", session: "a", state: .succeeded, started: now - 30 * hour, ended: now - 25 * hour, exit: 0),
+            pinned,
+            task("gone", session: "b", state: .stopped, started: now - 100 * hour, ended: now - 99 * hour),
+            task("lostNoEnd", session: "b", state: .lost, started: now - 48 * hour),
+        ]
+
+        // Active tasks, anything that ended within 24 hours (inclusive) and pinned tasks stay.
+        XCTAssertTrue(TaskBoardModel.isRecent(board[0], now: clock), "a running task is never hidden, however old")
+        XCTAssertTrue(TaskBoardModel.isRecent(board[2], now: clock), "exactly 24 hours is still recent")
+        XCTAssertFalse(TaskBoardModel.isRecent(board[3], now: clock))
+        XCTAssertTrue(TaskBoardModel.isRecent(pinned, now: clock))
+        XCTAssertFalse(TaskBoardModel.isRecent(board[6], now: clock), "without an end time it counts from its start")
+        XCTAssertTrue(TaskBoardModel.isRecent(board[3], now: clock, keeping: "old"), "the task open in the detail pane stays")
+
+        let page = TaskBoardModel.page(tasks: board, sessions: sessions, filter: TaskFilter(), grouping: .session, now: clock)
+        XCTAssertEqual(page.earlierCount, 3)
+        XCTAssertEqual(page.groups.map(\.key), [.session("a")], "a session whose tasks are all old disappears")
+        XCTAssertEqual(page.groups[0].active.map(\.id), ["dev"])
+        XCTAssertEqual(page.groups[0].finished.map(\.id), ["fresh", "edge", "pinned"], "the finished count is what is shown")
+
+        // "Show earlier" lists everything and still reports how many it would hide.
+        let all = TaskBoardModel.page(tasks: board, sessions: sessions, filter: TaskFilter(), grouping: .session, now: clock, showsEarlier: true)
+        XCTAssertEqual(all.earlierCount, 3)
+        XCTAssertEqual(all.groups.map(\.count).reduce(0, +), board.count)
+        XCTAssertEqual(all.groups, TaskBoardModel.groups(tasks: board, sessions: sessions, filter: TaskFilter(), grouping: .session))
+
+        // The window applies after the filters, so the "Finished" filter offers the hidden ones too.
+        let finished = TaskBoardModel.page(tasks: board, sessions: sessions, filter: TaskFilter(state: .finished), grouping: .none, now: clock)
+        XCTAssertEqual(finished.groups.flatMap(\.finished).map(\.id), ["fresh", "edge", "pinned"])
+        XCTAssertEqual(finished.earlierCount, 3)
+        let failed = TaskBoardModel.page(tasks: board, sessions: sessions, filter: TaskFilter(state: .state(.failed)), grouping: .none, now: clock)
+        XCTAssertEqual(failed.earlierCount, 0, "hidden tasks that the filters exclude are not counted")
+
+        // Time passing moves tasks out of the window; nothing hidden when everything is recent.
+        let later = TaskBoardModel.page(tasks: board, sessions: sessions, filter: TaskFilter(), grouping: .none, now: clock.addingTimeInterval(2 * 3600))
+        XCTAssertEqual(later.groups[0].finished.map(\.id), ["fresh", "pinned"])
+        XCTAssertEqual(TaskBoardModel.page(tasks: tasks, sessions: sessions, filter: TaskFilter(), grouping: .none, now: clock).earlierCount, 0)
+        XCTAssertTrue(TaskBoardModel.page(tasks: [board[3]], sessions: [], filter: TaskFilter(), grouping: .none, now: clock).groups.isEmpty)
+    }
+
     func testDurationFormatting() {
         XCTAssertEqual(TaskBoardModel.duration(0), "0s")
         XCTAssertEqual(TaskBoardModel.duration(42.9), "42s")
