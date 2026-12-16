@@ -136,6 +136,8 @@ struct WorkbenchSessionView: View {
                     .padding(DS.Spacing.s)
             }
             WorkbenchTranscriptView(store: store, session: session, transcript: transcript)
+            BackgroundTasksPill(store: store, sessionId: session.id)
+                .padding(.horizontal, DS.Spacing.xl + 4)
             WorkbenchComposer(store: store, session: session, isRunning: isRunning(transcript))
         }
         // Files dropped anywhere on the session become attachments of its composer.

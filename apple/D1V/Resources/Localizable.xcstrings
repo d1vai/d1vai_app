@@ -7941,6 +7941,22 @@
         }
       }
     },
+    "Finished %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finished %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已结束 %lld"
+          }
+        }
+      }
+    },
     "Finished tasks that ended more than 24 hours ago" : {
       "localizations" : {
         "en" : {
@@ -15181,6 +15197,22 @@
         }
       }
     },
+    "Running %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行中 %lld"
+          }
+        }
+      }
+    },
     "Running as process %@" : {
       "localizations" : {
         "en" : {
@@ -16802,6 +16834,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在对话旁显示预览或代码"
+          }
+        }
+      }
+    },
+    "Show the session's background tasks" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the session's background tasks"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查看本会话的后台任务"
           }
         }
       }
