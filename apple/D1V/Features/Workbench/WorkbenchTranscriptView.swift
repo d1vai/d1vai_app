@@ -8,6 +8,10 @@ struct WorkbenchTranscriptView: View {
     let session: LocalSessionInfo
     let transcript: LocalTranscript
 
+    /// Follows the end while the reader is there; scrolling up stops it (see `TranscriptFollow`).
+    @State private var follow = TranscriptFollow()
+    @State private var userIsScrolling = false
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -22,7 +26,7 @@ struct WorkbenchTranscriptView: View {
                     // Reads the rows itself, so live text streaming in does not evaluate or diff them.
                     TranscriptItemRows(store: store, sessionId: session.id)
                     ForEach(transcript.live) { stream in
-                        LiveStreamRow(stream: stream)
+                        LiveStreamRow(stream: stream, since: transcript.runningTurnStartedAt)
                             .padding(.leading, stream.key.agentPath.count > 1 ? 22 : 0)
                     }
                     if transcript.runningTurnId != nil, transcript.live.isEmpty, transcript.pendingApprovals.isEmpty,
@@ -41,23 +45,52 @@ struct WorkbenchTranscriptView: View {
                 .padding(.top, WorkbenchTheme.Metrics.transcriptTopInset)
                 .padding(.bottom, DS.Spacing.l)
                 .frame(maxWidth: .infinity)
+                .transcriptFollowProbe($follow, userIsScrolling: $userIsScrolling)
             }
+            .trackingTranscriptFollow($follow, userIsScrolling: $userIsScrolling)
             // Off the toolbar's edge and clipped: scrolled text never shows through under the
             // session title and the status chips.
             .padding(.top, 1)
             .clipped()
+            .overlay(alignment: .bottom) {
+                if !follow.isFollowing {
+                    JumpToLatestButton {
+                        follow.resume()
+                        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(bottomID, anchor: .bottom) }
+                    }
+                    .padding(.bottom, DS.Spacing.m)
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.15), value: follow.isFollowing)
             .onAppear { proxy.scrollTo(bottomID, anchor: .bottom) }
+            .onChange(of: session.id) { _, _ in
+                follow.resume()
+                proxy.scrollTo(bottomID, anchor: .bottom)
+            }
             .onChange(of: transcript.lastSeq) { _, _ in
+                // The reader's own message brings the end back.
+                if case .message(let source, _)? = transcript.items.last?.kind, source == .user || source == .remoteUser {
+                    follow.resume()
+                }
+                guard shouldFollow else { return }
                 withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(bottomID, anchor: .bottom) }
             }
             .onChange(of: transcript.live.map(\.text.count).reduce(0, +)) { _, _ in
+                guard shouldFollow else { return }
                 proxy.scrollTo(bottomID, anchor: .bottom)
             }
-            .onChange(of: store.pendingMessages(for: session.id).map(\.id)) { _, _ in
+            .onChange(of: store.pendingMessages(for: session.id).map(\.id)) { old, new in
+                // A message queued just now: the reader wants to see it.
+                if new.count > old.count { follow.resume() }
+                guard shouldFollow else { return }
                 withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(bottomID, anchor: .bottom) }
             }
         }
     }
+
+    /// Scrolls to new rows only while following, and never against a gesture in progress.
+    private var shouldFollow: Bool { follow.isFollowing && !userIsScrolling }
 
     private let bottomID = "transcript-bottom"
 
@@ -922,15 +955,17 @@ struct LiveStatusLine: View {
 
 private struct LiveStreamRow: View {
     let stream: LocalLiveStream
+    /// Start of the running turn, for the live thinking line.
+    var since: LocalMillis?
     @Environment(\.markdownStyle) private var markdownStyle
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if stream.key.agentPath.count > 1 { AgentTag(path: stream.key.agentPath) }
             if stream.key.channel == .reasoning {
-                Text(verbatim: stream.text)
-                    .font(WorkbenchTheme.Fonts.caption)
-                    .foregroundStyle(WorkbenchTheme.secondaryText)
+                // A few lines that keep up with the latest text; the whole thought is in the
+                // step group once it ends.
+                LiveReasoningRow(text: stream.text, since: since)
             } else if stream.settledLength > 0 {
                 // The settled part renders the same on its own and is not parsed again while the
                 // rest streams in; as far apart as the blocks inside one `MarkdownView`.

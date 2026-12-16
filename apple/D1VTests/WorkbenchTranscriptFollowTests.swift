@@ -1,0 +1,213 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import XCTest
+@testable import D1V
+
+/// The transcript follows its end only while the reader is there, and streaming thinking shows
+/// as a three-line live preview that becomes a collapsed step when the thought ends.
+final class WorkbenchTranscriptFollowTests: XCTestCase {
+    private typealias Position = TranscriptFollow.Position
+
+    /// A viewport of 600 points over `content` points, scrolled to `offset`.
+    private func at(_ offset: CGFloat, content: CGFloat) -> Position {
+        Position(offset: offset, maxOffset: content - 600, contentHeight: content)
+    }
+
+    // MARK: Follow / detach
+
+    func testStreamingTextAtTheEndKeepsFollowing() {
+        var follow = TranscriptFollow()
+        // Text grows under a reader at the end: the offset stays until the next scroll to the end.
+        follow.update(from: at(1400, content: 2000), to: at(1400, content: 2300), userIsScrolling: false)
+        XCTAssertTrue(follow.isFollowing, "content growing below is not the reader scrolling away")
+        follow.update(from: at(1400, content: 2300), to: at(1700, content: 2300), userIsScrolling: false)
+        XCTAssertTrue(follow.isFollowing)
+    }
+
+    func testScrollingUpDetachesUntilBackAtTheEnd() {
+        var follow = TranscriptFollow()
+        // A trackpad gesture (reports a scroll phase).
+        follow.update(from: at(1400, content: 2000), to: at(1200, content: 2000), userIsScrolling: true)
+        XCTAssertFalse(follow.isFollowing)
+        // More text streams in while detached: still detached, and nothing pulls the reader down.
+        follow.update(from: at(1200, content: 2000), to: at(1200, content: 2600), userIsScrolling: false)
+        XCTAssertFalse(follow.isFollowing)
+        // Scrolling down part of the way does not follow yet.
+        follow.update(from: at(1200, content: 2600), to: at(1800, content: 2600), userIsScrolling: true)
+        XCTAssertFalse(follow.isFollowing)
+        // Back at (or within the tolerance of) the end.
+        follow.update(from: at(1800, content: 2600), to: at(2000 - TranscriptFollow.bottomTolerance, content: 2600), userIsScrolling: true)
+        XCTAssertTrue(follow.isFollowing)
+    }
+
+    func testWheelScrollWithoutPhaseDetaches() {
+        var follow = TranscriptFollow()
+        // A mouse wheel or the scroller: the offset moves up, the content keeps its height.
+        follow.update(from: at(1400, content: 2000), to: at(1300, content: 2000), userIsScrolling: false)
+        XCTAssertFalse(follow.isFollowing)
+    }
+
+    func testShrinkingContentAtTheEndKeepsFollowing() {
+        var follow = TranscriptFollow()
+        // The live thought collapses into a step row: the content shrinks and the offset is clamped.
+        follow.update(from: at(1400, content: 2000), to: at(1100, content: 1700), userIsScrolling: false)
+        XCTAssertTrue(follow.isFollowing)
+    }
+
+    func testShortContentAlwaysFollows() {
+        var follow = TranscriptFollow()
+        follow.update(from: at(0, content: 2000), to: at(0, content: 300), userIsScrolling: true)
+        XCTAssertTrue(follow.isFollowing)
+    }
+
+    func testResumeAfterSendingFollowsAgain() {
+        var follow = TranscriptFollow()
+        follow.update(from: at(1400, content: 2000), to: at(200, content: 2000), userIsScrolling: true)
+        XCTAssertFalse(follow.isFollowing)
+        follow.resume()
+        XCTAssertTrue(follow.isFollowing)
+    }
+
+    /// The real scroll view: scrolling it up by hand detaches, rows added at the end do not, and
+    /// scrolling back down follows again.
+    @MainActor
+    func testScrollViewFeedsTheFollowState() async throws {
+        try await checkScrollViewFeedsTheFollowState(legacy: false)
+    }
+
+    /// The same through the macOS 14 probe on the enclosing `NSScrollView`.
+    @MainActor
+    func testLegacyScrollProbeFeedsTheFollowState() async throws {
+        try await checkScrollViewFeedsTheFollowState(legacy: true)
+    }
+
+    @MainActor
+    private func checkScrollViewFeedsTheFollowState(legacy: Bool) async throws {
+        let model = FollowHarnessModel()
+        let host = ComposerViewHost(FollowHarness(model: model, legacy: legacy), size: NSSize(width: 400, height: 300))
+        defer { host.close() }
+        await host.settle()
+        let scrollView = try XCTUnwrap(host.views(NSScrollView.self).first)
+        func scroll(toY y: CGFloat) async {
+            scrollView.contentView.scroll(to: NSPoint(x: 0, y: y))
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+            await host.settle()
+        }
+        let documentHeight = { scrollView.documentView?.frame.height ?? 0 }
+        await scroll(toY: documentHeight() - scrollView.contentView.bounds.height)
+        XCTAssertTrue(model.follow.isFollowing)
+
+        await scroll(toY: 100)
+        XCTAssertFalse(model.follow.isFollowing, "scrolled up by hand")
+        model.rows += 20
+        await host.settle()
+        XCTAssertFalse(model.follow.isFollowing, "new rows do not pull a reader who scrolled up")
+
+        await scroll(toY: documentHeight() - scrollView.contentView.bounds.height)
+        XCTAssertTrue(model.follow.isFollowing, "back at the end")
+        model.rows += 20
+        await host.settle()
+        XCTAssertTrue(model.follow.isFollowing, "rows added under a reader at the end keep it following")
+    }
+
+    // MARK: Live thinking preview
+
+    func testPreviewTailKeepsTheLastLines() {
+        let lines = (1...20).map { "line \($0)" }
+        let tail = LiveReasoningPreview.tail(of: lines.joined(separator: "\n") + "\n\n")
+        XCTAssertEqual(tail.split(separator: "\n").map(String.init), Array(lines.suffix(LiveReasoningPreview.maxLines)))
+        XCTAssertFalse(tail.hasSuffix("\n"), "trailing blank lines would leave the box empty")
+        XCTAssertEqual(LiveReasoningPreview.tail(of: "short"), "short")
+        XCTAssertEqual(LiveReasoningPreview.tail(of: ""), "")
+    }
+
+    func testPreviewTailIsBoundedForLongText() {
+        let text = String(repeating: "word ", count: 20_000) + "END"
+        let tail = LiveReasoningPreview.tail(of: text)
+        XCTAssertLessThanOrEqual(tail.count, LiveReasoningPreview.maxCharacters)
+        XCTAssertTrue(tail.hasSuffix("END"))
+    }
+
+    @MainActor
+    private func height(_ view: some View, width: CGFloat = 400) -> CGFloat {
+        let hosting = NSHostingView(rootView: view.frame(width: width).fixedSize(horizontal: false, vertical: true))
+        return hosting.fittingSize.height
+    }
+
+    @MainActor
+    private func preview(_ text: String) -> some View {
+        LastLinesLayout {
+            Text(verbatim: text)
+            Text(verbatim: " \n \n ").hidden()
+        }
+        .font(WorkbenchTheme.Fonts.caption)
+        .clipped()
+    }
+
+    @MainActor
+    func testPreviewIsAtMostThreeLinesTall() {
+        let threeLines = height(Text(verbatim: "a\nb\nc").font(WorkbenchTheme.Fonts.caption))
+        let oneLine = height(Text(verbatim: "a").font(WorkbenchTheme.Fonts.caption))
+        let long = (1...40).map { "Thinking about step \($0) of the plan and what it needs." }.joined(separator: "\n")
+        XCTAssertEqual(height(preview(long)), threeLines, accuracy: 0.5)
+        XCTAssertEqual(height(preview(long + "\nmore\nand more")), threeLines, accuracy: 0.5, "the box does not grow as text streams")
+        XCTAssertEqual(height(preview("a")), oneLine, accuracy: 0.5, "a short thought is not padded to three lines")
+    }
+
+    @MainActor
+    func testLiveReasoningRowHeightStaysFixedAsTextGrows() {
+        let base = (1...10).map { "Considering option \($0) carefully before choosing." }.joined(separator: "\n")
+        let first = height(LiveReasoningRow(text: base, since: nil))
+        let later = height(LiveReasoningRow(text: base + String(repeating: "\nmore thinking", count: 200), since: nil))
+        XCTAssertEqual(first, later, accuracy: 0.5)
+        XCTAssertLessThan(later, height(Text(verbatim: base).font(WorkbenchTheme.Fonts.caption)))
+    }
+
+    // MARK: Collapse when the thought ends
+
+    func testEndedThoughtLeavesTheLiveAreaForACollapsedStepWithItsFullText() throws {
+        let sid = "s1"
+        func ev(_ seq: UInt64, _ body: LocalEventBody) -> LocalEvent {
+            LocalEvent(sessionId: sid, seq: seq, at: LocalMillis(seq) * 1000, agentPath: ["main"], body: body)
+        }
+        let thought = (1...30).map { "thought line \($0)" }.joined(separator: "\n")
+        var transcript = LocalTranscript(sessionId: sid)
+        transcript.apply(ev(1, .turnStarted(turnId: "t1")))
+        for line in thought.split(separator: "\n", omittingEmptySubsequences: false) {
+            transcript.apply(LocalStreamDelta(sessionId: sid, turnId: "t1", channel: .reasoning, text: String(line) + "\n"))
+        }
+        XCTAssertEqual(transcript.live.map(\.key.channel), [.reasoning], "streaming: shown in the live preview")
+
+        transcript.apply(ev(2, .reasoning(turnId: "t1", text: thought)))
+        XCTAssertTrue(transcript.live.isEmpty, "ended: the live preview goes away")
+        let segment = try XCTUnwrap(transcript.segments.last)
+        XCTAssertTrue(segment.isStepGroup, "the thought is a step of the collapsed group")
+        let group = LocalStepGroup(items: transcript.items[segment.range], previousAt: nil)
+        guard case .reasoning(_, let text)? = group.steps.first?.item.kind else { return XCTFail("no thought step") }
+        XCTAssertEqual(text, thought, "expanding the step shows the whole thought")
+    }
+}
+@MainActor @Observable
+private final class FollowHarnessModel {
+    var rows = 60
+    var follow = TranscriptFollow()
+    var userIsScrolling = false
+}
+
+private struct FollowHarness: View {
+    @Bindable var model: FollowHarnessModel
+    let legacy: Bool
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(0..<model.rows, id: \.self) { Text(verbatim: "Row \($0)").frame(height: 20) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .transcriptFollowProbe($model.follow, userIsScrolling: $model.userIsScrolling, legacy: legacy)
+        }
+        .trackingTranscriptFollow($model.follow, userIsScrolling: $model.userIsScrolling, legacy: legacy)
+    }
+}
+#endif
