@@ -7941,6 +7941,22 @@
         }
       }
     },
+    "Finished tasks that ended more than 24 hours ago" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finished tasks that ended more than 24 hours ago"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "24 小时前已结束的任务"
+          }
+        }
+      }
+    },
     "Finished with errors" : {
       "localizations" : {
         "en" : {
@@ -8435,6 +8451,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "帮助与文档"
+          }
+        }
+      }
+    },
+    "Hide %lld earlier finished" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide %lld earlier finished"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏 %lld 个更早结束的任务"
           }
         }
       }
@@ -11260,6 +11292,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "还没有数据表，可以在对话里让 D1V 创建数据模型。"
+          }
+        }
+      }
+    },
+    "No tasks in the last 24 hours." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No tasks in the last 24 hours."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "过去 24 小时内没有任务。"
           }
         }
       }
@@ -16546,6 +16594,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示"
+          }
+        }
+      }
+    },
+    "Show %lld earlier finished" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show %lld earlier finished"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示 %lld 个更早结束的任务"
           }
         }
       }

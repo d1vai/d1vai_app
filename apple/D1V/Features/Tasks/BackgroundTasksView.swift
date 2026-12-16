@@ -10,10 +10,19 @@ struct BackgroundTasksView: View {
     /// Groups whose finished tasks are shown; finished tasks are collapsed by default.
     @State private var expandedFinished: Set<TaskGroup.Key> = []
 
+    /// Lists finished tasks older than `TaskBoardModel.recentWindow` too.
+    @State private var showsEarlier = false
+    /// Bumped every half hour so finished tasks leave the recent window on an idle page; the
+    /// window is otherwise evaluated whenever the task list changes or the page appears.
+    @State private var clockTick = 0
+
     var body: some View {
         let store = environment.localAgent
         let sessions = store.sessions
-        let groups = TaskBoardModel.groups(tasks: store.tasks, sessions: sessions, filter: filter, grouping: grouping)
+        let _ = clockTick
+        let page = TaskBoardModel.page(tasks: store.tasks, sessions: sessions, filter: filter, grouping: grouping,
+                                       now: Date(), showsEarlier: showsEarlier, keeping: store.selectedTaskId)
+        let groups = page.groups
         HSplitView {
             VStack(spacing: 0) {
                 TaskFilterBar(filter: $filter, grouping: $grouping, sessions: sessions)
@@ -21,7 +30,12 @@ struct BackgroundTasksView: View {
                 if groups.isEmpty {
                     PaneEmptyState(systemImage: "checklist",
                                    text: filter.isActive ? Text("No tasks match these filters.")
+                                       : page.earlierCount > 0 ? Text("No tasks in the last 24 hours.")
                                        : Text("Dev servers, builds, tests and subagents started by local sessions show up here."))
+                    if page.earlierCount > 0 {
+                        earlierToggle(page.earlierCount)
+                            .frame(maxWidth: .infinity)
+                    }
                     Spacer()
                 } else {
                     ScrollView {
@@ -35,6 +49,9 @@ struct BackgroundTasksView: View {
                                         expandedFinished.insert(group.key)
                                     }
                                 }
+                            }
+                            if page.earlierCount > 0 {
+                                earlierToggle(page.earlierCount)
                             }
                         }
                         .padding(DS.Spacing.l)
@@ -52,85 +69,130 @@ struct BackgroundTasksView: View {
         .sceneBackdrop(slot: .tasks)
         .navigationTitle(Text("Background Tasks"))
         .task { store.connect(launchDaemon: true) }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30 * 60))
+                clockTick &+= 1
+            }
+        }
+    }
+
+    /// The quiet row under the list that shows or hides finished tasks older than the window.
+    private func earlierToggle(_ count: Int) -> some View {
+        Button {
+            showsEarlier.toggle()
+        } label: {
+            showsEarlier ? Text("Hide \(count) earlier finished") : Text("Show \(count) earlier finished")
+        }
+        .font(WorkbenchTheme.Fonts.caption)
+        .foregroundStyle(WorkbenchTheme.tertiaryText)
+        .buttonStyle(.ghost)
+        .help(Text("Finished tasks that ended more than 24 hours ago"))
     }
 }
 
-/// Session, kind, state and port filters, grouping, and search.
-private struct TaskFilterBar: View {
+/// Session, kind, state and port filters, grouping, and search. One row when it fits; on a
+/// narrow pane search and grouping move to a second row instead of being squeezed (a squeezed
+/// row used to shrink the search field to an empty box and stack "Has Ports" into a tall column
+/// with only its icon visible above the row).
+struct TaskFilterBar: View {
     @Binding var filter: TaskFilter
     @Binding var grouping: TaskGrouping
     let sessions: [LocalSessionInfo]
 
     var body: some View {
-        HStack(spacing: 6) {
-            Menu {
-                Button("All Sessions") { filter.sessionId = nil }
-                Divider()
-                ForEach(sessions) { session in
-                    Button { filter.sessionId = session.id } label: { Text(verbatim: session.title) }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                filters
+                Spacer(minLength: 8)
+                searchField
+                groupingPicker
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    filters
+                    Spacer(minLength: 0)
                 }
-            } label: {
-                filterLabel(icon: "bubble.left.and.bubble.right",
-                            text: filter.sessionId.map { id in TaskBoardModel.sessionTitle(id, sessions.first { $0.id == id }) }
-                                ?? String(localized: "All Sessions"))
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-
-            Menu {
-                Button("All Kinds") { filter.kind = nil }
-                Divider()
-                ForEach(LocalTaskKind.allCases.filter { $0 != .unknown }, id: \.self) { kind in
-                    Button { filter.kind = kind } label: {
-                        Label { Text(verbatim: TaskBoardModel.kindTitle(kind)) } icon: { Image(systemName: TaskBoardModel.kindSymbol(kind)) }
-                    }
+                HStack(spacing: 6) {
+                    searchField
+                    groupingPicker
                 }
-            } label: {
-                filterLabel(icon: "square.grid.2x2", text: filter.kind.map(TaskBoardModel.kindTitle) ?? String(localized: "All Kinds"))
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-
-            Menu {
-                Button("All States") { filter.state = .all }
-                Button("Active") { filter.state = .active }
-                Button("Finished") { filter.state = .finished }
-                Divider()
-                ForEach([LocalTaskState.running, .waiting, .queued, .succeeded, .failed, .stopped, .lost], id: \.self) { state in
-                    Button { filter.state = .state(state) } label: { Text(verbatim: TaskBoardModel.stateTitle(state)) }
-                }
-            } label: {
-                filterLabel(icon: "circle.lefthalf.filled", text: stateLabel)
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-
-            Toggle(isOn: $filter.hasPorts) {
-                Label("Has Ports", systemImage: "network")
-                    .font(WorkbenchTheme.Fonts.caption)
-            }
-            .toggleStyle(.button)
-            .buttonStyle(.ghost)
-
-            Spacer(minLength: 8)
-
-            TextField("Search", text: $filter.search)
-                .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 180)
-
-            Picker(selection: $grouping) {
-                Text("By Session").tag(TaskGrouping.session)
-                Text("By Kind").tag(TaskGrouping.kind)
-                Text("No Groups").tag(TaskGrouping.none)
-            } label: {
-                EmptyView()
-            }
-            .labelsHidden()
-            .fixedSize()
-            .help(Text("Group tasks"))
         }
         .padding(.horizontal, DS.Spacing.m)
         .padding(.vertical, DS.Spacing.s)
+    }
+
+    @ViewBuilder private var filters: some View {
+        Menu {
+            Button("All Sessions") { filter.sessionId = nil }
+            Divider()
+            ForEach(sessions) { session in
+                Button { filter.sessionId = session.id } label: { Text(verbatim: session.title) }
+            }
+        } label: {
+            filterLabel(icon: "bubble.left.and.bubble.right",
+                        text: filter.sessionId.map { id in TaskBoardModel.sessionTitle(id, sessions.first { $0.id == id }) }
+                            ?? String(localized: "All Sessions"))
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+
+        Menu {
+            Button("All Kinds") { filter.kind = nil }
+            Divider()
+            ForEach(LocalTaskKind.allCases.filter { $0 != .unknown }, id: \.self) { kind in
+                Button { filter.kind = kind } label: {
+                    Label { Text(verbatim: TaskBoardModel.kindTitle(kind)) } icon: { Image(systemName: TaskBoardModel.kindSymbol(kind)) }
+                }
+            }
+        } label: {
+            filterLabel(icon: "square.grid.2x2", text: filter.kind.map(TaskBoardModel.kindTitle) ?? String(localized: "All Kinds"))
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+
+        Menu {
+            Button("All States") { filter.state = .all }
+            Button("Active") { filter.state = .active }
+            Button("Finished") { filter.state = .finished }
+            Divider()
+            ForEach([LocalTaskState.running, .waiting, .queued, .succeeded, .failed, .stopped, .lost], id: \.self) { state in
+                Button { filter.state = .state(state) } label: { Text(verbatim: TaskBoardModel.stateTitle(state)) }
+            }
+        } label: {
+            filterLabel(icon: "circle.lefthalf.filled", text: stateLabel)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+
+        Toggle(isOn: $filter.hasPorts) {
+            Label("Has Ports", systemImage: "network")
+                .font(WorkbenchTheme.Fonts.caption)
+                .lineLimit(1)
+        }
+        .toggleStyle(.button)
+        .buttonStyle(.ghost)
+        .fixedSize()
+    }
+
+    private var searchField: some View {
+        TextField("Search", text: $filter.search)
+            .textFieldStyle(.roundedBorder)
+            .frame(minWidth: 120, idealWidth: 180, maxWidth: 180)
+    }
+
+    private var groupingPicker: some View {
+        Picker(selection: $grouping) {
+            Text("By Session").tag(TaskGrouping.session)
+            Text("By Kind").tag(TaskGrouping.kind)
+            Text("No Groups").tag(TaskGrouping.none)
+        } label: {
+            Text("Group tasks")
+        }
+        .labelsHidden()
+        .fixedSize()
+        .help(Text("Group tasks"))
     }
 
     private var stateLabel: String {

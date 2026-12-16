@@ -90,6 +90,14 @@ public struct TaskGroup: Identifiable, Equatable, Sendable {
     public var count: Int { active.count + finished.count }
 }
 
+/// What the background-tasks page lists: its groups, and how many older finished tasks the
+/// recent window hid from them.
+public struct TaskPage: Equatable, Sendable {
+    public var groups: [TaskGroup]
+    /// Finished tasks that match the filters but ended before the recent window.
+    public var earlierCount: Int
+}
+
 /// Pure view model of the background-tasks page: filtering, grouping, sorting, formatting.
 public enum TaskBoardModel {
     /// Number on the sidebar badge.
@@ -127,11 +135,47 @@ public enum TaskBoardModel {
         }.map { tasks[$0.index] }
     }
 
-    /// Filters, groups and sorts. Session groups with running work come first, then the most
-    /// recently updated sessions; kind groups follow the protocol's kind order.
+    /// How long a finished task stays on the page by default.
+    public static let recentWindow: TimeInterval = 24 * 60 * 60
+
+    /// The recent-window rule. The daemon keeps every finished task (it never prunes them), so
+    /// by default the page lists only:
+    /// - active tasks (queued, running, waiting),
+    /// - finished tasks that ended within `recentWindow` of `now` (a task without an end time
+    ///   counts from when it was created),
+    /// - pinned tasks, and the task open in the detail pane (`keeping`), however old.
+    /// Everything older is reached with "Show earlier" on the page.
+    public static func isRecent(_ task: LocalTaskInfo, now: Date, keeping: LocalTaskID? = nil) -> Bool {
+        if !task.state.isTerminal || task.lifetime == .pinned || task.id == keeping { return true }
+        let ended = (task.endedAt ?? task.startedAt ?? task.createdAt).localDate
+        return now.timeIntervalSince(ended) <= recentWindow
+    }
+
+    /// The page: `groups` over the tasks the filters match, limited to the recent window unless
+    /// `showsEarlier` is set, with the number of matching tasks the window hid. A group whose
+    /// tasks are all hidden is left out.
+    public static func page(tasks: [LocalTaskInfo], sessions: [LocalSessionInfo], filter: TaskFilter, grouping: TaskGrouping,
+                            now: Date, showsEarlier: Bool = false, keeping: LocalTaskID? = nil) -> TaskPage {
+        let query = filter.search.trimmingCharacters(in: .whitespaces)
+        let matching = filter == TaskFilter() ? tasks : tasks.filter { filter.matches($0, query: query) }
+        let recent = matching.filter { isRecent($0, now: now, keeping: keeping) }
+        let earlierCount = matching.count - recent.count
+        let shown = showsEarlier ? matching : recent
+        return TaskPage(groups: grouped(shown, sessions: sessions, grouping: grouping), earlierCount: earlierCount)
+    }
+
+    /// Filters, groups and sorts, without the recent window. Session groups with running work
+    /// come first, then the most recently updated sessions; kind groups follow the protocol's
+    /// kind order.
     public static func groups(tasks: [LocalTaskInfo], sessions: [LocalSessionInfo], filter: TaskFilter, grouping: TaskGrouping) -> [TaskGroup] {
         let query = filter.search.trimmingCharacters(in: .whitespaces)
-        let visible = sorted(filter == TaskFilter() ? tasks : tasks.filter { filter.matches($0, query: query) })
+        return grouped(filter == TaskFilter() ? tasks : tasks.filter { filter.matches($0, query: query) },
+                       sessions: sessions, grouping: grouping)
+    }
+
+    /// Groups and sorts tasks that are already filtered.
+    private static func grouped(_ tasks: [LocalTaskInfo], sessions: [LocalSessionInfo], grouping: TaskGrouping) -> [TaskGroup] {
+        let visible = sorted(tasks)
         let sessionsById = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         func makeGroup(_ key: TaskGroup.Key, _ members: [LocalTaskInfo]) -> TaskGroup {
