@@ -1112,7 +1112,7 @@ final class ComposerViewDrivingTests: XCTestCase {
         // Closing every tab leaves the panel's own menu.
         await view.click(try await waitForElement { $0 == String(localized: "Close \(String(localized: "Changes"))") })
         await eventually("Changes not closed") { tabs().tabs == [.tasks] && tabs().selected == .tasks }
-        await view.click(try await waitForElement { $0 == String(localized: "Close \(String(localized: "Tasks"))") })
+        await view.click(try await waitForElement { $0 == String(localized: "Close \(String(localized: "Background Tasks"))") })
         await eventually("not empty") { tabs().tabs.isEmpty }
         _ = try await waitForElement { $0.contains(String(localized: "Open a Tab")) }
         await view.snapshot("11-side-panel-no-tabs.png")

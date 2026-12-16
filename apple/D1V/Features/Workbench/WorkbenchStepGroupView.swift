@@ -15,6 +15,8 @@ struct StepGroupRow: View {
     var sessionId: LocalSessionID? = nil
     /// Title of a session by id, for the session bus tools' rows.
     let sessionTitle: (LocalSessionID) -> String?
+    /// Opens another session: the sender of a message step.
+    var openSession: (LocalSessionID) -> Void = { _ in }
     @State private var expanded = false
 
     var body: some View {
@@ -30,10 +32,10 @@ struct StepGroupRow: View {
             }
             summaryButton(group, running: running)
             if expanded {
-                StepCard(steps: group.steps, sessionTitle: sessionTitle)
+                StepCard(steps: group.steps, sessionTitle: sessionTitle, openSession: openSession)
                     .transition(.opacity)
             } else if !failed.isEmpty {
-                StepCard(steps: failed, sessionTitle: sessionTitle)
+                StepCard(steps: failed, sessionTitle: sessionTitle, openSession: openSession)
             }
         }
     }
@@ -118,6 +120,7 @@ struct ElapsedLabel: View {
 private struct StepCard: View {
     let steps: [LocalStepGroup.Step]
     let sessionTitle: (LocalSessionID) -> String?
+    let openSession: (LocalSessionID) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -125,7 +128,7 @@ private struct StepCard: View {
                 if index > 0 {
                     Rectangle().fill(WorkbenchTheme.divider).frame(height: 1)
                 }
-                StepRow(step: step, sessionTitle: sessionTitle)
+                StepRow(step: step, sessionTitle: sessionTitle, openSession: openSession)
             }
         }
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(WorkbenchTheme.surface))
@@ -138,9 +141,14 @@ private struct StepCard: View {
 private struct StepRow: View {
     let step: LocalStepGroup.Step
     let sessionTitle: (LocalSessionID) -> String?
+    let openSession: (LocalSessionID) -> Void
     @State private var expanded = false
 
     private var title: String {
+        if let sender = step.item.messageSender {
+            let name = sessionTitle(sender.id) ?? sender.title ?? String(sender.id.prefix(8))
+            return String(localized: "From \(name)")
+        }
         if let bus = step.call?.sessionBus { return LocalAgentStyle.busTitle(bus, sessionTitle: sessionTitle) }
         return step.title(running: step.isRunning)
     }
@@ -196,6 +204,17 @@ private struct StepRow: View {
     private var detail: some View {
         if let call = step.call {
             ToolCallDetail(call: call)
+        } else if let sender = step.item.messageSender, case .message(_, let text) = step.item.kind {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: text)
+                    .font(WorkbenchTheme.Fonts.caption)
+                    .foregroundStyle(WorkbenchTheme.text)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Open this session") { openSession(sender.id) }
+                    .buttonStyle(.ghost)
+                    .font(WorkbenchTheme.Fonts.caption)
+            }
         } else if case .reasoning(_, let text) = step.item.kind {
             Text(verbatim: text)
                 .font(WorkbenchTheme.Fonts.caption)
@@ -222,6 +241,7 @@ private struct StepRow: View {
 
     private static func symbol(_ kind: LocalStepKind) -> String {
         switch kind {
+        case .message: return "bubble.left.and.bubble.right"
         case .read: return "doc.text"
         case .search: return "magnifyingglass"
         case .command: return "terminal"
