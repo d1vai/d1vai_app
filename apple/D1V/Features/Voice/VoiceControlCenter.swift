@@ -1,0 +1,402 @@
+#if os(macOS)
+import AppKit
+import OSLog
+
+/// Hold the talk key, say what you want, let go: voice control of the Mac.
+///
+/// The path of a sentence, fastest first:
+/// 1. Speech is recognized on this Mac while the key is held.
+/// 2. `VoiceCommandRouter` recognizes commands exactly (open an app, a shortcut, scroll, click a
+///    named control, type, search, volume…) and `VoiceActionExecutor` runs them at once. No
+///    model is asked; from key up to done is the recognizer's settling time plus milliseconds.
+/// 3. Only what is not a command goes to an agent session with the computer-use tools.
+///
+/// Things that cannot be undone (quitting an app, a button called Delete or Send) wait for a tap
+/// of the talk key; pressing Esc twice stops the agent.
+@MainActor
+@Observable
+final class VoiceControlCenter {
+    static let shared = VoiceControlCenter()
+
+    /// How the last sentence went, for Settings.
+    struct Report: Equatable {
+        var transcript: String
+        var outcome: String
+        /// "On this Mac" or "Agent".
+        var route: String
+        /// Key up to done (local) or to handed over (agent).
+        var milliseconds: Int
+    }
+
+    private(set) var lastReport: Report?
+    private(set) var isEnabled = false
+    private(set) var appCount = 0
+
+    @ObservationIgnored private weak var environment: AppEnvironment?
+    @ObservationIgnored private let monitor = VoiceHotkeyMonitor()
+    @ObservationIgnored private let speech = VoiceSpeechRecognizer()
+    @ObservationIgnored private let executor = VoiceActionExecutor()
+    @ObservationIgnored private let hud = VoiceHUDController()
+    @ObservationIgnored private let log = Logger(subsystem: "ai.d1v.d1vaiapp", category: "voice")
+
+    @ObservationIgnored private var index = VoiceAppIndex()
+    @ObservationIgnored private var indexBuiltAt: ContinuousClock.Instant?
+    @ObservationIgnored private var hints: [String] = []
+    @ObservationIgnored private var showTask: Task<Void, Never>?
+    @ObservationIgnored private var pending: (steps: [VoiceStep], transcript: String, expires: Task<Void, Never>)?
+    @ObservationIgnored private var agentSessionId: LocalSessionID?
+    @ObservationIgnored private var agentUsedAt: ContinuousClock.Instant?
+    @ObservationIgnored private var agentWatch: Task<Void, Never>?
+    @ObservationIgnored private var hotkey = VoiceHotkey.fn
+    @ObservationIgnored private var language = "en-US"
+    @ObservationIgnored private var askedForAccess = false
+
+    private init() {
+        monitor.onOutput = { [weak self] output in self?.handle(output) }
+        monitor.onDoubleEscape = { [weak self] in self?.stopAgent(announce: true) }
+        speech.onPartial = { [weak self] text in self?.hud.update(transcript: text) }
+        speech.onLevel = { [weak self] level in self?.hud.model.level = level }
+    }
+
+    func attach(_ environment: AppEnvironment) {
+        self.environment = environment
+        settingsChanged()
+    }
+
+    /// Applies the settings: the monitor runs only while voice control is on.
+    func settingsChanged() {
+        let enabled = LocalWorkbench.isAvailable && SystemIntegrationSettings.bool(SystemIntegrationSettings.voiceControl)
+        let defaults = UserDefaults.standard
+        hotkey = VoiceHotkey(rawValue: defaults.string(forKey: SystemIntegrationSettings.voiceHotkey) ?? "fn") ?? .fn
+        language = VoiceSpeechRecognizer.resolvedLanguage(setting: defaults.string(forKey: SystemIntegrationSettings.voiceLanguage))
+        hud.model.hotkey = hotkey.symbol
+        isEnabled = enabled
+        if enabled {
+            monitor.start(hotkey: hotkey)
+            rebuildIndex()
+            if VoiceSpeechRecognizer.speechStatus == .authorized { speech.warmUp(language: language) }
+        } else {
+            monitor.stop()
+            speech.cancel()
+            hud.hide()
+        }
+    }
+
+    var resolvedLanguage: String { language }
+    var recognizesOnDevice: Bool { speech.isOnDevice(language) }
+
+    // MARK: Apps
+
+    private func rebuildIndex() {
+        indexBuiltAt = .now
+        Task.detached(priority: .utility) {
+            let index = VoiceAppIndex.scan()
+            await MainActor.run {
+                self.index = index
+                self.appCount = index.count
+                // Names the recognizer should expect: apps, sites and the command words.
+                self.hints = Array((index.displayNames + VoiceSites.all.flatMap(\.names) + Self.vocabulary).prefix(400))
+            }
+        }
+    }
+
+    private static let vocabulary = ["打开", "关闭", "标签页", "新建标签页", "刷新", "全屏", "最小化", "向下滚动", "向上滚动", "音量", "静音", "截图", "锁屏",
+                                     "点击", "输入", "搜索", "撤销", "粘贴", "复制", "全选", "回车", "new tab", "close tab", "scroll down", "scroll up",
+                                     "full screen", "volume up", "volume down", "mute", "screenshot"]
+
+    private func context() -> VoiceContext {
+        let index = self.index
+        var browser: VoiceApp?
+        if let url = URL(string: "https://example.com"), let app = NSWorkspace.shared.urlForApplication(toOpen: url) {
+            browser = VoiceApp(name: FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: ""),
+                               bundleId: Bundle(url: app)?.bundleIdentifier, path: app.path)
+        }
+        return VoiceContext(frontBundleId: NSWorkspace.shared.frontmostApplication?.bundleIdentifier, agentRunning: agentIsRunning) { spoken in
+            let name = VoiceAppIndex.normal(spoken)
+            if ["浏览器", "默认浏览器", "browser", "webbrowser", "defaultbrowser"].contains(name), let browser { return browser }
+            return index.find(spoken)
+        }
+    }
+
+    // MARK: The key
+
+    private func handle(_ output: VoiceHoldRecognizer.Output) {
+        switch output {
+        case .begin: begin()
+        case .cancel: cancelListening()
+        case .tap:
+            cancelListening()
+            confirmPending()
+        case .end: Task { await end() }
+        }
+    }
+
+    private func begin() {
+        guard VoiceSpeechRecognizer.isAuthorized else {
+            // The first hold asks; the user talks on the next one. After a refusal, say why
+            // nothing is heard (once the press is clearly a hold).
+            guard !askedForAccess else {
+                showTask?.cancel()
+                showTask = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(280))
+                    guard !Task.isCancelled, let self else { return }
+                    self.log.info("voice: hold without microphone or speech permission")
+                    self.hud.show(.failed, transcript: "", message: String(localized: "Voice control needs the microphone and speech recognition"), hideAfter: .seconds(3))
+                }
+                return
+            }
+            askedForAccess = true
+            log.info("voice: asking for microphone and speech permission")
+            Task {
+                if await VoiceSpeechRecognizer.requestAccess() {
+                    speech.warmUp(language: language)
+                } else {
+                    hud.show(.failed, transcript: "", message: String(localized: "Voice control needs the microphone and speech recognition"), hideAfter: .seconds(4))
+                }
+            }
+            return
+        }
+        do {
+            try speech.start(language: language, hints: hints)
+        } catch {
+            log.error("voice: could not start listening: \(String(describing: error))")
+            hud.show(.failed, transcript: "", message: String(localized: "Could not start listening"), hideAfter: .seconds(3))
+            return
+        }
+        log.info("voice: listening (\(self.language, privacy: .public))")
+        // The pill appears once the press is clearly a hold, so a tap never flashes it.
+        showTask?.cancel()
+        showTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(280))
+            guard !Task.isCancelled, let self, self.speech.isListening else { return }
+            self.dropPending()
+            self.hud.show(.listening, transcript: "")
+        }
+    }
+
+    private func cancelListening() {
+        showTask?.cancel()
+        guard speech.isListening else { return }
+        speech.cancel()
+        if hud.model.phase == .listening { hud.hide() }
+    }
+
+    private func end() async {
+        showTask?.cancel()
+        guard speech.isListening else { return }
+        let released = ContinuousClock.now
+        let context = context()
+        let transcript = await speech.finish { text in
+            if case .local = VoiceCommandRouter.route(text, context: context) { return true }
+            return false
+        }
+        let heard = ContinuousClock.now
+        let intent = VoiceCommandRouter.route(transcript, context: context)
+        switch intent {
+        case .empty:
+            hud.show(.failed, transcript: "", message: String(localized: "Didn’t catch that"), hideAfter: .milliseconds(1_200))
+        case .local(let steps):
+            await run(steps, transcript: transcript, released: released, heard: heard)
+        case .agent(let request):
+            await ask(request, released: released)
+        }
+        // Apps installed since the index was built.
+        if let built = indexBuiltAt, ContinuousClock.now - built > .seconds(600) { rebuildIndex() }
+    }
+
+    // MARK: Local commands
+
+    private func run(_ steps: [VoiceStep], transcript: String, released: ContinuousClock.Instant, heard: ContinuousClock.Instant? = nil, confirmed: Bool = false) async {
+        var last = ""
+        for (offset, step) in steps.enumerated() {
+            if let subject = VoiceSafety.confirmation(for: step), !(confirmed && offset == 0) {
+                hold(Array(steps[offset...]), transcript: transcript, question: Self.question(for: step, subject: subject))
+                return
+            }
+            if step == .stopAgent {
+                stopAgent(announce: false)
+                last = String(localized: "Stopped")
+                continue
+            }
+            do {
+                last = try await executor.run(step)
+            } catch VoiceActionExecutor.Failure.notFound(let label) {
+                // The window does not name it; an agent that can look may still find it.
+                if SystemIntegrationSettings.bool(SystemIntegrationSettings.voiceAgent) {
+                    await ask(transcript, released: released)
+                } else {
+                    report(transcript, outcome: VoiceActionExecutor.Failure.notFound(label).message, route: "On this Mac", since: released, failed: true)
+                }
+                return
+            } catch let failure as VoiceActionExecutor.Failure {
+                report(transcript, outcome: failure.message, route: "On this Mac", since: released, failed: true)
+                return
+            } catch {
+                report(transcript, outcome: error.localizedDescription, route: "On this Mac", since: released, failed: true)
+                return
+            }
+            if offset < steps.count - 1 { try? await Task.sleep(for: Self.pause(after: step)) }
+        }
+        if let heard {
+            log.info("voice: recognized in \(Self.milliseconds(released, heard)) ms after key up, ran in \(Self.milliseconds(heard, .now)) ms")
+        }
+        report(transcript, outcome: last, route: "On this Mac", since: released, failed: false)
+    }
+
+    /// Time for the previous step to land before the next key goes out.
+    private static func pause(after step: VoiceStep) -> Duration {
+        switch step {
+        case .openApp, .openURL: return .milliseconds(450)
+        case .key, .click: return .milliseconds(160)
+        default: return .milliseconds(80)
+        }
+    }
+
+    private static func question(for step: VoiceStep, subject: String) -> String {
+        switch step {
+        case .quitApp, .key: return String(localized: "Quit \(subject)?")
+        default: return String(localized: "Click “\(subject)”?")
+        }
+    }
+
+    private func hold(_ steps: [VoiceStep], transcript: String, question: String) {
+        dropPending()
+        let expires = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled, let self, self.pending != nil else { return }
+            self.pending = nil
+            self.hud.hide()
+        }
+        pending = (steps, transcript, expires)
+        hud.show(.confirm, transcript: transcript, message: question)
+    }
+
+    private func dropPending() {
+        pending?.expires.cancel()
+        pending = nil
+    }
+
+    private func confirmPending() {
+        guard let held = pending else { return }
+        dropPending()
+        Task { await run(held.steps, transcript: held.transcript, released: .now, confirmed: true) }
+    }
+
+    private func report(_ transcript: String, outcome: String, route: String, since: ContinuousClock.Instant, failed: Bool) {
+        let elapsed = Self.milliseconds(since, .now)
+        lastReport = Report(transcript: transcript, outcome: outcome, route: route, milliseconds: elapsed)
+        log.info("voice: \(route, privacy: .public) \(elapsed) ms: \(outcome, privacy: .public)")
+        hud.show(failed ? .failed : .done, transcript: transcript, message: outcome, hideAfter: failed ? .milliseconds(2_600) : .milliseconds(1_400))
+    }
+
+    private static func milliseconds(_ from: ContinuousClock.Instant, _ to: ContinuousClock.Instant) -> Int {
+        let duration = to - from
+        return Int(duration.components.seconds) * 1_000 + Int(duration.components.attoseconds / 1_000_000_000_000_000)
+    }
+
+    // MARK: The agent
+
+    private var agentIsRunning: Bool {
+        guard let id = agentSessionId, let state = environment?.localAgent.session(id)?.state else { return false }
+        return state == .running || state == .waiting
+    }
+
+    /// Hands a sentence to the voice session (one session, reused while the talk goes on, so
+    /// "再大一点" has something to refer to).
+    private func ask(_ request: String, released: ContinuousClock.Instant) async {
+        guard SystemIntegrationSettings.bool(SystemIntegrationSettings.voiceAgent), let store = environment?.localAgent else {
+            report(request, outcome: String(localized: "Not a command I know"), route: "On this Mac", since: released, failed: true)
+            return
+        }
+        hud.show(.working, transcript: request, message: request)
+        guard await store.waitUntilConnected(launchDaemon: true, timeout: .seconds(10)) else {
+            report(request, outcome: String(localized: "The local agent is not running"), route: "Agent", since: released, failed: true)
+            return
+        }
+        var sessionId = agentSessionId
+        if let id = sessionId {
+            let state = store.session(id)?.state
+            let fresh = agentUsedAt.map { ContinuousClock.now - $0 < .seconds(1_800) } ?? false
+            if state == nil || state == .archived || !fresh { sessionId = nil }
+        }
+        if sessionId == nil {
+            sessionId = await store.createQuietSession(in: FileManager.default.homeDirectoryForCurrentUser, title: String(localized: "Voice Control"))
+        }
+        guard let sessionId else {
+            report(request, outcome: String(localized: "Could not start a session"), route: "Agent", since: released, failed: true)
+            return
+        }
+        agentSessionId = sessionId
+        agentUsedAt = .now
+        store.send(Self.prompt(request), to: sessionId, delivery: .steer)
+        lastReport = Report(transcript: request, outcome: String(localized: "Handed to the agent"), route: "Agent", milliseconds: Self.milliseconds(released, .now))
+        watch(sessionId, request: request)
+    }
+
+    /// What the agent is told besides the words: where the user is, and to be brief.
+    static func prompt(_ request: String) -> String {
+        var lines = ["[Voice command] \(request)"]
+        if let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier != Bundle.main.bundleIdentifier {
+            var front = "The app in front is \(app.localizedName ?? "unknown")"
+            if let window = VoiceActionExecutor.focusedWindow(pid: app.processIdentifier),
+               let title = VoiceActionExecutor.string(window, kAXTitleAttribute), !title.isEmpty {
+                front += ", window “\(ComputerAction.preview(title, limit: 80))”"
+            }
+            lines.append(front + ".")
+        }
+        lines.append("The user said this aloud and is not reading along: act directly with the computer tools, do not ask for clarification unless the action cannot be undone, and answer in one short sentence in the user's language.")
+        return lines.joined(separator: "\n")
+    }
+
+    private func watch(_ sessionId: LocalSessionID, request: String) {
+        agentWatch?.cancel()
+        agentWatch = Task { [weak self] in
+            var started = false
+            let begun = ContinuousClock.now
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let self, let store = self.environment?.localAgent else { return }
+                let state = store.session(sessionId)?.state
+                if state == .running { started = true }
+                if state == .waiting {
+                    // An approval or a question: that is answered in D1V.
+                    self.hud.show(.confirm, transcript: request, message: String(localized: "D1V needs your answer"), hideAfter: .seconds(5))
+                    SystemIntegrationCenter.shared.openSession(sessionId)
+                    return
+                }
+                let waited = ContinuousClock.now - begun
+                if (started && state == .idle) || state == .interrupted || (!started && waited > .seconds(20)) || state == nil {
+                    let items = store.transcript(for: sessionId).items
+                    var answer = ""
+                    if let end = LocalTurnAnswer.endSeqs(for: items).compactMap({ $0 }).last {
+                        answer = LocalTurnAnswer.spoken(LocalTurnAnswer.text(endingAt: end, in: items))
+                    }
+                    let failed = state != .idle || !started
+                    let line = answer.isEmpty ? (failed ? String(localized: "Stopped") : String(localized: "Done")) : ComputerAction.preview(answer, limit: 160)
+                    self.hud.show(failed ? .failed : .done, transcript: request, message: line, hideAfter: .seconds(answer.count > 40 ? 6 : 3))
+                    return
+                }
+            }
+        }
+    }
+
+    private func stopAgent(announce: Bool) {
+        guard agentIsRunning, let id = agentSessionId else { return }
+        environment?.localAgent.interrupt(id)
+        agentWatch?.cancel()
+        if announce { hud.show(.failed, transcript: "", message: String(localized: "Stopped"), hideAfter: .milliseconds(1_200)) }
+    }
+
+    // MARK: Testing
+
+    /// Runs a sentence as if it had just been said (Settings' "Try a command" and tests).
+    func perform(_ sentence: String) async {
+        let released = ContinuousClock.now
+        switch VoiceCommandRouter.route(sentence, context: context()) {
+        case .empty: break
+        case .local(let steps): await run(steps, transcript: sentence, released: released)
+        case .agent(let request): await ask(request, released: released)
+        }
+    }
+}
+#endif

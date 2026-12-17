@@ -236,6 +236,16 @@
         }
       }
     },
+    "%@ is not running" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 没有在运行"
+          }
+        }
+      }
+    },
     "%@ is unavailable. Pick another model." : {
       "localizations" : {
         "en" : {
@@ -1580,6 +1590,16 @@
         }
       }
     },
+    "Actual Size" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实际大小"
+          }
+        }
+      }
+    },
     "Add" : {
       "localizations" : {
         "en" : {
@@ -1966,6 +1986,16 @@
         }
       }
     },
+    "Address Bar" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地址栏"
+          }
+        }
+      }
+    },
     "Addresses" : {
       "localizations" : {
         "en" : {
@@ -2142,6 +2172,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "允许绕过权限？"
+          }
+        }
+      }
+    },
+    "Allow D1V in System Settings › Privacy & Security › Accessibility" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在“系统设置 › 隐私与安全性 › 辅助功能”里允许 D1V"
           }
         }
       }
@@ -2855,6 +2895,16 @@
         }
       }
     },
+    "Back" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后退"
+          }
+        }
+      }
+    },
     "Background Tasks" : {
       "localizations" : {
         "en" : {
@@ -3015,6 +3065,26 @@
         }
       }
     },
+    "Bookmark" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加书签"
+          }
+        }
+      }
+    },
+    "Bottom" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "底部"
+          }
+        }
+      }
+    },
     "Branch" : {
       "localizations" : {
         "en" : {
@@ -3075,6 +3145,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "分支与提交"
+          }
+        }
+      }
+    },
+    "Brighter" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "调亮了"
           }
         }
       }
@@ -4028,6 +4108,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "清除搜索"
+          }
+        }
+      }
+    },
+    "Click “%@”?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点按“%@”？"
+          }
+        }
+      }
+    },
+    "Clicked “%@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已点按“%@”"
           }
         }
       }
@@ -5222,6 +5322,16 @@
         }
       }
     },
+    "Could not open %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法打开 %@"
+          }
+        }
+      }
+    },
     "Could not read the environment of %@: %@" : {
       "localizations" : {
         "en" : {
@@ -5234,6 +5344,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法读取 %1$@ 的环境：%2$@"
+          }
+        }
+      }
+    },
+    "Could not start a session" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法开始会话"
+          }
+        }
+      }
+    },
+    "Could not start listening" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法开始收音"
           }
         }
       }
@@ -5782,6 +5912,16 @@
         }
       }
     },
+    "Cut" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "剪切"
+          }
+        }
+      }
+    },
     "Cycle Permission Mode" : {
       "localizations" : {
         "en" : {
@@ -5910,6 +6050,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "D1V 需要“录屏与系统录音”权限才能截取窗口画面。"
+          }
+        }
+      }
+    },
+    "D1V needs your answer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D1V 需要你来回答"
           }
         }
       }
@@ -6806,6 +6956,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "开发数据库"
+          }
+        }
+      }
+    },
+    "Didn’t catch that" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没听清"
+          }
+        }
+      }
+    },
+    "Dimmer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "调暗了"
           }
         }
       }
@@ -7909,6 +8079,16 @@
         }
       }
     },
+    "Find" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查找"
+          }
+        }
+      }
+    },
     "Finish connecting in your browser, then come back here." : {
       "localizations" : {
         "en" : {
@@ -8079,6 +8259,16 @@
         }
       }
     },
+    "Force Quit" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "强制退出"
+          }
+        }
+      }
+    },
     "Fork from here" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8111,6 +8301,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "分叉自 %@"
+          }
+        }
+      }
+    },
+    "Forward" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前进"
           }
         }
       }
@@ -8191,6 +8391,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "完全磁盘访问权限在重新打开 D1V 后生效。"
+          }
+        }
+      }
+    },
+    "Full Screen" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全屏"
           }
         }
       }
@@ -8439,6 +8649,26 @@
         }
       }
     },
+    "Hand other requests to an agent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他请求交给智能体处理"
+          }
+        }
+      }
+    },
+    "Handed to the agent" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已交给智能体"
+          }
+        }
+      }
+    },
     "Has Ports" : {
       "localizations" : {
         "en" : {
@@ -8467,6 +8697,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "帮助与文档"
+          }
+        }
+      }
+    },
+    "Hide" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏"
           }
         }
       }
@@ -8547,6 +8787,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "高"
+          }
+        }
+      }
+    },
+    "Hold a key and speak to control this Mac" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住一个键说话来操作这台 Mac"
           }
         }
       }
@@ -9121,6 +9371,16 @@
         }
       }
     },
+    "Key" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按键"
+          }
+        }
+      }
+    },
     "Keys give full access to your account. Delete any key you no longer use." : {
       "localizations" : {
         "en" : {
@@ -9169,6 +9429,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "放大"
+          }
+        }
+      }
+    },
+    "Last command" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一条指令"
           }
         }
       }
@@ -9507,6 +9777,26 @@
         }
       }
     },
+    "Listening…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在听…"
+          }
+        }
+      }
+    },
+    "Listens only while the key is held." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只在按住按键时收音。"
+          }
+        }
+      }
+    },
     "Listing apps…" : {
       "localizations" : {
         "zh-Hans" : {
@@ -9687,6 +9977,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仅限本地和局域网模型"
+          }
+        }
+      }
+    },
+    "Lock Screen" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "锁屏"
           }
         }
       }
@@ -9961,6 +10261,16 @@
         }
       }
     },
+    "Microphone" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "麦克风"
+          }
+        }
+      }
+    },
     "Migrations & Promotion" : {
       "localizations" : {
         "en" : {
@@ -9973,6 +10283,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "迁移与数据晋升"
+          }
+        }
+      }
+    },
+    "Minimize" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最小化"
+          }
+        }
+      }
+    },
+    "Mission Control" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "调度中心"
           }
         }
       }
@@ -10137,6 +10467,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最多赞"
+          }
+        }
+      }
+    },
+    "Muted" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已静音"
           }
         }
       }
@@ -10418,6 +10758,16 @@
         }
       }
     },
+    "New Tab" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建标签页"
+          }
+        }
+      }
+    },
     "New Variable" : {
       "localizations" : {
         "en" : {
@@ -10430,6 +10780,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新建变量"
+          }
+        }
+      }
+    },
+    "New Window" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建窗口"
           }
         }
       }
@@ -10542,6 +10902,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下一个会话"
+          }
+        }
+      }
+    },
+    "Next Tab" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一个标签页"
+          }
+        }
+      }
+    },
+    "Next Window" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一个窗口"
+          }
+        }
+      }
+    },
+    "Next track" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一首"
           }
         }
       }
@@ -11376,6 +11766,16 @@
         }
       }
     },
+    "No “%@” in this window" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个窗口里没有“%@”"
+          }
+        }
+      }
+    },
     "None" : {
       "localizations" : {
         "en" : {
@@ -11420,6 +11820,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未开通"
+          }
+        }
+      }
+    },
+    "Not a command I know" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不是我认识的指令"
           }
         }
       }
@@ -11700,6 +12110,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这台 Mac"
+          }
+        }
+      }
+    },
+    "On this Mac" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本机执行"
           }
         }
       }
@@ -12122,6 +12542,16 @@
         }
       }
     },
+    "Opened %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已打开 %@"
+          }
+        }
+      }
+    },
     "Opening the app" : {
       "localizations" : {
         "zh-Hans" : {
@@ -12202,6 +12632,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "将打开网页端"
+          }
+        }
+      }
+    },
+    "Open…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开…"
           }
         }
       }
@@ -12314,6 +12754,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已粘贴"
+          }
+        }
+      }
+    },
+    "Page Down" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一页"
+          }
+        }
+      }
+    },
+    "Page Up" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一页"
           }
         }
       }
@@ -12969,6 +13429,16 @@
         }
       }
     },
+    "Play/Pause" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放/暂停"
+          }
+        }
+      }
+    },
     "Popular" : {
       "localizations" : {
         "en" : {
@@ -13029,6 +13499,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在准备…"
+          }
+        }
+      }
+    },
+    "Press Esc twice to stop" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连按两次 Esc 停止"
           }
         }
       }
@@ -13171,6 +13651,16 @@
         }
       }
     },
+    "Previous Field" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一项"
+          }
+        }
+      }
+    },
     "Previous Page" : {
       "localizations" : {
         "en" : {
@@ -13203,6 +13693,26 @@
         }
       }
     },
+    "Previous Tab" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一个标签页"
+          }
+        }
+      }
+    },
+    "Previous track" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一首"
+          }
+        }
+      }
+    },
     "Primary" : {
       "localizations" : {
         "en" : {
@@ -13215,6 +13725,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "主要"
+          }
+        }
+      }
+    },
+    "Print" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打印"
           }
         }
       }
@@ -13247,6 +13767,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "私有仓库"
+          }
+        }
+      }
+    },
+    "Private Window" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无痕窗口"
           }
         }
       }
@@ -13913,6 +14443,36 @@
         }
       }
     },
+    "Quit" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出"
+          }
+        }
+      }
+    },
+    "Quit %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已退出 %@"
+          }
+        }
+      }
+    },
+    "Quit %@?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出 %@？"
+          }
+        }
+      }
+    },
     "Ran %@" : {
       "localizations" : {
         "zh-Hans" : {
@@ -14137,6 +14697,16 @@
         }
       }
     },
+    "Recognized on this Mac; no audio is sent anywhere." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这台 Mac 上识别，音频不会发送到任何地方。"
+          }
+        }
+      }
+    },
     "Reconnect" : {
       "localizations" : {
         "en" : {
@@ -14213,6 +14783,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在重新连接…"
+          }
+        }
+      }
+    },
+    "Redo" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重做"
           }
         }
       }
@@ -14405,6 +14985,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "发布"
+          }
+        }
+      }
+    },
+    "Release %@ when you are done" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "说完松开 %@"
           }
         }
       }
@@ -14711,6 +15301,16 @@
         }
       }
     },
+    "Reopen Tab" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新打开标签页"
+          }
+        }
+      }
+    },
     "Replace cloud keys" : {
       "localizations" : {
         "en" : {
@@ -14945,6 +15545,16 @@
         }
       }
     },
+    "Return" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回车"
+          }
+        }
+      }
+    },
     "Return sends now, ⌘Return queues until the turn ends" : {
       "localizations" : {
         "zh-Hans" : {
@@ -15145,6 +15755,26 @@
         }
       }
     },
+    "Right Command (⌘)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右 Command (⌘)"
+          }
+        }
+      }
+    },
+    "Right Option (⌥)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右 Option (⌥)"
+          }
+        }
+      }
+    },
     "Right-clicking" : {
       "localizations" : {
         "zh-Hans" : {
@@ -15271,6 +15901,16 @@
         }
       }
     },
+    "Same as the Mac" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跟随系统"
+          }
+        }
+      }
+    },
     "Save" : {
       "localizations" : {
         "en" : {
@@ -15387,6 +16027,16 @@
         }
       }
     },
+    "Say things like “open Safari”, “new tab”, “scroll down”, “click Sign In”, “type hello”, “search for the weather”, “volume to 30” or “打开微信”. Commands like these run on this Mac at once, without a model. Anything else goes to an agent session that uses the computer for you. Quitting an app or pressing a button such as Delete or Send asks first: tap the key to confirm. Press Esc twice to stop the agent." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可以说“打开微信”“新建标签页”“向下滚动”“点击登录”“输入你好”“搜索天气”“音量调到 30”或“open Safari”。这类指令直接在这台 Mac 上执行，不经过模型。其他请求会交给一个智能体会话替你操作电脑。退出应用，或点按“删除”“发送”这类按钮前会先询问：轻按一下按键确认。连按两次 Esc 可停止智能体。"
+          }
+        }
+      }
+    },
     "Schedule" : {
       "localizations" : {
         "en" : {
@@ -15409,6 +16059,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "录屏与系统录音"
+          }
+        }
+      }
+    },
+    "Screenshot" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "截图"
+          }
+        }
+      }
+    },
+    "Screenshot Options" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "截图与录屏"
+          }
+        }
+      }
+    },
+    "Screenshot Selection" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "区域截图"
           }
         }
       }
@@ -15441,6 +16121,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "有新输出时自动滚动到底部"
+          }
+        }
+      }
+    },
+    "Scrolled down" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已向下滚动"
+          }
+        }
+      }
+    },
+    "Scrolled up" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已向上滚动"
           }
         }
       }
@@ -15728,6 +16428,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "了解有多少人访问、看了哪些页面、从哪里来。不使用 Cookie，不收集个人数据。"
+          }
+        }
+      }
+    },
+    "See the key in other apps, press keys and controls." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在其他应用里也能感知按键，并代你按键和点按控件。"
+          }
+        }
+      }
+    },
+    "Select All" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全选"
           }
         }
       }
@@ -16710,6 +17430,16 @@
         }
       }
     },
+    "Show Desktop" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示桌面"
+          }
+        }
+      }
+    },
     "Show Log" : {
       "localizations" : {
         "en" : {
@@ -17372,6 +18102,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "排序"
+          }
+        }
+      }
+    },
+    "Space" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空格"
+          }
+        }
+      }
+    },
+    "Speech Recognition" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音识别"
+          }
+        }
+      }
+    },
+    "Spotlight" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "聚焦搜索"
           }
         }
       }
@@ -18210,6 +18970,16 @@
         }
       }
     },
+    "Switch App" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换应用"
+          }
+        }
+      }
+    },
     "Switch to %@" : {
       "localizations" : {
         "en" : {
@@ -18496,6 +19266,16 @@
         }
       }
     },
+    "Tap %@ to confirm" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻按 %@ 确认"
+          }
+        }
+      }
+    },
     "Task actions" : {
       "localizations" : {
         "en" : {
@@ -18630,6 +19410,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这看起来不像域名，请输入类似 www.example.com 的地址。"
+          }
+        }
+      }
+    },
+    "That is a password field; type passwords yourself" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这是密码框，密码请自己输入"
           }
         }
       }
@@ -19173,6 +19963,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本地 agent 未连接。"
+          }
+        }
+      }
+    },
+    "The local agent is not running" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地智能体没有运行"
           }
         }
       }
@@ -20058,6 +20858,26 @@
         }
       }
     },
+    "This language is recognized by Apple’s servers." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这种语言由 Apple 的服务器识别。"
+          }
+        }
+      }
+    },
+    "This output has no volume control" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个输出设备不能调节音量"
+          }
+        }
+      }
+    },
     "This permanently deletes the project and its cloud workspace. This can't be undone." : {
       "localizations" : {
         "en" : {
@@ -20424,6 +21244,16 @@
         }
       }
     },
+    "Top" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顶部"
+          }
+        }
+      }
+    },
     "Top Countries" : {
       "localizations" : {
         "en" : {
@@ -20728,6 +21558,16 @@
         }
       }
     },
+    "Typed “%@”" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已输入“%@”"
+          }
+        }
+      }
+    },
     "Typing “%@”" : {
       "localizations" : {
         "zh-Hans" : {
@@ -20750,6 +21590,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不可用"
+          }
+        }
+      }
+    },
+    "Undo" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撤销"
           }
         }
       }
@@ -20814,6 +21664,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "云工作区时长不限"
+          }
+        }
+      }
+    },
+    "Unmuted" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已取消静音"
           }
         }
       }
@@ -21634,6 +22494,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "访问次数"
+          }
+        }
+      }
+    },
+    "Voice Control" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音控制"
+          }
+        }
+      }
+    },
+    "Voice control needs the microphone and speech recognition" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音控制需要麦克风和语音识别权限"
+          }
+        }
+      }
+    },
+    "Volume %lld%%" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音量 %lld%%"
+          }
+        }
+      }
+    },
+    "Volume down" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音量调小"
+          }
+        }
+      }
+    },
+    "Volume up" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音量调大"
           }
         }
       }
@@ -22770,6 +23680,26 @@
         }
       }
     },
+    "Zoom In" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放大"
+          }
+        }
+      }
+    },
+    "Zoom Out" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缩小"
+          }
+        }
+      }
+    },
     "a session" : {
       "localizations" : {
         "en" : {
@@ -22830,6 +23760,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "退出码 %@"
+          }
+        }
+      }
+    },
+    "macOS also acts on the 🌐 key. Set “Press 🌐 key to” to “Do Nothing” in Keyboard settings." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 也会响应 🌐 键。请在键盘设置里把“按下 🌐 键时”设为“不执行任何操作”。"
           }
         }
       }

@@ -490,6 +490,21 @@ public final class LocalAgentStore {
         }
     }
 
+    /// Starts a session without selecting it (voice control runs it behind the scenes) and
+    /// follows its transcript. Returns nil when the daemon refused.
+    public func createQuietSession(in folder: URL, title: String?) async -> LocalSessionID? {
+        do {
+            let session = try await client.createSession(LocalSessionsCreateParams(cwd: folder.path, title: title))
+            directory.upsert(session)
+            refreshDerived()
+            open(session.id)
+            return session.id
+        } catch {
+            report(error)
+            return nil
+        }
+    }
+
     /// Sends a message; while a turn runs, `delivery` decides whether it steers it or waits.
     public func send(_ text: String, to sessionId: LocalSessionID, delivery: LocalDelivery = .queue) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

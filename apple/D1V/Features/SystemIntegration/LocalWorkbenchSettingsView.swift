@@ -40,6 +40,7 @@ struct LocalWorkbenchSettingsView: View {
                 }
             }
             ComputerUseSettingsSection(enabled: $computerUse)
+            VoiceControlSettingsSection()
             Section {
                 Toggle("Keep sessions running when D1V is closed", isOn: daemonBinding)
                     .disabled(daemonState == .notPackaged)

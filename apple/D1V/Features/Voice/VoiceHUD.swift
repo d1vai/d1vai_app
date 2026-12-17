@@ -1,0 +1,193 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+
+/// What the voice HUD shows.
+@MainActor
+@Observable
+final class VoiceHUDModel {
+    enum Phase: Equatable {
+        case listening
+        /// The agent is on it.
+        case working
+        case done
+        case failed
+        /// Waiting for a tap of the talk key.
+        case confirm
+    }
+
+    var phase = Phase.listening
+    /// What was heard.
+    var transcript = ""
+    /// What happened or what is asked.
+    var message = ""
+    var level: Float = 0
+    var hotkey = "fn"
+}
+
+/// A small pill near the bottom of the screen: the words as they are heard, then what was done.
+///
+/// It never takes focus or the mouse, so the app being talked to stays in front and keys still
+/// go to it.
+@MainActor
+final class VoiceHUDController {
+    let model = VoiceHUDModel()
+    private var panel: NSPanel?
+    private var hideTask: Task<Void, Never>?
+
+    func show(_ phase: VoiceHUDModel.Phase, transcript: String? = nil, message: String = "", hideAfter: Duration? = nil) {
+        hideTask?.cancel()
+        hideTask = nil
+        if let transcript { model.transcript = transcript }
+        model.message = message
+        model.phase = phase
+        if phase != .listening { model.level = 0 }
+        let panel = self.panel ?? makePanel()
+        self.panel = panel
+        layout(panel)
+        if !panel.isVisible {
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.12
+                panel.animator().alphaValue = 1
+            }
+        }
+        if let hideAfter {
+            hideTask = Task { [weak self] in
+                try? await Task.sleep(for: hideAfter)
+                guard !Task.isCancelled else { return }
+                self?.hide()
+            }
+        }
+    }
+
+    func update(transcript: String) {
+        guard model.transcript != transcript else { return }
+        model.transcript = transcript
+        if let panel, panel.isVisible { layout(panel) }
+    }
+
+    func hide() {
+        hideTask?.cancel()
+        hideTask = nil
+        guard let panel, panel.isVisible else { return }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.15
+            panel.animator().alphaValue = 0
+        }, completionHandler: {
+            MainActor.assumeIsolated { panel.orderOut(nil) }
+        })
+    }
+
+    var isVisible: Bool { panel?.isVisible ?? false }
+
+    private func makePanel() -> NSPanel {
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.level = .statusBar
+        panel.ignoresMouseEvents = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
+        // Not in screenshots the agent takes, and not in the user's recordings of other apps.
+        panel.sharingType = .none
+        panel.contentView = NSHostingView(rootView: VoiceHUDView(model: model))
+        return panel
+    }
+
+    private func layout(_ panel: NSPanel) {
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main ?? NSScreen.screens.first
+        guard let screen else { return }
+        let fitting = panel.contentView?.fittingSize ?? CGSize(width: 320, height: 44)
+        let size = CGSize(width: min(max(fitting.width, 180), 560), height: fitting.height)
+        let visible = screen.visibleFrame
+        let frame = CGRect(x: visible.midX - size.width / 2, y: visible.minY + 72, width: size.width, height: size.height).integral
+        if panel.frame != frame { panel.setFrame(frame, display: true) }
+    }
+}
+
+private struct VoiceHUDView: View {
+    let model: VoiceHUDModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            icon
+            VStack(alignment: .leading, spacing: 2) {
+                if !primary.isEmpty {
+                    Text(verbatim: primary)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                }
+                if !secondary.isEmpty {
+                    Text(verbatim: secondary)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            .frame(maxWidth: 460, alignment: .leading)
+            .fixedSize(horizontal: true, vertical: true)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.separator, lineWidth: 0.5))
+        .padding(8)
+    }
+
+    private var primary: String {
+        switch model.phase {
+        case .listening: return model.transcript.isEmpty ? String(localized: "Listening…") : model.transcript
+        case .working, .confirm: return model.message
+        case .done, .failed: return model.message
+        }
+    }
+
+    private var secondary: String {
+        switch model.phase {
+        case .listening: return model.transcript.isEmpty ? String(localized: "Release \(model.hotkey) when you are done") : ""
+        case .working: return String(localized: "Press Esc twice to stop")
+        case .confirm: return String(localized: "Tap \(model.hotkey) to confirm")
+        case .done, .failed: return model.transcript
+        }
+    }
+
+    @ViewBuilder private var icon: some View {
+        switch model.phase {
+        case .listening:
+            LevelBars(level: model.level)
+        case .working:
+            ProgressView().controlSize(.small).frame(width: 22, height: 22)
+        case .done:
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).foregroundStyle(.green)
+        case .failed:
+            Image(systemName: "exclamationmark.circle.fill").font(.system(size: 18)).foregroundStyle(.orange)
+        case .confirm:
+            Image(systemName: "hand.raised.fill").font(.system(size: 17)).foregroundStyle(.orange)
+        }
+    }
+}
+
+/// Four bars that follow the microphone level.
+private struct LevelBars: View {
+    let level: Float
+    private static let weights: [CGFloat] = [0.55, 1, 0.8, 0.45]
+
+    var body: some View {
+        HStack(spacing: 2.5) {
+            ForEach(0..<4, id: \.self) { index in
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: 3, height: 5 + 15 * CGFloat(level) * Self.weights[index])
+            }
+        }
+        .frame(width: 22, height: 22)
+        .animation(.easeOut(duration: 0.09), value: level)
+    }
+}
+#endif

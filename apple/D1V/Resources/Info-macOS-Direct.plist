@@ -53,6 +53,10 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>D1V listens while you hold the voice control key, to hear the command you say.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>D1V turns what you say while holding the voice control key into a command for your Mac.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSApplicationCategoryType</key>
