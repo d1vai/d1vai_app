@@ -58,6 +58,7 @@ final class SystemIntegrationCenter {
             }
         })
         settingsChanged()
+        VoiceControlCenter.shared.attach(environment)
         refresh()
     }
 

@@ -12,6 +12,15 @@ public enum SystemIntegrationSettings {
     /// Offer the agent the computer_* tools (operating other apps in the background).
     public static let computerUse = "local.system.computerUse"
 
+    /// Hold a key and speak to operate the Mac.
+    public static let voiceControl = "local.voice.enabled"
+    /// `VoiceHotkey` raw value.
+    public static let voiceHotkey = "local.voice.hotkey"
+    /// Speech language identifier, or "auto".
+    public static let voiceLanguage = "local.voice.language"
+    /// Hand sentences that are not known commands to an agent session.
+    public static let voiceAgent = "local.voice.agent"
+
     /// Values before the user changes anything.
     public static let defaults: [String: Any] = [
         showMenuBarExtra: true,
@@ -20,6 +29,10 @@ public enum SystemIntegrationSettings {
         onDeviceTitles: true,
         spotlight: true,
         computerUse: true,
+        voiceControl: false,
+        voiceHotkey: "fn",
+        voiceLanguage: "auto",
+        voiceAgent: true,
     ]
 
     public static func register(in defaults: UserDefaults = .standard) {
