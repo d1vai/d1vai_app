@@ -1,6 +1,7 @@
 #if os(macOS)
 import AVFoundation
 import Speech
+import os
 
 /// Listens while the hotkey is held and returns what was said.
 ///
@@ -28,11 +29,19 @@ final class VoiceSpeechRecognizer {
     private let engine = AVAudioEngine()
     private struct Stream {
         var heard: VoiceHeard
-        let request: SFSpeechAudioBufferRecognitionRequest
-        let task: SFSpeechRecognitionTask
+        /// No more sound is coming; the recognizer closes its sentence.
+        let endAudio: () -> Void
+        let cancel: () -> Void
         var isFinal: Bool
         var joiner = VoiceTranscriptJoiner()
     }
+
+    /// Languages whose newer dictation model is on this Mac (macOS 26 and later).
+    private var analyzerReady: Set<String> = []
+    /// The live streams settle their text themselves and say when they are done.
+    private var usesAnalyzer = false
+    var settlesItself: Bool { usesAnalyzer }
+    private let log = Logger(subsystem: "ai.d1v.d1vaiapp", category: "voice")
 
     private var streams: [Stream] = []
     private var recording: Recording?
@@ -127,6 +136,19 @@ final class VoiceSpeechRecognizer {
     /// is left alone: preparing it before it has a tap raises an exception.
     func warmUp(language: String) {
         _ = recognizer(for: language)
+        guard #available(macOS 26.0, *), !UserDefaults.standard.bool(forKey: "local.voice.legacyDictation") else { return }
+        Task { [weak self] in
+            let ready = await VoiceAnalyzerStream.isReady(language: language)
+            if ready { self?.analyzerReady.insert(language) }
+            self?.log.info("voice: new dictation model for \(language, privacy: .public): \(ready ? "ready" : "not on this Mac", privacy: .public)")
+        }
+    }
+
+    /// Waits until it is known which languages have the newer dictation model (rehearsals
+    /// start listening right after launch).
+    func prepare(languages: [String]) async {
+        guard #available(macOS 26.0, *), !UserDefaults.standard.bool(forKey: "local.voice.legacyDictation") else { return }
+        for language in languages where await VoiceAnalyzerStream.isReady(language: language) { analyzerReady.insert(language) }
     }
 
     // MARK: Listening
@@ -153,18 +175,15 @@ final class VoiceSpeechRecognizer {
         let recording = Recording()
         self.recording = recording
 
-        let requests = ready.map { _, recognizer -> SFSpeechAudioBufferRecognitionRequest in
-            let request = SFSpeechAudioBufferRecognitionRequest()
-            request.shouldReportPartialResults = true
-            // A command is a few words without punctuation; dictation is prose.
-            request.taskHint = dictation ? .dictation : .search
-            request.contextualStrings = dictation ? [] : hints
-            if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
-            request.addsPunctuation = dictation
-            return request
+        generation += 1
+        let current = generation
+        streams = []
+        usesAnalyzer = false
+        var sinks: [@Sendable (AVAudioPCMBuffer) -> Void] = []
+        for (index, (language, recognizer)) in ready.enumerated() {
+            sinks.append(open(language: language, recognizer: recognizer, index: index, generation: current))
         }
-
-        let feed = Feed(recording: recording, requests: requests)
+        let feed = Feed(recording: recording, sinks: sinks)
         self.feed = feed
         peakLevel = 0
         errors = []
@@ -213,14 +232,8 @@ final class VoiceSpeechRecognizer {
         }
         }
 
-        generation += 1
-        let current = generation
-        streams = []
         isListening = true
         startedAt = .now
-        for (index, (language, recognizer)) in ready.enumerated() {
-            open(language: language, recognizer: recognizer, request: requests[index], index: index, generation: current)
-        }
     }
 
     private func request(for recognizer: SFSpeechRecognizer, partial: Bool) -> SFSpeechAudioBufferRecognitionRequest {
@@ -234,7 +247,30 @@ final class VoiceSpeechRecognizer {
         return request
     }
 
-    private func open(language: String, recognizer: SFSpeechRecognizer, request: SFSpeechAudioBufferRecognitionRequest, index: Int, generation current: Int) {
+    /// Starts listening in `language` and returns where its sound goes.
+    private func open(language: String, recognizer: SFSpeechRecognizer, index: Int, generation current: Int) -> @Sendable (AVAudioPCMBuffer) -> Void {
+        if dictation, #available(macOS 26.0, *), analyzerReady.contains(language) {
+            usesAnalyzer = true
+            let stream = VoiceAnalyzerStream(language: language, onText: { [weak self] text, confidence in
+                guard let self, self.generation == current, index < self.streams.count else { return }
+                self.onRawPartial?(text)
+                self.streams[index].heard.text = text
+                if confidence > 0 { self.streams[index].heard.confidence = confidence }
+                self.onPartial?(self.heard)
+                self.changed?.resume()
+                self.changed = nil
+            }, onEnd: { [weak self] problem in
+                guard let self, self.generation == current, index < self.streams.count else { return }
+                if let problem { self.errors.append(problem) }
+                self.streams[index].isFinal = true
+                self.changed?.resume()
+                self.changed = nil
+            })
+            streams.append(Stream(heard: VoiceHeard(language: language, text: "", confidence: 0),
+                                  endAudio: { stream.endAudio() }, cancel: { stream.cancel() }, isFinal: false))
+            return { stream.append($0) }
+        }
+        let request = request(for: recognizer, partial: true)
         let task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             let text = result?.bestTranscription.formattedString
             let segments = result?.bestTranscription.segments ?? []
@@ -258,7 +294,9 @@ final class VoiceSpeechRecognizer {
                 self.changed = nil
             }
         }
-        streams.append(Stream(heard: VoiceHeard(language: language, text: "", confidence: 0), request: request, task: task, isFinal: false))
+        streams.append(Stream(heard: VoiceHeard(language: language, text: "", confidence: 0),
+                              endAudio: { request.endAudio() }, cancel: { task.cancel() }, isFinal: false))
+        return { request.append($0) }
     }
 
     /// The language listening now.
@@ -269,12 +307,11 @@ final class VoiceSpeechRecognizer {
     @discardableResult
     func relisten(in language: String) -> Bool {
         guard isListening, let feed, let recognizer = recognizer(for: language), recognizer.isAvailable else { return false }
-        let request = request(for: recognizer, partial: true)
-        feed.replace(with: request)
-        streams.forEach { $0.task.cancel() }
+        streams.forEach { $0.cancel() }
         streams = []
         generation += 1
-        open(language: language, recognizer: recognizer, request: request, index: 0, generation: generation)
+        usesAnalyzer = false
+        feed.replace(with: open(language: language, recognizer: recognizer, index: 0, generation: generation))
         return true
     }
 
@@ -292,19 +329,30 @@ final class VoiceSpeechRecognizer {
                 isComplete: ([VoiceHeard]) -> Bool = { _ in false }) async -> [VoiceHeard] {
         guard isListening else { return heard }
         stopAudio()
-        streams.forEach { $0.request.endAudio() }
+        streams.forEach { $0.endAudio() }
+        let closing = ContinuousClock.now
+        defer {
+            let took = ContinuousClock.now - closing
+            let ms = Int(took.components.seconds) * 1_000 + Int(took.components.attoseconds / 1_000_000_000_000_000)
+            log.info("voice: closed in \(ms) ms (\(self.usesAnalyzer ? "new model" : "classic", privacy: .public))")
+        }
         // Prose takes the recognizer longer to close than a command, and its last words are
         // the ones still on their way: a dictation waits longer before it is typed.
         let settle = dictation ? max(settle, .milliseconds(700)) : settle
         let limit = dictation ? max(limit, .milliseconds(2_500)) : limit
         let deadline = ContinuousClock.now + limit
         while !allFinal, ContinuousClock.now < deadline {
+            // The newer model says when its last words are in: wait for that, not for silence.
+            if usesAnalyzer {
+                _ = await waitForChange(upTo: deadline - ContinuousClock.now)
+                continue
+            }
             let wait = isComplete(heard) ? quickSettle : settle
             let arrived = await waitForChange(upTo: min(wait, deadline - ContinuousClock.now))
             if !arrived { break }
         }
         let result = heard
-        streams.forEach { $0.task.cancel() }
+        streams.forEach { $0.cancel() }
         streams = []
         generation += 1
         return result
@@ -377,7 +425,7 @@ final class VoiceSpeechRecognizer {
     func cancel() {
         guard isListening || !streams.isEmpty else { return }
         stopAudio()
-        streams.forEach { $0.task.cancel() }
+        streams.forEach { $0.cancel() }
         streams = []
         generation += 1
         changed?.resume()
@@ -453,24 +501,24 @@ final class VoiceSpeechRecognizer {
 private final class Feed: @unchecked Sendable {
     private let lock = NSLock()
     private let recording: Recording
-    private var requests: [SFSpeechAudioBufferRecognitionRequest]
+    private var sinks: [@Sendable (AVAudioPCMBuffer) -> Void]
 
-    init(recording: Recording, requests: [SFSpeechAudioBufferRecognitionRequest]) {
+    init(recording: Recording, sinks: [@Sendable (AVAudioPCMBuffer) -> Void]) {
         self.recording = recording
-        self.requests = requests
+        self.sinks = sinks
     }
 
     func add(_ buffer: AVAudioPCMBuffer) {
         lock.lock(); defer { lock.unlock() }
-        for request in requests { request.append(buffer) }
+        for sink in sinks { sink(buffer) }
         recording.add(buffer)
     }
 
     /// `request` gets all that was recorded and then the live sound; nothing falls between.
-    func replace(with request: SFSpeechAudioBufferRecognitionRequest) {
+    func replace(with sink: @escaping @Sendable (AVAudioPCMBuffer) -> Void) {
         lock.lock(); defer { lock.unlock() }
-        for buffer in recording.buffers { request.append(buffer) }
-        requests = [request]
+        for buffer in recording.buffers { sink(buffer) }
+        sinks = [sink]
     }
 }
 
