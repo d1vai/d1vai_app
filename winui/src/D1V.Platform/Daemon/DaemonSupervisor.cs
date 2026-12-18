@@ -171,6 +171,7 @@ public sealed class DaemonSupervisor : IDaemonService, IDisposable
         var locator = new DaemonLocator();
         // Every daemon connection of this process (the supervisor's and D1V.Core's store) checks who serves the pipe.
         NamedPipeTransport.ServerVerifier ??= (pipe, _) => DaemonServerVerifier.Check(pipe, locator);
+        if (options.AllowElevated) NamedPipeTransport.RequireCurrentUserOwner = false;
         return new DaemonSupervisor(options, locator, new DaemonEndpointResolver(options, locator), new Win32DaemonProcessLauncher(), new NamedPipeProbe(), isElevated: IsProcessElevated)
         {
             VerifyServer = pipe => DaemonServerVerifier.Check(pipe, locator),

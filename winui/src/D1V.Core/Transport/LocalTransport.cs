@@ -198,6 +198,14 @@ public static class NamedPipeTransport
     public static Func<NamedPipeClientStream, DaemonEndpoint, string?>? ServerVerifier { get; set; }
 
     /// <summary>A client stream for <paramref name="endpoint"/>; throws for an endpoint that is not on this machine.</summary>
+    /// <summary>
+    /// False only for test runs as administrator (see the supervisor's AllowElevated): .NET's
+    /// CurrentUserOnly compares the pipe's owner with the token's default owner, which for an elevated
+    /// token is Administrators, while the daemon's pipe is owned by the user. The pipe's DACL and
+    /// <see cref="ServerVerifier"/> still apply.
+    /// </summary>
+    public static bool RequireCurrentUserOwner { get; set; } = true;
+
     public static NamedPipeClientStream CreateClient(DaemonEndpoint endpoint)
     {
         if (!endpoint.IsLocal)
@@ -205,7 +213,7 @@ public static class NamedPipeTransport
         // Identification: the daemon may learn who connected but can never impersonate this user.
         // (Impersonation levels only exist on Windows; elsewhere the default is used.)
         var level = OperatingSystem.IsWindows() ? System.Security.Principal.TokenImpersonationLevel.Identification : System.Security.Principal.TokenImpersonationLevel.None;
-        return new NamedPipeClientStream(".", endpoint.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, level);
+        return new NamedPipeClientStream(".", endpoint.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous | (RequireCurrentUserOwner ? PipeOptions.CurrentUserOnly : PipeOptions.None), level);
     }
 
     /// <summary>Runs <see cref="ServerVerifier"/>; throws (and closes the pipe) when the server is not the daemon.</summary>
