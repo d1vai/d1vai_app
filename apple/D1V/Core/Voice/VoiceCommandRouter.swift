@@ -639,6 +639,26 @@ public enum VoiceCommandRouter {
     private static let clickVerbs = ["点击一下", "点击", "点一下", "点开", "点", "单击", "按一下", "按下", "按", "选择", "选中", "click on ", "click ", "tap on ", "tap ",
                                      "press ", "select ", "choose "]
 
+    /// What a spoken single digit is written as on a button, with the words recognizers put in
+    /// its place: "seven" and "七" are "7", and "aid" or "ate" were "eight".
+    private static let spokenDigits: [String: String] = [
+        "zero": "0", "oh": "0", "零": "0", "one": "1", "won": "1", "一": "1", "two": "2", "to": "2", "too": "2", "二": "2", "两": "2",
+        "three": "3", "tree": "3", "三": "3", "four": "4", "for": "4", "四": "4", "five": "5", "fife": "5", "五": "5",
+        "six": "6", "sex": "6", "六": "6", "seven": "7", "七": "7", "eight": "8", "ate": "8", "aid": "8", "八": "8",
+        "nine": "9", "nein": "9", "九": "9",
+    ]
+
+    /// The names to look for when asked to click `label`, the likeliest first: the label as said,
+    /// then the digit it may stand for (a keypad shows "7", nobody says "click 7" as a digit).
+    public static func clickNames(for label: String) -> [String] {
+        let key = label.lowercased().trimmingCharacters(in: .whitespaces)
+        if let digit = spokenDigits[key] { return [label, digit] }
+        if let value = number(in: key), String(value) != key, !key.contains(" "), words[key] != nil || key.allSatisfy({ digits[$0] != nil || $0 == "十" || $0 == "百" }) {
+            return [label, String(value)]
+        }
+        return [label]
+    }
+
     static func click(_ text: String) -> VoiceStep? {
         guard var label = rest(of: text, after: clickVerbs) else { return nil }
         for suffix in ["按钮", "按键", "链接", "选项", "菜单", "标签", " button", " link", " menu", " tab"] where label.lowercased().hasSuffix(suffix) && label.count > suffix.count {

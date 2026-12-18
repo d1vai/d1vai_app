@@ -522,5 +522,13 @@ final class VoiceCommandRouterTests: XCTestCase {
         for _ in 0..<1_000 { _ = index.find("一个不存在的应用名字") }
         XCTAssertLessThan(ContinuousClock.now - lookup, .seconds(1))
     }
+
+    func testSpokenDigitsAreAlsoLookedForAsDigits() {
+        XCTAssertEqual(VoiceCommandRouter.clickNames(for: "seven"), ["seven", "7"])
+        XCTAssertEqual(VoiceCommandRouter.clickNames(for: "aid"), ["aid", "8"])
+        XCTAssertEqual(VoiceCommandRouter.clickNames(for: "七"), ["七", "7"])
+        XCTAssertEqual(VoiceCommandRouter.clickNames(for: "Sign In"), ["Sign In"])
+        XCTAssertEqual(VoiceCommandRouter.clickNames(for: "7"), ["7"])
+    }
 }
 #endif

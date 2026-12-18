@@ -266,7 +266,11 @@ final class VoiceActionExecutor {
     private func click(_ label: String) async throws -> String {
         guard let app = NSWorkspace.shared.frontmostApplication else { throw Failure.notFound(label) }
         let pid = app.processIdentifier
-        let found = await Task.detached(priority: .userInitiated) { VoiceControlFinder.find(label, pid: pid) }.value
+        let names = VoiceCommandRouter.clickNames(for: label)
+        let found = await Task.detached(priority: .userInitiated) { () -> VoiceControlFinder.Match? in
+            for name in names { if let match = VoiceControlFinder.find(name, pid: pid) { return match } }
+            return nil
+        }.value
         guard let found else { throw Failure.notFound(label) }
         if AXUIElementPerformAction(found.element, kAXPressAction as CFString) == .success { return found.name }
         if found.isText, AXUIElementSetAttributeValue(found.element, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success { return found.name }
