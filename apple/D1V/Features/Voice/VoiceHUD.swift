@@ -99,7 +99,8 @@ final class VoiceHUDController {
     }
 
     private func makePanel() -> NSPanel {
-        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        let panel = VoiceHUDPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.onClick = { [weak self] in self?.model.onClick?() }
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
@@ -123,6 +124,23 @@ final class VoiceHUDController {
         let visible = screen.visibleFrame
         let frame = CGRect(x: visible.midX - size.width / 2, y: visible.minY + 72, width: size.width, height: size.height).integral
         if panel.frame != frame { panel.setFrame(frame, display: true) }
+    }
+}
+
+/// The pill's window. A click on a window of an app that is not in front is normally spent on
+/// bringing it forward and never reaches the view, so the panel takes the click itself.
+private final class VoiceHUDPanel: NSPanel {
+    var onClick: (() -> Void)?
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown {
+            onClick?()
+            return
+        }
+        super.sendEvent(event)
     }
 }
 
@@ -153,8 +171,6 @@ struct VoiceHUDView: View {
         .padding(.vertical, 10)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.separator, lineWidth: 0.5))
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .onTapGesture { model.onClick?() }
         .padding(8)
     }
 
