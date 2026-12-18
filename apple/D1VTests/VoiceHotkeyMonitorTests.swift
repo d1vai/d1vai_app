@@ -273,5 +273,18 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         XCTAssertNil(VoiceLanguageChoice.spoken(english: nil, languages: both))
         XCTAssertNil(VoiceLanguageChoice.spoken(english: heard("Please take a look", 0.9), languages: ["en-US"]))
     }
+
+    func testTheHistoryKeepsOneLinePerEventAndDropsTheOldest() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("voice-history.tsv")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let history = VoiceHistory(file: file, limit: 3)
+        for index in 1...5 {
+            history.add(VoiceHistory.line(at: Date(timeIntervalSince1970: 0), source: "mic", kind: "heard", fields: ["line\t\(index)", "两行\n文字"]))
+        }
+        let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
+        XCTAssertEqual(lines.count, 3)
+        XCTAssertEqual(lines.first, "1970-01-01T00:00:00Z\tmic\theard\tline 3\t两行 文字")
+        XCTAssertEqual(lines.last?.split(separator: "\t").count, 5)
+    }
 }
 #endif

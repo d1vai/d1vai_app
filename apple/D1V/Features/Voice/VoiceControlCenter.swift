@@ -392,6 +392,17 @@ final class VoiceControlCenter {
 
     static let lastLanguageKey = "local.voice.lastLanguage"
 
+    /// Notes an event in the history kept on this Mac (see `VoiceHistory`).
+    private func note(_ kind: String, _ fields: String...) {
+        guard let history = Self.history else { return }
+        let arguments = ProcessInfo.processInfo.arguments
+        let source = arguments.contains { $0.hasPrefix("-local.voice.rehearsal") } ? "test" : "mic"
+        let line = VoiceHistory.line(at: Date(), source: source, kind: kind, fields: fields)
+        Task.detached(priority: .utility) { history.add(line) }
+    }
+
+    private static let history = VoiceHistory.standard
+
     /// A dictation is listened to in one language, and the wrong one writes nonsense for as
     /// long as the user talks. Two seconds in, the English recognizer hears the start once
     /// more: it is sure of English and doubts anything else, so that tells the language. If
@@ -406,6 +417,7 @@ final class VoiceControlCenter {
                 let heard = await self.speech.again(language: english, limit: .milliseconds(1_200))
                 guard !Task.isCancelled, self.speech.isListening else { return }
                 guard let spoken = VoiceLanguageChoice.spoken(english: heard, languages: self.languages) else { continue }
+                self.note("language", "\(english) “\(heard?.text ?? "")” \(String(format: "%.2f", heard?.confidence ?? 0))", spoken)
                 self.log.info("voice: language check \(english, privacy: .public) “\(heard?.text ?? "", privacy: .public)” \(String(format: "%.2f", heard?.confidence ?? 0), privacy: .public) → \(spoken, privacy: .public)")
                 // Also when the language was right: hearing the start again in the language
                 // that is listening ends its live sentence, so it is taken up afresh.
@@ -438,6 +450,8 @@ final class VoiceControlCenter {
             languages.swapAt(0, index)
         }
         if let first = languages.first { UserDefaults.standard.set(first, forKey: Self.lastLanguageKey) }
+        note("heard", mode.rawValue, candidates.map { "\($0.language) “\($0.text)” \(String(format: "%.2f", $0.confidence))" }.joined(separator: " | "),
+             picked?.language ?? "-", String(format: "level %.2f", speech.peakLevel), speech.errors.joined(separator: "; "))
         log.info("voice: heard \(candidates.map { "\($0.language) “\($0.text)” \(String(format: "%.2f", $0.confidence))" }.joined(separator: " | "), privacy: .public)")
         log.info("voice: level \(String(format: "%.2f", self.speech.peakLevel), privacy: .public) on device \(self.recognizesOnDevice, privacy: .public) errors \(self.speech.errors.joined(separator: "; "), privacy: .public)")
         return picked
@@ -693,6 +707,7 @@ final class VoiceControlCenter {
     private func report(_ transcript: String, outcome: String, route: String, since: ContinuousClock.Instant, failed: Bool = false) {
         let elapsed = Self.milliseconds(since, .now)
         lastReport = Report(transcript: transcript, outcome: outcome, route: route, milliseconds: elapsed)
+        note("result", route, outcome, "\(elapsed) ms", failed ? "failed" : "ok", transcript)
         log.info("voice: \(route, privacy: .public) \(elapsed) ms: \(outcome, privacy: .public)")
         // Done is done: the Mac shows the result itself, so the pill just leaves. It stays to say
         // what went wrong, and in a rehearsal, where nothing happens, to say what would have.
