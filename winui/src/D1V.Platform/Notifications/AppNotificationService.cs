@@ -147,20 +147,56 @@ public sealed class AppNotificationService : INotificationService, IApprovalNoti
     /// <summary>Where failures go (the app's log); notifications never throw into the caller.</summary>
     public Action<string>? Log { get; set; }
 
+    /// <summary>
+    /// The name and icon Windows shows on toasts and in Settings > Notifications for an unpackaged
+    /// install. Without them the SDK guesses from the process (and a dev build's guess can be empty);
+    /// a packaged app takes both from its manifest and must not pass them.
+    /// </summary>
+    public string? UnpackagedDisplayName { get; set; }
+    public string? UnpackagedIconPath { get; set; }
+
+    /// <summary>True when this process registered (packaged, or unpackaged with its explicit AppUserModelID).</summary>
+    public bool IsRegistered => _registered;
+
+    /// <summary>Why the last toast was not shown (not registered, turned off, the system refused it), or null.</summary>
+    public string? LastProblem { get; private set; }
+
+    /// <summary>
+    /// Registers the toast activator. Unpackaged, the Windows App SDK registers the process's
+    /// explicit AppUserModelID (Program.Main sets it first, the same id the installer's Start menu
+    /// shortcut carries) under HKCU\Software\Classes\AppUserModelId with the display name, icon
+    /// and a COM activator CLSID whose LocalServer32 starts this exe: that registration, not a
+    /// shortcut, is what lets Windows show and route the toasts.
+    /// </summary>
     public void Register()
     {
         if (_registered) return;
         try
         {
             AppNotificationManager.Default.NotificationInvoked += OnInvoked;
-            AppNotificationManager.Default.Register();
+            if (UnpackagedDisplayName is { Length: > 0 } name && UnpackagedIconPath is { } icon && File.Exists(icon))
+                AppNotificationManager.Default.Register(name, new Uri(icon));
+            else
+                AppNotificationManager.Default.Register();
             _registered = true;
+            Log?.Invoke($"notifications registered (setting: {SafeSetting()})");
         }
         catch (Exception e)
         {
             // Notifications are a convenience: the app runs without them (e.g. policy disabled them).
+            AppNotificationManager.Default.NotificationInvoked -= OnInvoked;
+            LastProblem = e.Message;
             Log?.Invoke($"AppNotificationManager.Register failed: {e.Message}");
         }
+    }
+
+    /// <summary>Whether Windows lets this app show toasts (Settings > System > Notifications, policy).</summary>
+    public NotificationPermission Permission => NotificationPermissions.From(SafeSetting());
+
+    private string SafeSetting()
+    {
+        try { return AppNotificationManager.Default.Setting.ToString(); }
+        catch (Exception e) { return "Unknown: " + e.Message; }
     }
 
     /// <summary>The action of a toast activation that started this process (see Program.Main).</summary>
@@ -174,7 +210,7 @@ public sealed class AppNotificationService : INotificationService, IApprovalNoti
 
     public void Show(SessionNotification notification)
     {
-        if (!_registered) { Log?.Invoke("toast skipped: notifications not registered"); return; }
+        if (!_registered) { Skipped("notifications not registered"); return; }
         var strings = _strings();
         var open = new NotificationAction(NotificationVerb.Open, notification.SessionId);
         var builder = new AppNotificationBuilder()
@@ -198,7 +234,7 @@ public sealed class AppNotificationService : INotificationService, IApprovalNoti
     /// </summary>
     public void ShowApproval(ApprovalToast approval)
     {
-        if (!_registered) { Log?.Invoke("toast skipped: notifications not registered"); return; }
+        if (!_registered) { Skipped("notifications not registered"); return; }
         var strings = _strings();
         var open = new NotificationAction(NotificationVerb.Open, approval.SessionId);
         var builder = new AppNotificationBuilder()
@@ -220,13 +256,21 @@ public sealed class AppNotificationService : INotificationService, IApprovalNoti
     {
         var toast = builder.BuildNotification();
         toast.Tag = kind.ToString();
-        toast.Group = GroupFor(sessionId);
+        // A test toast has no session (and no group).
+        if (sessionId.Length > 0) toast.Group = GroupFor(sessionId);
         try
         {
             AppNotificationManager.Default.Show(toast);
-            if (toast.Id == 0) Log?.Invoke($"toast not shown (notification setting: {AppNotificationManager.Default.Setting})");
+            if (toast.Id == 0) Skipped($"toast not shown (notification setting: {SafeSetting()})");
+            else LastProblem = null;
         }
-        catch (Exception e) { Log?.Invoke($"toast failed: {e.Message}"); }
+        catch (Exception e) { Skipped($"toast failed: {e.Message}"); }
+    }
+
+    private void Skipped(string problem)
+    {
+        LastProblem = problem;
+        Log?.Invoke(problem);
     }
 
     private static AppNotificationButton Button(string title, NotificationAction action)

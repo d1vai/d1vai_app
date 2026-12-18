@@ -219,15 +219,51 @@ public class LocalStepGroupTests
             C(4, "c2", "shell", O(("command", "pnpm test"))),
             R(5, "c2", LocalToolStatus.Error, "1 test failed"),
             C(6, "c3", "read", O(("path", "/etc/secret"))),
-            R(7, "c3", LocalToolStatus.Denied),
+            R(7, "c3", LocalToolStatus.Denied, "Permission denied: this session is read-only"),
         ]);
         AssertShape(transcript, (true, [2, 4, 6]));
         var steps = Group(transcript, 0);
         Assert.Equal(2, steps.FailedCount);
+        Assert.Equal(1, steps.RefusedCount);
         Assert.Equal([4L, 6], steps.FailedSteps.Select(s => s.Id));
-        Assert.Equal("2 failed", steps.FailureSummary);
-        Assert.Equal("Read 2 files and ran pnpm test, 2 failed", steps.FullSummary);
+        // The refused read never ran: it is not counted as a read, and the row says why it was refused.
+        Assert.Equal("1 failed, Refused: this session is read-only", steps.FailureSummary);
+        Assert.Equal("Read a and ran pnpm test, 1 failed, Refused: this session is read-only", steps.FullSummary);
     }
+
+    /// <summary>QA: a refused command's collapsed row read "Ran …, 1 failed". It says it was refused, and why.</summary>
+    [Fact]
+    public void ARefusedCallSaysRefusedInTheCollapsedRow()
+    {
+        var transcript = Reduce([
+            Ev(1, Start("t1")),
+            C(2, "c1", "shell", O(("command", "rm -rf build"))),
+            R(3, "c1", LocalToolStatus.Denied, "The user declined this action. Do not retry it or attempt it another way; stop and wait for the user."),
+        ]);
+        var steps = Group(transcript, 0);
+        Assert.Equal("Refused: you declined it", steps.Summary);
+        Assert.Null(steps.FailureSummary);
+        Assert.DoesNotContain("Ran", steps.FullSummary);
+        Assert.DoesNotContain("failed", steps.FullSummary);
+
+        var two = Reduce([
+            Ev(1, Start("t1")),
+            C(2, "c1", "shell", O(("command", "rm a"))),
+            R(3, "c1", LocalToolStatus.Denied, "Permission denied: \"shell\" changes things and this session is read-only"),
+            C(4, "c2", "shell", O(("command", "rm b"))),
+            R(5, "c2", LocalToolStatus.Denied, "Error: approval for tool \"shell\" was cancelled"),
+        ]);
+        Assert.Equal("2 refused", Group(two, 0).Summary);
+    }
+
+    [Theory]
+    [InlineData("The user declined this action (tool \"shell\") and said what to do instead:\nuse git clean", "you declined it")]
+    [InlineData("Permission denied: this agent is read-only and cannot use \"edit\" to change files.", "this agent is read-only and cannot use \"edit\" to change files.")]
+    [InlineData("Error: tool \"shell\" requires approval, but no approval channel is available: could not ask the user; not executed",
+        "tool \"shell\" requires approval, but no approval channel is available: could not…")]
+    [InlineData("", "not allowed")]
+    [InlineData("first line\nsecond line", "first line")]
+    public void RefusalReasonsAreShort(string output, string expected) => Assert.Equal(expected, LocalStepGroup.ShortRefusal(output));
 
     /// <summary>While a step runs the group shows it in the present tense; once done, the summary.</summary>
     [Fact]

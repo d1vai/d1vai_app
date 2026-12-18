@@ -221,17 +221,32 @@ public sealed class SidebarModel : INotifyPropertyChanged, IDisposable
 
     private SidebarEmptyRow EmptyRow(bool searching, int sessionCount)
     {
-        if (searching && sessionCount > 0)
-            return new SidebarEmptyRow(SidebarEmptyKind.NoMatches, ViewStrings.T("Sidebar_NoMatches"), ViewStrings.TF("Sidebar_NoMatchesDetail", _query.Trim()));
-        if (!_store.Connection.IsConnected)
+        var connected = _store.Connection.IsConnected;
+        var incompatible = _store.Connection.Kind == LocalConnectionKind.Incompatible;
+        return EmptyKind(searching, sessionCount, connected, _store.LaunchProblem is not null, incompatible) switch
         {
-            if (_store.LaunchProblem is { } problem)
-                return new SidebarEmptyRow(SidebarEmptyKind.LaunchProblem, ViewStrings.T("Agent_CouldNotStartShort"), problem);
-            if (_store.Connection.Kind == LocalConnectionKind.Incompatible)
-                return new SidebarEmptyRow(SidebarEmptyKind.LaunchProblem, ViewStrings.T("Agent_TooOldShort"), LocalAgentStyle.ConnectionTitle(_store.Connection));
-            return new SidebarEmptyRow(SidebarEmptyKind.Connecting, ViewStrings.T("Agent_Starting"), null);
+            SidebarEmptyKind.NoMatches => new SidebarEmptyRow(SidebarEmptyKind.NoMatches, ViewStrings.T("Sidebar_NoMatches"), ViewStrings.TF("Sidebar_NoMatchesDetail", _query.Trim())),
+            SidebarEmptyKind.LaunchProblem when _store.LaunchProblem is { } problem => new SidebarEmptyRow(SidebarEmptyKind.LaunchProblem, ViewStrings.T("Agent_CouldNotStartShort"), problem),
+            SidebarEmptyKind.LaunchProblem => new SidebarEmptyRow(SidebarEmptyKind.LaunchProblem, ViewStrings.T("Agent_TooOldShort"), LocalAgentStyle.ConnectionTitle(_store.Connection)),
+            SidebarEmptyKind.Connecting => new SidebarEmptyRow(SidebarEmptyKind.Connecting, ViewStrings.T("Agent_Starting"), null),
+            _ => new SidebarEmptyRow(SidebarEmptyKind.NoSessions, ViewStrings.T("Sidebar_NoSessions"), ViewStrings.T("Sidebar_NoSessionsDetail")),
+        };
+    }
+
+    /// <summary>
+    /// Which empty row the list shows. A search that matches nothing always says "No Matching
+    /// Sessions" once the agent is connected (or sessions are listed), even when there is no session
+    /// at all: "No Sessions Yet" under a filter reads as if the filter had deleted them.
+    /// </summary>
+    internal static SidebarEmptyKind EmptyKind(bool searching, int sessionCount, bool connected, bool launchProblem, bool incompatible)
+    {
+        if (searching && (sessionCount > 0 || connected)) return SidebarEmptyKind.NoMatches;
+        if (!connected)
+        {
+            if (launchProblem || incompatible) return SidebarEmptyKind.LaunchProblem;
+            return SidebarEmptyKind.Connecting;
         }
-        return new SidebarEmptyRow(SidebarEmptyKind.NoSessions, ViewStrings.T("Sidebar_NoSessions"), ViewStrings.T("Sidebar_NoSessionsDetail"));
+        return SidebarEmptyKind.NoSessions;
     }
 
     // MARK: Collapse

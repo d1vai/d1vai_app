@@ -80,6 +80,12 @@ public sealed class LocalStepGroup
         public bool IsRunning => Call?.IsRunning ?? false;
         public bool HasFailed => Call?.HasFailed ?? false;
 
+        /// <summary>The call never ran: the user declined it, the permission mode or the sandbox refused it.</summary>
+        public bool IsRefused => Call?.Result?.Status == LocalToolStatus.Denied;
+
+        /// <summary>Why it was refused, in a few words for the collapsed row; null when it was not refused.</summary>
+        public string? RefusalReason => IsRefused ? LocalStepGroup.ShortRefusal(Call!.Result!.Output) : null;
+
         /// <summary>The file a read step names, null when it reads a folder like "." or names nothing.</summary>
         internal string? ReadTarget
         {
@@ -179,22 +185,75 @@ public sealed class LocalStepGroup
     }
 
     public int FailedCount => Steps.Count(s => s.HasFailed);
+    public int RefusedCount => Steps.Count(s => s.IsRefused);
     public IReadOnlyList<Step> FailedSteps => Steps.Where(s => s.HasFailed).ToList();
     public bool IsRunning => Steps.Any(s => s.IsRunning);
 
     /// <summary>Past-tense summary from the counts per kind: "Read 3 files, ran 2 searches, and thought".</summary>
+    /// <summary>
+    /// Past-tense summary from the counts per kind: "Read 3 files, ran 2 searches, and thought".
+    /// Refused calls did not run, so they are left out of it; a group of refused calls only reads
+    /// "Refused: &lt;reason&gt;".
+    /// </summary>
     public string Summary
     {
         get
         {
-            var counts = Counts;
-            var parts = counts.Keys.Order().Select(kind => Part(kind, counts[kind], Steps.FirstOrDefault(s => s.Kind == kind))).ToList();
+            var ran = Steps.Where(s => !s.IsRefused).ToList();
+            if (ran.Count == 0 && Steps.Count > 0) return RefusalSummary!;
+            var counts = new Dictionary<LocalStepKind, int>();
+            foreach (var step in ran) counts[step.Kind] = counts.GetValueOrDefault(step.Kind) + 1;
+            var parts = counts.Keys.Order().Select(kind => Part(kind, counts[kind], ran.FirstOrDefault(s => s.Kind == kind))).ToList();
             return L.CapitalizeFirst(L.JoinList(parts));
         }
     }
 
-    /// <summary>"1 failed", when a step failed.</summary>
-    public string? FailureSummary => FailedCount is > 0 and var failed ? L.T("{0} failed", failed) : null;
+    /// <summary>"Refused: &lt;reason&gt;" for one refused call, "2 refused" for more; null when none was.</summary>
+    public string? RefusalSummary
+    {
+        get
+        {
+            var refused = Steps.Where(s => s.IsRefused).ToList();
+            return refused.Count switch
+            {
+                0 => null,
+                1 => L.T("Refused: {0}", refused[0].RefusalReason ?? ""),
+                _ => L.T("{0} refused", refused.Count),
+            };
+        }
+    }
+
+    /// <summary>
+    /// What went wrong, shown in the failure colour after the summary: "1 failed", "Refused: you
+    /// declined it", or both. Null when nothing failed, and when the summary itself is the refusal.
+    /// </summary>
+    public string? FailureSummary
+    {
+        get
+        {
+            var failed = Steps.Count(s => s.HasFailed && !s.IsRefused);
+            var parts = new List<string>(2);
+            if (failed > 0) parts.Add(L.T("{0} failed", failed));
+            if (Steps.Any(s => !s.IsRefused) && RefusalSummary is { } refusal) parts.Add(refusal);
+            return parts.Count == 0 ? null : string.Join(", ", parts);
+        }
+    }
+
+    /// <summary>
+    /// A refusal's message to the model, cut down for a collapsed row: "you declined it", or the
+    /// reason after "Permission denied:" / "Error:", first line only, at most 80 characters.
+    /// </summary>
+    public static string ShortRefusal(string output)
+    {
+        var text = output.Trim();
+        if (text.StartsWith("The user declined", StringComparison.OrdinalIgnoreCase)) return L.T("you declined it");
+        foreach (var prefix in new[] { "Permission denied:", "Error:", "rejected:", "Refused:" })
+            if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) { text = text[prefix.Length..].TrimStart(); break; }
+        var newline = text.IndexOf('\n');
+        if (newline >= 0) text = text[..newline].TrimEnd();
+        if (text.Length == 0) return L.T("not allowed");
+        return text.Length <= 80 ? text : text[..79].TrimEnd() + "…";
+    }
 
     /// <summary>The summary with the failures, as read by a screen reader.</summary>
     public string FullSummary => FailureSummary is { } failures ? Summary + ", " + failures : Summary;

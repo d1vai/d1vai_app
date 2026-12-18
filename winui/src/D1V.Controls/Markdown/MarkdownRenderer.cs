@@ -55,10 +55,8 @@ internal sealed class MarkdownRenderer(D1VPalette palette, MarkdownStyle style)
             case MarkdownBlock.Paragraph paragraphBlock:
             {
                 var rtb = NewText(Style.BodySize, context);
-                var paragraph = new Paragraph();
-                AddInlines(paragraph.Inlines, paragraphBlock.Text, Style.BodySize, bold: false, context);
-                rtb.Blocks.Add(paragraph);
-                FinishText(rtb);
+                FillParagraph(rtb, paragraphBlock, context);
+                if (context == default) rtb.Tag = ParagraphTag;
                 return rtb;
             }
             case MarkdownBlock.Image image:
@@ -179,6 +177,32 @@ internal sealed class MarkdownRenderer(D1VPalette palette, MarkdownStyle style)
         Typography.SetNumeralAlignment(text, FontNumeralAlignment.Tabular);
         AutomationProperties.SetAccessibilityView(text, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         return text;
+    }
+
+    /// <summary>Marks a top-level paragraph's text block, which <see cref="TryUpdate"/> can refill in place.</summary>
+    private static readonly object ParagraphTag = new();
+
+    private void FillParagraph(RichTextBlock rtb, MarkdownBlock.Paragraph block, Context context)
+    {
+        var paragraph = new Paragraph();
+        AddInlines(paragraph.Inlines, block.Text, Style.BodySize, bold: false, context);
+        rtb.Blocks.Add(paragraph);
+        FinishText(rtb);
+    }
+
+    /// <summary>
+    /// Refills the element of a top-level paragraph with <paramref name="block"/> when both are
+    /// paragraphs: the paragraph that is streaming in keeps its text block (and its selection
+    /// wiring) instead of a new RichTextBlock per render. False when the element must be replaced.
+    /// </summary>
+    public bool TryUpdate(UIElement element, MarkdownBlock block)
+    {
+        if (element is not RichTextBlock { Tag: var tag } rtb || !ReferenceEquals(tag, ParagraphTag) || block is not MarkdownBlock.Paragraph paragraph)
+            return false;
+        rtb.TextHighlighters.Clear();
+        rtb.Blocks.Clear();
+        FillParagraph(rtb, paragraph, default);
+        return true;
     }
 
     // MARK: Text

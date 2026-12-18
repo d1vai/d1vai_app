@@ -33,6 +33,10 @@ public sealed record ConversationContext(
 public static class ConversationRowMapper
 {
     public const string StatusKey = "status";
+    public const string InterruptedKey = "interrupted:";
+
+    /// <summary>How much of a live thought the preview reads (its last few lines are shown).</summary>
+    public const int ReasoningTail = 4000;
 
     /// <summary>The rows of the transcript's items: one per segment (a step group or a single row).</summary>
     public static List<ConversationRow> MapItems(LocalTranscript transcript, ConversationContext context)
@@ -266,14 +270,17 @@ public static class ConversationRowMapper
             if (stream.Key.Channel == LocalStreamChannel.Reasoning)
             {
                 // A few lines that keep up with the latest text; the whole thought is in the step group once it ends.
-                rows.Add(new LiveReasoningRow(key, LastLines(stream.Text, 3), transcript.RunningTurnStartedAt) { IsIndented = indented, AgentTag = tag });
+                // Only the end is read: the whole thought is not copied on every delta.
+                rows.Add(new LiveReasoningRow(key, LastLines(stream.Tail(ReasoningTail), 3), transcript.RunningTurnStartedAt) { IsIndented = indented, AgentTag = tag });
             }
             else
             {
-                rows.Add(new LiveTextRow(key, stream.SettledText, stream.UnsettledText) { IsIndented = indented, AgentTag = tag });
+                rows.Add(new LiveTextRow(key, stream, stream.Length, stream.SettledLength) { IsIndented = indented, AgentTag = tag });
             }
         }
         if (ShowsStatusLine(transcript)) rows.Add(new LiveStatusRow(StatusKey, transcript.RunningTurnStartedAt));
+        if (transcript.InterruptedTurn is { } interrupted && transcript.RunningTurnId is null)
+            rows.Add(new InterruptedRow(InterruptedKey + interrupted.TurnId + ":" + interrupted.AfterSeq, interrupted.TurnId, interrupted.RetryText));
         foreach (var entry in pending)
         {
             var model = new PendingMessageRowModel(entry, context.IsWorking, context.IsConnected, context.Busy, context.TypedCommand(entry.Text));
@@ -291,7 +298,7 @@ public static class ConversationRowMapper
     public static string LastLines(string text, int count)
     {
         // Only the end matters; a long thought is not split whole on every delta.
-        if (text.Length > 4000) text = text[^4000..];
+        if (text.Length > ReasoningTail) text = text[^ReasoningTail..];
         var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
         return string.Join("\n", lines.Skip(Math.Max(0, lines.Count - count)));
     }

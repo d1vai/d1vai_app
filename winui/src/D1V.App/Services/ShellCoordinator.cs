@@ -37,7 +37,6 @@ public sealed class ShellCoordinator
     private DispatcherQueue? _dispatcher;
     private DispatcherQueueDebouncer? _jumpListUpdate;
     private bool _started;
-    private (AppTheme, BackdropKind) _appearance;
     private string _integrationKey = "";
 
     public ShellCoordinator(IWorkbenchHost host, IAppSettingsStore settings, INotificationService notifications, ITaskbarService taskbar,
@@ -263,7 +262,7 @@ public sealed class ShellCoordinator
         var settings = _settings.Current;
         if (App.Current?.Options.TouchesSystem != true) return;
         // Settings change often (window placement, panel widths); only act when an integration setting did.
-        var key = $"{settings.TrayIcon}|{settings.KeepRunningInBackground}|{settings.GlobalHotkeyEnabled}|{settings.GlobalHotkey}|{settings.StartAtLogin}|{settings.ExplorerContextMenu}|{settings.Theme}|{settings.Backdrop}|{settings.TaskbarBadge}|{settings.TaskbarProgress}";
+        var key = $"{settings.TrayIcon}|{settings.KeepRunningInBackground}|{settings.GlobalHotkeyEnabled}|{settings.GlobalHotkey}|{settings.StartAtLogin}|{settings.ExplorerContextMenu}|{settings.TaskbarBadge}|{settings.TaskbarProgress}";
         if (key == _integrationKey) return;
         _integrationKey = key;
 
@@ -285,9 +284,7 @@ public sealed class ShellCoordinator
         }
         catch (Exception e) { Diagnostics.Log($"explorer menu: {e.Message}"); }
 
-        var appearance = (settings.Theme, settings.Backdrop);
-        if (!initial && appearance != _appearance) App.Current?.ApplyAppearance();
-        _appearance = appearance;
+        // Theme and backdrop are applied by App.WatchAppearance (for every run, not only those touching the system).
         UpdateAttention();
     }
 

@@ -183,7 +183,11 @@ public sealed class Ui(int processId)
     {
         SetCursorPos(x, y);
         // A real move event too: SetCursorPos alone does not always raise pointer-entered.
-        Send(new INPUT { type = INPUT_MOUSE, u = new InputUnion { mi = new MOUSEINPUT { dwFlags = 0x0001 /* MOVE */ } } });
+        // An absolute move to the same point (normalized to the virtual screen), so pointer moves carry real coordinates.
+        var vx = GetSystemMetrics(76); var vy = GetSystemMetrics(77); var vw = Math.Max(1, GetSystemMetrics(78)); var vh = Math.Max(1, GetSystemMetrics(79));
+        Send(new INPUT { type = INPUT_MOUSE, u = new InputUnion { mi = new MOUSEINPUT {
+            dx = (int)Math.Round((x - vx) * 65535.0 / (vw - 1)), dy = (int)Math.Round((y - vy) * 65535.0 / (vh - 1)),
+            dwFlags = 0x0001 /* MOVE */ | 0x8000 /* ABSOLUTE */ | 0x4000 /* VIRTUALDESK */ } } });
         Thread.Sleep(60);
     }
 
@@ -194,7 +198,7 @@ public sealed class Ui(int processId)
         MoveTo(x1, y1);
         MouseButton(down: true);
         Thread.Sleep(100);
-        for (var i = 1; i <= 20; i++) { MoveTo(x1 + (x2 - x1) * i / 20, y1 + (y2 - y1) * i / 20); Thread.Sleep(15); }
+        for (var i = 1; i <= 30; i++) { MoveTo(x1 + (x2 - x1) * i / 30, y1 + (y2 - y1) * i / 30); Thread.Sleep(25); }
         Thread.Sleep(100);
         MouseButton(down: false);
         Thread.Sleep(150);
@@ -235,7 +239,7 @@ public sealed class Ui(int processId)
     private static readonly Dictionary<string, ushort> KeyNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ["ctrl"] = 0x11, ["shift"] = 0x10, ["alt"] = 0x12, ["lalt"] = 0xA4, ["lshift"] = 0xA0, ["win"] = 0x5B, ["enter"] = 0x0D, ["esc"] = 0x1B, ["tab"] = 0x09,
-        ["space"] = 0x20, ["back"] = 0x08, ["del"] = 0x2E, ["up"] = 0x26, ["down"] = 0x28, ["left"] = 0x25, ["right"] = 0x27,
+        ["space"] = 0x20, ["back"] = 0x08, ["backspace"] = 0x08, ["del"] = 0x2E, ["delete"] = 0x2E, ["escape"] = 0x1B, ["return"] = 0x0D, ["up"] = 0x26, ["down"] = 0x28, ["left"] = 0x25, ["right"] = 0x27,
         ["home"] = 0x24, ["end"] = 0x23, ["pgup"] = 0x21, ["pgdn"] = 0x22, ["f2"] = 0x71, ["f4"] = 0x73, ["f6"] = 0x75, ["f10"] = 0x79, ["period"] = 0xBE,
         ["comma"] = 0xBC, ["apps"] = 0x5D, ["prtsc"] = 0x2C, ["slash"] = 0xBF, ["minus"] = 0xBD, ["plus"] = 0xBB,
     };
@@ -243,7 +247,10 @@ public sealed class Ui(int processId)
     /// <summary>A chord written like <c>ctrl+shift+d</c>, <c>enter</c>, <c>f2</c>, <c>ctrl+1</c>, sent as virtual keys with their scan codes.</summary>
     public static void Keys(string chord)
     {
-        var keys = chord.Split('+').Select(k => KeyNames.TryGetValue(k, out var vk) ? vk : (ushort)char.ToUpperInvariant(k[0])).ToArray();
+        // A name that is not a known key and longer than one character is a mistake, not its first letter.
+        var keys = chord.Split('+').Select(k => KeyNames.TryGetValue(k, out var vk) ? vk
+            : k.Length == 1 ? (ushort)char.ToUpperInvariant(k[0])
+            : throw new ArgumentException($"unknown key '{k}' in '{chord}'")).ToArray();
         static bool Extended(ushort vk) => vk is 0x21 or 0x22 or 0x23 or 0x24 or 0x25 or 0x26 or 0x27 or 0x28 or 0x2E or 0x5B or 0x5D;
         INPUT Key(ushort vk, bool up) => new()
         {
@@ -283,6 +290,20 @@ public sealed class Ui(int processId)
         return $"layout=0x{layout.ToInt64():x8} open={open} conversion=0x{mode.ToInt64():x} (native={(mode.ToInt64() & 1) != 0}) candidates={where}";
     }
 
+    /// <summary>When the foreground window is a Windows Terminal (the console a remote shell opened for this process), minimizes it.</summary>
+    public static void MinimizeForegroundTerminal()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            var hwnd = GetForegroundWindow();
+            var cls = new System.Text.StringBuilder(256);
+            GetClassName(hwnd, cls, cls.Capacity);
+            if (cls.ToString() is not ("CASCADIA_HOSTING_WINDOW_CLASS" or "ConsoleWindowClass")) return;
+            ShowWindow(hwnd, 6 /* SW_MINIMIZE */);
+            Thread.Sleep(300);
+        }
+    }
+
     /// <summary>The foreground window: class, title and process id (who gets the keystrokes).</summary>
     public static string ForegroundDescription()
     {
@@ -299,6 +320,17 @@ public sealed class Ui(int processId)
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int max);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int max);
+
+    /// <summary>Sets the foreground window's IME open state and conversion mode (0 = alphanumeric, 1 = native: Chinese for Pinyin).</summary>
+    public static string SetImeMode(bool open, int conversion)
+    {
+        var hwnd = GetForegroundWindow();
+        var ime = ImmGetDefaultIMEWnd(hwnd);
+        SendMessage(ime, 0x0283, 0x0006 /* IMC_SETOPENSTATUS */, new IntPtr(open ? 1 : 0));
+        SendMessage(ime, 0x0283, 0x0002 /* IMC_SETCONVERSIONMODE */, new IntPtr(conversion));
+        Thread.Sleep(200);
+        return ImeState();
+    }
 
     public static void GetWindowRectPublic(IntPtr hwnd, out int l, out int t, out int r, out int b)
     {
@@ -419,6 +451,7 @@ public sealed class Ui(int processId)
 
     [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, INPUT[] inputs, int size);
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern void SwitchToThisWindow(IntPtr hwnd, bool altTab);
     [DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);

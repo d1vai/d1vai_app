@@ -116,7 +116,7 @@ internal sealed partial class TaskRowView : Grid
         if (row.IsPinned) _tags.Children.Add(Ui.Help(Ui.Icon(Glyph.Pin, 10, p.TertiaryText), ViewStrings.T("Tasks_PinnedHelp")));
         _ports.Text = row.PortsText;
         _resources.Text = row.ResourcesText ?? "";
-        _status.Text = TaskBoardModel.StatusText(task, now);
+        _status.Text = TaskExitStatus.StatusText(task, now);
         _stop.Visibility = row.IsActive ? Visibility.Visible : Visibility.Collapsed;
         _restart.Visibility = row.CanRestart ? Visibility.Visible : Visibility.Collapsed;
         _pin.IsChecked = row.IsPinned;
@@ -130,7 +130,7 @@ internal sealed partial class TaskRowView : Grid
     /// <summary>Re-reads the runtime of a running task (once a second).</summary>
     public void Tick(DateTimeOffset now)
     {
-        if (_row is { } row && TaskBoardModel.StatusTicks(row.Task)) _status.Text = TaskBoardModel.StatusText(row.Task, now);
+        if (_row is { } row && TaskBoardModel.StatusTicks(row.Task)) _status.Text = TaskExitStatus.StatusText(row.Task, now);
     }
 }
 
@@ -447,7 +447,7 @@ internal sealed partial class TaskDetailView : UserControl
         {
             TaskBoardModel.KindTitle(task.Kind),
             TaskBoardModel.StateTitle(task.State),
-            TaskBoardModel.StatusText(task, DateTimeOffset.Now),
+            TaskExitStatus.StatusText(task, DateTimeOffset.Now),
             TaskBoardModel.WakeText(task.Wake, sessions),
         };
         if (task.Pid is { } pid) parts.Add("PID " + pid);

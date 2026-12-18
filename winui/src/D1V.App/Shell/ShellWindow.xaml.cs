@@ -37,6 +37,8 @@ public enum ShellPage { Empty, Session, NewSession, BackgroundTasks, Cloud }
 public sealed partial class ShellWindow : Window, IShellContext
 {
     private const double DefaultSidebarWidth = 280, DefaultPanelWidth = 340, MinSidebar = 200, MaxSidebar = 480, MinPanel = 260, MaxPanel = 720;
+    // Smallest window, in DIPs. Below WindowGeometry.CompactWidth the sidebar becomes an overlay.
+    private const double MinMainWidth = 480, MinSessionWidth = 420, MinWindowHeight = 360;
 
     private readonly IWorkbenchHost _host;
     private readonly IAppSettingsStore _settings;
@@ -73,13 +75,10 @@ public sealed partial class ShellWindow : Window, IShellContext
         Activated += OnActivated;
         AppWindow.Closing += OnClosing;
         AppWindow.Changed += OnAppWindowChanged;
-        Root.Loaded += (_, _) => UpdateTitleBarRegions();
+        Root.Loaded += (_, _) => { UpdateTitleBarRegions(); Guarded("loaded", UpdateAdaptiveLayout); };
         TitleBar.SizeChanged += (_, _) => UpdateTitleBarRegions();
-        Root.ActualThemeChanged += (_, _) =>
-        {
-            WindowChrome.StyleCaptionButtons(AppWindow, Root.ActualTheme);
-            D1V.Workbench.Common.Ui.Theme = Root.ActualTheme;
-        };
+        Root.SizeChanged += (_, _) => Guarded("size changed", UpdateAdaptiveLayout);
+        Root.ActualThemeChanged += (_, _) => Guarded("theme changed", OnThemeChanged);
         AppServices.Get<D1V.Platform.SystemServices.ConnectivityMonitor>().Changed += online =>
             DispatcherQueue.TryEnqueue(() => OfflineChip.Visibility = online ? Visibility.Collapsed : Visibility.Visible);
         _host.Catalog.Sessions.CollectionChanged += OnSessionsChanged;
@@ -144,11 +143,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         SetTitleBar(TitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "D1V.ico"));
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.PreferredMinimumWidth = Kind == ShellWindowKind.Main ? 760 : 560;
-            presenter.PreferredMinimumHeight = 480;
-        }
+        UpdateMinimumSize();
         if (Kind == ShellWindowKind.Session)
         {
             SidebarColumn.Width = new GridLength(0);
@@ -160,42 +155,93 @@ public sealed partial class ShellWindow : Window, IShellContext
         if (Loc.IsRightToLeft) Root.FlowDirection = FlowDirection.RightToLeft;
     }
 
+    /// <summary>Theme and backdrop from Settings, applied live (App.ApplyAppearance calls this for every window).</summary>
     public void ApplyAppearance()
     {
-        var settings = _settings.Current;
-        Root.RequestedTheme = WindowChrome.ToElementTheme(settings.Theme);
-        D1V.Workbench.Common.Ui.Theme = Root.RequestedTheme == ElementTheme.Default ? Root.ActualTheme : Root.RequestedTheme;
-        WindowChrome.ApplyBackdrop(this, settings.Backdrop);
-        WindowChrome.StyleCaptionButtons(AppWindow, Root.ActualTheme);
+        WindowChrome.ApplyAppearance(this, Root, _settings.Current);
+        D1V.Workbench.Common.Ui.Theme = Root.RequestedTheme;
     }
+
+    /// <summary>The content's theme changed (Settings, or the system with "System"): what is not a theme resource follows.</summary>
+    private void OnThemeChanged()
+    {
+        WindowChrome.StyleCaptionButtons(AppWindow, Root.ActualTheme);
+        D1V.Workbench.Common.Ui.Theme = Root.ActualTheme;
+        UpdateTitleForeground();
+        if (_session is not null) UpdateTitleArea();
+    }
+
+    private void UpdateTitleForeground() =>
+        AppTitleText.Foreground = WindowChrome.ThemeResource<Brush>(Root, IsForeground ? "TextFillColorPrimaryBrush" : "TextFillColorTertiaryBrush");
+
+    /// <summary>
+    /// Runs a window event handler so that a failure is logged instead of ending the process: an
+    /// exception thrown from an AppWindow.Changed or size handler is not caught by XAML's
+    /// UnhandledException and takes the app down (minimising used to do exactly that).
+    /// </summary>
+    private static void Guarded(string what, Action action)
+    {
+        try { action(); }
+        catch (Exception e) { Diagnostics.Log($"window {what}: {e}"); }
+    }
+
+    private bool IsMinimized =>
+        AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }
+        || D1V.Platform.Native.Win32Public.IsMinimized(WindowHandle);
 
     /// <summary>
     /// The title bar is one drag region; its buttons and the title box must take clicks, so they are
     /// passthrough regions. The caption buttons' width comes from the system (Left/RightInset).
+    /// Skipped while the window is minimised or has no size: its insets and scale mean nothing then,
+    /// and every length goes through <see cref="WindowGeometry"/> so none can be negative, NaN or infinite.
     /// </summary>
     private void UpdateTitleBarRegions()
     {
-        if (Root.XamlRoot is not { } xamlRoot) return;
-        var scale = xamlRoot.RasterizationScale;
-        TitleRightInset.Width = new GridLength(AppWindow.TitleBar.RightInset / scale);
-        TitleLeftInset.Width = new GridLength(AppWindow.TitleBar.LeftInset / scale);
-        var rects = new List<RectInt32>();
-        foreach (var element in new FrameworkElement[] { SidebarToggleButton, EmojiButton, SessionTitleBox, TitleAccessories })
+        try
         {
-            if (element.Visibility != Visibility.Visible || element.ActualWidth <= 0) continue;
-            var parentVisible = element.Parent is not FrameworkElement { Visibility: Visibility.Collapsed };
-            if (!parentVisible) continue;
-            var bounds = element.TransformToVisual(null).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
-            rects.Add(new RectInt32((int)Math.Round(bounds.X * scale), (int)Math.Round(bounds.Y * scale),
-                (int)Math.Round(bounds.Width * scale), (int)Math.Round(bounds.Height * scale)));
+            if (Root.XamlRoot is not { } xamlRoot || AppWindow is not { } appWindow) return;
+            if (!WindowGeometry.CanMeasure(IsMinimized, appWindow.Size.Width, appWindow.Size.Height)) return;
+            var scale = WindowGeometry.SafeScale(xamlRoot.RasterizationScale);
+            var (left, right) = WindowGeometry.CaptionInsets(appWindow.TitleBar.LeftInset, appWindow.TitleBar.RightInset, scale);
+            TitleRightInset.Width = new GridLength(right);
+            TitleLeftInset.Width = new GridLength(left);
+            var rects = new List<RectInt32>();
+            foreach (var element in new FrameworkElement[] { SidebarToggleButton, EmojiButton, SessionTitleBox, TitleAccessories })
+            {
+                if (element.Visibility != Visibility.Visible || element.ActualWidth <= 0 || element.XamlRoot is null) continue;
+                var parentVisible = element.Parent is not FrameworkElement { Visibility: Visibility.Collapsed };
+                if (!parentVisible) continue;
+                var bounds = element.TransformToVisual(null).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+                if (WindowGeometry.ToPixels(bounds.X, bounds.Y, bounds.Width, bounds.Height, scale) is { } r)
+                    rects.Add(new RectInt32(r.X, r.Y, r.Width, r.Height));
+            }
+            InputNonClientPointerSource.GetForWindowId(appWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough, rects.ToArray());
         }
-        InputNonClientPointerSource.GetForWindowId(AppWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough, rects.ToArray());
+        catch (Exception e)
+        {
+            // The title bar keeps its last regions; the next size change tries again.
+            Diagnostics.Log($"title bar regions: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The smallest size the window can be dragged to. OverlappedPresenter takes physical pixels, so
+    /// the DIP minimum is scaled for the window's monitor (and again when it moves to another DPI).
+    /// </summary>
+    private void UpdateMinimumSize()
+    {
+        if (AppWindow.Presenter is not OverlappedPresenter presenter) return;
+        var scale = WindowGeometry.SafeScale(D1V.Platform.Native.Win32Public.DpiForWindow(WindowHandle) / 96.0);
+        var width = (int)Math.Round((Kind == ShellWindowKind.Main ? MinMainWidth : MinSessionWidth) * scale);
+        var height = (int)Math.Round(MinWindowHeight * scale);
+        if (presenter.PreferredMinimumWidth != width) presenter.PreferredMinimumWidth = width;
+        if (presenter.PreferredMinimumHeight != height) presenter.PreferredMinimumHeight = height;
     }
 
     private void OnActivated(object sender, WindowActivatedEventArgs args)
     {
         var foreground = args.WindowActivationState != WindowActivationState.Deactivated;
-        AppTitleText.Foreground = (Brush)Application.Current.Resources[foreground ? "TextFillColorPrimaryBrush" : "TextFillColorTertiaryBrush"];
+        AppTitleText.Foreground = WindowChrome.ThemeResource<Brush>(Root, foreground ? "TextFillColorPrimaryBrush" : "TextFillColorTertiaryBrush");
         if (foreground && !_focusedOnce)
         {
             // Nothing should show a keyboard focus rectangle at launch (the hamburger button is the
@@ -220,7 +266,8 @@ public sealed partial class ShellWindow : Window, IShellContext
 
     public void Minimize()
     {
-        if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.Minimize();
+        // Minimising raises AppWindow.Changed synchronously; nothing in it may end the app.
+        Guarded("minimize", () => { if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.Minimize(); });
     }
 
     // MARK: - Layout persistence
@@ -233,14 +280,9 @@ public sealed partial class ShellWindow : Window, IShellContext
             : SessionId is not null && settings.SessionWindows.TryGetValue(SessionId, out var p) ? p : null;
         WindowChrome.Restore(AppWindow, placement, Kind == ShellWindowKind.Main ? new SizeInt32(1360, 860) : new SizeInt32(1000, 760), dpi);
         _normalBounds = new RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
-        if (Kind == ShellWindowKind.Main)
-        {
-            SidebarColumn.Width = new GridLength(settings.SidebarVisible ? Math.Clamp(settings.SidebarWidth, MinSidebar, MaxSidebar) : 0);
-            Sidebar.Visibility = settings.SidebarVisible ? Visibility.Visible : Visibility.Collapsed;
-            SidebarSplitter.Visibility = Sidebar.Visibility;
-        }
+        ApplySidebarLayout();
         SetPanelVisible(settings.SidePanelVisible, save: false);
-        PanelColumn.Width = new GridLength(settings.SidePanelVisible ? Math.Clamp(settings.SidePanelWidth, MinPanel, MaxPanel) : 0);
+        PanelColumn.Width = new GridLength(settings.SidePanelVisible ? WindowGeometry.ClampColumn(settings.SidePanelWidth, MinPanel, MaxPanel, DefaultPanelWidth) : 0);
     }
 
     private void SaveLayout()
@@ -256,9 +298,19 @@ public sealed partial class ShellWindow : Window, IShellContext
 
     private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
-        if ((args.DidPositionChange || args.DidSizeChange) && sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
-            _normalBounds = new RectInt32(sender.Position.X, sender.Position.Y, sender.Size.Width, sender.Size.Height);
-        if (args.DidSizeChange || args.DidPresenterChange) UpdateTitleBarRegions();
+        try
+        {
+            // A minimised window reports a sentinel position and no size: never remember those as its frame.
+            if ((args.DidPositionChange || args.DidSizeChange) && sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored }
+                && !D1V.Platform.Native.Win32Public.IsMinimized(WindowHandle) && sender.Size.Width > 0 && sender.Size.Height > 0)
+                _normalBounds = new RectInt32(sender.Position.X, sender.Position.Y, sender.Size.Width, sender.Size.Height);
+            if (args.DidSizeChange || args.DidPresenterChange || args.DidPositionChange) UpdateMinimumSize();
+            if (args.DidSizeChange || args.DidPresenterChange) UpdateTitleBarRegions();
+        }
+        catch (Exception e)
+        {
+            Diagnostics.Log($"window changed: {e}");
+        }
     }
 
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
@@ -285,24 +337,123 @@ public sealed partial class ShellWindow : Window, IShellContext
     private void SetUpSplitters()
     {
         SidebarSplitter.Dragged += delta =>
-            SidebarColumn.Width = new GridLength(Math.Clamp(SidebarColumn.ActualWidth + delta, MinSidebar, MaxSidebar));
+            SidebarColumn.Width = new GridLength(WindowGeometry.ClampColumn(SidebarColumn.ActualWidth + delta, MinSidebar, MaxSidebar, DefaultSidebarWidth));
         SidebarSplitter.DragCompleted += () => _settings.Update(s => s.SidebarWidth = SidebarColumn.ActualWidth);
         SidebarSplitter.Reset += () => { SidebarColumn.Width = new GridLength(DefaultSidebarWidth); _settings.Update(s => s.SidebarWidth = DefaultSidebarWidth); };
         // The panel grows when its splitter moves towards the start.
         PanelSplitter.Dragged += delta =>
-            PanelColumn.Width = new GridLength(Math.Clamp(PanelColumn.ActualWidth - delta, MinPanel, MaxPanel));
+            PanelColumn.Width = new GridLength(WindowGeometry.ClampColumn(PanelColumn.ActualWidth - delta, MinPanel, MaxPanel, DefaultPanelWidth));
         PanelSplitter.DragCompleted += () => _settings.Update(s => s.SidePanelWidth = PanelColumn.ActualWidth);
         PanelSplitter.Reset += () => { PanelColumn.Width = new GridLength(DefaultPanelWidth); _settings.Update(s => s.SidePanelWidth = DefaultPanelWidth); };
     }
 
     private void OnToggleSidebar(object sender, RoutedEventArgs e)
     {
-        if (Kind != ShellWindowKind.Main) return;
-        var show = Sidebar.Visibility != Visibility.Visible;
-        Sidebar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        SidebarSplitter.Visibility = Sidebar.Visibility;
-        SidebarColumn.Width = new GridLength(show ? Math.Clamp(_settings.Current.SidebarWidth, MinSidebar, MaxSidebar) : 0);
+        if (Kind != ShellWindowKind.Main || _coveredByEntry) return;
+        // A narrow window opens the sidebar over the content and does not change the saved choice.
+        if (_compact) { SetOverlayOpen(!_overlayOpen); return; }
+        var show = !_settings.Current.SidebarVisible;
         _settings.Update(s => s.SidebarVisible = show);
+        ApplySidebarLayout();
+    }
+
+    // MARK: - Adaptive layout
+
+    private bool _compact, _overlayOpen, _coveredByEntry, _searchClearedByEscape;
+
+    /// <summary>
+    /// Below <see cref="WindowGeometry.CompactWidth"/> the sidebar stops taking a column (the
+    /// conversation keeps the width) and the hamburger opens it as an overlay instead.
+    /// </summary>
+    private void UpdateAdaptiveLayout()
+    {
+        if (Kind != ShellWindowKind.Main) return;
+        var width = Root.ActualWidth;
+        if (!double.IsFinite(width) || width <= 0) return;
+        var compact = WindowGeometry.IsCompact(width);
+        if (compact != _compact)
+        {
+            _compact = compact;
+            _overlayOpen = false;
+        }
+        ApplySidebarLayout();
+    }
+
+    /// <summary>The one place that decides where the sidebar is and whether it shows.</summary>
+    private void ApplySidebarLayout()
+    {
+        if (Kind != ShellWindowKind.Main) return;
+        if (_compact)
+        {
+            var open = _overlayOpen && !_coveredByEntry;
+            var width = double.IsFinite(Root.ActualWidth) && Root.ActualWidth > 0
+                ? Math.Clamp(Root.ActualWidth - 48, MinSidebar, DefaultSidebarWidth) : DefaultSidebarWidth;
+            SidebarColumn.Width = new GridLength(0);
+            SidebarSplitter.Visibility = Visibility.Collapsed;
+            Grid.SetColumnSpan(Sidebar, 2);
+            Canvas.SetZIndex(Sidebar, 7);
+            Sidebar.HorizontalAlignment = HorizontalAlignment.Left;
+            Sidebar.Width = WindowGeometry.SafeLength(width, DefaultSidebarWidth);
+            SidebarOverlayFill.Width = Sidebar.Width;
+            Sidebar.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            SidebarOverlayFill.Visibility = SidebarScrim.Visibility = Sidebar.Visibility;
+        }
+        else
+        {
+            var show = _settings.Current.SidebarVisible && !_coveredByEntry;
+            Grid.SetColumnSpan(Sidebar, 1);
+            Canvas.SetZIndex(Sidebar, 0);
+            Sidebar.HorizontalAlignment = HorizontalAlignment.Stretch;
+            Sidebar.Width = double.NaN;
+            Sidebar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            SidebarSplitter.Visibility = Sidebar.Visibility;
+            // The column keeps its width under the entry screen, so nothing jumps when it goes.
+            var keepsColumn = _settings.Current.SidebarVisible;
+            SidebarColumn.Width = new GridLength(keepsColumn ? WindowGeometry.ClampColumn(_settings.Current.SidebarWidth, MinSidebar, MaxSidebar, DefaultSidebarWidth) : 0);
+            SidebarOverlayFill.Visibility = SidebarScrim.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void SetOverlayOpen(bool open)
+    {
+        if (!_compact && open) return;
+        if (_overlayOpen == open) return;
+        var focusInside = !open && FocusIsWithin(Sidebar);
+        _overlayOpen = open;
+        ApplySidebarLayout();
+        if (open) DispatcherQueue.TryEnqueue(() => NewSessionButton.Focus(FocusState.Programmatic));
+        else if (focusInside) SidebarToggleButton.Focus(FocusState.Programmatic);
+    }
+
+    private void OnScrimTapped(object sender, TappedRoutedEventArgs e) => SetOverlayOpen(false);
+
+    private bool FocusIsWithin(DependencyObject container)
+    {
+        if (Root.XamlRoot is not { } xamlRoot) return false;
+        for (var node = FocusManager.GetFocusedElement(xamlRoot) as DependencyObject; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (ReferenceEquals(node, container)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// While the entry screen (sign in) covers the window, nothing behind it can be reached: not by
+    /// pointer, Tab, access keys, shortcuts or a screen reader. Collapsing is invisible (the entry
+    /// layer is opaque) and, unlike hit-test or AccessibilityView settings on a container, also takes
+    /// the children out of the UI Automation tree.
+    /// </summary>
+    private void SetCoveredByEntry(bool covered)
+    {
+        _coveredByEntry = covered;
+        ContentLayer.Visibility = covered ? Visibility.Collapsed : Visibility.Visible;
+        SidePanelHost.Visibility = covered ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var splitter in new[] { SidebarSplitter, PanelSplitter })
+        {
+            splitter.IsTabStop = !covered;
+            splitter.IsHitTestVisible = !covered;
+            AutomationProperties.SetAccessibilityView(splitter, covered ? Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw : Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Content);
+        }
+        if (covered) _overlayOpen = false;
+        ApplySidebarLayout();
     }
 
     private void OnTogglePanel(object sender, RoutedEventArgs e) => SetPanelVisible(PanelToggleButton.IsChecked == true, save: true);
@@ -312,7 +463,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         PanelToggleButton.IsChecked = visible;
         SidePanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         PanelSplitter.Visibility = SidePanel.Visibility;
-        PanelColumn.Width = new GridLength(visible ? Math.Clamp(_settings.Current.SidePanelWidth, MinPanel, MaxPanel) : 0);
+        PanelColumn.Width = new GridLength(visible ? WindowGeometry.ClampColumn(_settings.Current.SidePanelWidth, MinPanel, MaxPanel, DefaultPanelWidth) : 0);
         if (save) _settings.Update(s => s.SidePanelVisible = visible);
     }
 
@@ -336,6 +487,23 @@ public sealed partial class ShellWindow : Window, IShellContext
             };
             SessionListHost.Content = _sessionList;
             UpdateBackgroundTaskCount();
+            // Esc in the search box clears the filter (and returns to the list); with nothing to clear,
+            // Esc closes the sidebar when it is open over a narrow window.
+            SearchBox.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) =>
+            {
+                if (e.Key != VirtualKey.Escape || SearchBox.Text.Length == 0) return;
+                SearchBox.Text = "";
+                _sessionList.Query = "";
+                _searchClearedByEscape = true;
+                _sessionList.Focus(FocusState.Keyboard);
+                e.Handled = true;
+            }), handledEventsToo: true);
+            Sidebar.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) =>
+            {
+                if (e.Key != VirtualKey.Escape) return;
+                if (_searchClearedByEscape) { _searchClearedByEscape = false; return; }
+                if (_compact && _overlayOpen) { SetOverlayOpen(false); e.Handled = true; }
+            }), handledEventsToo: true);
         }
         UpdateDaemonStatus();
         BuildAccountMenu();
@@ -454,6 +622,7 @@ public sealed partial class ShellWindow : Window, IShellContext
             return;
         }
         _pendingSessionId = null;
+        if (_overlayOpen) SetOverlayOpen(false);
         // A session already open in its own window is shown there.
         if (Kind == ShellWindowKind.Main && App.Current?.Windows.FirstOrDefault(w => w.Kind == ShellWindowKind.Session && w.SessionId == sessionId) is { } own)
         {
@@ -517,6 +686,7 @@ public sealed partial class ShellWindow : Window, IShellContext
     private void ShowPage(ShellPage page, UIElement content, string title)
     {
         _pendingSessionId = null;
+        if (_overlayOpen) SetOverlayOpen(false);
         var refocus = ContentHasFocus();
         _pageTitle = title;
         _page = page;
@@ -601,7 +771,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         Title = $"{session.Title} – D1V";
 
         StateChip.Visibility = Visibility.Visible;
-        var brush = SessionStatus.BrushFor(session);
+        var brush = SessionStatus.BrushFor(session, Root);
         StateDot.Fill = brush;
         StateText.Text = session.NeedsYou ? Loc.Get("State_NeedsYou") : SessionStatus.StateTitle(session);
         StateText.Foreground = brush;
@@ -760,6 +930,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         EntryHost.Content = view;
         var covered = view is not null;
         EntryLayer.Visibility = covered ? Visibility.Visible : Visibility.Collapsed;
+        SetCoveredByEntry(covered);
         // Nothing behind the entry screen can be used, title bar buttons included.
         TitleAccessories.Visibility = covered ? Visibility.Collapsed : Visibility.Visible;
         SidebarToggleButton.Visibility = covered || Kind != ShellWindowKind.Main ? Visibility.Collapsed : Visibility.Visible;
@@ -809,7 +980,13 @@ public sealed partial class ShellWindow : Window, IShellContext
         void Add(VirtualKey key, VirtualKeyModifiers modifiers, Action action)
         {
             var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
-            accelerator.Invoked += (_, args) => { action(); args.Handled = true; };
+            accelerator.Invoked += (_, args) =>
+            {
+                // Under the entry screen the workbench's shortcuts do nothing (its own keys still work).
+                if (_coveredByEntry) return;
+                action();
+                args.Handled = true;
+            };
             Root.KeyboardAccelerators.Add(accelerator);
         }
         const VirtualKeyModifiers ctrl = VirtualKeyModifiers.Control;
@@ -827,7 +1004,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         // Ctrl+Tab cycles sessions; handled before controls (TabView would take it for its own tabs).
         Root.PreviewKeyDown += (_, e) =>
         {
-            if (e.Key != VirtualKey.Tab) return;
+            if (e.Key != VirtualKey.Tab || _coveredByEntry) return;
             var state = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control);
             if ((state & Windows.UI.Core.CoreVirtualKeyStates.Down) == 0) return;
             var shift = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;

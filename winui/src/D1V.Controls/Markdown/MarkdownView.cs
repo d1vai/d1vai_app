@@ -43,13 +43,23 @@ public sealed class MarkdownView : D1VControl
 }
 
 /// <summary>
-/// Markdown that streams in: call <see cref="Append"/> for each delta (about 200 a second is fine).
+/// Markdown that streams in: call <see cref="Append"/> for each delta (hundreds a second are fine).
 /// Blocks that settled (see <see cref="StreamingMarkdownDocument"/>) are rendered once and kept;
-/// only the elements of the unsettled tail are replaced, and only from the first block that
-/// changed. Rendering is coalesced to one pass per dispatcher turn however many deltas arrived.
+/// only the elements of the unsettled tail are replaced, from the first block that changed, and the
+/// paragraph that is growing keeps its text block and is refilled in place.
 /// </summary>
+/// <remarks>
+/// Renders are throttled to at most one per <see cref="RenderInterval"/>, however many deltas arrive:
+/// every render of the tail makes new text elements, and the ones it replaces are native XAML objects
+/// that live until their managed wrappers are collected. Rendering on every frame of a long answer
+/// made tens of thousands of them per minute; the managed heap stayed small, so the collector seldom
+/// ran and the process grew by hundreds of megabytes. The tail is parsed once per render, not per delta.
+/// </remarks>
 public sealed class StreamingMarkdownView : UserControl
 {
+    /// <summary>Shortest time between two renders of the tail while text streams.</summary>
+    public static TimeSpan RenderInterval { get; set; } = TimeSpan.FromMilliseconds(80);
+
     private readonly StackPanel _root;
     private readonly StackPanel _settledPanel;
     private readonly StackPanel _tailPanel;
@@ -58,6 +68,8 @@ public sealed class StreamingMarkdownView : UserControl
     private readonly List<MarkdownBlock> _renderedTail = new();
     private int _renderedSettled;
     private bool _scheduled;
+    private long _lastRender;
+    private DispatcherQueueTimer? _timer;
     private MarkdownStyle _style = MarkdownStyle.Workbench;
     private ElementTheme _theme;
 
@@ -79,10 +91,15 @@ public sealed class StreamingMarkdownView : UserControl
             _theme = ActualTheme;
             RebuildAll();
         };
+        // Off screen: no timer keeps the view (or its dispatcher queue entry) alive; the next append catches up.
+        Unloaded += (_, _) => StopTimer();
     }
 
     /// <summary>Elements created so far (for perf tests: a full rebuild per delta would grow this quadratically).</summary>
     public long ElementsCreated { get; private set; }
+
+    /// <summary>Renders of the tail so far (perf checks: bounded by time, not by the number of deltas).</summary>
+    public long Renders { get; private set; }
 
     public StreamingMarkdownDocument Document => _document;
 
@@ -97,32 +114,61 @@ public sealed class StreamingMarkdownView : UserControl
         }
     }
 
-    /// <summary>The whole text; setting it starts over (use <see cref="Append"/> while streaming).</summary>
+    /// <summary>The whole text; setting it starts over (use <see cref="Append"/> while streaming). Empty releases every element.</summary>
     public string Text
     {
         get => _document.Text;
         set
         {
             _document = new StreamingMarkdownDocument();
-            _document.Append(value ?? "");
+            _document.AppendDeferred(value ?? "");
+            StopTimer();
             RebuildAll();
         }
     }
 
-    /// <summary>Adds a delta; the view updates on the next dispatcher turn (or on <see cref="Flush"/>).</summary>
+    /// <summary>Adds a delta; the view updates on a later dispatcher turn (or on <see cref="Flush"/>).</summary>
     public void Append(string delta)
     {
-        _document.Append(delta);
+        if (string.IsNullOrEmpty(delta)) return;
+        _document.AppendDeferred(delta);
         if (_scheduled) return;
         _scheduled = true;
         var queue = DispatcherQueue ?? DispatcherQueue.GetForCurrentThread();
-        if (queue is null || !queue.TryEnqueue(DispatcherQueuePriority.Normal, Flush)) Flush();
+        if (queue is null) { Flush(); return; }
+        var wait = _lastRender + (long)RenderInterval.TotalMilliseconds - Environment.TickCount64;
+        if (wait <= 0)
+        {
+            if (!queue.TryEnqueue(DispatcherQueuePriority.Normal, Flush)) Flush();
+            return;
+        }
+        _timer ??= CreateTimer(queue);
+        _timer.Interval = TimeSpan.FromMilliseconds(wait);
+        _timer.Start();
     }
+
+    private DispatcherQueueTimer CreateTimer(DispatcherQueue queue)
+    {
+        var timer = queue.CreateTimer();
+        timer.IsRepeating = false;
+        timer.Tick += OnTimer;
+        return timer;
+    }
+
+    private void OnTimer(DispatcherQueueTimer sender, object args)
+    {
+        sender.Stop();
+        if (_scheduled) Flush();
+    }
+
+    private void StopTimer() => _timer?.Stop();
 
     /// <summary>Brings the elements up to date with the document now.</summary>
     public void Flush()
     {
         _scheduled = false;
+        _lastRender = Environment.TickCount64;
+        Renders++;
         var renderer = Renderer();
         var settled = _document.SettledBlocks;
         // Blocks that settled: move their elements over from the tail when they were rendered there.
@@ -146,6 +192,12 @@ public sealed class StreamingMarkdownView : UserControl
         var tail = _document.TailBlocks;
         var keep = 0;
         while (keep < tail.Count && keep < _renderedTail.Count && keep < _tailPanel.Children.Count && tail[keep].Equals(_renderedTail[keep])) keep++;
+        // The first changed block is usually the paragraph being written: refill it in place.
+        if (keep < tail.Count && keep < _renderedTail.Count && keep < _tailPanel.Children.Count && renderer.TryUpdate(_tailPanel.Children[keep], tail[keep]))
+        {
+            _renderedTail[keep] = tail[keep];
+            keep++;
+        }
         while (_tailPanel.Children.Count > keep) _tailPanel.Children.RemoveAt(_tailPanel.Children.Count - 1);
         _renderedTail.RemoveRange(keep, _renderedTail.Count - keep);
         for (var i = keep; i < tail.Count; i++)

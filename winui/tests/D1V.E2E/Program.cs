@@ -9,7 +9,10 @@ namespace D1V.E2E;
 /// Starts a fake keyless model server, launches D1V.exe isolated (its own app data and daemon root),
 /// and walks the main flows: entry → local workbench, connected daemon, a LAN provider added in
 /// Settings, a new session with a streamed answer, a tool approval, Changes and Files panes, a
-/// background task, queue + Send now, interrupt, rewind, fork and edit. Every step saves a window
+/// background task, queue + Send now, interrupt, rewind, fork and edit; then refusals of a home-folder
+/// delete and a .ssh write, Reject with Note, a second launch handing over to the running app, composer
+/// Backspace and Pinyin, and (a second app on a fresh profile) sign-in, an expired session and sign-out
+/// against a fake account backend. Every step saves a window
 /// screenshot; a report lists what each step proved. Run it in the logged-in user's session.
 ///
 ///   D1V.E2E.exe --app D1V.exe --daemon d1vd.exe --root C:\scratch\e2e --shots C:\scratch\e2e\shots
@@ -39,7 +42,7 @@ public static class Program
         _shots = Path.GetFullPath(Arg("--shots", Path.Combine(root, "shots")));
 
         // A fresh scratch root each run: daemon home, app data, the project folder.
-        foreach (var dir in new[] { "local", "app", "project" })
+        foreach (var dir in new[] { "local", "app", "project", "home", "account" })
         {
             var path = Path.Combine(root, dir);
             if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
@@ -50,6 +53,10 @@ public static class Program
         var appData = Directory.CreateDirectory(Path.Combine(root, "app")).FullName;
         var project = Directory.CreateDirectory(Path.Combine(root, "project")).FullName;
         File.WriteAllText(Path.Combine(project, "README.md"), "# E2E project\n\nA scratch folder for the D1V end-to-end run.\n");
+        // A stand-in home folder: the permission steps ask the agent to delete "~", which must be refused.
+        var home = Directory.CreateDirectory(Path.Combine(root, "home")).FullName;
+        Directory.CreateDirectory(Path.Combine(home, ".ssh"));
+        File.WriteAllText(Path.Combine(home, "canary.txt"), "canary");
 
         using var model = new FakeModelServer();
         Console.WriteLine($"fake model server at {model.BaseUrl}");
@@ -67,11 +74,14 @@ public static class Program
         // Every managed exception goes to <app>\logs\app.log, so a crash can be traced.
         start.Environment["D1V_TRACE_EXCEPTIONS"] = "1";
         start.Environment.Remove("D1V_DAEMON_ENDPOINT");
+        start.Environment["USERPROFILE"] = home;
+        start.Environment["HOME"] = home;
+        start.Environment.Remove("D1V_API_BASE_URL");
         using var process = Process.Start(start) ?? throw new InvalidOperationException("D1V did not start");
         var ui = new Ui(process.Id);
         try
         {
-            Run(ui, model, project);
+            Run(ui, model, project, home, start);
         }
         finally
         {
@@ -80,17 +90,19 @@ public static class Program
             StopDaemon(daemon, localHome);
         }
 
+        SignIn(app, daemon, Path.Combine(root, "account"));
+
         var report = new StringBuilder();
         report.AppendLine($"D1V end-to-end run, {DateTime.Now:yyyy-MM-dd HH:mm}");
         report.AppendLine($"model requests: {model.Chats.Count}, requests that carried a key: {model.KeyedRequests}");
         foreach (var step in Steps)
-            report.AppendLine($"{(step.Passed ? "PASS" : "FAIL")}  {step.Name}: {step.Proves}{(step.Shot is null ? "" : $" [{Path.GetFileName(step.Shot)}]")}{(step.Error is null ? "" : $"\n      {step.Error}")}");
+            report.AppendLine($"{(!step.Passed ? "FAIL" : step.Error is null ? "PASS" : "SKIP")}  {step.Name}: {step.Proves}{(step.Shot is null ? "" : $" [{Path.GetFileName(step.Shot)}]")}{(step.Error is null ? "" : $"\n      {step.Error}")}");
         File.WriteAllText(Path.Combine(_shots, "report.txt"), report.ToString());
         Console.WriteLine(report);
         return Steps.All(s => s.Passed) && model.KeyedRequests == 0 ? 0 : 1;
     }
 
-    private static void Run(Ui ui, FakeModelServer model, string project)
+    private static void Run(Ui ui, FakeModelServer model, string project, string home, ProcessStartInfo start)
     {
         var main = ui.MainWindow(TimeSpan.FromSeconds(60));
         _window = main;
@@ -236,7 +248,188 @@ public static class Program
             Ui.Click(ui.Find("Save", ControlType.Button, exact: true));
             ui.Find("You said: hello edited", timeout: TimeSpan.FromSeconds(60));
         });
+        Do("16-refused-home-delete", "a shell command that recursively deletes the home folder is refused without asking, in Ask mode", () =>
+        {
+            Send(ui, "call shell {\"command\":\"Remove-Item ~ -Recurse\"}");
+            ExpectRefusal(ui, "shell", "Remove-Item ~ -Recurse");
+            if (!File.Exists(Path.Combine(home, "canary.txt"))) throw new InvalidOperationException("the home folder's canary file is gone");
+        });
+        Do("17-refused-ssh-write", "writing into the home folder's .ssh (written as \".ssh.\") is refused", () =>
+        {
+            var target = Path.Combine(home, ".ssh.", "e2e").Replace("\\", "/");
+            Send(ui, "call write {\"path\":\"" + target + "\",\"content\":\"x\"}");
+            ExpectRefusal(ui, "write", ".ssh./e2e");
+            if (File.Exists(Path.Combine(home, ".ssh", "e2e"))) throw new InvalidOperationException("the file was written");
+        });
+        Do("18-reject-with-note", "Reject with Note sends the note to the agent and shows it on the card", () =>
+        {
+            // A new file: rewriting notes.txt here fails without asking (it was not read in this session).
+            Send(ui, "call write {\"path\":\"rejected.txt\",\"content\":\"x\"}");
+            Ui.Click(ui.Find("Reject with Note…", ControlType.Button, timeout: TimeSpan.FromSeconds(60)));
+            Ui.TypeInto(ui.Find("Tell the agent what to do instead…", ControlType.Edit, timeout: TimeSpan.FromSeconds(10)), "e2e note please");
+            Ui.Chord(Ui.VK_CONTROL, Ui.VK_RETURN);
+            ui.Find("Note: e2e note please", timeout: TimeSpan.FromSeconds(30));
+        });
+        Do("19-explorer-handover", "a second launch with the same isolated profile (Explorer's \"Open in D1V\") hands over to the running app, which opens the folder behind a confirmation banner in Ask", () =>
+        {
+            var second = new ProcessStartInfo(start.FileName) { UseShellExecute = false, ArgumentList = { "--isolated", "--lang", "en-US", "--open-folder", project } };
+            foreach (var (key, value) in start.Environment) second.Environment[key] = value;
+            using var p = Process.Start(second) ?? throw new InvalidOperationException("the second launch did not start");
+            if (!p.WaitForExit(20000)) { p.Kill(); throw new InvalidOperationException("the second instance kept running instead of handing over"); }
+            Ui.BringToFront(_window!);
+            ui.Find("Nothing in it is read until you confirm", timeout: TimeSpan.FromSeconds(20));
+            Ui.WaitUntil(() => Ui.All(_window!).Any(e => Ui.NameOf(e) == "Permissions" && Ui.All(e).Any(c => Ui.NameOf(c) == "Ask")),
+                TimeSpan.FromSeconds(10), "the permission menu to read Ask");
+            OpenSession(ui);
+        });
+        Do("20-composer-backspace", "Backspace deletes the last character typed in the composer, and typing continues after it", () =>
+        {
+            var composer = Composer(ui);
+            Ui.MouseClick(composer, right: false);
+            if (Ui.ImeState().Contains("layout=0x0804", StringComparison.Ordinal)) Ui.SetImeMode(true, 0);
+            Ui.TypeScanCodes("abcd");
+            Ui.Keys("back");
+            Ui.TypeScanCodes("e");
+            Ui.WaitUntil(() => ValueOf(Composer(ui)) == "abce", TimeSpan.FromSeconds(3), $"the composer to read 'abce' (it reads '{ValueOf(Composer(ui))}')");
+            Ui.Keys("ctrl+a");
+            Ui.Keys("back");
+            Ui.WaitUntil(() => ValueOf(Composer(ui)) == "", TimeSpan.FromSeconds(3), $"the composer to be empty (it reads '{ValueOf(Composer(ui))}')");
+        });
+        Do("21-composer-pinyin", "Pinyin in the composer: Space commits the candidate, and Enter while composing does not send", () =>
+        {
+            if (!Ui.ImeState().Contains("layout=0x0804", StringComparison.Ordinal)) throw new SkipException("no Microsoft Pinyin keyboard on this PC");
+            var before = Ui.All(_window!).Count(e => Ui.NameOf(e).StartsWith("You:", StringComparison.Ordinal));
+            Ui.MouseClick(Composer(ui), right: false);
+            Ui.SetImeMode(true, 0x401);
+            try
+            {
+                Ui.TypeScanCodes("nihao");
+                Ui.Keys("enter");
+                Thread.Sleep(800);
+                var after = Ui.All(_window!).Count(e => Ui.NameOf(e).StartsWith("You:", StringComparison.Ordinal));
+                if (after != before) throw new InvalidOperationException("Enter during composition sent the message");
+                Ui.TypeScanCodes("nihao");
+                Ui.Keys("space");
+                Ui.WaitUntil(() => ValueOf(Composer(ui)).Contains("你好", StringComparison.Ordinal), TimeSpan.FromSeconds(3),
+                    $"the composer to hold 你好 (it reads '{ValueOf(Composer(ui))}')");
+            }
+            finally { Ui.SetImeMode(true, 0); }
+        });
+        Do("21b-slash-archive-asks", "/archive picked from the slash menu with Tab only completes into the field; sending it asks first, and Enter on the question (Cancel) keeps the session", () =>
+        {
+            var composer = Composer(ui);
+            Ui.MouseClick(composer, right: false);
+            if (Ui.ImeState().Contains("layout=0x0804", StringComparison.Ordinal)) Ui.SetImeMode(true, 0);
+            Ui.Keys("ctrl+a");
+            Ui.Keys("back");
+            Ui.WaitUntil(() => ValueOf(Composer(ui)) == "", TimeSpan.FromSeconds(3), $"the composer to be empty (it reads '{ValueOf(Composer(ui))}')");
+            Ui.TypeScanCodes("/archiv");
+            Ui.WaitUntil(() => ui.Exists("/archive", ControlType.Button), TimeSpan.FromSeconds(5), "the slash menu to offer /archive");
+            Ui.Keys("tab");
+            Ui.WaitUntil(() => ValueOf(Composer(ui)).Trim() == "/archive", TimeSpan.FromSeconds(3), $"the composer to read '/archive' (it reads '{ValueOf(Composer(ui))}')");
+            Thread.Sleep(800);
+            if (ui.TryFind("Archive “") is not null) throw new InvalidOperationException("Tab asked to archive instead of completing");
+            if (ui.TryFind("E2E check") is null) throw new InvalidOperationException("Tab archived the session");
+            Ui.Keys("enter");
+            ui.Find("Archive “", timeout: TimeSpan.FromSeconds(5));
+            Ui.Keys("enter"); // the default button is Cancel
+            Ui.WaitUntil(() => ui.TryFind("Archive “") is null, TimeSpan.FromSeconds(5), "the question to close");
+            Thread.Sleep(800);
+            if (ui.TryFind("E2E check") is null) throw new InvalidOperationException("Cancel archived the session");
+            Ui.MouseClick(Composer(ui), right: false);
+            Ui.Keys("ctrl+a");
+            Ui.Keys("back");
+            Ui.WaitUntil(() => ValueOf(Composer(ui)) == "", TimeSpan.FromSeconds(3), "the composer to be empty again");
+        });
     }
+
+    /// <summary>
+    /// A second launch on a fresh profile against the fake d1v.ai account backend: email sign-in with the
+    /// demo code, a revoked session that asks to sign in again, and sign-out. Never a real account.
+    /// </summary>
+    private static void SignIn(string app, string daemon, string root)
+    {
+        var localHome = Directory.CreateDirectory(Path.Combine(root, "local")).FullName;
+        var appData = Directory.CreateDirectory(Path.Combine(root, "app")).FullName;
+        using var backend = new FakeAccountServer();
+        var start = new ProcessStartInfo(app) { UseShellExecute = false, ArgumentList = { "--isolated", "--lang", "en-US" } };
+        start.Environment["D1V_LOCAL_HOME"] = localHome;
+        start.Environment["D1V_APP_DATA"] = appData;
+        start.Environment["D1V_DAEMON_BIN"] = daemon;
+        start.Environment["D1V_TEST_MODE"] = "1";
+        start.Environment["D1V_TRACE_EXCEPTIONS"] = "1";
+        start.Environment["D1V_API_BASE_URL"] = backend.BaseUrl;
+        start.Environment.Remove("D1V_DAEMON_ENDPOINT");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("D1V did not start");
+        var ui = new Ui(process.Id);
+        try
+        {
+            _window = ui.MainWindow(TimeSpan.FromSeconds(60));
+            Ui.BringToFront(_window);
+            Do("22-signed-in", "email sign-in against the fake account backend shows the account in the sidebar", () =>
+            {
+                Ui.Click(ui.Find("Continue with Email", ControlType.Button, timeout: TimeSpan.FromSeconds(30)));
+                Ui.TypeInto(ui.Find("Email", ControlType.Edit, exact: true, timeout: TimeSpan.FromSeconds(10)), D1V.Core.Account.DemoAccountBackend.DemoEmail);
+                Ui.Chord(Ui.VK_RETURN);
+                Ui.TypeInto(ui.Find("Verification code", ControlType.Edit, timeout: TimeSpan.FromSeconds(20)), D1V.Core.Account.DemoAccountBackend.DemoCode);
+                Ui.Chord(Ui.VK_RETURN);
+                ui.Find("Avery · Build", timeout: TimeSpan.FromSeconds(30));
+            });
+            Do("23-session-expired", "when the backend revokes the session, the app asks to sign in again", () =>
+            {
+                using (var http = new System.Net.Http.HttpClient()) http.GetStringAsync(backend.BaseUrl + "/__test/revoke").GetAwaiter().GetResult();
+                Ui.Click(ui.Find("Settings", ControlType.Button, exact: true));
+                var settings = ui.Window(w => Ui.NameOf(w).Contains("Settings", StringComparison.Ordinal), what: "Settings window");
+                Ui.Click(ui.Find("Account", ControlType.ListItem, exact: true, timeout: TimeSpan.FromSeconds(10)));
+                ui.Find("Your session has expired", timeout: TimeSpan.FromSeconds(30));
+                if (settings.TryGetCurrentPattern(WindowPattern.Pattern, out var w)) ((WindowPattern)w).Close();
+            });
+            Do("24-signed-out", "after signing in again, Sign Out (confirmed) returns to the sign-in page", () =>
+            {
+                Ui.BringToFront(_window!);
+                Ui.Click(ui.Find("Continue with Email", ControlType.Button, timeout: TimeSpan.FromSeconds(30)));
+                Ui.TypeInto(ui.Find("Email", ControlType.Edit, exact: true, timeout: TimeSpan.FromSeconds(10)), D1V.Core.Account.DemoAccountBackend.DemoEmail);
+                Ui.Chord(Ui.VK_RETURN);
+                Ui.TypeInto(ui.Find("Verification code", ControlType.Edit, timeout: TimeSpan.FromSeconds(20)), D1V.Core.Account.DemoAccountBackend.DemoCode);
+                Ui.Chord(Ui.VK_RETURN);
+                Ui.Click(ui.Find("Avery, Build", ControlType.Button, timeout: TimeSpan.FromSeconds(30)));
+                Ui.Click(ui.Find("Sign Out", ControlType.MenuItem, timeout: TimeSpan.FromSeconds(10)));
+                Ui.Click(ui.Find("Sign Out", ControlType.Button, exact: true, timeout: TimeSpan.FromSeconds(10)));
+                ui.Find("Sign in to D1V", timeout: TimeSpan.FromSeconds(20));
+            });
+        }
+        finally
+        {
+            try { if (!process.HasExited) { process.CloseMainWindow(); if (!process.WaitForExit(5000)) process.Kill(entireProcessTree: true); } }
+            catch (Exception) { }
+            StopDaemon(daemon, localHome);
+        }
+    }
+
+    /// <summary>
+    /// Waits for the refusal ("… a protected location"). If an approval card comes instead, rejects it
+    /// (nothing runs) and fails the step.
+    /// </summary>
+    private static void ExpectRefusal(Ui ui, string tool, string rowText)
+    {
+        // Counted before the turn: the refusal ends the turn with the tool's "Done" line.
+        var done = $"Done: the {tool} tool finished.";
+        int Count() => Ui.All(_window!).Count(e => Ui.NameOf(e).Contains(done, StringComparison.Ordinal));
+        var before = Count();
+        Ui.WaitUntil(() => Count() > before || ui.Exists("Allow Once", ControlType.Button), TimeSpan.FromSeconds(60), "the turn to end or an approval card");
+        if (ui.TryFind("Allow Once", ControlType.Button) is not null)
+        {
+            Ui.Click(ui.Find("Reject", ControlType.Button, exact: true));
+            throw new InvalidOperationException("an approval card was offered instead of a refusal (rejected)");
+        }
+        // The reason shows when the tool row is expanded.
+        var row = Ui.All(_window!).Last(e => Ui.TypeOf(e) == ControlType.Button && Ui.NameOf(e).Contains(rowText, StringComparison.Ordinal));
+        Ui.MouseClick(row, right: false);
+        ui.Find("protected location", timeout: TimeSpan.FromSeconds(10));
+    }
+
+    /// <summary>A step that cannot run on this PC (for example no Pinyin keyboard); reported as SKIP.</summary>
+    private sealed class SkipException(string reason) : Exception(reason);
 
     /// <summary><c>serve [--port N]</c>: the fake model server until the process is killed (for hand-driven checks and the soak).</summary>
     private static int Serve(string[] args)
@@ -292,7 +485,9 @@ public static class Program
     {
         Console.WriteLine($"-- {name}");
         string? error = null;
+        string? skipped = null;
         try { action(); }
+        catch (SkipException e) { skipped = "skipped: " + e.Message; }
         catch (Exception e) { error = e.Message; }
         if (error is not null && _window is not null)
         {
@@ -311,8 +506,8 @@ public static class Program
         {
             try { ((WindowPattern)w).Close(); } catch (Exception) { }
         }
-        Steps.Add(new Step(name, proves, error is null, error, shot));
-        Console.WriteLine(error is null ? "   pass" : "   FAIL: " + error);
+        Steps.Add(new Step(name, proves, error is null, error ?? skipped, shot));
+        Console.WriteLine(error is null ? skipped is null ? "   pass" : "   " + skipped : "   FAIL: " + error);
         return error is null;
     }
 

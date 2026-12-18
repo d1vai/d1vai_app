@@ -57,9 +57,12 @@ public sealed class TaskBoardPageModel : INotifyPropertyChanged, IDisposable
     private bool _showsEarlier;
     private IReadOnlyList<TaskListRow> _rows = [];
 
-    public TaskBoardPageModel(LocalAgentStore store, Func<DateTimeOffset>? now = null)
+    private readonly TaskRestarts _restarts;
+
+    public TaskBoardPageModel(LocalAgentStore store, Func<DateTimeOffset>? now = null, TaskRestarts? restarts = null)
     {
         _store = store;
+        _restarts = restarts ?? TaskRestarts.Shared;
         _now = now ?? (() => DateTimeOffset.Now);
         _store.PropertyChanged += OnStoreChanged;
     }
@@ -115,7 +118,14 @@ public sealed class TaskBoardPageModel : INotifyPropertyChanged, IDisposable
         RefreshCount++;
         var sessions = _store.Sessions;
         var byId = sessions.ToDictionary(s => s.Id, StringComparer.Ordinal);
-        var page = TaskBoardModel.Page(_store.Tasks, sessions, _filter, _grouping, _now(), _showsEarlier, _store.SelectedTaskId);
+        // A task restarted from here gives way to its new run (one row, not two).
+        var (tasks, replacedBy) = _restarts.Apply(_store.Tasks);
+        if (_store.SelectedTaskId is { } selected && replacedBy.TryGetValue(selected, out var replacement))
+        {
+            // Changing the selection invalidates again; the next refresh shows the new run selected.
+            _store.SelectedTaskId = replacement;
+        }
+        var page = TaskBoardModel.Page(tasks, sessions, _filter, _grouping, _now(), _showsEarlier, _store.SelectedTaskId);
         var rows = new List<TaskListRow>();
         if (page.Groups.IsEmpty)
         {
@@ -151,7 +161,7 @@ public sealed class TaskBoardPageModel : INotifyPropertyChanged, IDisposable
     }
 
     public void Stop(string taskId) => _store.StopTask(taskId);
-    public void Restart(string taskId) => _store.RestartTask(taskId);
+    public void Restart(string taskId) { _restarts.Requested(taskId); _store.RestartTask(taskId); }
     public void SetPinned(string taskId, bool pinned) => _store.SetPinned(pinned, taskId);
     public void StopAll(string sessionId) => _store.StopAllTasks(sessionId);
 
@@ -168,9 +178,12 @@ public sealed class SessionTasksModel : INotifyPropertyChanged, IDisposable
     private readonly LocalAgentStore _store;
     private SessionTaskSummary _summary = new([]);
 
-    public SessionTasksModel(LocalAgentStore store, string sessionId)
+    private readonly TaskRestarts _restarts;
+
+    public SessionTasksModel(LocalAgentStore store, string sessionId, TaskRestarts? restarts = null)
     {
         _store = store;
+        _restarts = restarts ?? TaskRestarts.Shared;
         SessionId = sessionId;
         _store.PropertyChanged += OnStoreChanged;
     }
@@ -200,7 +213,7 @@ public sealed class SessionTasksModel : INotifyPropertyChanged, IDisposable
     public void Refresh()
     {
         RefreshCount++;
-        _summary = new SessionTaskSummary(_store.Board.TasksOf(SessionId));
+        _summary = new SessionTaskSummary(_restarts.Apply(_store.Board.TasksOf(SessionId)).Tasks);
         var session = _store.Session(SessionId);
         var title = TaskBoardModel.SessionTitle(SessionId, session);
         TaskItemRow Row(LocalTaskInfo t) => new(t, false, title, session?.Emoji, session?.Color ?? 11, t.Id == _store.SelectedTaskId);
@@ -220,7 +233,7 @@ public sealed class SessionTasksModel : INotifyPropertyChanged, IDisposable
     }
 
     public void Stop(string taskId) => _store.StopTask(taskId);
-    public void Restart(string taskId) => _store.RestartTask(taskId);
+    public void Restart(string taskId) { _restarts.Requested(taskId); _store.RestartTask(taskId); }
     public void SetPinned(string taskId, bool pinned) => _store.SetPinned(pinned, taskId);
     public void StopAll() => _store.StopAllTasks(SessionId);
 

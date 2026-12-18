@@ -514,28 +514,77 @@ internal sealed class BackgroundResultRowElement : RowElement
     }
 }
 
-/// <summary>Streaming text: appends deltas to the incremental Markdown view instead of re-rendering.</summary>
+/// <summary>
+/// Streaming text: appends only what arrived since the last frame to the incremental Markdown view
+/// (the row carries the stream and a length, never a copy of the whole answer per frame). When the
+/// stream ends the element is recycled: it lets go of the answer's text and elements then, so a
+/// pooled element does not keep the last streamed answer alive.
+/// </summary>
 internal sealed class LiveTextRowElement : RowElement
 {
     private readonly StreamingMarkdownView _markdown = new();
-    private string _shown = "";
+    private LocalLiveStream? _stream;
+    private int _shownLength;
 
     public LiveTextRowElement(ConversationTranscriptView owner) : base(owner) => SetBody(_markdown);
 
-    public override string? CopyText => _shown;
+    public override string? CopyText => (Row as LiveTextRow)?.Text;
 
     protected override void Apply(ConversationRow row, ConversationRow? old)
     {
-        var text = ((LiveTextRow)row).Text;
-        if (old is not null && text.Length >= _shown.Length && text.StartsWith(_shown, StringComparison.Ordinal))
+        var live = (LiveTextRow)row;
+        if (ReferenceEquals(live.Stream, _stream) && live.Length >= _shownLength)
         {
-            if (text.Length > _shown.Length) _markdown.Append(text[_shown.Length..]);
+            // The same stream grew: append the new part only.
+            if (live.Length > _shownLength) _markdown.Append(live.Appended(_shownLength));
         }
         else
         {
-            _markdown.Text = text;
+            // Another stream (recycled element, or a snapshot replaced the text after a reconnect).
+            _markdown.Text = live.Text;
         }
-        _shown = text;
+        _stream = live.Stream;
+        _shownLength = live.Length;
+    }
+
+    public override void Unbind()
+    {
+        var slot = Slot;
+        base.Unbind();
+        if (slot is null) return;
+        _stream = null;
+        _shownLength = 0;
+        _markdown.Text = "";
+        // The stream ended (its row left the list), not just scrolled out of view.
+        if (!Model.Rows.Contains(slot)) Owner.NoteStreamEnded();
+    }
+}
+
+/// <summary>The turn died with the local service: a notice that says so, with Retry when there is a message to send again.</summary>
+internal sealed class InterruptedRowElement : RowElement
+{
+    private readonly TranscriptMarker _marker = new() { Kind = MarkerKind.Error };
+
+    public InterruptedRowElement(ConversationTranscriptView owner) : base(owner)
+    {
+        SetBody(_marker);
+        _marker.ActionInvoked += (_, _) =>
+        {
+            if (Row is InterruptedRow row && Model.Retry(row)) Owner.FocusComposer();
+        };
+    }
+
+    public static string Notice => L.T("The local service restarted; this turn was interrupted.");
+
+    public override string? CopyText => Notice;
+
+    protected override string SpokenName(ConversationRow row) => Notice;
+
+    protected override void Apply(ConversationRow row, ConversationRow? old)
+    {
+        var interrupted = (InterruptedRow)row;
+        _marker.Text = Notice;
+        _marker.ActionText = interrupted.CanRetry ? L.T("Retry") : null;
     }
 }
 

@@ -46,7 +46,9 @@ public static class Probe
         // Started from a remote shell, the probe's own console (a Windows Terminal window) opens in
         // front of D1V and takes the keyboard: hide it and put D1V back in front before acting.
         var console = GetConsoleWindow();
-        if (console != IntPtr.Zero) Ui.ShowWindow(console, 0 /* SW_HIDE */);
+        if (console != IntPtr.Zero) Ui.ShowWindow(console, 6 /* SW_MINIMIZE: Windows Terminal honours it on its pseudo window */);
+        Thread.Sleep(300);
+        Ui.MinimizeForegroundTerminal();
         if (_pid != 0 && !commands.Contains("--no-front"))
         {
             try { Ui.BringToFront(_ui.MainWindow(TimeSpan.FromSeconds(5))); } catch (Exception) { }
@@ -123,6 +125,7 @@ public static class Probe
             var c = e.Current;
             var r = c.BoundingRectangle;
             var value = e.TryGetCurrentPattern(ValuePattern.Pattern, out var p) ? " value=" + Quote(((ValuePattern)p).Current.Value) : "";
+            if (e.TryGetCurrentPattern(TogglePattern.Pattern, out var t)) value += " toggle=" + ((TogglePattern)t).Current.ToggleState;
             return $"{c.ControlType.ProgrammaticName.Replace("ControlType.", "")} {Quote(c.Name)} id={c.AutomationId} [{r.Left:0},{r.Top:0} {r.Width:0}x{r.Height:0}]" +
                    $"{(c.HasKeyboardFocus ? " FOCUSED" : "")}{(c.IsEnabled ? "" : " disabled")}{(c.IsOffscreen ? " offscreen" : "")}{value}" +
                    (string.IsNullOrEmpty(c.HelpText) ? "" : " help=" + Quote(c.HelpText)) +
@@ -290,6 +293,14 @@ public static class Probe
                     files.AddRange(rest.Split(';'));
                     System.Windows.Forms.Clipboard.SetFileDropList(files);
                 });
+            case "clip-stat":
+            {
+                // clip-stat: the clipboard text's length and its last 120 characters (long answers).
+                string? text = null;
+                Sta(() => text = System.Windows.Forms.Clipboard.ContainsText() ? System.Windows.Forms.Clipboard.GetText() : "");
+                text ??= "";
+                return $"{text.Length} chars, ends {Quote(text.Length > 120 ? text[^120..] : text)}";
+            }
             case "clip-get":
             {
                 string? text = null;
@@ -304,12 +315,50 @@ public static class Probe
                 var (x, y) = Center(Element(rest[(space + 1)..]));
                 return DragDropFiles.Drag(paths, x, y);
             }
+            case "close-window":
+            {
+                // close-window text: sends WM_CLOSE to the process's top-level window whose title contains the text.
+                var w = _ui.Window(x => Ui.NameOf(x).Contains(rest, StringComparison.Ordinal), TimeSpan.FromSeconds(5), rest);
+                Ui.PostMessage(new IntPtr(w.Current.NativeWindowHandle), 0x0010, IntPtr.Zero, IntPtr.Zero);
+                return null;
+            }
+            case "any":
+            {
+                // any text: elements of every top-level window (taskbar, tray, toasts included) whose name contains the text.
+                var hits = new List<string>();
+                foreach (AutomationElement w in AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition))
+                    foreach (var e in Ui.All(w))
+                        if (Ui.NameOf(e).Contains(rest, StringComparison.OrdinalIgnoreCase)) hits.Add($"[{Ui.NameOf(w)}] " + Describe(e));
+                return hits.Count == 0 ? "(none)" : string.Join("\n   ", hits.Take(20));
+            }
+            case "anyclick":
+            case "anyrclick":
+            {
+                // anyclick text: clicks (anyrclick: right-clicks) the first element of any top-level window whose name contains the text.
+                foreach (AutomationElement w in AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition))
+                    foreach (var e in Ui.All(w))
+                        if (Ui.NameOf(e).Contains(rest, StringComparison.OrdinalIgnoreCase) && !e.Current.IsOffscreen)
+                        {
+                            var (x, y) = Center(e);
+                            Ui.MouseClickAt(x, y, right: verb == "anyrclick");
+                            return Describe(e);
+                        }
+                throw new TimeoutException($"'{rest}' not found in any window");
+            }
             case "procs":
                 return ProcessReport();
             case "window":
                 return WindowCommand(rest);
             case "ime":
                 return Ui.ImeState();
+            case "imemode":
+                // imemode en|zh|off: Pinyin in English (alphanumeric) or Chinese mode, or the IME closed.
+                return rest switch
+                {
+                    "zh" => Ui.SetImeMode(true, 0x401),
+                    "off" => Ui.SetImeMode(false, 0),
+                    _ => Ui.SetImeMode(true, 0),
+                };
             case "fg":
                 return Ui.ForegroundDescription();
             case "--no-front":

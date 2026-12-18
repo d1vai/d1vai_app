@@ -202,7 +202,8 @@ public sealed partial class SessionListView : UserControl
             Content = ViewStrings.T("Archive_Message"),
             PrimaryButtonText = ViewStrings.T("Menu_Archive"),
             CloseButtonText = ViewStrings.T("Common_Cancel"),
-            DefaultButton = ContentDialogButton.Primary,
+            // Archiving is the destructive choice: Enter (and initial focus) lands on Cancel.
+            DefaultButton = ContentDialogButton.Close,
             RequestedTheme = ActualTheme,
         };
         try

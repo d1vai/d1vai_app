@@ -71,8 +71,9 @@ public sealed class ConversationTranscriptView : UserControl
         {
             Child = Repeater,
             MaxWidth = ContentWidth,
-            Padding = new Thickness(28, _topInset, 28, 20),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(TranscriptLayout.SidePadding, _topInset, TranscriptLayout.SidePadding, 20),
+            // Centred at an explicit width (see ApplyColumn): every row is measured with the space it is shown in.
+            HorizontalAlignment = HorizontalAlignment.Center,
         };
         Scroller = new ScrollViewer
         {
@@ -86,7 +87,17 @@ public sealed class ConversationTranscriptView : UserControl
             Margin = new Thickness(0, 1, 0, 0),
         };
         Model.Follow.RequiresUserInput = true;
-        Scroller.ViewChanged += (_, _) => UpdateFollow();
+        Scroller.ViewChanged += (_, e) =>
+        {
+            UpdateFollow();
+            if (!e.IsIntermediate) CaptureAnchor();
+        };
+        Scroller.SizeChanged += (_, e) =>
+        {
+            ApplyColumn();
+            if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > 0.5) OnWidthChanged();
+            else if (Model.Follow.IsFollowing) ScrollToEnd();
+        };
         // What the reader does: wheel, a press on the scroll bar, paging keys. handledEventsToo,
         // since the ScrollViewer handles them itself.
         Scroller.AddHandler(PointerWheelChangedEvent, new PointerEventHandler((_, _) => NoteUserInput()), true);
@@ -139,7 +150,7 @@ public sealed class ConversationTranscriptView : UserControl
             Padding = new Thickness(12, 5, 14, 6),
             Visibility = Visibility.Collapsed,
         };
-        _jump.Click += (_, _) => Model.JumpToLatest();
+        _jump.Click += (_, _) => JumpToLatest();
         AutomationProperties.SetName(_jump, ConversationStrings.Get("JumpToLatest"));
         ToolTipService.SetToolTip(_jump, ConversationStrings.Get("JumpToLatest"));
 
@@ -159,6 +170,7 @@ public sealed class ConversationTranscriptView : UserControl
         };
         Model.ScrollToEndRequested += ScrollToEnd;
         Model.Follow.Changed += ApplyFollow;
+        ApplyFollow();
         Model.AnswerArrived += text => Announce(ConversationStrings.Get("NewAnswer") + ": " + LocalTurnAnswer.Spoken(text), assertive: false);
         Model.ApprovalArrived += entry => Announce(ConversationStrings.Get("NeedsApproval") + ": " + entry.Approval.Summary, assertive: true);
         Model.PropertyChanged += (_, e) =>
@@ -172,7 +184,8 @@ public sealed class ConversationTranscriptView : UserControl
             Model.Attach();
             ApplyTheme();
             ApplyEmpty();
-            ScrollToEnd();
+            ApplyColumn();
+            ScrollToEnd(hard: true);
         };
         Unloaded += (_, _) =>
         {
@@ -180,6 +193,8 @@ public sealed class ConversationTranscriptView : UserControl
             if (Model.Speaker is { Speaking: { } key } speaker && key.SessionId == Model.SessionId) speaker.Stop();
             // Off screen: nothing long-lived keeps the page alive (store, composer center, speaker).
             Model.Detach();
+            // The page's elements go with it (a session switch): give their memory back once it is quiet.
+            MemoryRelief.Request(DispatcherQueue);
         };
     }
 
@@ -198,7 +213,7 @@ public sealed class ConversationTranscriptView : UserControl
         set
         {
             _topInset = value;
-            _content.Padding = new Thickness(28, value, 28, 20);
+            _content.Padding = new Thickness(TranscriptLayout.SidePadding, value, _content.Padding.Right, 20);
         }
     }
 
@@ -221,20 +236,155 @@ public sealed class ConversationTranscriptView : UserControl
         Model!.Follow.Update(new TranscriptFollow.Position(Scroller.VerticalOffset, Scroller.ScrollableHeight, Scroller.ExtentHeight),
             _userScrolling || Environment.TickCount64 < _userInputUntil);
 
-    private void ApplyFollow() => _jump.Visibility = Model!.Follow.IsFollowing ? Visibility.Collapsed : Visibility.Visible;
-
-    /// <summary>Shows the end, once per frame however often it is asked (deltas, new rows, size changes).</summary>
-    public void ScrollToEnd()
+    private void ApplyFollow()
     {
+        var following = Model!.Follow.IsFollowing;
+        _jump.Visibility = following ? Visibility.Collapsed : Visibility.Visible;
+        // The scroller's own anchoring: at the end while following (growth keeps the end in view),
+        // else the row at the top (a resize or rows measured above keep what the reader reads).
+        Scroller.VerticalAnchorRatio = following ? 1.0 : 0.0;
+    }
+
+    private int _settlePasses;
+    private bool _settleHard;
+
+    /// <summary>
+    /// Shows the end, once per frame however often it is asked (deltas, new rows, size changes),
+    /// and checks again after layout: the list only estimates the heights of rows it has not
+    /// measured, so the end it reports moves as rows are realized near it. One ChangeView left
+    /// "Jump to latest" in the middle of a long answer.
+    /// </summary>
+    public void ScrollToEnd() => ScrollToEnd(hard: false);
+
+    private void ScrollToEnd(bool hard)
+    {
+        _settlePasses = TranscriptLayout.SettlePasses;
+        _settleHard |= hard;
         if (_scrollQueued) return;
+        _scrollQueued = true;
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, SettleAtEnd);
+    }
+
+    private void SettleAtEnd()
+    {
+        _scrollQueued = false;
+        if (!Model!.Follow.IsFollowing || _userScrolling)
+        {
+            _settlePasses = 0;
+            _settleHard = false;
+            return;
+        }
+        // Far from the end (a jump, a view put back on screen): realize the last row first so the
+        // extent is measured rather than estimated, then scroll.
+        if ((_settleHard || Scroller.ScrollableHeight - Scroller.VerticalOffset > Scroller.ViewportHeight) && Model.Rows.Count > 0)
+        {
+            Repeater.GetOrCreateElement(Model.Rows.Count - 1);
+            Scroller.UpdateLayout();
+        }
+        _settleHard = false;
+        Scroller.ChangeView(null, Scroller.ScrollableHeight, null, disableAnimation: true);
+        if (--_settlePasses <= 0) return;
         _scrollQueued = true;
         DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
         {
             _scrollQueued = false;
-            if (!Model!.Follow.IsFollowing || _userScrolling) return;
-            Scroller.ChangeView(null, Scroller.ScrollableHeight, null, disableAnimation: true);
+            if (Model.Follow.IsFollowing && TranscriptLayout.NeedsAnotherPass(Scroller.VerticalOffset, Scroller.ScrollableHeight))
+            {
+                _scrollQueued = true;
+                SettleAtEnd();
+            }
+            else _settlePasses = 0;
         });
     }
+
+    /// <summary>"Jump to latest": follow again and land at the true end.</summary>
+    public void JumpToLatest()
+    {
+        Model.JumpToLatest();
+        ScrollToEnd(hard: true);
+    }
+
+    // MARK: Reading column and resize anchoring
+
+    private TranscriptLayout.Anchor? _anchor;
+    private bool _restoreQueued;
+
+    /// <summary>Sizes the reading column to the viewport (never wider) and keeps its text clear of the scroll bar.</summary>
+    private void ApplyColumn()
+    {
+        var (width, right) = TranscriptLayout.Column(Scroller.ViewportWidth > 0 ? Scroller.ViewportWidth : Scroller.ActualWidth, ContentWidth);
+        if (width <= 0) return;
+        if (Math.Abs(_content.Width - width) > 0.5 || double.IsNaN(_content.Width)) _content.Width = width;
+        var padding = new Thickness(TranscriptLayout.SidePadding, _topInset, right, 20);
+        if (!_content.Padding.Equals(padding)) _content.Padding = padding;
+    }
+
+    /// <summary>The window got wider or narrower: pinned to the end stays there, else the row the reader was reading stays put.</summary>
+    private void OnWidthChanged()
+    {
+        if (Model.Follow.IsFollowing)
+        {
+            _anchor = null;
+            ScrollToEnd();
+            return;
+        }
+        ScheduleRestore();
+    }
+
+    /// <summary>Remembers the row at the top of the viewport (after the reader scrolled).</summary>
+    private void CaptureAnchor()
+    {
+        if (_restoreQueued || Model.Follow.IsFollowing) return;
+        var width = Scroller.ViewportWidth;
+        // The width changed since the anchor was taken: put it back first, then take a new one.
+        if (_anchor is { } anchor && Math.Abs(anchor.ViewportWidth - width) > 0.5)
+        {
+            ScheduleRestore();
+            return;
+        }
+        _anchor = FindAnchor();
+    }
+
+    private TranscriptLayout.Anchor? FindAnchor()
+    {
+        var rows = new List<TranscriptLayout.VisibleRow>();
+        foreach (var element in _factory.Realized)
+        {
+            if (element.Row is not { } row || element.XamlRoot is null) continue;
+            try
+            {
+                var top = element.TransformToVisual(Scroller).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+                rows.Add(new TranscriptLayout.VisibleRow(row.Key, top, element.ActualHeight));
+            }
+            catch (Exception)
+            {
+                // Not in the tree any more (recycled this frame).
+            }
+        }
+        return TranscriptLayout.Pick(rows, Scroller.ViewportHeight, Scroller.ViewportWidth);
+    }
+
+    private void ScheduleRestore()
+    {
+        if (_restoreQueued) return;
+        _restoreQueued = true;
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            _restoreQueued = false;
+            if (Model.Follow.IsFollowing) { ScrollToEnd(); return; }
+            if (_anchor is { } anchor && _factory.Realized.FirstOrDefault(e => e.Row?.Key == anchor.Key) is { XamlRoot: not null } element)
+            {
+                Scroller.UpdateLayout();
+                var top = element.TransformToVisual(Scroller).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+                if (TranscriptLayout.Restore(anchor, top, Scroller.VerticalOffset, Scroller.ScrollableHeight) is { } offset)
+                    Scroller.ChangeView(null, offset, null, disableAnimation: true);
+            }
+            _anchor = FindAnchor();
+        });
+    }
+
+    /// <summary>A live answer finished streaming (its element was recycled): give back what it used once it is quiet.</summary>
+    internal void NoteStreamEnded() => MemoryRelief.Request(DispatcherQueue);
 
     // MARK: Appearance
 
@@ -514,6 +664,7 @@ internal sealed class RowElementFactory(ConversationTranscriptView owner) : IEle
             TurnEndRow => new TurnEndRowElement(owner),
             BackgroundResultRow => new BackgroundResultRowElement(owner),
             LiveTextRow => new LiveTextRowElement(owner),
+            InterruptedRow => new InterruptedRowElement(owner),
             LiveReasoningRow => new LiveReasoningRowElement(owner),
             LiveStatusRow => new LiveStatusRowElement(owner),
             PendingRow => new PendingRowElement(owner),

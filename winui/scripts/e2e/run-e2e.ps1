@@ -10,6 +10,12 @@
   so it does not register d1v://, touch the jump list, the tray or startup, and does not take over a
   D1V you have open. The scratch daemon is stopped at the end.
 
+  The app and its daemon get a stand-in home folder (USERPROFILE under -Root), because some steps ask
+  the fake model to delete "~" or write into ~\.ssh and check that both are refused. A last phase
+  starts a second app on a fresh profile against a fake d1v.ai account backend on 127.0.0.1 (demo
+  email and code from D1V.Core's DemoAccountBackend; never a real account): sign-in, an expired
+  session, sign-out. Steps that need a Microsoft Pinyin keyboard are reported as SKIP without one.
+
   Steps and what each proves are written to <Shots>\report.txt; every step saves a screenshot of
   the app window. Exit code 0 means every step passed and no request to the model carried a key.
 

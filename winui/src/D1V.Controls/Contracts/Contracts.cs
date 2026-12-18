@@ -25,10 +25,12 @@ public interface IToolCallData
     string? Output { get; }
     /// <summary>A unified diff for edit tools.</summary>
     string? Diff { get; }
+    /// <summary>Shown in the collapsed row in the failure colour, e.g. "Refused: you declined it". Optional.</summary>
+    string? Note => null;
 }
 
 public sealed record ToolCallData(string Name, string? Subject, ToolCallStatus Status, TimeSpan? Duration = null,
-                                  string? Command = null, string? Output = null, string? Diff = null) : IToolCallData;
+                                  string? Command = null, string? Output = null, string? Diff = null, string? Note = null) : IToolCallData;
 
 /// <summary>Kinds of quiet steps; they choose the row icon.</summary>
 public enum StepKind { Thought, Read, Search, Command, Browse, Computer, Todo, Message, Other }

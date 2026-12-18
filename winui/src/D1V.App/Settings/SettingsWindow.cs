@@ -65,7 +65,22 @@ public sealed partial class SettingsWindow : Window
         Content = _root;
         SetTitleBar(_titleBar);
         ApplyAppearance();
-        _root.ActualThemeChanged += (_, _) => WindowChrome.StyleCaptionButtons(AppWindow, _root.ActualTheme);
+        // Back from Windows Settings: the notifications page says what changed.
+        Activated += (_, e) =>
+        {
+            if (e.WindowActivationState == WindowActivationState.Deactivated) return;
+            try { _refreshNotificationStatus?.Invoke(); } catch (Exception error) { Diagnostics.Log($"notification status: {error.Message}"); }
+        };
+        _root.ActualThemeChanged += (_, _) =>
+        {
+            try
+            {
+                WindowChrome.StyleCaptionButtons(AppWindow, _root.ActualTheme);
+                // Pages built here look some brushes up once; build the shown one again in the new theme.
+                if (_nav.SelectedItem is NavigationViewItem { Tag: string page }) Show(page);
+            }
+            catch (Exception e) { Diagnostics.Log($"settings theme: {e.Message}"); }
+        };
 
         var scale = Platform.Native.Win32Public.DpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         AppWindow.Resize(new SizeInt32((int)(960 * scale), (int)(700 * scale)));
@@ -74,12 +89,7 @@ public sealed partial class SettingsWindow : Window
 
     public FrameworkElement RootElement => _root;
 
-    public void ApplyAppearance()
-    {
-        _root.RequestedTheme = WindowChrome.ToElementTheme(_settings.Current.Theme);
-        WindowChrome.ApplyBackdrop(this, _settings.Current.Backdrop);
-        WindowChrome.StyleCaptionButtons(AppWindow, _root.ActualTheme);
-    }
+    public void ApplyAppearance() => WindowChrome.ApplyAppearance(this, _root, _settings.Current);
 
     private void AddItem(string page, string glyph)
     {
@@ -132,7 +142,7 @@ public sealed partial class SettingsWindow : Window
     };
 
     /// <summary>A Windows-Settings-like card: title and description on the left, a control on the right.</summary>
-    private static Grid Card(string titleKey, string? descriptionKey, FrameworkElement? control, string? glyph = null)
+    private Grid Card(string titleKey, string? descriptionKey, FrameworkElement? control, string? glyph = null)
     {
         var card = new Grid { Style = (Style)Application.Current.Resources["SettingsCardStyle"], ColumnSpacing = 16 };
         card.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -146,7 +156,7 @@ public sealed partial class SettingsWindow : Window
             {
                 Text = Loc.Get(descriptionKey), TextWrapping = TextWrapping.Wrap,
                 Style = (Style)Application.Current.Resources["WorkbenchCaptionTextStyle"],
-                Foreground = (Brush)Application.Current.Resources["WorkbenchSecondaryTextBrush"],
+                Foreground = WindowChrome.ThemeResource<Brush>(_root, "WorkbenchSecondaryTextBrush"),
             });
         Grid.SetColumn(text, 1);
         card.Children.Add(text);
@@ -246,31 +256,70 @@ public sealed partial class SettingsWindow : Window
 
     private UIElement Notifications()
     {
+        var notifications = AppServices.Notifications;
+        // What Windows allows, read each time the page is shown (and when the window comes back to
+        // the front, after the user changed it in Windows Settings).
+        var status = new InfoBar { IsClosable = false, Margin = new Thickness(0, 0, 0, 12) };
+        var openSystem = new Button { Content = Loc.Get("Notifications_OpenSystem") };
+        openSystem.Click += (_, _) => AppServices.Get<IShellLauncher>().Open("ms-settings:notifications");
+        void UpdateStatus()
+        {
+            var permission = notifications.IsRegistered ? notifications.Permission : NotificationPermission.Unavailable;
+            if (notifications.IsRegistered && permission == NotificationPermission.Allowed) { status.IsOpen = false; return; }
+            status.Title = Loc.Get("Notifications_OffTitle");
+            status.Message = !notifications.IsRegistered ? Loc.Get("Notifications_NotRegistered") : permission switch
+            {
+                NotificationPermission.DisabledForApp => Loc.Get("Notifications_OffForApp"),
+                NotificationPermission.DisabledForUser => Loc.Get("Notifications_OffForUser"),
+                NotificationPermission.DisabledByPolicy => Loc.Get("Notifications_OffByPolicy"),
+                _ => Loc.Get("Notifications_Unavailable"),
+            };
+            status.Severity = InfoBarSeverity.Warning;
+            status.ActionButton = !notifications.IsRegistered || NotificationPermissions.UserCanEnable(permission) || permission == NotificationPermission.Unavailable
+                ? openSystem : null;
+            status.IsOpen = true;
+        }
+        UpdateStatus();
+        _refreshNotificationStatus = UpdateStatus;
+        status.Unloaded += (_, _) => { if (_refreshNotificationStatus == UpdateStatus) _refreshNotificationStatus = null; };
+
+        var result = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 4, 0, 0),
+            Style = (Style)Application.Current.Resources["WorkbenchCaptionTextStyle"] };
         var test = LinkButton("Notifications_Test", () =>
         {
+            // Works without any session (a fresh install has none): the toast then opens D1V.
             var catalog = AppServices.Get<IWorkbenchHost>().Catalog;
             var session = catalog.Sessions.FirstOrDefault();
-            if (session is null) return;
-            AppServices.Get<INotificationService>().Show(new SessionNotification(session.Id, AttentionKind.TurnFinished,
-                $"{session.Emoji} {session.Title}", Loc.Get("Toast_TurnFinished")));
+            var title = session is null ? Loc.Get("Notifications_TestSession") : $"{session.Emoji} {session.Title}".Trim();
+            AppServices.Get<INotificationService>().Show(new SessionNotification(session?.Id ?? "", AttentionKind.TurnFinished,
+                title, Loc.Get("Toast_TurnFinished")));
+            UpdateStatus();
+            result.Text = notifications.LastProblem is { } problem ? Loc.Format("Notifications_TestFailed", problem) : Loc.Get("Notifications_TestSent");
+            result.Visibility = Visibility.Visible;
         });
+        var testColumn = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        testColumn.Children.Add(test);
         return Group(
-            Card("Notify_TurnFinished", "Notify_TurnFinishedDescription", Toggle(s => s.NotifyTurnFinished, (s, v) => s.NotifyTurnFinished = v), ""),
-            Card("Notify_NeedsApproval", "Notify_NeedsApprovalDescription", Toggle(s => s.NotifyNeedsApproval, (s, v) => s.NotifyNeedsApproval = v), ""),
-            Card("Notify_OnlyInactive", "Notify_OnlyInactiveDescription", Toggle(s => s.NotifyOnlyWhenInactive, (s, v) => s.NotifyOnlyWhenInactive = v), ""),
+            status,
+            Card("Notify_TurnFinished", "Notify_TurnFinishedDescription", Toggle(s => s.NotifyTurnFinished, (s, v) => s.NotifyTurnFinished = v), ""),
+            Card("Notify_NeedsApproval", "Notify_NeedsApprovalDescription", Toggle(s => s.NotifyNeedsApproval, (s, v) => s.NotifyNeedsApproval = v), ""),
+            Card("Notify_OnlyInactive", "Notify_OnlyInactiveDescription", Toggle(s => s.NotifyOnlyWhenInactive, (s, v) => s.NotifyOnlyWhenInactive = v), ""),
             Section("Settings_TaskbarSection"),
-            Card("Taskbar_Badge", "Taskbar_BadgeDescription", Toggle(s => s.TaskbarBadge, (s, v) => s.TaskbarBadge = v), ""),
-            Card("Taskbar_Progress", "Taskbar_ProgressDescription", Toggle(s => s.TaskbarProgress, (s, v) => s.TaskbarProgress = v), ""),
-            Card("Taskbar_Flash", "Taskbar_FlashDescription", Toggle(s => s.FlashOnAttention, (s, v) => s.FlashOnAttention = v), ""),
+            Card("Taskbar_Badge", "Taskbar_BadgeDescription", Toggle(s => s.TaskbarBadge, (s, v) => s.TaskbarBadge = v), ""),
+            Card("Taskbar_Progress", "Taskbar_ProgressDescription", Toggle(s => s.TaskbarProgress, (s, v) => s.TaskbarProgress = v), ""),
+            Card("Taskbar_Flash", "Taskbar_FlashDescription", Toggle(s => s.FlashOnAttention, (s, v) => s.FlashOnAttention = v), ""),
             Section("Settings_TrySection"),
-            Card("Notifications_TestTitle", null, test, ""),
-            Card("Notifications_System", null, LinkButton("Common_Open", () => AppServices.Get<IShellLauncher>().Open("ms-settings:notifications")), ""));
+            Card("Notifications_TestTitle", null, testColumn, ""),
+            result,
+            Card("Notifications_System", null, LinkButton("Common_Open", () => AppServices.Get<IShellLauncher>().Open("ms-settings:notifications")), ""));
     }
+
+    private Action? _refreshNotificationStatus;
 
     private UIElement Integrations()
     {
         var hotkey = new TextBox { Text = _settings.Current.GlobalHotkey, MinWidth = 160 };
-        var hotkeyError = new TextBlock { Foreground = (Brush)Application.Current.Resources["StatusFailureBrush"], Visibility = Visibility.Collapsed, Text = Loc.Get("Hotkey_Invalid") };
+        var hotkeyError = new TextBlock { Foreground = WindowChrome.ThemeResource<Brush>(_root, "StatusFailureBrush"), Visibility = Visibility.Collapsed, Text = Loc.Get("Hotkey_Invalid") };
         hotkey.LostFocus += (_, _) =>
         {
             var gesture = HotkeyGesture.Parse(hotkey.Text);

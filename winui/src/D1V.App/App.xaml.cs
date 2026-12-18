@@ -40,9 +40,11 @@ public partial class App : Application
         var effective = string.IsNullOrEmpty(language) ? System.Globalization.CultureInfo.CurrentUICulture.Name : language;
         D1V.Core.Localization.L.Language = effective;
         D1V.Controls.Strings.Language = D1V.Core.Localization.L.IsChinese ? "zh-Hans" : "en-US";
-        // The app-wide theme decides what code-built views look up; windows follow changes live via RequestedTheme.
-        if (settings.Theme == AppTheme.Light) RequestedTheme = ApplicationTheme.Light;
-        else if (settings.Theme == AppTheme.Dark) RequestedTheme = ApplicationTheme.Dark;
+        // The app-wide theme decides what code-built views look up at start; it cannot change later, so
+        // windows follow changes live through their content's RequestedTheme (WindowChrome.ApplyAppearance).
+        // "System" is resolved now too, so the start-up lookups match what the windows draw.
+        _systemDark = AppServices.Get<D1V.Platform.Settings.SystemTheme>().IsDark;
+        RequestedTheme = Appearance.Resolve(settings.Theme, _systemDark) == AppTheme.Dark ? ApplicationTheme.Dark : ApplicationTheme.Light;
         InitializeComponent();
         // D1V_TRACE_EXCEPTIONS=1 logs every managed exception as it is thrown, for crashes that end in
         // native code (0xc000027b) before UnhandledException sees them.
@@ -129,6 +131,7 @@ public partial class App : Application
             ReportFailure();
         };
 
+        WatchAppearance();
         var coordinator = AppServices.Get<ShellCoordinator>();
         coordinator.Start();
 
@@ -325,11 +328,44 @@ public partial class App : Application
         base.Exit();
     }
 
-    /// <summary>Applies appearance settings to every open window.</summary>
+    private bool _systemDark;
+    private (AppTheme, BackdropKind) _appearance;
+
+    /// <summary>
+    /// Theme and backdrop follow Settings at once, in every window (isolated and test runs too), and
+    /// with "System" they follow the system's light/dark mode as it changes.
+    /// </summary>
+    private void WatchAppearance()
+    {
+        var settings = AppServices.Get<IAppSettingsStore>();
+        _appearance = (settings.Current.Theme, settings.Current.Backdrop);
+        settings.Changed += _ => _dispatcher?.TryEnqueue(() =>
+        {
+            var appearance = (settings.Current.Theme, settings.Current.Backdrop);
+            if (appearance == _appearance) return;
+            _appearance = appearance;
+            ApplyAppearance();
+        });
+        var system = AppServices.Get<D1V.Platform.Settings.SystemTheme>();
+        system.Changed += () => _dispatcher?.TryEnqueue(() =>
+        {
+            var dark = system.IsDark;
+            if (dark == _systemDark) return;
+            _systemDark = dark;
+            if (settings.Current.Theme == AppTheme.System) ApplyAppearance();
+        });
+    }
+
+    /// <summary>Applies appearance settings to every open window. One window failing does not stop the others.</summary>
     public void ApplyAppearance()
     {
-        foreach (var window in _windows) window.ApplyAppearance();
-        _settingsWindow?.ApplyAppearance();
+        foreach (var window in _windows.ToList())
+        {
+            try { window.ApplyAppearance(); }
+            catch (Exception e) { Diagnostics.Log($"appearance: {e}"); }
+        }
+        try { _settingsWindow?.ApplyAppearance(); }
+        catch (Exception e) { Diagnostics.Log($"appearance (settings): {e}"); }
     }
 }
 

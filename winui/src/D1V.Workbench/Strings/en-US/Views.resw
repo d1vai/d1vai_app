@@ -214,6 +214,20 @@
   <data name="Tasks_BySession" xml:space="preserve"><value>By Session</value></data>
   <data name="Tasks_EarlierHelp" xml:space="preserve"><value>Tasks that finished more than a day ago</value></data>
   <data name="Tasks_Empty" xml:space="preserve"><value>No background tasks</value></data>
+  <data name="Tasks_ExitCode" xml:space="preserve"><value>exit {0}</value></data>
+  <data name="Tasks_ExitNamed" xml:space="preserve"><value>{0} ({1})</value></data>
+  <data name="Tasks_Exit_CtrlC" xml:space="preserve"><value>Stopped by Ctrl+C or closed</value></data>
+  <data name="Tasks_Exit_Terminated" xml:space="preserve"><value>Ended by another process</value></data>
+  <data name="Tasks_Exit_AccessViolation" xml:space="preserve"><value>Crashed (access violation)</value></data>
+  <data name="Tasks_Exit_StackOverflow" xml:space="preserve"><value>Crashed (stack overflow)</value></data>
+  <data name="Tasks_Exit_FailFast" xml:space="preserve"><value>Crashed (fail-fast)</value></data>
+  <data name="Tasks_Exit_DllNotFound" xml:space="preserve"><value>A required DLL was not found</value></data>
+  <data name="Tasks_Exit_DllInitFailed" xml:space="preserve"><value>A DLL failed to start</value></data>
+  <data name="Tasks_Exit_NoMemory" xml:space="preserve"><value>Out of memory</value></data>
+  <data name="Tasks_Exit_IllegalInstruction" xml:space="preserve"><value>Crashed (illegal instruction)</value></data>
+  <data name="Tasks_Exit_DivideByZero" xml:space="preserve"><value>Crashed (divide by zero)</value></data>
+  <data name="Tasks_Exit_HeapCorruption" xml:space="preserve"><value>Crashed (heap corruption)</value></data>
+  <data name="Tasks_Exit_AccessDenied" xml:space="preserve"><value>Access denied</value></data>
   <data name="Tasks_FailedCount" xml:space="preserve"><value>{0} failed</value></data>
   <data name="Tasks_Finished" xml:space="preserve"><value>Finished</value></data>
   <data name="Tasks_FinishedCount" xml:space="preserve"><value>{0} finished</value></data>

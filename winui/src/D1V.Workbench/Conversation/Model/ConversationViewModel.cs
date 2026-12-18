@@ -290,6 +290,18 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>
+    /// Retry on the interrupted-turn notice: sends the user's last message again (the turn it
+    /// started died with the local service). Nothing while disconnected or while a turn runs.
+    /// </summary>
+    public bool Retry(InterruptedRow row)
+    {
+        if (!row.CanRetry || !IsConnected || IsWorking) return false;
+        Follow.Resume();
+        _store.Send(row.RetryText!, SessionId);
+        return true;
+    }
+
     /// <summary>Sends a wrap-up's suggested reply.</summary>
     public void SendQuickReply(string text) => _store.Send(text, SessionId);
 

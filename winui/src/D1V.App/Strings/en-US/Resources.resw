@@ -99,6 +99,16 @@
   <data name="SignOut_Cancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="Menu_SignIn" xml:space="preserve"><value>Sign in…</value></data>
   <data name="NewSessionText.Text" xml:space="preserve"><value>New Session</value></data>
+  <data name="Notifications_OffForApp" xml:space="preserve"><value>Notifications are turned off for D1V in Windows. Turn them on to hear when a turn finishes or a session needs you.</value></data>
+  <data name="Notifications_OffForUser" xml:space="preserve"><value>Notifications are turned off in Windows (or Do Not Disturb is on), so D1V cannot show any.</value></data>
+  <data name="Notifications_OffByPolicy" xml:space="preserve"><value>Notifications are turned off by your organization's policy.</value></data>
+  <data name="Notifications_Unavailable" xml:space="preserve"><value>Windows did not say whether D1V may show notifications.</value></data>
+  <data name="Notifications_NotRegistered" xml:space="preserve"><value>Notifications are not available in this run of D1V (an isolated or test run, or registration failed; see the log).</value></data>
+  <data name="Notifications_OffTitle" xml:space="preserve"><value>Notifications are off</value></data>
+  <data name="Notifications_OpenSystem" xml:space="preserve"><value>Open notification settings</value></data>
+  <data name="Notifications_TestSent" xml:space="preserve"><value>Test notification sent. If none appeared, check Windows notification settings and Do Not Disturb.</value></data>
+  <data name="Notifications_TestFailed" xml:space="preserve"><value>The test notification was not shown: {0}</value></data>
+  <data name="Notifications_TestSession" xml:space="preserve"><value>D1V test notification</value></data>
   <data name="Notifications_System" xml:space="preserve"><value>Windows notification settings</value></data>
   <data name="Notifications_Test" xml:space="preserve"><value>Send</value></data>
   <data name="Notifications_TestTitle" xml:space="preserve"><value>Send a test notification</value></data>

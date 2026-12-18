@@ -92,3 +92,39 @@ namespace D1V.Platform.Notifications
 
     public enum TaskbarProgress { None, Indeterminate, Normal, Paused, Error }
 }
+
+namespace D1V.Platform.Notifications
+{
+
+/// <summary>Whether Windows lets the app show toasts (AppNotificationManager.Setting, simplified).</summary>
+public enum NotificationPermission
+{
+    Allowed,
+    /// <summary>Turned off for D1V in Settings > System > Notifications.</summary>
+    DisabledForApp,
+    /// <summary>Notifications are off for the whole user (or Do Not Disturb hides them).</summary>
+    DisabledForUser,
+    /// <summary>A group policy turned them off; the user cannot change it.</summary>
+    DisabledByPolicy,
+    /// <summary>The system does not support them, or their state cannot be read.</summary>
+    Unavailable,
+}
+
+public static class NotificationPermissions
+{
+    /// <summary>Maps the name of an AppNotificationSetting value (kept as text so this stays testable anywhere).</summary>
+    public static NotificationPermission From(string setting) => setting switch
+    {
+        "Enabled" => NotificationPermission.Allowed,
+        "DisabledForApplication" => NotificationPermission.DisabledForApp,
+        "DisabledForUser" => NotificationPermission.DisabledForUser,
+        "DisabledByGroupPolicy" => NotificationPermission.DisabledByPolicy,
+        "DisabledByManifest" => NotificationPermission.DisabledForApp,
+        _ => NotificationPermission.Unavailable,
+    };
+
+    /// <summary>True when the user can fix it in Settings (so the app offers to open the page).</summary>
+    public static bool UserCanEnable(NotificationPermission permission) =>
+        permission is NotificationPermission.DisabledForApp or NotificationPermission.DisabledForUser;
+}
+}

@@ -82,6 +82,14 @@
             </StackPanel>
         </Grid>
 
+        <!-- Narrow windows (WindowGeometry.CompactWidth): the sidebar is an overlay the hamburger opens,
+             over a scrim that closes it, like NavigationView's Minimal mode. Hidden otherwise. -->
+        <Border x:Name="SidebarScrim" Grid.Row="1" Grid.ColumnSpan="3" Canvas.ZIndex="5" Visibility="Collapsed"
+                Background="{ThemeResource SmokeFillColorDefaultBrush}" Tapped="OnScrimTapped" />
+        <Border x:Name="SidebarOverlayFill" Grid.Row="1" Grid.ColumnSpan="2" Canvas.ZIndex="6" Visibility="Collapsed"
+                HorizontalAlignment="Left" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                BorderBrush="{ThemeResource WorkbenchContentStrokeBrush}" BorderThickness="0,1,1,0" />
+
         <!-- Sidebar (transparent: Mica shows through, like File Explorer's navigation pane). -->
         <Grid x:Name="Sidebar" Grid.Row="1" Padding="8,0,6,8" RowSpacing="2">
             <Grid.RowDefinitions>
@@ -196,7 +204,7 @@
         <shell:SplitterHandle x:Name="PanelSplitter" x:Uid="PanelSplitter" Grid.Row="1" Grid.Column="2" HorizontalAlignment="Left" Margin="-4,0,0,0" />
 
         <!-- The entry screen (sign in, or the local workbench without an account) covers the window until it is dismissed. -->
-        <Grid x:Name="EntryLayer" Grid.Row="1" Grid.ColumnSpan="3" Visibility="Collapsed" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+        <Grid x:Name="EntryLayer" Grid.Row="1" Grid.ColumnSpan="3" Canvas.ZIndex="20" Visibility="Collapsed" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
             <ContentControl x:Name="EntryHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" />
         </Grid>
     </Grid>

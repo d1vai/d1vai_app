@@ -289,11 +289,20 @@ public static class TaskBoardModel
     public static bool StatusTicks(LocalTaskInfo task) =>
         !task.State.IsTerminal() && task.State != LocalTaskState.Queued && task.StartedAt is not null;
 
+    /// <summary>
+    /// An exit code as text: Windows status codes (a process ended by an exception or a closed console)
+    /// read as hex (0xC000013A) instead of a large negative number; ordinary codes stay decimal.
+    /// </summary>
+    public static string ExitCodeText(int code) =>
+        code < 0 || (uint)code >= 0x40000000
+            ? "0x" + ((uint)code).ToString("X8", System.Globalization.CultureInfo.InvariantCulture)
+            : code.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>The runtime, or for a finished task its outcome with the exit code.</summary>
     public static string StatusText(LocalTaskInfo task, DateTimeOffset now)
     {
         if (task.State.IsTerminal())
-            return task.ExitCode is { } code ? L.T("exit {0}", code) : StateTitle(task.State);
+            return task.ExitCode is { } code ? L.T("exit {0}", ExitCodeText(code)) : StateTitle(task.State);
         if (task.State == LocalTaskState.Queued) return StateTitle(LocalTaskState.Queued);
         return Runtime(task, now) is { } runtime ? Duration(runtime) : StateTitle(task.State);
     }
@@ -379,7 +388,7 @@ public static class TaskTimeline
         {
             var ended = task.EndedAt ?? task.StartedAt ?? task.CreatedAt;
             var text = TaskBoardModel.StateTitle(task.State);
-            if (task.ExitCode is { } code) text += " · " + L.T("exit {0}", code);
+            if (task.ExitCode is { } code) text += " · " + L.T("exit {0}", TaskBoardModel.ExitCodeText(code));
             entries.Add(new("ended", TaskTimelineEntryKind.Ended, ended, text));
             switch (task.Wake.Kind)
             {

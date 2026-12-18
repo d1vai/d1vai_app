@@ -26,7 +26,8 @@ internal static class CoreAdapters
             name = LocalAgentStyle.BusTitle(bus, id => sessionTitle?.Invoke(id));
             subject = LocalAgentStyle.BusSubject(bus) ?? subject;
         }
-        return new ToolCallData(name, subject, status, duration, call.Arguments["command"]?.StringValue, call.Result?.Output, call.Diff);
+        var note = status == ToolCallStatus.Denied ? L.T("Refused: {0}", LocalStepGroup.ShortRefusal(call.Result!.Output)) : null;
+        return new ToolCallData(name, subject, status, duration, call.Arguments["command"]?.StringValue, call.Result?.Output, call.Diff, note);
     }
 
     public static StepGroupData Group(StepGroupRow row, Func<string, string?>? sessionTitle = null)

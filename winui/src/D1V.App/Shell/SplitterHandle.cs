@@ -29,6 +29,9 @@ public sealed partial class SplitterHandle : Grid
         _line = new Rectangle { Width = 2, HorizontalAlignment = HorizontalAlignment.Center, Opacity = 0, RadiusX = 1, RadiusY = 1 };
         _line.Fill = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
         Children.Add(_line);
+        // The accent differs per theme; follow the window's theme when it changes at run time.
+        ActualThemeChanged += (_, _) => _line.Fill = WindowChrome.ThemeResource<Brush>(this, "AccentFillColorDefaultBrush");
+        Loaded += (_, _) => _line.Fill = WindowChrome.ThemeResource<Brush>(this, "AccentFillColorDefaultBrush");
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
         AutomationProperties.SetAutomationControlType(this, Microsoft.UI.Xaml.Automation.Peers.AutomationControlType.Thumb);
 
