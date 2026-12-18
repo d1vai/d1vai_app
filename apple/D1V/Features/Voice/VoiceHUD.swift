@@ -110,7 +110,7 @@ final class VoiceHUDController {
     /// Whether a point on the screen is on the pill.
     func contains(_ point: CGPoint) -> Bool {
         guard let frame else { return false }
-        return frame.insetBy(dx: 6, dy: 6).contains(point)
+        return frame.insetBy(dx: VoiceHUDView.margin - 2, dy: VoiceHUDView.margin - 2).contains(point)
     }
 
     /// Where the pill is on the screen, while it is shown.
@@ -128,7 +128,7 @@ final class VoiceHUDController {
         let panel = VoiceHUDPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        panel.hasShadow = false
         panel.level = .statusBar
         panel.ignoresMouseEvents = !isInteractive
         panel.hidesOnDeactivate = false
@@ -184,44 +184,53 @@ private final class VoiceHUDPanel: NSPanel {
     }
 }
 
-/// The pill: one line of caption that follows the voice, a small mark for what is happening,
-/// and ✕ while there is something to close.
+/// The pill: a translucent glass capsule with one line that follows the voice, like a subtitle. A small
+/// waveform while listening, a tick when done, and a quiet ✕ while there is something to close.
 struct VoiceHUDView: View {
     let model: VoiceHUDModel
 
+    private static let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+
     var body: some View {
-        HStack(alignment: .center, spacing: 11) {
+        HStack(alignment: .center, spacing: 10) {
             mark
-                .frame(width: 14, height: 14)
-            VStack(alignment: .leading, spacing: 3) {
-                caption
-                    .font(.system(size: 16, weight: .semibold))
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
-                if !hint.isEmpty {
-                    Text(verbatim: hint)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Color.primary.opacity(0.55))
-                        .lineLimit(2)
-                }
+                .frame(width: 18, height: 18)
+            caption
+                .font(.system(size: 15, weight: .medium))
+                .lineLimit(2)
+                // Long dictation keeps its newest words in sight.
+                .truncationMode(.head)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: 460, alignment: .leading)
+                .fixedSize(horizontal: true, vertical: true)
+            if !hint.isEmpty {
+                Text(verbatim: hint)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.primary.opacity(0.45))
+                    .lineLimit(1)
+                    .frame(maxWidth: 260, alignment: .leading)
+                    .fixedSize(horizontal: true, vertical: false)
             }
-            .frame(maxWidth: 480, alignment: .leading)
-            .fixedSize(horizontal: true, vertical: true)
             if model.isClosable {
                 Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(Color.primary.opacity(0.6))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color.primary.opacity(0.5))
                     .frame(width: 18, height: 18)
-                    .background(.primary.opacity(0.08), in: Circle())
+                    .contentShape(Rectangle())
                     .accessibilityLabel(Text("Close"))
             }
         }
-        .padding(.leading, 16)
-        .padding(.trailing, model.isClosable ? 11 : 16)
-        .padding(.vertical, 11)
-        .voiceGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .padding(8)
+        .padding(.leading, 14)
+        .padding(.trailing, model.isClosable ? 10 : 16)
+        .padding(.vertical, 10)
+        .frame(minHeight: 40)
+        .modifier(VoiceGlass(shape: Self.shape))
+        .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
+        .padding(VoiceHUDView.margin)
     }
+
+    /// Room around the capsule for its shadow.
+    static let margin: CGFloat = 20
 
     /// The words. While listening they come as they are heard: what the recognizer has
     /// settled on in full strength, what it may still change lighter.
@@ -229,7 +238,7 @@ struct VoiceHUDView: View {
         switch model.phase {
         case .listening:
             if model.transcript.isEmpty {
-                Text(verbatim: placeholder).foregroundStyle(Color.primary.opacity(0.4))
+                Text(verbatim: placeholder).foregroundStyle(Color.primary.opacity(0.5))
             } else {
                 VoiceCaptionText(settled: String(model.transcript.dropLast(model.draft.count)), draft: model.draft)
             }
@@ -240,56 +249,76 @@ struct VoiceHUDView: View {
 
     private var placeholder: String {
         switch model.mode {
-        case .dictation: return String(localized: "Speak to type…")
-        case .control: return String(localized: "Say a command…")
-        case .continuous: return String(localized: "Listening for commands…")
+        case .dictation: return String(localized: "Speak to type")
+        case .control: return String(localized: "Say a command")
+        case .continuous: return String(localized: "Listening")
         }
     }
 
     private var hint: String {
         switch model.phase {
         case .listening:
-            if model.mode == .continuous { return String(localized: "Tap \(model.hotkey) three times to turn off") }
-            return model.transcript.isEmpty ? String(localized: "Release \(model.hotkey) when you are done") : ""
-        case .working: return String(localized: "Press Esc twice to stop")
+            guard model.transcript.isEmpty else { return "" }
+            return model.mode == .continuous ? String(localized: "\(model.hotkey) ×3 to stop") : ""
+        case .working: return String(localized: "Esc Esc to stop")
         case .confirm:
-            return model.mode == .continuous ? String(localized: "Say “confirm” or tap \(model.hotkey)") : String(localized: "Tap \(model.hotkey) to confirm")
+            return model.mode == .continuous ? String(localized: "say “confirm” or tap \(model.hotkey)") : String(localized: "tap \(model.hotkey) to confirm")
         case .done, .failed: return model.message.isEmpty ? "" : model.transcript
         }
     }
 
-    /// One small mark, no badges: a dot that breathes with the voice, a spinner, a tick.
     @ViewBuilder private var mark: some View {
         switch model.phase {
         case .listening:
-            Circle()
-                .fill(Color.accentColor)
-                .frame(width: 8, height: 8)
-                .scaleEffect(0.8 + 0.7 * CGFloat(model.level))
-                .opacity(0.55 + 0.45 * Double(model.level))
-                .animation(.easeOut(duration: 0.1), value: model.level)
+            VoiceWave(level: model.level)
         case .working:
-            ProgressView().controlSize(.mini)
+            ProgressView().controlSize(.small).scaleEffect(0.8)
         case .done:
-            Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.primary.opacity(0.6))
+            Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.green)
         case .failed:
-            Image(systemName: "exclamationmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.orange)
+            Image(systemName: "exclamationmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.orange)
         case .confirm:
-            Image(systemName: "questionmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.orange)
+            Image(systemName: "questionmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.orange)
         }
     }
 }
 
-private extension View {
-    /// Liquid Glass where the system has it, a material before.
-    @ViewBuilder
-    func voiceGlass(in shape: some Shape) -> some View {
-        if #available(macOS 26, *) {
-            glassEffect(.regular, in: shape)
+/// See-through in light and dark: Liquid Glass where the system has it, a thin material before.
+private struct VoiceGlass<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *), scheme == .light {
+            content.glassEffect(.regular, in: shape)
         } else {
-            background(.regularMaterial, in: shape)
-                .overlay(shape.stroke(.primary.opacity(0.08), lineWidth: 0.5))
+            // Dark Liquid Glass over a bright window turns grey and loses the white words, so
+            // dark uses a thin material under a dark wash: still see-through, always readable.
+            content.background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    shape.fill(scheme == .dark ? Color.black.opacity(0.38) : Color.white.opacity(0.22))
+                    shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+                }
+            }
         }
+    }
+}
+
+/// Four thin bars that rise with the voice; at rest, four dots.
+private struct VoiceWave: View {
+    let level: Float
+    private static let weights: [CGFloat] = [0.5, 1, 0.75, 0.4]
+
+    var body: some View {
+        HStack(spacing: 2.5) {
+            ForEach(0..<4, id: \.self) { index in
+                Capsule()
+                    .fill(Color.primary.opacity(0.9))
+                    .frame(width: 2.5, height: 2.5 + 13 * CGFloat(min(max(level, 0), 1)) * Self.weights[index])
+            }
+        }
+        .animation(.easeOut(duration: 0.1), value: level)
     }
 }
 

@@ -374,6 +374,16 @@
         }
       }
     },
+    "%@ ×3 to stop" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连按三下 %@ 关闭"
+          }
+        }
+      }
+    },
     "%@: %lld keys added, %lld replaced, %lld kept." : {
       "localizations" : {
         "en" : {
@@ -7795,6 +7805,16 @@
         }
       }
     },
+    "Esc Esc to stop" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连按两下 Esc 停止"
+          }
+        }
+      }
+    },
     "Escape" : {
       "localizations" : {
         "en" : {
@@ -9801,12 +9821,12 @@
         }
       }
     },
-    "Listening for commands…" : {
+    "Listening" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在聆听指令…"
+            "value" : "正在聆听"
           }
         }
       }
@@ -15033,16 +15053,6 @@
         }
       }
     },
-    "Release %@ when you are done" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "说完松开 %@"
-          }
-        }
-      }
-    },
     "Release to Production" : {
       "localizations" : {
         "en" : {
@@ -16071,22 +16081,12 @@
         }
       }
     },
-    "Say a command…" : {
+    "Say a command" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请说指令…"
-          }
-        }
-      }
-    },
-    "Say “confirm” or tap %@" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "说“确认”或轻点 %@"
+            "value" : "请说指令"
           }
         }
       }
@@ -18170,12 +18170,12 @@
         }
       }
     },
-    "Speak to type…" : {
+    "Speak to type" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请说话，文字会自动输入…"
+            "value" : "请说话"
           }
         }
       }
@@ -19326,26 +19326,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "撤回这条消息并放回输入框。"
-          }
-        }
-      }
-    },
-    "Tap %@ three times to turn off" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连按三下 %@ 关闭"
-          }
-        }
-      }
-    },
-    "Tap %@ to confirm" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "轻按 %@ 确认"
           }
         }
       }
@@ -24041,6 +24021,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "收到一条消息"
+          }
+        }
+      }
+    },
+    "say “confirm” or tap %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "说“确认”或按一下 %@"
+          }
+        }
+      }
+    },
+    "tap %@ to confirm" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按一下 %@ 确认"
           }
         }
       }
