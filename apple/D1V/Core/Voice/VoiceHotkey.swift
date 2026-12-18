@@ -201,7 +201,10 @@ public struct VoiceTranscriptJoiner: Equatable, Sendable {
         guard !current.isEmpty else { return kept }
         // Scripts written with spaces need one between the two parts.
         let spaced = { (c: Character?) in c.map { $0.isASCII && ($0.isLetter || $0.isNumber) } ?? false }
-        return spaced(kept.last) && spaced(current.first) ? kept + " " + current : kept + current
+        if spaced(kept.last) && spaced(current.first) { return kept + " " + current }
+        // The pause was a comma: Chinese text gets one where the two parts meet.
+        let han = { (c: Character?) in c?.unicodeScalars.first.map { (0x4E00...0x9FFF).contains($0.value) } ?? false }
+        return han(kept.last) && han(current.first) ? kept + "，" + current : kept + current
     }
 
     public mutating func feed(_ fresh: String) {
