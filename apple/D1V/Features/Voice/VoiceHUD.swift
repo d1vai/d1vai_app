@@ -44,6 +44,7 @@ final class VoiceHUDController {
     let model = VoiceHUDModel()
     private var panel: NSPanel?
     private var hideTask: Task<Void, Never>?
+    private var resizeObserver: NSObjectProtocol?
 
     func show(_ phase: VoiceHUDModel.Phase, transcript: String? = nil, message: String = "", hideAfter: Duration? = nil) {
         hideTask?.cancel()
@@ -128,8 +129,28 @@ final class VoiceHUDController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
         // Not in screenshots the agent takes, and not in the user's recordings of other apps.
         panel.sharingType = .none
-        panel.contentView = NSHostingView(rootView: VoiceHUDView(model: model))
+        let host = NSHostingView(rootView: VoiceHUDView(model: model))
+        // Only `layout` sizes the window. Left to itself the hosting view resizes it too, and
+        // then the window is neither centred nor where `frame` says it is.
+        host.sizingOptions = []
+        panel.contentView = host
+        // SwiftUI still grows the window when the words get longer; keep it centred.
+        resizeObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: panel, queue: .main) { [weak self, weak panel] _ in
+            DispatchQueue.main.async {
+                guard let self, let panel else { return }
+                self.centre(panel)
+            }
+        }
         return panel
+    }
+
+    /// Moves the window, at the size it has, to the bottom centre of the screen.
+    private func centre(_ panel: NSPanel) {
+        let mouse = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main ?? NSScreen.screens.first else { return }
+        let visible = screen.visibleFrame
+        let origin = CGPoint(x: (visible.midX - panel.frame.width / 2).rounded(), y: (visible.minY + 72).rounded())
+        if panel.frame.origin != origin { panel.setFrameOrigin(origin) }
     }
 
     private func layout(_ panel: NSPanel) {
