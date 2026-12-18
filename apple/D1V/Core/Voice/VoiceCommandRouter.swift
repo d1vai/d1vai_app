@@ -356,6 +356,9 @@ public enum VoiceCommandRouter {
         // Editing.
         add(chord("cmd+a", "Select All"), "全选", "选中全部", "全部选中", "选择全部", "select all")
         add(chord("cmd+c", "Copy"), "复制", "拷贝", "复制一下", "copy", "copy that", "copy it")
+        // What recognizers write for a lone "copy" or "复制": a one-word command has no sentence
+        // around it to lean on. Nobody holds the talk key to say "coffee" to a computer.
+        add(chord("cmd+c", "Copy"), "coffee", "cocky", "copie", "kopi", "附近", "服气")
         add(chord("cmd+v", "Paste"), "粘贴", "贴上", "粘贴一下", "paste", "paste it")
         add(chord("cmd+x", "Cut"), "剪切", "剪下", "cut", "cut it")
         add(chord("cmd+z", "Undo"), "撤销", "撤回", "撤消", "取消上一步", "后悔", "undo", "undo that")
@@ -379,6 +382,7 @@ public enum VoiceCommandRouter {
         add(chord("cmd+down", "Bottom"), "滚到底部", "到底部", "滚动到底部", "底部", "最下面", "到最下面", "翻到底", "滚到最下面", "拉到底", "到底",
             "scroll to bottom", "go to bottom", "bottom", "bottom of page", "scroll to the bottom")
         add(chord("pagedown", "Page Down"), "下一页", "下翻一页", "向下翻页", "翻页", "往下翻页", "page down", "next page")
+        add(chord("pagedown", "Page Down"), "向爷爷", "下一夜", "夏邑", "下一业")
         add(chord("pageup", "Page Up"), "上一页", "上翻一页", "向上翻页", "往上翻页", "page up", "previous page")
         // The Mac.
         add(chord("ctrl+cmd+q", "Lock Screen"), "锁屏", "锁定屏幕", "锁定电脑", "锁电脑", "锁上电脑", "lock screen", "lock", "lock the mac", "lock my mac", "lock computer")

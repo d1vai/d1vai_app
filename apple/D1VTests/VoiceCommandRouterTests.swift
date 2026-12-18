@@ -523,6 +523,19 @@ final class VoiceCommandRouterTests: XCTestCase {
         XCTAssertLessThan(ContinuousClock.now - lookup, .seconds(1))
     }
 
+    func testCommonMishearingsOfOneWordCommandsStillRun() {
+        let context = context()
+        for (heard, chord) in [("Coffee", "cmd+c"), ("Cocky", "cmd+c"), ("附近", "cmd+c"), ("向爷爷", "pagedown"), ("夏邑", "pagedown")] {
+            guard case .local(let steps) = VoiceCommandRouter.route(heard, context: context), case .key(let keys, _)? = steps.first else {
+                XCTFail("“\(heard)” is not a command")
+                continue
+            }
+            XCTAssertEqual(keys, chord, heard)
+        }
+        // Inside a sentence the word means itself.
+        if case .local = VoiceCommandRouter.route("order a coffee for me", context: context) { XCTFail("a sentence about coffee ran a command") }
+    }
+
     func testSpokenDigitsAreAlsoLookedForAsDigits() {
         XCTAssertEqual(VoiceCommandRouter.clickNames(for: "seven"), ["seven", "7"])
         XCTAssertEqual(VoiceCommandRouter.clickNames(for: "aid"), ["aid", "8"])
