@@ -95,7 +95,106 @@ public enum VoiceCommandRouter {
         // Traditional characters and Taiwan's words for the same things, once more as Simplified.
         let simplified = Self.simplified(text)
         if simplified != text, case .local(let steps) = route(simplified, context: context) { return .local(steps) }
+        // Nearly a command: one word or syllable off, as recognizers mishear short phrases.
+        if let steps = near(simplified) { return .local(steps) }
         return .agent(text)
+    }
+
+    // MARK: Nearly a command
+
+    private struct NearEntry {
+        let chinese: Bool
+        let units: [String]
+        let steps: [VoiceStep]
+    }
+
+    private static func isChinese(_ text: String) -> Bool {
+        text.unicodeScalars.contains { $0.value >= 0x4E00 && $0.value <= 0x9FFF }
+    }
+
+    /// Words for English, the sound of each character for Chinese.
+    private static func units(_ text: String, chinese: Bool) -> [String] {
+        if chinese { return text.filter { !$0.isWhitespace }.map { VoiceAppIndex.sound(String($0)) } }
+        return text.split(separator: " ").map(String.init)
+    }
+
+    /// The commands a near match may land on: nothing that sends, deletes, closes or quits.
+    private static let nearEntries: [NearEntry] = built.names.compactMap { name, steps in
+        for step in steps {
+            if VoiceSafety.confirmation(for: step) != nil { return nil }
+            if case .key(let keys, _) = step, keys.contains("return") || keys.contains("delete") || keys == "cmd+q" || keys == "cmd+w" { return nil }
+        }
+        let chinese = isChinese(name)
+        let parts = units(core(name), chinese: chinese)
+        return parts.count >= 2 ? NearEntry(chinese: chinese, units: parts, steps: steps) : nil
+    }
+
+    private static func distance(_ a: String, _ b: String) -> Int {
+        let x = Array(a), y = Array(b)
+        if x.isEmpty { return y.count }
+        if y.isEmpty { return x.count }
+        var row = Array(0...y.count)
+        for i in 1...x.count {
+            var previous = row[0]
+            row[0] = i
+            for j in 1...y.count {
+                let current = row[j]
+                row[j] = min(row[j] + 1, row[j - 1] + 1, previous + (x[i - 1] == y[j - 1] ? 0 : 1))
+                previous = current
+            }
+        }
+        return row[y.count]
+    }
+
+    /// The command `text` is one word (English) or one syllable (Chinese) away from, when
+    /// exactly one command is that close: "play down" is "page down", "胖大" is "放大".
+    /// Single words are left alone; too many words sound alike.
+    static func near(_ text: String) -> [VoiceStep]? {
+        let said = core(text)
+        guard said.count <= 24 else { return nil }
+        let chinese = isChinese(said)
+        let parts = units(said, chinese: chinese)
+        guard parts.count >= 2 else { return nil }
+        var best: (score: Int, steps: [VoiceStep])?
+        var tied = false
+        for entry in nearEntries where entry.chinese == chinese && entry.units.count == parts.count {
+            let differing = zip(parts, entry.units).filter { $0 != $1 }
+            guard differing.count == 1, let (heard, meant) = differing.first else { continue }
+            let off = distance(heard, meant)
+            let sameStart = heard.first == meant.first
+            let allowed: Bool
+            if chinese {
+                allowed = parts.count >= 3 ? (off <= 2 || sameStart) : off <= 1
+            } else {
+                allowed = min(heard.count, meant.count) >= 3 && (off <= 2 || (off <= 3 && sameStart))
+            }
+            guard allowed else { continue }
+            // The same first sound counts for half a letter: "向" is nearer "下" than "上".
+            let score = off * 2 - (sameStart ? 1 : 0)
+            if best == nil || score < best!.score {
+                best = (score, entry.steps)
+                tied = false
+            } else if score == best!.score, entry.steps != best!.steps {
+                tied = true
+            }
+        }
+        return tied ? nil : best?.steps
+    }
+
+    // MARK: Answers
+
+    /// A spoken yes or no to "… ? confirm", or nil when it is neither.
+    public static func answer(_ text: String) -> Bool? {
+        let phrase = key(text)
+        if ["确认", "确定", "是", "是的", "好", "好的", "对", "可以", "执行", "yes", "confirm", "ok", "okay", "doit", "sure", "goahead"].contains(phrase) { return true }
+        if ["取消", "不", "不要", "不用", "算了", "别", "no", "cancel", "nevermind", "dont", "don’t", "stop"].contains(phrase) { return false }
+        return nil
+    }
+
+    /// Words that turn hands-free voice control off.
+    public static func isStopListening(_ text: String) -> Bool {
+        ["停止语音控制", "关闭语音控制", "退出语音控制", "结束语音控制", "停止聆听", "别听了", "不用听了", "stoplistening", "stopvoicecontrol",
+         "turnoffvoicecontrol", "voicecontroloff", "exitvoicecontrol"].contains(key(text))
     }
 
     /// Whether a sentence that is not a command says enough to hand to an agent. One stray
@@ -215,10 +314,16 @@ public enum VoiceCommandRouter {
     private static func chord(_ keys: String, _ name: String) -> [VoiceStep] { [.key(keys, name: name)] }
 
     /// Exact commands. Keys are `key(_:)` forms, built once.
-    static let phrases: [String: [VoiceStep]] = {
+    static let phrases: [String: [VoiceStep]] = built.table
+
+    private static let built: (table: [String: [VoiceStep]], names: [(String, [VoiceStep])]) = {
         var table: [String: [VoiceStep]] = [:]
+        var all: [(String, [VoiceStep])] = []
         func add(_ steps: [VoiceStep], _ names: String...) {
-            for name in names { table[key(name)] = steps }
+            for name in names {
+                table[key(name)] = steps
+                all.append((name, steps))
+            }
         }
         // Windows and tabs.
         add(chord("cmd+w", "Close"), "关闭窗口", "关掉窗口", "关窗口", "关闭标签页", "关闭标签", "关掉标签页", "关掉标签", "关闭网页", "关掉这个",
@@ -293,7 +398,7 @@ public enum VoiceCommandRouter {
         add([.media(.previous)], "上一首", "上一曲", "上首歌", "上一首歌", "previous song", "previous track", "last song")
         add([.volume(.mute)], "静音", "关闭声音", "关掉声音", "别出声", "mute", "mute sound", "silence")
         add([.volume(.unmute)], "取消静音", "打开声音", "恢复声音", "解除静音", "unmute", "unmute sound")
-        return table
+        return (table, all)
     }()
 
     // MARK: Numbers

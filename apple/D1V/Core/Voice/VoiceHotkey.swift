@@ -27,22 +27,36 @@ public enum VoiceHotkey: String, CaseIterable, Sendable, Identifiable {
     }
 }
 
-/// Decides, from key events alone, when a hold of the hotkey is "talking".
+/// What a press of the talk key is for.
+public enum VoiceMode: String, Equatable, Sendable {
+    /// Hold: the words are typed where the cursor is.
+    case dictation
+    /// Tap, then hold within a second: the words are a command for the Mac.
+    case control
+}
+
+/// Reads the talk key:
+/// - hold it: dictation, until it is let go;
+/// - tap it, then hold it within `armWindow`: a voice command;
+/// - tap it three times quickly: hands-free voice control on (or off);
+/// - a single tap also confirms what is waiting for a yes.
 ///
-/// - Down starts listening at once, so the first word is not lost.
-/// - Any other key while it is down makes it a shortcut (fn+delete, ⌥+letter): cancel.
-/// - Up before `minimumHold` is a tap (the system's own globe key action, or a confirmation):
-///   cancel and report the tap.
-/// - Up after that ends the utterance.
-/// - Held longer than `maximumHold`, it ends by itself (a stuck key must not record forever).
+/// A press starts listening at once (`begin`), since only its end tells a tap from a hold; a
+/// tap then cancels what it began.
 public struct VoiceHoldRecognizer: Sendable {
-    public enum Output: Equatable, Sendable { case begin, end, cancel, tap }
+    public enum Output: Equatable, Sendable { case begin(VoiceMode), end, cancel, tap, tripleTap }
 
     public var minimumHold: TimeInterval = 0.28
-    public var maximumHold: TimeInterval = 60
+    public var maximumHold: TimeInterval = 120
+    /// A hold this soon after a tap is a command.
+    public var armWindow: TimeInterval = 1.0
+    /// Taps this close together count as one run.
+    public var tapGap: TimeInterval = 0.5
 
     private var downAt: TimeInterval?
     private var cancelled = false
+    private var lastTapUp: TimeInterval?
+    private var taps = 0
 
     public init() {}
 
@@ -53,16 +67,32 @@ public struct VoiceHoldRecognizer: Sendable {
             guard downAt == nil else { return nil }
             downAt = time
             cancelled = false
-            return .begin
+            let armed = lastTapUp.map { time - $0 <= armWindow } ?? false
+            return .begin(armed ? .control : .dictation)
         }
         guard let start = downAt else { return nil }
         downAt = nil
         if cancelled { return nil }
-        return time - start < minimumHold ? .tap : .end
+        guard time - start < minimumHold else {
+            lastTapUp = nil
+            taps = 0
+            return .end
+        }
+        let continues = lastTapUp.map { start - $0 <= tapGap } ?? false
+        taps = continues ? taps + 1 : 1
+        lastTapUp = time
+        if taps >= 3 {
+            taps = 0
+            lastTapUp = nil
+            return .tripleTap
+        }
+        return .tap
     }
 
     /// Another key went down (or another modifier changed).
     public mutating func otherKey() -> Output? {
+        lastTapUp = nil
+        taps = 0
         guard downAt != nil, !cancelled else { return nil }
         cancelled = true
         return .cancel

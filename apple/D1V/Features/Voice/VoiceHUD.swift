@@ -23,6 +23,16 @@ final class VoiceHUDModel {
     var message = ""
     var level: Float = 0
     var hotkey = "fn"
+
+    enum Mode: Equatable {
+        case dictation, control
+        /// Hands-free: stays on until turned off.
+        case continuous
+    }
+
+    var mode = Mode.control
+    /// A click on the pill (only taken in hands-free mode).
+    @ObservationIgnored var onClick: (() -> Void)?
 }
 
 /// A small pill near the bottom of the screen: the words as they are heard, then what was done.
@@ -82,13 +92,19 @@ final class VoiceHUDController {
 
     var isVisible: Bool { panel?.isVisible ?? false }
 
+    /// Whether the pill takes clicks. Only in hands-free mode, where a click turns it off;
+    /// otherwise the mouse goes through it to the app underneath.
+    var isInteractive = false {
+        didSet { panel?.ignoresMouseEvents = !isInteractive }
+    }
+
     private func makePanel() -> NSPanel {
         let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.level = .statusBar
-        panel.ignoresMouseEvents = true
+        panel.ignoresMouseEvents = !isInteractive
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
@@ -110,7 +126,7 @@ final class VoiceHUDController {
     }
 }
 
-private struct VoiceHUDView: View {
+struct VoiceHUDView: View {
     let model: VoiceHUDModel
 
     var body: some View {
@@ -137,12 +153,20 @@ private struct VoiceHUDView: View {
         .padding(.vertical, 10)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.separator, lineWidth: 0.5))
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .onTapGesture { model.onClick?() }
         .padding(8)
     }
 
     private var primary: String {
         switch model.phase {
-        case .listening: return model.transcript.isEmpty ? String(localized: "Listening…") : model.transcript
+        case .listening:
+            guard model.transcript.isEmpty else { return model.transcript }
+            switch model.mode {
+            case .dictation: return String(localized: "Dictating…")
+            case .control: return String(localized: "Say a command…")
+            case .continuous: return String(localized: "Voice control is on")
+            }
         case .working, .confirm: return model.message
         case .done, .failed: return model.message
         }
@@ -150,9 +174,12 @@ private struct VoiceHUDView: View {
 
     private var secondary: String {
         switch model.phase {
-        case .listening: return model.transcript.isEmpty ? String(localized: "Release \(model.hotkey) when you are done") : ""
+        case .listening:
+            if model.mode == .continuous { return String(localized: "Tap \(model.hotkey) three times or click here to turn it off") }
+            return model.transcript.isEmpty ? String(localized: "Release \(model.hotkey) when you are done") : ""
         case .working: return String(localized: "Press Esc twice to stop")
-        case .confirm: return String(localized: "Tap \(model.hotkey) to confirm")
+        case .confirm:
+            return model.mode == .continuous ? String(localized: "Say “confirm” or tap \(model.hotkey)") : String(localized: "Tap \(model.hotkey) to confirm")
         case .done, .failed: return model.transcript
         }
     }
@@ -160,6 +187,9 @@ private struct VoiceHUDView: View {
     @ViewBuilder private var icon: some View {
         switch model.phase {
         case .listening:
+            if model.mode == .dictation {
+                Image(systemName: "text.cursor").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary)
+            }
             LevelBars(level: model.level)
         case .working:
             ProgressView().controlSize(.small).frame(width: 22, height: 22)
