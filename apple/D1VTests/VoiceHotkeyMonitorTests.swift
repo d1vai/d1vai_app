@@ -159,6 +159,21 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         XCTAssertEqual(caption.draft, "算器")
     }
 
+    func testADoubtedSingleWordIsNotRunAndADoubtedCommandIsShown() {
+        func heard(_ text: String, _ confidence: Double, _ language: String = "en-US") -> VoiceHeard {
+            VoiceHeard(language: language, text: text, confidence: confidence)
+        }
+        XCTAssertTrue(VoiceLanguageChoice.isTooDoubtfulToRun(heard("Mute", 0.01)))
+        XCTAssertTrue(VoiceLanguageChoice.isTooDoubtfulToRun(heard("Send", 0.29)))
+        XCTAssertFalse(VoiceLanguageChoice.isTooDoubtfulToRun(heard("Mute", 0.64)))
+        XCTAssertFalse(VoiceLanguageChoice.isTooDoubtfulToRun(heard("Volume up", 0.17)))
+        XCTAssertFalse(VoiceLanguageChoice.isTooDoubtfulToRun(heard("静音", 0.02, "zh-CN")))
+        XCTAssertFalse(VoiceLanguageChoice.isTooDoubtfulToRun(heard("Mute", 0)))
+        XCTAssertTrue(VoiceLanguageChoice.isUnsure(heard("Mute", 0.64)))
+        XCTAssertFalse(VoiceLanguageChoice.isUnsure(heard("Paste", 0.98)))
+        XCTAssertFalse(VoiceLanguageChoice.isUnsure(heard("静音", 0.02, "zh-CN")))
+    }
+
     func testEscapeIsReportedAndAHoldCanBeCancelledFromOutside() {
         let (monitor, outputs, _) = monitor(.fn)
         var escapes = 0

@@ -122,7 +122,7 @@ final class VoiceControlCenter {
             let files = ((try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [])
                 .filter { ["aiff", "wav", "m4a", "caf"].contains($0.pathExtension.lowercased()) }
                 .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-            var lines = ["file\tsame\tpicked\troute\texpected\tms\theard"]
+            var lines = ["file\tpill\tsame\tpicked\troute\texpected\tms\theard"]
             let context = context()
             let isCommand: (String) -> Bool = { text in
                 if case .local = VoiceCommandRouter.route(text, context: context) { return true }
@@ -140,7 +140,7 @@ final class VoiceControlCenter {
                 var route = "nothing heard"
                 if let picked {
                     switch VoiceCommandRouter.route(picked.text, context: context) {
-                    case .local(let steps): route = steps.map { String(describing: $0) }.joined(separator: ", ")
+                    case .local(let steps): route = VoiceLanguageChoice.isTooDoubtfulToRun(picked) ? "not a command" : steps.map { String(describing: $0) }.joined(separator: ", ")
                     case .agent: route = VoiceCommandRouter.isRequest(picked.text) && picked.confidence >= 0.3 ? "agent" : "not a command"
                     case .empty: route = "nothing heard"
                     }
@@ -155,7 +155,8 @@ final class VoiceControlCenter {
                     }
                 }
                 let heard = candidates.map { "\($0.language) “\($0.text)” \(String(format: "%.2f", $0.confidence))" }.joined(separator: " | ")
-                lines.append("\(file.lastPathComponent)\t\(expected.isEmpty ? "" : (expected == route ? "yes" : "NO"))\t\(picked?.text ?? "")\t\(route)\t\(expected)\t\(Self.milliseconds(start, .now))\t\(heard)")
+                let shown = picked.map { route != "not a command" && route != "agent" && VoiceLanguageChoice.isUnsure($0) } ?? false
+                lines.append("\(file.lastPathComponent)\t\(shown ? "shown" : "silent")\t\(expected.isEmpty ? "" : (expected == route ? "yes" : "NO"))\t\(picked?.text ?? "")\t\(route)\t\(expected)\t\(Self.milliseconds(start, .now))\t\(heard)")
             }
             try? lines.joined(separator: "\n").write(to: directory.appendingPathComponent("results.tsv"), atomically: true, encoding: .utf8)
             log.info("voice: rehearsed \(files.count) recordings")
@@ -409,12 +410,16 @@ final class VoiceControlCenter {
         }
         // English hearings come with a usable confidence (Chinese ones are near zero even when
         // right): below this the command still runs, but the pill says what was done.
-        isUnsure = picked.map { $0.language.hasPrefix("en") && $0.confidence < 0.8 } ?? false
+        isUnsure = picked.map(VoiceLanguageChoice.isUnsure) ?? false
         switch VoiceCommandRouter.route(transcript, context: context) {
         case .empty:
             if !continuous { hud.show(.failed, transcript: "", message: String(localized: "Didn’t catch that"), hideAfter: .milliseconds(1_200)) }
         case .local(let steps):
-            await run(steps, transcript: transcript, released: released, heard: heard)
+            if let picked, VoiceLanguageChoice.isTooDoubtfulToRun(picked) {
+                report(transcript, outcome: String(localized: "Didn’t catch that"), route: "On this Mac", since: released, failed: true)
+            } else {
+                await run(steps, transcript: transcript, released: released, heard: heard)
+            }
         case .agent(let request):
             // Words the recognizer itself doubts are noise or a misheard command: a model would
             // only guess. Hands-free mode hears the room too, so it asks for more certainty.

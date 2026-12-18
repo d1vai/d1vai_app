@@ -139,6 +139,20 @@ public struct VoiceHeard: Equatable, Sendable {
 
 /// Picks between the languages that listened to the same sentence, without asking a model.
 public enum VoiceLanguageChoice {
+    /// A single English word the recognizer hardly believes itself ("Mute" at 0.01 for a
+    /// mumbled "new tab", "Send" for noise) is not run: measured on degraded recordings, such
+    /// hearings are wrong far more often than right. Chinese hearings carry no usable
+    /// confidence (near zero even when right) and longer sentences are rarely wrong commands.
+    public static func isTooDoubtfulToRun(_ heard: VoiceHeard) -> Bool {
+        guard heard.language.hasPrefix("en"), heard.confidence > 0, heard.confidence < 0.3 else { return false }
+        return heard.text.split(whereSeparator: { $0 == " " }).count == 1
+    }
+
+    /// Heard, but not clearly: the command runs and the pill says what was done.
+    public static func isUnsure(_ heard: VoiceHeard) -> Bool {
+        heard.language.hasPrefix("en") && heard.confidence < 0.8
+    }
+
     /// A sentence that is a known command wins (a recognizer of the wrong language produces
     /// words, but hardly ever a command); else the clearly more confident one; else the first.
     public static func pick(_ heard: [VoiceHeard], isCommand: (String) -> Bool) -> VoiceHeard? {
