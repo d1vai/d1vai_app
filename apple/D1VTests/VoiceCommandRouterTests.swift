@@ -289,6 +289,28 @@ final class VoiceCommandRouterTests: XCTestCase {
         XCTAssertEqual(steps("press Cancel"), [.click("Cancel")])
     }
 
+    func testOneStrayWordIsNotATaskForTheAgent() {
+        XCTAssertFalse(VoiceCommandRouter.isRequest("Coffee"))
+        XCTAssertFalse(VoiceCommandRouter.isRequest("咖啡"))
+        XCTAssertFalse(VoiceCommandRouter.isRequest(" 嗯 "))
+        XCTAssertTrue(VoiceCommandRouter.isRequest("summarize this page"))
+        XCTAssertTrue(VoiceCommandRouter.isRequest("帮我整理表格"))
+        XCTAssertTrue(VoiceCommandRouter.isRequest("把这封 email 翻译成中文"))
+    }
+
+    func testTraditionalChineseAndTaiwanWords() {
+        XCTAssertEqual(app("打開微信"), "com.tencent.xinWeChat")
+        XCTAssertEqual(key("關閉視窗"), "cmd+w")
+        XCTAssertEqual(key("新增分頁"), nil)
+        XCTAssertEqual(key("新建分頁"), "cmd+t")
+        XCTAssertEqual(key("重新整理"), "cmd+r")
+        XCTAssertEqual(key("儲存"), "cmd+s")
+        XCTAssertEqual(steps("向下捲動"), [.scroll(.down, amount: 3)])
+        XCTAssertEqual(steps("音量調到五十"), [.volume(.set(50))])
+        XCTAssertEqual(steps("靜音"), [.volume(.mute)])
+        XCTAssertEqual(steps("點擊登入"), [.click("登入")])
+    }
+
     // MARK: Chains, the agent, stop
 
     func testChainsRunWhenEveryPartIsACommand() {

@@ -18,17 +18,26 @@ final class VoiceSpeechRecognizer {
         case engine(String)
     }
 
-    /// Latest text while talking.
-    var onPartial: ((String) -> Void)?
+    /// What each language hears, while talking.
+    var onPartial: (([VoiceHeard]) -> Void)?
     /// Input level, 0…1, a few times a second.
     var onLevel: ((Float) -> Void)?
 
     private let engine = AVAudioEngine()
-    private var request: SFSpeechAudioBufferRecognitionRequest?
-    private var task: SFSpeechRecognitionTask?
+    private struct Stream {
+        var heard: VoiceHeard
+        let request: SFSpeechAudioBufferRecognitionRequest
+        let task: SFSpeechRecognitionTask
+        var isFinal: Bool
+    }
+
+    private var streams: [Stream] = []
+    private var recording: Recording?
+    private var hints: [String] = []
+    /// Loudest level (0…1) and recognizer errors of the last hold, for the log.
+    private(set) var peakLevel: Float = 0
+    private(set) var errors: [String] = []
     private var recognizers: [String: SFSpeechRecognizer] = [:]
-    private var latest = ""
-    private var isFinal = false
     private var changed: CheckedContinuation<Void, Never>?
     private var generation = 0
     private(set) var isListening = false
@@ -78,6 +87,24 @@ final class VoiceSpeechRecognizer {
         return "en-US"
     }
 
+    /// The languages to listen for. "Same as the Mac" takes the first two of the user's
+    /// languages that are offered (say English and 普通话), a chosen language just that one.
+    static func resolvedLanguages(setting: String?, preferred: [String] = Locale.preferredLanguages) -> [String] {
+        if let setting, !setting.isEmpty, setting != "auto" { return [setting] }
+        var result: [String] = []
+        for language in preferred {
+            let resolved = resolvedLanguage(setting: nil, preferred: [language])
+            // A language this list does not offer falls back to English; skip those.
+            let lowered = language.lowercased()
+            guard lowered.hasPrefix("en") || resolved != "en-US" else { continue }
+            if !result.contains(resolved) { result.append(resolved) }
+        }
+        // Mandarin once: 普通话 when the user reads Simplified at all (commands are matched in it).
+        if result.contains("zh-CN") { result.removeAll { $0 == "zh-TW" } }
+        result = Array(result.prefix(2))
+        return result.isEmpty ? ["en-US"] : result
+    }
+
     private func recognizer(for language: String) -> SFSpeechRecognizer? {
         if let known = recognizers[language] { return known }
         let made = SFSpeechRecognizer(locale: Locale(identifier: language))
@@ -90,36 +117,58 @@ final class VoiceSpeechRecognizer {
         recognizer(for: language)?.supportsOnDeviceRecognition ?? false
     }
 
-    /// Creates the recognizer ahead of the first key press (it loads a model).
+    /// Creates the recognizer ahead of the first key press (it loads a model). The audio engine
+    /// is left alone: preparing it before it has a tap raises an exception.
     func warmUp(language: String) {
         _ = recognizer(for: language)
-        engine.prepare()
     }
 
     // MARK: Listening
 
-    func start(language: String, hints: [String]) throws {
+    /// Opens the microphone and recognizes in the first of `languages` that is available while
+    /// the user talks. The audio is kept, so `again(language:)` can hear the same sentence in
+    /// another language afterwards (two on-device recognizers cannot listen at once: the second
+    /// reports "No speech detected").
+    func start(languages: [String], hints: [String]) throws {
         cancel()
         guard Self.microphoneStatus == .authorized else { throw Failure.microphoneDenied }
         guard Self.speechStatus == .authorized else { throw Failure.speechDenied }
-        guard let recognizer = recognizer(for: language), recognizer.isAvailable else { throw Failure.unavailable }
+        let available = languages.compactMap { language -> (String, SFSpeechRecognizer)? in
+            guard let recognizer = recognizer(for: language), recognizer.isAvailable else { return nil }
+            return (language, recognizer)
+        }
+        guard !available.isEmpty else { throw Failure.unavailable }
+        let ready = Array(available.prefix(1))
+        self.hints = hints
+        let recording = Recording()
+        self.recording = recording
 
-        let request = SFSpeechAudioBufferRecognitionRequest()
-        request.shouldReportPartialResults = true
-        request.taskHint = .search
-        request.contextualStrings = hints
-        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
-        request.addsPunctuation = false
+        let requests = ready.map { _, recognizer -> SFSpeechAudioBufferRecognitionRequest in
+            let request = SFSpeechAudioBufferRecognitionRequest()
+            request.shouldReportPartialResults = true
+            request.taskHint = .search
+            request.contextualStrings = hints
+            if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+            request.addsPunctuation = false
+            return request
+        }
 
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw Failure.engine("No microphone.") }
         input.removeTap(onBus: 0)
         let levels = LevelMeter { [weak self] level in
-            Task { @MainActor in self?.onLevel?(level) }
+            Task { @MainActor in
+                guard let self else { return }
+                self.peakLevel = max(self.peakLevel, level)
+                self.onLevel?(level)
+            }
         }
+        peakLevel = 0
+        errors = []
         input.installTap(onBus: 0, bufferSize: 1_024, format: format) { buffer, _ in
-            request.append(buffer)
+            for request in requests { request.append(buffer) }
+            recording.add(buffer)
             levels.feed(buffer)
         }
         do {
@@ -132,59 +181,102 @@ final class VoiceSpeechRecognizer {
 
         generation += 1
         let current = generation
-        latest = ""
-        isFinal = false
-        self.request = request
+        streams = []
         isListening = true
         startedAt = .now
-        task = recognizer.recognitionTask(with: request) { [weak self] result, error in
-            let text = result?.bestTranscription.formattedString
-            let final = result?.isFinal ?? false
-            let failed = error != nil
-            Task { @MainActor in
-                guard let self, self.generation == current else { return }
-                if let text, !text.isEmpty || self.latest.isEmpty {
-                    self.latest = text
-                    self.onPartial?(text)
+        for (index, (language, recognizer)) in ready.enumerated() {
+            let request = requests[index]
+            let task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+                let text = result?.bestTranscription.formattedString
+                let segments = result?.bestTranscription.segments ?? []
+                let confidence = segments.isEmpty ? 0 : Double(segments.reduce(Float(0)) { $0 + $1.confidence }) / Double(segments.count)
+                let final = result?.isFinal ?? false
+                let failed = error != nil
+                let problem = error.map { "\(language): \(($0 as NSError).domain) \(($0 as NSError).code) \($0.localizedDescription)" }
+                Task { @MainActor in
+                    guard let self, self.generation == current, index < self.streams.count else { return }
+                    if let problem { self.errors.append(problem) }
+                    if let text, !text.isEmpty || self.streams[index].heard.text.isEmpty {
+                        self.streams[index].heard.text = text
+                        if confidence > 0 { self.streams[index].heard.confidence = confidence }
+                        self.onPartial?(self.heard)
+                    }
+                    if final || failed { self.streams[index].isFinal = true }
+                    self.changed?.resume()
+                    self.changed = nil
                 }
-                if final || failed { self.isFinal = true }
-                self.changed?.resume()
-                self.changed = nil
             }
+            streams.append(Stream(heard: VoiceHeard(language: language, text: "", confidence: 0), request: request, task: task, isFinal: false))
         }
     }
 
-    /// Closes the microphone and returns the transcript.
+    /// What each language heard so far.
+    var heard: [VoiceHeard] { streams.map(\.heard) }
+    private var allFinal: Bool { streams.allSatisfy(\.isFinal) }
+
+    /// Closes the microphone and returns what each language heard.
     ///
-    /// The key is already up, so the sentence is over: wait for the final result, but no longer
+    /// The key is already up, so the sentence is over: wait for the final results, but no longer
     /// than `settle` after the last change and `limit` in all. When what was heard so far is
     /// already a complete command (`isComplete`), `quickSettle` is enough: the recognizer runs
     /// about a tenth of a second behind the microphone, so little can still change.
     func finish(settle: Duration = .milliseconds(280), quickSettle: Duration = .milliseconds(110), limit: Duration = .milliseconds(1_200),
-                isComplete: (String) -> Bool = { _ in false }) async -> String {
-        guard isListening else { return latest }
+                isComplete: ([VoiceHeard]) -> Bool = { _ in false }) async -> [VoiceHeard] {
+        guard isListening else { return heard }
         stopAudio()
-        request?.endAudio()
+        streams.forEach { $0.request.endAudio() }
         let deadline = ContinuousClock.now + limit
-        while !isFinal, ContinuousClock.now < deadline {
-            let wait = !latest.isEmpty && isComplete(latest) ? quickSettle : settle
+        while !allFinal, ContinuousClock.now < deadline {
+            let wait = isComplete(heard) ? quickSettle : settle
             let arrived = await waitForChange(upTo: min(wait, deadline - ContinuousClock.now))
             if !arrived { break }
         }
-        let text = latest
-        task?.cancel()
-        task = nil
-        request = nil
+        let result = heard
+        streams.forEach { $0.task.cancel() }
+        streams = []
         generation += 1
-        return text
+        return result
+    }
+
+    /// Hears the sentence just recorded once more, in `language`. The audio is all there, so
+    /// this takes a fraction of the time it took to say.
+    func again(language: String, limit: Duration = .milliseconds(1_500)) async -> VoiceHeard? {
+        guard let recording, let recognizer = recognizer(for: language), recognizer.isAvailable else { return nil }
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = false
+        request.taskHint = .search
+        request.contextualStrings = hints
+        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+        request.addsPunctuation = false
+        for buffer in recording.buffers { request.append(buffer) }
+        request.endAudio()
+        let once = Once()
+        var task: SFSpeechRecognitionTask?
+        let heard: VoiceHeard? = await withCheckedContinuation { continuation in
+            once.continuation = continuation
+            task = recognizer.recognitionTask(with: request) { result, error in
+                if let result, result.isFinal {
+                    let segments = result.bestTranscription.segments
+                    let confidence = segments.isEmpty ? 0 : Double(segments.reduce(Float(0)) { $0 + $1.confidence }) / Double(segments.count)
+                    once.finish(VoiceHeard(language: language, text: result.bestTranscription.formattedString, confidence: confidence))
+                } else if error != nil {
+                    once.finish(nil)
+                }
+            }
+            Task {
+                try? await Task.sleep(for: limit)
+                once.finish(nil)
+            }
+        }
+        task?.cancel()
+        return heard
     }
 
     func cancel() {
-        guard isListening || task != nil else { return }
+        guard isListening || !streams.isEmpty else { return }
         stopAudio()
-        task?.cancel()
-        task = nil
-        request = nil
+        streams.forEach { $0.task.cancel() }
+        streams = []
         generation += 1
         changed?.resume()
         changed = nil
@@ -198,8 +290,8 @@ final class VoiceSpeechRecognizer {
 
     /// True when a result arrived before the time ran out.
     private func waitForChange(upTo duration: Duration) async -> Bool {
-        let before = latest
-        let wasFinal = isFinal
+        let before = heard
+        let wasFinal = streams.map(\.isFinal)
         let timer = Task { @MainActor [weak self] in
             try? await Task.sleep(for: duration)
             guard !Task.isCancelled else { return }
@@ -211,7 +303,7 @@ final class VoiceSpeechRecognizer {
             changed = continuation
         }
         timer.cancel()
-        return latest != before || isFinal != wasFinal
+        return heard != before || streams.map(\.isFinal) != wasFinal
     }
 
     // MARK: Files (tests and benchmarks)
@@ -243,6 +335,48 @@ final class VoiceSpeechRecognizer {
 }
 
 /// Root-mean-square level of the microphone, reported about twelve times a second.
+/// The audio of one hold, kept for a second language. Filled on the audio thread.
+private final class Recording: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [AVAudioPCMBuffer] = []
+    private var frames: AVAudioFrameCount = 0
+
+    func add(_ buffer: AVAudioPCMBuffer) {
+        // The tap reuses its buffer, so keep a copy; a minute at most.
+        guard let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameLength) else { return }
+        copy.frameLength = buffer.frameLength
+        let channels = Int(buffer.format.channelCount)
+        if let from = buffer.floatChannelData, let to = copy.floatChannelData {
+            for channel in 0..<channels { memcpy(to[channel], from[channel], Int(buffer.frameLength) * MemoryLayout<Float>.size) }
+        } else if let from = buffer.int16ChannelData, let to = copy.int16ChannelData {
+            for channel in 0..<channels { memcpy(to[channel], from[channel], Int(buffer.frameLength) * MemoryLayout<Int16>.size) }
+        } else { return }
+        lock.lock(); defer { lock.unlock() }
+        guard Double(frames) < buffer.format.sampleRate * 60 else { return }
+        frames += buffer.frameLength
+        stored.append(copy)
+    }
+
+    var buffers: [AVAudioPCMBuffer] {
+        lock.lock(); defer { lock.unlock() }
+        return stored
+    }
+}
+
+/// Resumes a continuation once, whichever of the result and the time limit comes first.
+private final class Once: @unchecked Sendable {
+    private let lock = NSLock()
+    var continuation: CheckedContinuation<VoiceHeard?, Never>?
+
+    func finish(_ value: VoiceHeard?) {
+        lock.lock()
+        let waiting = continuation
+        continuation = nil
+        lock.unlock()
+        waiting?.resume(returning: value)
+    }
+}
+
 private final class LevelMeter: @unchecked Sendable {
     private let report: (Float) -> Void
     private var last = DispatchTime.now()

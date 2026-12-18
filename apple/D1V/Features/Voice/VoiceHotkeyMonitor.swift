@@ -15,22 +15,26 @@ final class VoiceHotkeyMonitor {
     private var hold = VoiceHoldRecognizer()
     private var escape = VoiceDoubleEscape()
     private var monitors: [Any] = []
-    private var timer: Timer?
+    private var timer: Task<Void, Never>?
 
     var isRunning: Bool { !monitors.isEmpty }
 
-    func start(hotkey: VoiceHotkey) {
+    /// `listening: false` leaves the keyboard alone, for tests that feed `handle` themselves.
+    func start(hotkey: VoiceHotkey, listening: Bool = true) {
         stop()
         self.hotkey = hotkey
         hold = VoiceHoldRecognizer()
+        guard listening else { return }
         let mask: NSEvent.EventTypeMask = [.flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown]
+        // AppKit calls both monitors on the main thread; the hop keeps that a fact the compiler
+        // can see, without `MainActor.assumeIsolated` (which crashed in the optimized build).
         if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in
-            MainActor.assumeIsolated { self?.handle(event) }
+            DispatchQueue.main.async { self?.handle(event) }
         }) {
             monitors.append(global)
         }
         if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
-            MainActor.assumeIsolated { self?.handle(event) }
+            DispatchQueue.main.async { self?.handle(event) }
             return event
         }) {
             monitors.append(local)
@@ -40,7 +44,7 @@ final class VoiceHotkeyMonitor {
     func stop() {
         monitors.forEach(NSEvent.removeMonitor)
         monitors = []
-        timer?.invalidate()
+        timer?.cancel()
         timer = nil
     }
 
@@ -62,7 +66,7 @@ final class VoiceHotkeyMonitor {
                 let others = event.modifierFlags.intersection([.command, .option, .control, .shift]).subtracting(flag(for: hotkey))
                 if down, !others.isEmpty { return }
                 emit(hold.hotkey(down: down, at: now))
-                if down { startTimer() } else { timer?.invalidate(); timer = nil }
+                if down { startTimer() } else { timer?.cancel(); timer = nil }
             } else {
                 emit(hold.otherKey())
             }
@@ -82,16 +86,17 @@ final class VoiceHotkeyMonitor {
         if let output { onOutput?(output) }
     }
 
+    /// Ends a hold that never gets its key-up (a stuck key, or the event was lost).
     private func startTimer() {
-        timer?.invalidate()
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
+        timer?.cancel()
+        timer = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let self else { return }
                 self.emit(self.hold.tick(at: ProcessInfo.processInfo.systemUptime))
+                if !self.hold.isHeld { return }
             }
         }
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
     }
 }
 #endif

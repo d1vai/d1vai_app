@@ -22,7 +22,7 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         var escapes = 0
         monitor.onOutput = { outputs.append($0) }
         monitor.onDoubleEscape = { escapes += 1 }
-        monitor.start(hotkey: hotkey)
+        monitor.start(hotkey: hotkey, listening: false)
         addTeardownBlock { @MainActor in monitor.stop() }
         return (monitor, { outputs }, { escapes })
     }
@@ -31,6 +31,17 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         let (monitor, outputs, _) = monitor(.fn)
         monitor.handle(flags(63, .function, at: 10))
         monitor.handle(flags(63, [], at: 11.5))
+        XCTAssertEqual(outputs(), [.begin, .end])
+    }
+
+    /// The stuck-key timer runs while the key is held; it must not disturb a normal long hold.
+    func testALongHoldSurvivesTheTimer() async throws {
+        let (monitor, outputs, _) = monitor(.fn)
+        let now = ProcessInfo.processInfo.systemUptime
+        monitor.handle(flags(63, .function, at: now))
+        try await Task.sleep(for: .milliseconds(2_300))
+        XCTAssertEqual(outputs(), [.begin])
+        monitor.handle(flags(63, [], at: ProcessInfo.processInfo.systemUptime))
         XCTAssertEqual(outputs(), [.begin, .end])
     }
 
@@ -97,6 +108,40 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         XCTAssertEqual(VoiceSpeechRecognizer.resolvedLanguage(setting: "zh-CN", preferred: ["en-US"]), "zh-CN")
         XCTAssertEqual(VoiceSpeechRecognizer.resolvedLanguage(setting: "", preferred: ["zh-Hant-TW"]), "zh-TW")
         XCTAssertEqual(VoiceSpeechRecognizer.resolvedLanguage(setting: "auto", preferred: ["fr-FR"]), "en-US")
+    }
+
+    func testAutoListensInTheFirstTwoLanguagesOffered() {
+        XCTAssertEqual(VoiceSpeechRecognizer.resolvedLanguages(setting: "auto", preferred: ["en-JP", "zh-Hant-JP", "zh-Hans-JP"]), ["en-US", "zh-CN"])
+        XCTAssertEqual(VoiceSpeechRecognizer.resolvedLanguages(setting: "auto", preferred: ["zh-Hant-TW", "en-US", "ja-JP"]), ["zh-TW", "en-US"])
+        XCTAssertEqual(VoiceSpeechRecognizer.resolvedLanguages(setting: "auto", preferred: ["zh-Hans-CN", "en-US"]), ["zh-CN", "en-US"])
+        XCTAssertEqual(VoiceSpeechRecognizer.resolvedLanguages(setting: "auto", preferred: ["fr-FR", "zh-Hans-CN"]), ["zh-CN"])
+        XCTAssertEqual(VoiceSpeechRecognizer.resolvedLanguages(setting: "auto", preferred: ["fr-FR"]), ["en-US"])
+        XCTAssertEqual(VoiceSpeechRecognizer.resolvedLanguages(setting: "ja-JP", preferred: ["en-US"]), ["ja-JP"])
+    }
+
+    func testTheLanguageThatHeardACommandWins() {
+        let commands: Set<String> = ["打开微信", "new tab"]
+        let isCommand: (String) -> Bool = { commands.contains($0) }
+        let english = VoiceHeard(language: "en-US", text: "Dark eye, we sheen", confidence: 0.41)
+        let chinese = VoiceHeard(language: "zh-CN", text: "打开微信", confidence: 0.9)
+        XCTAssertEqual(VoiceLanguageChoice.pick([english, chinese], isCommand: isCommand), chinese)
+        // Noise that sounds like a command loses to the command said clearly.
+        let noise = VoiceHeard(language: "en-US", text: "new tab", confidence: 0.05)
+        XCTAssertEqual(VoiceLanguageChoice.pick([noise, chinese], isCommand: isCommand), chinese)
+        XCTAssertTrue(VoiceLanguageChoice.needsSecondOpinion([noise], isCommand: isCommand))
+        XCTAssertTrue(VoiceLanguageChoice.needsSecondOpinion([english], isCommand: isCommand))
+        XCTAssertFalse(VoiceLanguageChoice.needsSecondOpinion([chinese], isCommand: isCommand))
+        // A command still being recognized (no confidence yet) is not doubted.
+        XCTAssertFalse(VoiceLanguageChoice.needsSecondOpinion([VoiceHeard(language: "en-US", text: "new tab", confidence: 0)], isCommand: isCommand))
+        // No command: the clearly more confident one.
+        let request = VoiceHeard(language: "zh-CN", text: "帮我整理这个表格", confidence: 0.88)
+        XCTAssertEqual(VoiceLanguageChoice.pick([english, request], isCommand: isCommand), request)
+        // Close: the first language.
+        let close = VoiceHeard(language: "zh-CN", text: "牛踏步", confidence: 0.45)
+        XCTAssertEqual(VoiceLanguageChoice.pick([english, close], isCommand: isCommand), english)
+        // Silence in one of them.
+        XCTAssertEqual(VoiceLanguageChoice.pick([VoiceHeard(language: "en-US", text: " ", confidence: 0), chinese], isCommand: isCommand), chinese)
+        XCTAssertNil(VoiceLanguageChoice.pick([], isCommand: isCommand))
     }
 
     func testThePromptTellsTheAgentItWasSpoken() {

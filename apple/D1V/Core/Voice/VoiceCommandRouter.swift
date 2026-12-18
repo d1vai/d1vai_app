@@ -92,7 +92,32 @@ public enum VoiceCommandRouter {
             if !all.isEmpty { return .local(all) }
         }
         if let steps = single(text, context: context) { return .local(steps) }
+        // Traditional characters and Taiwan's words for the same things, once more as Simplified.
+        let simplified = Self.simplified(text)
+        if simplified != text, case .local(let steps) = route(simplified, context: context) { return .local(steps) }
         return .agent(text)
+    }
+
+    /// Whether a sentence that is not a command says enough to hand to an agent. One stray
+    /// word ("Coffee", "嗯") is a misheard command or a noise, not a task.
+    public static func isRequest(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ideographs = trimmed.unicodeScalars.filter { $0.value >= 0x3040 && $0.value <= 0x9FFF }.count
+        if ideographs > 0 { return ideographs >= 4 }
+        return trimmed.split(whereSeparator: { $0 == " " }).count >= 2
+    }
+
+    private static let regionalWords = [("视窗", "窗口"), ("分页", "标签页"), ("萤幕", "屏幕"), ("卷动", "滚动"), ("捲动", "滚动"), ("储存", "保存"),
+                                        ("搜寻", "搜索"), ("档案", "文件"), ("重新整理", "刷新"), ("复原", "撤销"), ("荧幕", "屏幕"), ("撷取画面", "截图"),
+                                        ("截取画面", "截图"), ("应用程式", "应用"), ("程式", "程序"), ("网路", "网络"), ("列印", "打印"), ("剪下", "剪切"),
+                                        ("上一页", "上一页"), ("音量", "音量")]
+
+    /// Simplified Chinese with mainland words, for matching only.
+    static func simplified(_ text: String) -> String {
+        guard text.unicodeScalars.contains(where: { $0.value >= 0x4E00 && $0.value <= 0x9FFF }) else { return text }
+        var value = text.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? text
+        for (regional, mainland) in regionalWords { value = value.replacingOccurrences(of: regional, with: mainland) }
+        return value
     }
 
     // MARK: Cleaning

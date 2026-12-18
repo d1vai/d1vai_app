@@ -93,6 +93,48 @@ public struct VoiceDoubleEscape: Sendable {
     }
 }
 
+/// What one language's recognizer heard.
+public struct VoiceHeard: Equatable, Sendable {
+    public var language: String
+    public var text: String
+    /// Mean confidence of the words, 0…1; 0 until the recognizer reports one.
+    public var confidence: Double
+
+    public init(language: String, text: String, confidence: Double) {
+        self.language = language
+        self.text = text
+        self.confidence = confidence
+    }
+}
+
+/// Picks between the languages that listened to the same sentence, without asking a model.
+public enum VoiceLanguageChoice {
+    /// A sentence that is a known command wins (a recognizer of the wrong language produces
+    /// words, but hardly ever a command); else the clearly more confident one; else the first.
+    public static func pick(_ heard: [VoiceHeard], isCommand: (String) -> Bool) -> VoiceHeard? {
+        let said = heard.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard let first = said.first else { return nil }
+        // Several heard a command (noise can sound like "send"): the one more sure of its words.
+        let commands = said.filter { isCommand($0.text) }
+        if let command = commands.max(by: { sureness($0) < sureness($1) }) { return command }
+        let best = said.max { $0.confidence < $1.confidence } ?? first
+        return best.confidence > first.confidence + 0.08 ? best : first
+    }
+
+    /// Below this a sentence may be another language's words bent into this one.
+    public static let doubtful = 0.4
+
+    /// Confidence, with "not reported yet" (0) in the middle.
+    static func sureness(_ heard: VoiceHeard) -> Double { heard.confidence > 0 ? heard.confidence : 0.5 }
+
+    /// Whether the other languages should hear the sentence too: nothing was a command, or the
+    /// command rests on words the recognizer itself doubts.
+    public static func needsSecondOpinion(_ heard: [VoiceHeard], isCommand: (String) -> Bool) -> Bool {
+        let commands = heard.filter { isCommand($0.text) }
+        return commands.isEmpty || commands.allSatisfy { $0.confidence > 0 && $0.confidence < doubtful }
+    }
+}
+
 /// What must be confirmed by the user before it runs, even though they said it: speech is
 /// misheard now and then, and these cannot be taken back.
 public enum VoiceSafety {
