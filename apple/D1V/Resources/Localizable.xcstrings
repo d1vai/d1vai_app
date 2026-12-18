@@ -11554,6 +11554,16 @@
         }
       }
     },
+    "No model is set up for the agent. Open D1V and choose one." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体还没有可用的模型，请打开 D1V 选择一个。"
+          }
+        }
+      }
+    },
     "No output" : {
       "localizations" : {
         "en" : {
