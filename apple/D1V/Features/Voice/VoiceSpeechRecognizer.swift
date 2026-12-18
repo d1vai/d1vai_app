@@ -277,6 +277,36 @@ final class VoiceSpeechRecognizer {
         return heard
     }
 
+    /// Recognizes a recorded sentence from a file, the way a command is heard (for rehearsals).
+    func hear(file: URL, language: String, hints: [String], limit: Duration = .seconds(6)) async -> VoiceHeard? {
+        guard let recognizer = recognizer(for: language), recognizer.isAvailable else { return nil }
+        let request = SFSpeechURLRecognitionRequest(url: file)
+        request.shouldReportPartialResults = false
+        request.taskHint = .search
+        request.contextualStrings = hints
+        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+        let once = Once()
+        var task: SFSpeechRecognitionTask?
+        let heard: VoiceHeard? = await withCheckedContinuation { continuation in
+            once.continuation = continuation
+            task = recognizer.recognitionTask(with: request) { result, error in
+                if let result, result.isFinal {
+                    let segments = result.bestTranscription.segments
+                    let confidence = segments.isEmpty ? 0 : Double(segments.reduce(Float(0)) { $0 + $1.confidence }) / Double(segments.count)
+                    once.finish(VoiceHeard(language: language, text: result.bestTranscription.formattedString, confidence: confidence))
+                } else if error != nil {
+                    once.finish(nil)
+                }
+            }
+            Task {
+                try? await Task.sleep(for: limit)
+                once.finish(nil)
+            }
+        }
+        task?.cancel()
+        return heard
+    }
+
     func cancel() {
         guard isListening || !streams.isEmpty else { return }
         stopAudio()

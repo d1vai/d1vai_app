@@ -55,6 +55,7 @@ final class VoiceControlCenter {
     @ObservationIgnored private var caption = VoiceCaption()
     @ObservationIgnored private var continuousTask: Task<Void, Never>?
     @ObservationIgnored private var askedForAccess = false
+    @ObservationIgnored private var didRehearse = false
     /// Whether the app has finished launching (true at once in tests, which have no launch).
     @ObservationIgnored private var hasLaunched = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
@@ -101,8 +102,62 @@ final class VoiceControlCenter {
                 DispatchQueue.main.async {
                     self?.hasLaunched = true
                     self?.settingsChanged()
+                    self?.rehearseFolderIfAsked()
                 }
             }
+        }
+    }
+
+    /// Launched with `-local.voice.rehearsalFolder <folder>`: every recording in the folder is
+    /// heard and routed as a command would be, nothing is run, and `results.tsv` is written
+    /// there. No microphone, speaker or key is involved, so it measures recognition and routing
+    /// on a Mac in use without disturbing it or being disturbed.
+    private func rehearseFolderIfAsked() {
+        guard let folder = UserDefaults.standard.string(forKey: "local.voice.rehearsalFolder"), !didRehearse else { return }
+        didRehearse = true
+        Task {
+            guard await VoiceSpeechRecognizer.requestAccess() else { return }
+            let directory = URL(fileURLWithPath: folder)
+            let files = ((try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [])
+                .filter { ["aiff", "wav", "m4a", "caf"].contains($0.pathExtension.lowercased()) }
+                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            var lines = ["file\tsame\tpicked\troute\texpected\tms\theard"]
+            let context = context()
+            let isCommand: (String) -> Bool = { text in
+                if case .local = VoiceCommandRouter.route(text, context: context) { return true }
+                return false
+            }
+            for file in files {
+                let start = ContinuousClock.now
+                var candidates: [VoiceHeard] = []
+                for language in languages {
+                    // As live: the next language hears it only when the first leaves a doubt.
+                    if !candidates.isEmpty, !VoiceLanguageChoice.needsSecondOpinion(candidates, isCommand: isCommand) { break }
+                    if let heard = await speech.hear(file: file, language: language, hints: hints) { candidates.append(heard) }
+                }
+                let picked = VoiceLanguageChoice.pick(candidates, isCommand: isCommand)
+                var route = "nothing heard"
+                if let picked {
+                    switch VoiceCommandRouter.route(picked.text, context: context) {
+                    case .local(let steps): route = steps.map { String(describing: $0) }.joined(separator: ", ")
+                    case .agent: route = VoiceCommandRouter.isRequest(picked.text) && picked.confidence >= 0.3 ? "agent" : "not a command"
+                    case .empty: route = "nothing heard"
+                    }
+                }
+                // A file named "<n>__<voice>__<sentence>" says what was meant.
+                var expected = ""
+                if let meant = file.deletingPathExtension().lastPathComponent.components(separatedBy: "__").last, file.lastPathComponent.contains("__") {
+                    switch VoiceCommandRouter.route(meant, context: context) {
+                    case .local(let steps): expected = steps.map { String(describing: $0) }.joined(separator: ", ")
+                    case .agent: expected = "agent"
+                    case .empty: expected = "nothing heard"
+                    }
+                }
+                let heard = candidates.map { "\($0.language) “\($0.text)” \(String(format: "%.2f", $0.confidence))" }.joined(separator: " | ")
+                lines.append("\(file.lastPathComponent)\t\(expected.isEmpty ? "" : (expected == route ? "yes" : "NO"))\t\(picked?.text ?? "")\t\(route)\t\(expected)\t\(Self.milliseconds(start, .now))\t\(heard)")
+            }
+            try? lines.joined(separator: "\n").write(to: directory.appendingPathComponent("results.tsv"), atomically: true, encoding: .utf8)
+            log.info("voice: rehearsed \(files.count) recordings")
         }
     }
 
