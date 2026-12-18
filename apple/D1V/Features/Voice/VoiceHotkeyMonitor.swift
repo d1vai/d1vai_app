@@ -67,6 +67,14 @@ final class VoiceHotkeyMonitor {
         }
     }
 
+    /// Whether another program posted the event, rather than the keyboard. Tools that remap the
+    /// talk key press a modifier of their own right after it (fn → right ⌥); that is not the
+    /// user reaching for a shortcut, so it must not end the hold.
+    static func isSynthetic(_ event: NSEvent) -> Bool {
+        let poster = event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) ?? 0
+        return poster != 0 && poster != Int64(ProcessInfo.processInfo.processIdentifier)
+    }
+
     func handle(_ event: NSEvent) {
         let now = event.timestamp
         switch event.type {
@@ -78,11 +86,11 @@ final class VoiceHotkeyMonitor {
                 if down, !others.isEmpty { return }
                 emit(hold.hotkey(down: down, at: now))
                 if down { startTimer() } else { timer?.cancel(); timer = nil }
-            } else {
+            } else if !Self.isSynthetic(event) {
                 emit(hold.otherKey())
             }
         case .keyDown:
-            emit(hold.otherKey())
+            if !Self.isSynthetic(event) { emit(hold.otherKey()) }
             if event.keyCode == 53, !event.isARepeat {
                 onEscape?()
                 if escape.escape(at: now) { onDoubleEscape?() }
