@@ -134,8 +134,8 @@ final class VoiceHUDController {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
-        // Not in screenshots the agent takes, and not in the user's recordings of other apps.
-        panel.sharingType = .none
+        // Shown in screenshots and recordings, so the caption can be captured.
+        panel.sharingType = .readOnly
         let host = NSHostingView(rootView: VoiceHUDView(model: model))
         // Only `layout` sizes the window. Left to itself the hosting view resizes it too, and
         // then the window is neither centred nor where `frame` says it is.
