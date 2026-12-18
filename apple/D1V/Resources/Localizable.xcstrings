@@ -6974,16 +6974,6 @@
         }
       }
     },
-    "Dictating…" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在听写…"
-          }
-        }
-      }
-    },
     "Dictation" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8825,12 +8815,12 @@
         }
       }
     },
-    "Hold the key to dictate: your words are typed where the cursor is. Tap it, then hold it within a second, to give a command: “open Safari”, “new tab”, “scroll down”, “click Sign In”, “search for the weather”, “volume to 30” or “打开微信”. Tap it three times for hands-free voice control that keeps listening; tap three times again, click the pill or say “stop listening” to turn it off. Commands run on this Mac at once, without a model. Anything else goes to an agent session that uses the computer for you. Quitting an app or pressing a button such as Delete or Send asks first: tap the key (or say “confirm”). Press Esc twice to stop the agent." : {
+    "Hold the key to dictate: your words are pasted where the cursor is. Tap it, then hold it within a second, to give a command: “open Safari”, “new tab”, “scroll down”, “click Sign In”, “search for the weather”, “volume to 30” or “打开微信”. Tap it three times for hands-free voice control that keeps listening; tap three times again, press Esc, click ✕ on the pill or say “stop listening” to turn it off. Commands run on this Mac at once, without a model. Anything else goes to an agent session that uses the computer for you. Quitting an app or pressing a button such as Delete or Send asks first: tap the key (or say “confirm”). Press Esc twice to stop the agent." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按住按键听写：说的话会输入到光标所在位置。短按一下，1 秒内再按住，可下达指令：“打开 Safari”“新建标签页”“向下滚动”“点击登录”“搜索天气”“音量调到 30”或 “open WeChat”。连按三下开启持续语音控制，会一直聆听；再连按三下、点击提示条或说“停止语音控制”即可关闭。指令直接在这台 Mac 上执行，不经过模型。其他内容会交给智能体会话替你操作电脑。退出应用或点击“删除”“发送”这类按钮前会先询问：轻点一下按键（或说“确认”）。连按两次 Esc 可停止智能体。"
+            "value" : "按住按键听写：说的话会自动粘贴到光标所在位置。短按一下，1 秒内再按住，可下达指令：“打开 Safari”“新建标签页”“向下滚动”“点击登录”“搜索天气”“音量调到 30”或 “open WeChat”。连按三下开启持续语音控制，会一直聆听；再连按三下、按 Esc、点提示条上的 ✕ 或说“停止语音控制”即可关闭。指令直接在这台 Mac 上执行，不经过模型。其他内容会交给智能体会话替你操作电脑。退出应用或点击“删除”“发送”这类按钮前会先询问：轻点一下按键（或说“确认”）。连按两次 Esc 可停止智能体。"
           }
         }
       }
@@ -9811,12 +9801,12 @@
         }
       }
     },
-    "Listening…" : {
+    "Listening for commands…" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在听…"
+            "value" : "正在聆听指令…"
           }
         }
       }
@@ -12972,6 +12962,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "粘贴你的 key"
+          }
+        }
+      }
+    },
+    "Pasted" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已粘贴"
           }
         }
       }
@@ -18170,6 +18170,16 @@
         }
       }
     },
+    "Speak to type…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请说话，文字会自动输入…"
+          }
+        }
+      }
+    },
     "Speech Recognition" : {
       "localizations" : {
         "zh-Hans" : {
@@ -19320,12 +19330,12 @@
         }
       }
     },
-    "Tap %@ three times or click here to turn it off" : {
+    "Tap %@ three times to turn off" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "连按三下 %@ 或点击这里关闭"
+            "value" : "连按三下 %@ 关闭"
           }
         }
       }
@@ -21622,16 +21632,6 @@
         }
       }
     },
-    "Typed" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已输入"
-          }
-        }
-      }
-    },
     "Typed “%@”" : {
       "localizations" : {
         "zh-Hans" : {
@@ -22588,16 +22588,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "语音控制已关闭"
-          }
-        }
-      }
-    },
-    "Voice control is on" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "语音控制已开启"
           }
         }
       }

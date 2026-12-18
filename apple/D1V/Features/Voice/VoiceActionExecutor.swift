@@ -192,6 +192,40 @@ final class VoiceActionExecutor {
 
     // MARK: Typing
 
+    /// Pastes `text` where the cursor is: the text goes to the clipboard, ⌘V is pressed, and what
+    /// the clipboard held before comes back. One step for the app, whatever the input method,
+    /// and a single undo.
+    func paste(_ text: String) async throws {
+        try requireAccessibility()
+        let system = AXUIElementCreateSystemWide()
+        var focusedValue: CFTypeRef?
+        AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focusedValue)
+        if let focusedValue, CFGetTypeID(focusedValue) == AXUIElementGetTypeID(),
+           Self.string(focusedValue as! AXUIElement, kAXSubroleAttribute) == "AXSecureTextField" {
+            throw Failure.refused(String(localized: "That is a password field; type passwords yourself"))
+        }
+        let pasteboard = NSPasteboard.general
+        let saved: [[(NSPasteboard.PasteboardType, Data)]] = (pasteboard.pasteboardItems ?? []).map { item in
+            item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
+        }
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        let mine = pasteboard.changeCount
+        guard let chord = try? KeyChord("cmd+v") else { throw Failure.failed("Unknown key cmd+v") }
+        post(chord)
+        // The app reads the clipboard when it handles the key; then the old contents return,
+        // unless something else has been copied meanwhile.
+        try? await Task.sleep(for: .milliseconds(450))
+        guard pasteboard.changeCount == mine else { return }
+        pasteboard.clearContents()
+        let items = saved.map { entries -> NSPasteboardItem in
+            let item = NSPasteboardItem()
+            for (type, data) in entries { item.setData(data, forType: type) }
+            return item
+        }
+        if !items.isEmpty { pasteboard.writeObjects(items) }
+    }
+
     private func type(_ text: String) async throws {
         let system = AXUIElementCreateSystemWide()
         var focusedValue: CFTypeRef?

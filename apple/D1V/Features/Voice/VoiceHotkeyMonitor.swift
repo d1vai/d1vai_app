@@ -10,6 +10,15 @@ import AppKit
 final class VoiceHotkeyMonitor {
     var onOutput: ((VoiceHoldRecognizer.Output) -> Void)?
     var onDoubleEscape: (() -> Void)?
+    /// Every press of Escape.
+    var onEscape: (() -> Void)?
+
+    /// Ends the hold in progress as if another key had been pressed (the pill was closed).
+    func cancelHold() {
+        emit(hold.otherKey())
+        timer?.cancel()
+        timer = nil
+    }
 
     /// A left click anywhere, in screen coordinates.
     var onMouseDown: ((CGPoint) -> Void)?
@@ -74,7 +83,10 @@ final class VoiceHotkeyMonitor {
             }
         case .keyDown:
             emit(hold.otherKey())
-            if event.keyCode == 53, !event.isARepeat, escape.escape(at: now) { onDoubleEscape?() }
+            if event.keyCode == 53, !event.isARepeat {
+                onEscape?()
+                if escape.escape(at: now) { onDoubleEscape?() }
+            }
         case .leftMouseDown, .rightMouseDown:
             // A click while holding is fn-click or a drag, not talking, so the hold is left alone.
             // Where it landed is passed on: a click on the hands-free pill turns it off.

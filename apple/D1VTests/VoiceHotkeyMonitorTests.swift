@@ -132,6 +132,45 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         XCTAssertFalse(hud.contains(CGPoint(x: frame.maxX + 40, y: frame.midY)))
     }
 
+    func testTheCaptionSettlesWhatTheRecognizerStopsChanging() {
+        var caption = VoiceCaption()
+        caption.feed("open")
+        XCTAssertEqual(caption.settled, "")
+        XCTAssertEqual(caption.draft, "open")
+        caption.feed("open the calc")
+        XCTAssertEqual(caption.settled, "open")
+        XCTAssertEqual(caption.draft, " the calc")
+        // A revised end: only what both agree on stays, back to a whole word.
+        caption.feed("open the calculator")
+        XCTAssertEqual(caption.settled, "open the ")
+        XCTAssertEqual(caption.draft, "calculator")
+        caption.feed("open the calendar")
+        XCTAssertEqual(caption.settled, "open the ")
+        XCTAssertEqual(caption.draft, "calendar")
+        XCTAssertEqual(caption.text, "open the calendar")
+        caption.finish("Open the calendar")
+        XCTAssertEqual(caption.settled, "Open the calendar")
+        XCTAssertEqual(caption.draft, "")
+        // Chinese has no spaces: every shared character settles.
+        caption.reset()
+        caption.feed("打开计")
+        caption.feed("打开计算器")
+        XCTAssertEqual(caption.settled, "打开计")
+        XCTAssertEqual(caption.draft, "算器")
+    }
+
+    func testEscapeIsReportedAndAHoldCanBeCancelledFromOutside() {
+        let (monitor, outputs, _) = monitor(.fn)
+        var escapes = 0
+        monitor.onEscape = { escapes += 1 }
+        monitor.handle(key(53, at: 1))
+        XCTAssertEqual(escapes, 1)
+        monitor.handle(flags(63, .function, at: 5))
+        monitor.cancelHold()
+        monitor.handle(flags(63, [], at: 7))
+        XCTAssertEqual(outputs(), [.begin(.dictation), .cancel])
+    }
+
     func testAutoListensInTheFirstTwoLanguagesOffered() {
         XCTAssertEqual(VoiceSpeechRecognizer.resolvedLanguages(setting: "auto", preferred: ["en-JP", "zh-Hant-JP", "zh-Hans-JP"]), ["en-US", "zh-CN"])
         XCTAssertEqual(VoiceSpeechRecognizer.resolvedLanguages(setting: "auto", preferred: ["zh-Hant-TW", "en-US", "ja-JP"]), ["zh-TW", "en-US"])
