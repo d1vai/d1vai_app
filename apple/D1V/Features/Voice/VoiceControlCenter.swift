@@ -58,6 +58,12 @@ final class VoiceControlCenter {
     private init() {
         monitor.onOutput = { [weak self] output in self?.handle(output) }
         monitor.onDoubleEscape = { [weak self] in self?.stopAgent(announce: true) }
+        // A click on the pill turns hands-free mode off. Seen through the mouse monitor: the
+        // click itself does not reliably reach a window of an app that is not in front.
+        monitor.onMouseDown = { [weak self] point in
+            guard let self, self.isContinuous, self.hud.contains(point) else { return }
+            self.stopContinuous()
+        }
         speech.onPartial = { [weak self] heard in
             guard let self else { return }
             let context = self.listeningContext ?? self.context()

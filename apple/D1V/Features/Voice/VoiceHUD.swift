@@ -55,6 +55,11 @@ final class VoiceHUDController {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         layout(panel)
+        // Once more when SwiftUI has measured the new words, or a longer line sits off centre.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let panel = self.panel, panel.isVisible else { return }
+            self.layout(panel)
+        }
         if !panel.isVisible {
             panel.alphaValue = 0
             panel.orderFrontRegardless()
@@ -91,6 +96,18 @@ final class VoiceHUDController {
     }
 
     var isVisible: Bool { panel?.isVisible ?? false }
+
+    /// Whether a point on the screen is on the pill.
+    func contains(_ point: CGPoint) -> Bool {
+        guard let frame else { return false }
+        return frame.insetBy(dx: 6, dy: 6).contains(point)
+    }
+
+    /// Where the pill is on the screen, while it is shown.
+    var frame: CGRect? {
+        guard let panel, panel.isVisible else { return nil }
+        return panel.frame
+    }
 
     /// Whether the pill takes clicks. Only in hands-free mode, where a click turns it off;
     /// otherwise the mouse goes through it to the app underneath.

@@ -11,6 +11,8 @@ final class VoiceHotkeyMonitor {
     var onOutput: ((VoiceHoldRecognizer.Output) -> Void)?
     var onDoubleEscape: (() -> Void)?
 
+    /// A left click anywhere, in screen coordinates.
+    var onMouseDown: ((CGPoint) -> Void)?
     private var hotkey = VoiceHotkey.fn
     private var hold = VoiceHoldRecognizer()
     private var escape = VoiceDoubleEscape()
@@ -74,9 +76,9 @@ final class VoiceHotkeyMonitor {
             emit(hold.otherKey())
             if event.keyCode == 53, !event.isARepeat, escape.escape(at: now) { onDoubleEscape?() }
         case .leftMouseDown, .rightMouseDown:
-            // A click while holding is fn-click or a drag, not talking; but only before speech starts
-            // would it be surprising, so it is left alone.
-            break
+            // A click while holding is fn-click or a drag, not talking, so the hold is left alone.
+            // Where it landed is passed on: a click on the hands-free pill turns it off.
+            if event.type == .leftMouseDown { onMouseDown?(NSEvent.mouseLocation) }
         default:
             break
         }
