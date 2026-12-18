@@ -160,8 +160,10 @@ final class SystemIntegrationCenter {
         NSApp.activate(ignoringOtherApps: true)
         if let window = NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) {
             window.makeKeyAndOrderFront(nil)
+        } else if let openMainWindowAction {
+            openMainWindowAction()
         } else {
-            openMainWindowAction?()
+            AppDelegate.openMainWindow()
         }
     }
 
