@@ -259,5 +259,19 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         XCTAssertTrue(prompt.hasPrefix("[Voice command] 把这个表格整理成图表"))
         XCTAssertTrue(prompt.contains("one short sentence"))
     }
+
+    func testADictationsLanguageIsToldFromHowEnglishHeardItsStart() {
+        let both = ["en-US", "zh-CN"]
+        let heard = { (text: String, confidence: Double) in VoiceHeard(language: "en-US", text: text, confidence: confidence) }
+        // Measured on recordings: English 0.89–0.96, Chinese bent into English 0.00–0.45.
+        XCTAssertEqual(VoiceLanguageChoice.spoken(english: heard("Please take a look at the current", 0.89), languages: both), "en-US")
+        XCTAssertEqual(VoiceLanguageChoice.spoken(english: heard("Since I was an F", 0.45), languages: both), "zh-CN")
+        XCTAssertEqual(VoiceLanguageChoice.spoken(english: heard("Jiggle", 0.07), languages: both), "zh-CN")
+        // One clear word is too little to call it English; nothing heard decides nothing.
+        XCTAssertEqual(VoiceLanguageChoice.spoken(english: heard("Good", 0.9), languages: both), "zh-CN")
+        XCTAssertNil(VoiceLanguageChoice.spoken(english: heard("", 0), languages: both))
+        XCTAssertNil(VoiceLanguageChoice.spoken(english: nil, languages: both))
+        XCTAssertNil(VoiceLanguageChoice.spoken(english: heard("Please take a look", 0.9), languages: ["en-US"]))
+    }
 }
 #endif

@@ -165,6 +165,20 @@ public enum VoiceLanguageChoice {
         return best.confidence > first.confidence + 0.08 ? best : first
     }
 
+    /// Which language a dictation is in, from how the English recognizer heard its first
+    /// seconds: clear English with several words is English; doubted words are another
+    /// language bent into English. nil when there is nothing to go by yet.
+    public static func spoken(english: VoiceHeard?, languages: [String]) -> String? {
+        guard let english, let other = languages.first(where: { !$0.hasPrefix("en") }),
+              languages.contains(english.language) else { return nil }
+        let words = english.text.split(whereSeparator: { $0 == " " }).count
+        guard words > 0, english.confidence > 0 else { return nil }
+        return english.confidence >= spokenEnglish && words >= 2 ? english.language : other
+    }
+
+    /// From here up the first seconds of a dictation were English.
+    public static let spokenEnglish = 0.6
+
     /// Below this a sentence may be another language's words bent into this one.
     public static let doubtful = 0.4
     /// From here up the words are almost certainly what was said.

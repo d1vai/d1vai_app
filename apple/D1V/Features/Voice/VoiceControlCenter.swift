@@ -49,6 +49,7 @@ final class VoiceControlCenter {
     @ObservationIgnored private var agentWatch: Task<Void, Never>?
     @ObservationIgnored private var hotkey = VoiceHotkey.fn
     @ObservationIgnored private var languages = ["en-US"]
+    @ObservationIgnored private var languageTask: Task<Void, Never>?
     @ObservationIgnored private var listeningContext: VoiceContext?
     @ObservationIgnored private var launchObserver: NSObjectProtocol?
     @ObservationIgnored private var mode = VoiceMode.dictation
@@ -194,7 +195,9 @@ final class VoiceControlCenter {
             }
             speech.onRawPartial = { raw.append($0) }
             do {
-                try speech.start(languages: Array(languages.prefix(1)), hints: [], dictation: true, file: file)
+                mode = .dictation
+                try speech.start(languages: languages, hints: [], dictation: true, file: file)
+                checkLanguageSoon()
             } catch {
                 try? "failed: \(error)".write(to: file.appendingPathExtension("dictated.txt"), atomically: true, encoding: .utf8)
                 return
@@ -216,6 +219,10 @@ final class VoiceControlCenter {
         let defaults = UserDefaults.standard
         hotkey = VoiceHotkey(rawValue: defaults.string(forKey: SystemIntegrationSettings.voiceHotkey) ?? "fn") ?? .fn
         languages = VoiceSpeechRecognizer.resolvedLanguages(setting: defaults.string(forKey: SystemIntegrationSettings.voiceLanguage))
+        // The language understood last time listens first, also after a restart.
+        if let last = defaults.string(forKey: Self.lastLanguageKey), let index = languages.firstIndex(of: last), index > 0 {
+            languages.swapAt(0, index)
+        }
         hud.model.hotkey = hotkey.symbol
         isEnabled = enabled
         if enabled {
@@ -352,6 +359,7 @@ final class VoiceControlCenter {
             return
         }
         log.info("voice: listening \(self.mode.rawValue, privacy: .public) (\(self.languages.joined(separator: ","), privacy: .public))")
+        checkLanguageSoon()
         // The pill appears once the press is clearly a hold, so a tap never flashes it.
         showTask?.cancel()
         showTask = Task { [weak self] in
@@ -382,9 +390,39 @@ final class VoiceControlCenter {
         if let built = indexBuiltAt, ContinuousClock.now - built > .seconds(600) { rebuildIndex() }
     }
 
+    static let lastLanguageKey = "local.voice.lastLanguage"
+
+    /// A dictation is listened to in one language, and the wrong one writes nonsense for as
+    /// long as the user talks. Two seconds in, the English recognizer hears the start once
+    /// more: it is sure of English and doubts anything else, so that tells the language. If
+    /// the other one should be listening, it takes over and hears the sentence from its start.
+    private func checkLanguageSoon() {
+        languageTask?.cancel()
+        guard mode == .dictation, languages.count > 1, let english = languages.first(where: { $0.hasPrefix("en") }) else { return }
+        languageTask = Task { [weak self] in
+            for wait in [1_800, 1_800] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                guard let self, !Task.isCancelled, self.speech.isListening, self.mode == .dictation else { return }
+                let heard = await self.speech.again(language: english, limit: .milliseconds(1_200))
+                guard !Task.isCancelled, self.speech.isListening else { return }
+                guard let spoken = VoiceLanguageChoice.spoken(english: heard, languages: self.languages) else { continue }
+                self.log.info("voice: language check \(english, privacy: .public) “\(heard?.text ?? "", privacy: .public)” \(String(format: "%.2f", heard?.confidence ?? 0), privacy: .public) → \(spoken, privacy: .public)")
+                // Also when the language was right: hearing the start again in the language
+                // that is listening ends its live sentence, so it is taken up afresh.
+                let changes = spoken != self.speech.liveLanguage
+                if self.speech.relisten(in: spoken), changes {
+                    self.caption.reset()
+                    if let index = self.languages.firstIndex(of: spoken), index > 0 { self.languages.swapAt(0, index) }
+                }
+                return
+            }
+        }
+    }
+
     /// Closes the microphone and settles on what was said: the language that listened, or,
     /// when it found no command or doubts its words, the other one hearing the same audio.
     private func hear(isCommand: @escaping (String) -> Bool) async -> VoiceHeard? {
+        languageTask?.cancel()
         var candidates = await speech.finish { heard in heard.contains { isCommand($0.text) } }
         // A long dictation is not heard again in the other language: the replay is cut off
         // after a moment and would only offer the beginning.
@@ -399,6 +437,7 @@ final class VoiceControlCenter {
         if let picked, let index = languages.firstIndex(of: picked.language), index > 0 {
             languages.swapAt(0, index)
         }
+        if let first = languages.first { UserDefaults.standard.set(first, forKey: Self.lastLanguageKey) }
         log.info("voice: heard \(candidates.map { "\($0.language) “\($0.text)” \(String(format: "%.2f", $0.confidence))" }.joined(separator: " | "), privacy: .public)")
         log.info("voice: level \(String(format: "%.2f", self.speech.peakLevel), privacy: .public) on device \(self.recognizesOnDevice, privacy: .public) errors \(self.speech.errors.joined(separator: "; "), privacy: .public)")
         return picked
