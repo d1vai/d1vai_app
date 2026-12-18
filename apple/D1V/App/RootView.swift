@@ -81,6 +81,15 @@ struct RootView: View {
                 await environment.membership.refresh()
             } else if environment.auth.phase == .signedOut {
                 environment.resetUserState()
+                #if os(macOS)
+                // The reset goes back to Projects and drops the local agent's connection. Used
+                // without an account, that leaves a screen that only says it requires
+                // authentication: open the workbench, which connects again and lists the sessions.
+                if rememberedLocalOnly, LocalWorkbench.isAvailable {
+                    environment.isLocalOnly = true
+                    environment.router.selection = .workbench
+                }
+                #endif
             }
         }
         .onOpenURL { environment.handle(url: $0) }
