@@ -1,0 +1,40 @@
+# .NET build output and IDE state
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.rsuser
+TestResults/
+BenchmarkDotNet.Artifacts/
+artifacts/
+*.binlog
+*.nupkg
+*.snupkg
+# Packaged app output
+AppPackages/
+*.msix
+*.msixbundle
+*.appx
+*.zip
+*.appinstaller
+# Signing material (scripts\new-dev-cert.ps1 writes scripts\.certs\)
+.certs/
+*.pfx
+*.p12
+*.cer
+*.pvk
+*.snk
+*password*.txt
+# The daemon is built from d1v-cli and copied in at build time; never commit binaries
+d1vd.exe
+*.exe
+*.dll
+*.pdb
+# Screenshots, e2e runs and scratch output
+shots/
+screenshots/
+e2e-out/
+scratch/
+*.png.error.txt
+*.log

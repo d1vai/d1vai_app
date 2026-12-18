@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Copy" xml:space="preserve"><value>复制</value></data>
+  <data name="Copied" xml:space="preserve"><value>已复制</value></data>
+  <data name="CopyCode" xml:space="preserve"><value>复制代码</value></data>
+  <data name="CopyDiff" xml:space="preserve"><value>复制差异</value></data>
+  <data name="CopyLine" xml:space="preserve"><value>复制此行</value></data>
+  <data name="SelectAll" xml:space="preserve"><value>全选</value></data>
+  <data name="ForkFromHere" xml:space="preserve"><value>从这里分叉</value></data>
+  <data name="ForkDetail" xml:space="preserve"><value>从这里开始一个新会话，当前会话保持不变。</value></data>
+  <data name="ForkUnavailable" xml:space="preserve"><value>智能体工作时无法分叉</value></data>
+  <data name="Rewind" xml:space="preserve"><value>回退</value></data>
+  <data name="RewindDetail" xml:space="preserve"><value>回到这条消息之前，并把它放回输入框。文件保持不变。</value></data>
+  <data name="RewindUnavailable" xml:space="preserve"><value>智能体工作时无法回退</value></data>
+  <data name="Edit" xml:space="preserve"><value>编辑</value></data>
+  <data name="EditDetail" xml:space="preserve"><value>保存后会把它作为你的最新消息发送，并从这里重新开始。</value></data>
+  <data name="EditUnavailable" xml:space="preserve"><value>智能体工作时无法编辑</value></data>
+  <data name="EditMessage" xml:space="preserve"><value>编辑消息</value></data>
+  <data name="Save" xml:space="preserve"><value>保存</value></data>
+  <data name="Cancel" xml:space="preserve"><value>取消</value></data>
+  <data name="ReadAloud" xml:space="preserve"><value>朗读</value></data>
+  <data name="StopReading" xml:space="preserve"><value>停止朗读</value></data>
+  <data name="AskInSideChat" xml:space="preserve"><value>在侧边对话中提问</value></data>
+  <data name="SideChatDetail" xml:space="preserve"><value>在旁边快速提个问题，不会打断当前对话。</value></data>
+  <data name="FromPhoneOrWeb" xml:space="preserve"><value>来自手机或网页</value></data>
+  <data name="Tool" xml:space="preserve"><value>工具</value></data>
+  <data name="Thought" xml:space="preserve"><value>思考</value></data>
+  <data name="Expanded" xml:space="preserve"><value>已展开</value></data>
+  <data name="Collapsed" xml:space="preserve"><value>已折叠</value></data>
+  <data name="Output" xml:space="preserve"><value>输出</value></data>
+  <data name="Command" xml:space="preserve"><value>命令</value></data>
+  <data name="NoOutput" xml:space="preserve"><value>无输出</value></data>
+  <data name="Running" xml:space="preserve"><value>运行中</value></data>
+  <data name="Succeeded" xml:space="preserve"><value>成功</value></data>
+  <data name="Failed" xml:space="preserve"><value>失败</value></data>
+  <data name="Denied" xml:space="preserve"><value>已拒绝</value></data>
+  <data name="Steps" xml:space="preserve"><value>步骤</value></data>
+  <data name="StepsDone" xml:space="preserve"><value>已完成 {0}/{1} 步</value></data>
+  <data name="Done" xml:space="preserve"><value>完成</value></data>
+  <data name="InProgress" xml:space="preserve"><value>进行中</value></data>
+  <data name="NotStarted" xml:space="preserve"><value>未开始</value></data>
+  <data name="AllowOnce" xml:space="preserve"><value>允许一次</value></data>
+  <data name="AlwaysAllow" xml:space="preserve"><value>始终允许</value></data>
+  <data name="AlwaysAllowDetail" xml:space="preserve"><value>以后对 {1} 使用 {0} 时不再询问</value></data>
+  <data name="Reject" xml:space="preserve"><value>拒绝</value></data>
+  <data name="RejectWithNote" xml:space="preserve"><value>拒绝并附说明</value></data>
+  <data name="RejectWithNoteEllipsis" xml:space="preserve"><value>拒绝并附说明…</value></data>
+  <data name="RejectDetail" xml:space="preserve"><value>拒绝这次调用并结束本轮</value></data>
+  <data name="RejectWithNoteDetail" xml:space="preserve"><value>拒绝这次调用，智能体会按你的说明继续</value></data>
+  <data name="NotePlaceholder" xml:space="preserve"><value>告诉智能体改做什么…</value></data>
+  <data name="RejectWithoutNoteHint" xml:space="preserve"><value>不附说明直接拒绝会结束本轮。</value></data>
+  <data name="RejectWithNoteHint" xml:space="preserve"><value>智能体会按你的说明继续。按 Ctrl+Enter 发送。</value></data>
+  <data name="ConfirmOnThisPC" xml:space="preserve"><value>请在这台电脑上确认</value></data>
+  <data name="Allowed" xml:space="preserve"><value>已允许</value></data>
+  <data name="AllowedAlways" xml:space="preserve"><value>已始终允许</value></data>
+  <data name="Rejected" xml:space="preserve"><value>已拒绝</value></data>
+  <data name="WhereThingsStand" xml:space="preserve"><value>当前进展</value></data>
+  <data name="EarlierMessagesSummarized" xml:space="preserve"><value>之前的消息已压缩为摘要</value></data>
+  <data name="ForkedFrom" xml:space="preserve"><value>分叉自 {0}</value></data>
+  <data name="SessionIdle" xml:space="preserve"><value>会话已空闲</value></data>
+  <data name="Queued" xml:space="preserve"><value>排队中</value></data>
+  <data name="Sending" xml:space="preserve"><value>正在发送…</value></data>
+  <data name="NotSentYet" xml:space="preserve"><value>尚未发送</value></data>
+  <data name="SendNow" xml:space="preserve"><value>立即发送</value></data>
+  <data name="SendNowDetail" xml:space="preserve"><value>智能体会在下一步之前读到它，而不是等这一轮结束。</value></data>
+  <data name="CancelAndEdit" xml:space="preserve"><value>取消并编辑</value></data>
+  <data name="CancelAndEditDetail" xml:space="preserve"><value>撤回这条消息并放回输入框。</value></data>
+  <data name="MessagePlaceholder" xml:space="preserve"><value>给智能体发消息，/ 调用命令，@ 引用文件…</value></data>
+  <data name="SteerPlaceholder" xml:space="preserve"><value>引导智能体，Ctrl+Enter 排队发送</value></data>
+  <data name="Send" xml:space="preserve"><value>发送</value></data>
+  <data name="SendWhileRunning" xml:space="preserve"><value>Enter 立即发送，Ctrl+Enter 排队到本轮结束</value></data>
+  <data name="Stop" xml:space="preserve"><value>停止</value></data>
+  <data name="StopDetail" xml:space="preserve"><value>停止智能体 (Esc)</value></data>
+  <data name="AddAttachments" xml:space="preserve"><value>添加附件</value></data>
+  <data name="AddFilesOrPhotos" xml:space="preserve"><value>添加文件或照片…</value></data>
+  <data name="PasteFromClipboard" xml:space="preserve"><value>从剪贴板粘贴</value></data>
+  <data name="TakeScreenshot" xml:space="preserve"><value>截屏</value></data>
+  <data name="DropToAttach" xml:space="preserve"><value>松开以添加附件</value></data>
+  <data name="Remove" xml:space="preserve"><value>移除</value></data>
+  <data name="RemoveAttachment" xml:space="preserve"><value>移除 {0}</value></data>
+  <data name="Attachment" xml:space="preserve"><value>附件 {0}</value></data>
+  <data name="Suggestions" xml:space="preserve"><value>建议</value></data>
+  <data name="SearchingFiles" xml:space="preserve"><value>正在搜索文件…</value></data>
+  <data name="Dismiss" xml:space="preserve"><value>忽略</value></data>
+  <data name="Model" xml:space="preserve"><value>模型</value></data>
+  <data name="Permissions" xml:space="preserve"><value>权限</value></data>
+  <data name="Open" xml:space="preserve"><value>打开</value></data>
+  <data name="Close" xml:space="preserve"><value>关闭</value></data>
+  <data name="CloseTab" xml:space="preserve"><value>关闭 {0}</value></data>
+  <data name="NewTab" xml:space="preserve"><value>新建标签页</value></data>
+  <data name="Changes" xml:space="preserve"><value>改动</value></data>
+  <data name="Files" xml:space="preserve"><value>文件</value></data>
+  <data name="Terminal" xml:space="preserve"><value>终端</value></data>
+  <data name="Tasks" xml:space="preserve"><value>任务</value></data>
+  <data name="Preview" xml:space="preserve"><value>预览</value></data>
+  <data name="NoChanges" xml:space="preserve"><value>还没有改动</value></data>
+  <data name="NoChangesDetail" xml:space="preserve"><value>智能体修改的文件会显示在这里。</value></data>
+  <data name="FilterFiles" xml:space="preserve"><value>筛选文件</value></data>
+  <data name="NoMatchingFiles" xml:space="preserve"><value>没有匹配的文件</value></data>
+  <data name="Loading" xml:space="preserve"><value>正在加载…</value></data>
+  <data name="BinaryFile" xml:space="preserve"><value>无法预览此文件。</value></data>
+  <data name="FileTooLarge" xml:space="preserve"><value>文件太大，无法预览。</value></data>
+  <data name="NoTasks" xml:space="preserve"><value>没有后台任务</value></data>
+  <data name="NoTasksDetail" xml:space="preserve"><value>智能体启动的开发服务器、构建和子智能体会显示在这里。</value></data>
+  <data name="Restart" xml:space="preserve"><value>重启</value></data>
+  <data name="ShowOutput" xml:space="preserve"><value>查看输出</value></data>
+  <data name="ExitCode" xml:space="preserve"><value>退出码 {0}</value></data>
+  <data name="Cpu" xml:space="preserve"><value>CPU {0}</value></data>
+  <data name="Memory" xml:space="preserve"><value>{0} MB</value></data>
+  <data name="SearchSessions" xml:space="preserve"><value>搜索会话</value></data>
+  <data name="NoSessions" xml:space="preserve"><value>还没有会话</value></data>
+  <data name="NoSessionsDetail" xml:space="preserve"><value>新建会话，让智能体在某个文件夹里工作。</value></data>
+  <data name="NoResults" xml:space="preserve"><value>没有结果</value></data>
+  <data name="NoResultsDetail" xml:space="preserve"><value>没有与“{0}”匹配的会话。</value></data>
+  <data name="NewSession" xml:space="preserve"><value>新建会话</value></data>
+  <data name="NeedsYou" xml:space="preserve"><value>等你处理</value></data>
+  <data name="Working" xml:space="preserve"><value>工作中</value></data>
+  <data name="Interrupted" xml:space="preserve"><value>已中断</value></data>
+  <data name="Forks" xml:space="preserve"><value>{0} 个分叉</value></data>
+  <data name="Subtasks" xml:space="preserve"><value>{0} 个子任务</value></data>
+  <data name="More" xml:space="preserve"><value>更多</value></data>
+  <data name="AskAgentEmpty" xml:space="preserve"><value>让智能体在这个文件夹里做点什么。</value></data>
+  <data name="Image" xml:space="preserve"><value>图片 {0}</value></data>
+  <data name="Mentions" xml:space="preserve"><value>提及 {0}</value></data>
+  <data name="Lines" xml:space="preserve"><value>{0} 行</value></data>
+  <data name="DiffSummary" xml:space="preserve"><value>新增 {0} 行，删除 {1} 行</value></data>
+  <data name="Thinking" xml:space="preserve"><value>思考中</value></data>
+  <data name="LiveStatus" xml:space="preserve"><value>{0}，{1}</value></data>
+  <data name="Agent" xml:space="preserve"><value>智能体</value></data>
+  <data name="You" xml:space="preserve"><value>你</value></data>
+  <data name="Error" xml:space="preserve"><value>错误</value></data>
+  <data name="Retry" xml:space="preserve"><value>重试</value></data>
+  <data name="Code" xml:space="preserve"><value>代码</value></data>
+  <data name="OpenLink" xml:space="preserve"><value>打开链接</value></data>
+  <data name="CopyLink" xml:space="preserve"><value>复制链接</value></data>
+  <data name="Table" xml:space="preserve"><value>表格</value></data>
+  <data name="ScrollLeft" xml:space="preserve"><value>向左滚动</value></data>
+  <data name="ScrollRight" xml:space="preserve"><value>向右滚动</value></data>
+  <data name="Pending" xml:space="preserve"><value>等待中</value></data>
+  <data name="JustNow" xml:space="preserve"><value>刚刚</value></data>
+  <data name="MinuteAgo" xml:space="preserve"><value>{0} 分钟前</value></data>
+  <data name="MinutesAgo" xml:space="preserve"><value>{0} 分钟前</value></data>
+  <data name="HourAgo" xml:space="preserve"><value>{0} 小时前</value></data>
+  <data name="HoursAgo" xml:space="preserve"><value>{0} 小时前</value></data>
+  <data name="DayAgo" xml:space="preserve"><value>{0} 天前</value></data>
+  <data name="DaysAgo" xml:space="preserve"><value>{0} 天前</value></data>
+  <data name="AddAttachmentsDetail" xml:space="preserve"><value>文件、文件夹和图片。也可以直接粘贴或拖到这里。</value></data>
+  <data name="AddTab" xml:space="preserve"><value>打开标签页</value></data>
+  <data name="Archive" xml:space="preserve"><value>归档</value></data>
+  <data name="ChangedFileName" xml:space="preserve"><value>{0}，新增 {1} 行，删除 {2} 行</value></data>
+  <data name="FileChanged" xml:space="preserve"><value>{0} 个文件有改动</value></data>
+  <data name="FilesChanged" xml:space="preserve"><value>{0} 个文件有改动</value></data>
+  <data name="Fork" xml:space="preserve"><value>分叉</value></data>
+  <data name="ForkCount" xml:space="preserve"><value>{0} 个分叉</value></data>
+  <data name="HideOutput" xml:space="preserve"><value>隐藏输出</value></data>
+  <data name="Idle" xml:space="preserve"><value>空闲</value></data>
+  <data name="Message" xml:space="preserve"><value>消息</value></data>
+  <data name="MoreTabs" xml:space="preserve"><value>另外 {0} 个标签页</value></data>
+  <data name="NewSessionIn" xml:space="preserve"><value>在 {0} 中新建会话</value></data>
+  <data name="NoFileSelected" xml:space="preserve"><value>未选择文件</value></data>
+  <data name="OpenInBrowser" xml:space="preserve"><value>在浏览器中打开</value></data>
+  <data name="PreviewTruncated" xml:space="preserve"><value>只显示此文件的前 2 MB。</value></data>
+  <data name="Rename" xml:space="preserve"><value>重命名</value></data>
+  <data name="RunningTaskCount" xml:space="preserve"><value>{0} 个运行中的任务</value></data>
+  <data name="Selected" xml:space="preserve"><value>已选中</value></data>
+  <data name="SendSteer" xml:space="preserve"><value>发送到正在进行的这一轮</value></data>
+  <data name="SendSteerDetail" xml:space="preserve"><value>Enter 会把它加入智能体当前的工作，Ctrl+Enter 则排队到之后。</value></data>
+  <data name="Starting" xml:space="preserve"><value>正在启动</value></data>
+  <data name="StopTask" xml:space="preserve"><value>停止</value></data>
+  <data name="Stopped" xml:space="preserve"><value>已停止</value></data>
+  <data name="SubtaskCount" xml:space="preserve"><value>{0} 个子任务</value></data>
+  <data name="Tabs" xml:space="preserve"><value>标签页</value></data>
+  <data name="WaitingForYou" xml:space="preserve"><value>等待你的操作</value></data>
+</root>

@@ -1,0 +1,327 @@
+using D1V.App.Hosting;
+using D1V.App.Services;
+using D1V.App.Shell;
+using D1V.Platform.Daemon;
+using D1V.Platform.Notifications;
+using D1V.Platform.Settings;
+using D1V.Platform.Shell;
+using D1V.Platform.SystemServices;
+using D1V.Platform.Tray;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.Graphics;
+
+namespace D1V.App.Settings;
+
+/// <summary>
+/// Settings: General, Appearance, Notifications, Model Providers, Integrations, About. Changes
+/// apply as they are made (no Save button), like Windows Settings.
+/// </summary>
+public sealed partial class SettingsWindow : Window
+{
+    public static readonly string[] Pages = ["general", "appearance", "notifications", "providers", "integrations", "about"];
+
+    private readonly IAppSettingsStore _settings = AppServices.Get<IAppSettingsStore>();
+    private readonly NavigationView _nav;
+    private readonly Grid _root;
+    private readonly Grid _titleBar;
+
+    public SettingsWindow()
+    {
+        Title = Loc.Get("Settings_Title");
+        ExtendsContentIntoTitleBar = true;
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "D1V.ico"));
+
+        _titleBar = new Grid { Height = 48, Padding = new Thickness(16, 0, 0, 0) };
+        _titleBar.Children.Add(new TextBlock { Text = Loc.Get("Settings_Title"), VerticalAlignment = VerticalAlignment.Center, Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"] });
+
+        _nav = new NavigationView
+        {
+            PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
+            IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
+            IsSettingsVisible = false,
+            IsPaneToggleButtonVisible = false,
+            OpenPaneLength = 240,
+        };
+        AddItem("general", "");
+        AddItem("appearance", "");
+        AddItem("notifications", "");
+        AddItem("providers", "");
+        AddItem("integrations", "");
+        AddItem("about", "");
+        _nav.SelectionChanged += (_, e) => { if (e.SelectedItem is NavigationViewItem { Tag: string page }) Show(page); };
+
+        _root = new Grid();
+        _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _root.RowDefinitions.Add(new RowDefinition());
+        _root.Children.Add(_titleBar);
+        Grid.SetRow(_nav, 1);
+        _root.Children.Add(_nav);
+        if (Loc.IsRightToLeft) _root.FlowDirection = FlowDirection.RightToLeft;
+        Content = _root;
+        SetTitleBar(_titleBar);
+        ApplyAppearance();
+        _root.ActualThemeChanged += (_, _) => WindowChrome.StyleCaptionButtons(AppWindow, _root.ActualTheme);
+
+        var scale = Platform.Native.Win32Public.DpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
+        AppWindow.Resize(new SizeInt32((int)(960 * scale), (int)(700 * scale)));
+        Navigate(null);
+    }
+
+    public FrameworkElement RootElement => _root;
+
+    public void ApplyAppearance()
+    {
+        _root.RequestedTheme = WindowChrome.ToElementTheme(_settings.Current.Theme);
+        WindowChrome.ApplyBackdrop(this, _settings.Current.Backdrop);
+        WindowChrome.StyleCaptionButtons(AppWindow, _root.ActualTheme);
+    }
+
+    private void AddItem(string page, string glyph)
+    {
+        var item = new NavigationViewItem { Content = Loc.Get("SettingsPage_" + page), Tag = page, Icon = new FontIcon { Glyph = glyph } };
+        _nav.MenuItems.Add(item);
+    }
+
+    public void Navigate(string? page)
+    {
+        page = Pages.Contains(page ?? "", StringComparer.OrdinalIgnoreCase) ? page!.ToLowerInvariant() : "general";
+        var item = _nav.MenuItems.OfType<NavigationViewItem>().First(i => (string)i.Tag == page);
+        if (!ReferenceEquals(_nav.SelectedItem, item)) _nav.SelectedItem = item;
+        else Show(page);
+    }
+
+    private void Show(string page)
+    {
+        // The workbench's own pages (Model Providers) bring their title and scrolling.
+        if (AppServices.Get<IWorkbenchHost>().CreateSettingsPage(page) is { } workbenchPage)
+        {
+            _nav.Content = workbenchPage;
+            return;
+        }
+        UIElement content = page switch
+        {
+            "appearance" => Appearance(),
+            "notifications" => Notifications(),
+            "integrations" => Integrations(),
+            "about" => About(),
+            _ => General(),
+        };
+        var stack = new StackPanel { Spacing = 4, MaxWidth = 860, Padding = new Thickness(32, 8, 32, 32), HorizontalAlignment = HorizontalAlignment.Left };
+        stack.Children.Add(new TextBlock { Text = Loc.Get("SettingsPage_" + page), Style = (Style)Application.Current.Resources["WorkbenchPageTitleTextStyle"], Margin = new Thickness(0, 0, 0, 16) });
+        stack.Children.Add(content);
+        _nav.Content = new ScrollViewer { Content = stack, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+
+    // MARK: - Building blocks
+
+    private static StackPanel Group(params UIElement[] cards)
+    {
+        var panel = new StackPanel { Spacing = 4 };
+        foreach (var card in cards) panel.Children.Add(card);
+        return panel;
+    }
+
+    private static TextBlock Section(string key) => new()
+    {
+        Text = Loc.Get(key), Style = (Style)Application.Current.Resources["WorkbenchSectionTextStyle"], Margin = new Thickness(0, 20, 0, 6),
+    };
+
+    /// <summary>A Windows-Settings-like card: title and description on the left, a control on the right.</summary>
+    private static Grid Card(string titleKey, string? descriptionKey, FrameworkElement? control, string? glyph = null)
+    {
+        var card = new Grid { Style = (Style)Application.Current.Resources["SettingsCardStyle"], ColumnSpacing = 16 };
+        card.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        card.ColumnDefinitions.Add(new ColumnDefinition());
+        card.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        if (glyph is not null) card.Children.Add(new FontIcon { Glyph = glyph, FontSize = 18, VerticalAlignment = VerticalAlignment.Center });
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
+        text.Children.Add(new TextBlock { Text = Loc.Get(titleKey), TextWrapping = TextWrapping.Wrap });
+        if (descriptionKey is not null)
+            text.Children.Add(new TextBlock
+            {
+                Text = Loc.Get(descriptionKey), TextWrapping = TextWrapping.Wrap,
+                Style = (Style)Application.Current.Resources["WorkbenchCaptionTextStyle"],
+                Foreground = (Brush)Application.Current.Resources["WorkbenchSecondaryTextBrush"],
+            });
+        Grid.SetColumn(text, 1);
+        card.Children.Add(text);
+        if (control is not null)
+        {
+            control.VerticalAlignment = VerticalAlignment.Center;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(control, Loc.Get(titleKey));
+            Grid.SetColumn(control, 2);
+            card.Children.Add(control);
+        }
+        return card;
+    }
+
+    private ToggleSwitch Toggle(Func<AppSettings, bool> get, Action<AppSettings, bool> set)
+    {
+        var toggle = new ToggleSwitch { IsOn = get(_settings.Current), OnContent = Loc.Get("Common_On"), OffContent = Loc.Get("Common_Off"), MinWidth = 0 };
+        toggle.Toggled += (_, _) => _settings.Update(s => set(s, toggle.IsOn));
+        return toggle;
+    }
+
+    private ComboBox Choice<T>(IEnumerable<(T Value, string Key)> options, T current, Action<T> set)
+    {
+        var combo = new ComboBox { MinWidth = 200 };
+        foreach (var (value, key) in options)
+        {
+            var item = new ComboBoxItem { Content = Loc.Get(key), Tag = value };
+            combo.Items.Add(item);
+            if (EqualityComparer<T>.Default.Equals(value, current)) combo.SelectedItem = item;
+        }
+        combo.SelectionChanged += (_, _) => { if (combo.SelectedItem is ComboBoxItem { Tag: T value }) set(value); };
+        return combo;
+    }
+
+    private static Button LinkButton(string key, Action action)
+    {
+        var button = new Button { Content = Loc.Get(key) };
+        button.Click += (_, _) => action();
+        return button;
+    }
+
+    // MARK: - Pages
+
+    private UIElement General()
+    {
+        var language = Choice(new[] { ("", "Language_System"), ("en-US", "Language_English"), ("zh-Hans", "Language_Chinese") },
+            _settings.Current.Language, value => _settings.Update(s => s.Language = value));
+        var restartNote = new InfoBar { IsOpen = false, Severity = InfoBarSeverity.Informational, Message = Loc.Get("Language_RestartNote"), IsClosable = true };
+        language.SelectionChanged += (_, _) => restartNote.IsOpen = true;
+
+        var shell = new TextBox { MinWidth = 240, PlaceholderText = Loc.Get("Terminal_ShellAuto"), Text = _settings.Current.TerminalShell ?? "" };
+        shell.LostFocus += (_, _) => _settings.Update(s => s.TerminalShell = string.IsNullOrWhiteSpace(shell.Text) ? null : shell.Text.Trim());
+
+        return Group(
+            Card("Language_Title", "Language_Description", language, ""),
+            restartNote,
+            Card("KeepAwake_Title", "KeepAwake_Description", Toggle(s => s.KeepAwakeWhileRunning, (s, v) => s.KeepAwakeWhileRunning = v), ""),
+            Section("Settings_TerminalSection"),
+            Card("Terminal_ShellTitle", "Terminal_ShellDescription", shell, ""),
+            Section("Settings_FoldersSection"),
+            Card("FolderHints_Title", D1V.Platform.Storage.FolderAdvisor.LongPathsEnabled()
+                ? "FolderHints_LongPathsOn" : "FolderHints_LongPathsOff", null, ""));
+    }
+
+    private UIElement Appearance()
+    {
+        var theme = Choice(new[] { (AppTheme.System, "Theme_System"), (AppTheme.Light, "Theme_Light"), (AppTheme.Dark, "Theme_Dark") },
+            _settings.Current.Theme, value => _settings.Update(s => s.Theme = value));
+        var backdrop = Choice(new[] { (BackdropKind.Mica, "Backdrop_Mica"), (BackdropKind.MicaAlt, "Backdrop_MicaAlt"), (BackdropKind.Acrylic, "Backdrop_Acrylic"), (BackdropKind.None, "Backdrop_None") },
+            _settings.Current.Backdrop, value => _settings.Update(s => s.Backdrop = value));
+        var fontSize = new NumberBox { Minimum = 8, Maximum = 32, Value = _settings.Current.TerminalFontSize, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline, MinWidth = 140 };
+        fontSize.ValueChanged += (_, e) => { if (!double.IsNaN(e.NewValue)) _settings.Update(s => s.TerminalFontSize = e.NewValue); };
+        var font = new TextBox { Text = _settings.Current.TerminalFontFamily, MinWidth = 240 };
+        font.LostFocus += (_, _) => _settings.Update(s => s.TerminalFontFamily = string.IsNullOrWhiteSpace(font.Text) ? "Cascadia Mono, Consolas" : font.Text.Trim());
+        return Group(
+            Card("Theme_Title", "Theme_Description", theme, ""),
+            Card("Backdrop_Title", "Backdrop_Description", backdrop, ""),
+            Section("Settings_TerminalSection"),
+            Card("TerminalFont_Title", null, font, ""),
+            Card("TerminalFontSize_Title", null, fontSize, ""));
+    }
+
+    private UIElement Notifications()
+    {
+        var test = LinkButton("Notifications_Test", () =>
+        {
+            var catalog = AppServices.Get<IWorkbenchHost>().Catalog;
+            var session = catalog.Sessions.FirstOrDefault();
+            if (session is null) return;
+            AppServices.Get<INotificationService>().Show(new SessionNotification(session.Id, AttentionKind.TurnFinished,
+                $"{session.Emoji} {session.Title}", Loc.Get("Toast_TurnFinished")));
+        });
+        return Group(
+            Card("Notify_TurnFinished", "Notify_TurnFinishedDescription", Toggle(s => s.NotifyTurnFinished, (s, v) => s.NotifyTurnFinished = v), ""),
+            Card("Notify_NeedsApproval", "Notify_NeedsApprovalDescription", Toggle(s => s.NotifyNeedsApproval, (s, v) => s.NotifyNeedsApproval = v), ""),
+            Card("Notify_OnlyInactive", "Notify_OnlyInactiveDescription", Toggle(s => s.NotifyOnlyWhenInactive, (s, v) => s.NotifyOnlyWhenInactive = v), ""),
+            Section("Settings_TaskbarSection"),
+            Card("Taskbar_Badge", "Taskbar_BadgeDescription", Toggle(s => s.TaskbarBadge, (s, v) => s.TaskbarBadge = v), ""),
+            Card("Taskbar_Progress", "Taskbar_ProgressDescription", Toggle(s => s.TaskbarProgress, (s, v) => s.TaskbarProgress = v), ""),
+            Card("Taskbar_Flash", "Taskbar_FlashDescription", Toggle(s => s.FlashOnAttention, (s, v) => s.FlashOnAttention = v), ""),
+            Section("Settings_TrySection"),
+            Card("Notifications_TestTitle", null, test, ""),
+            Card("Notifications_System", null, LinkButton("Common_Open", () => AppServices.Get<IShellLauncher>().Open("ms-settings:notifications")), ""));
+    }
+
+    private UIElement Integrations()
+    {
+        var hotkey = new TextBox { Text = _settings.Current.GlobalHotkey, MinWidth = 160 };
+        var hotkeyError = new TextBlock { Foreground = (Brush)Application.Current.Resources["StatusFailureBrush"], Visibility = Visibility.Collapsed, Text = Loc.Get("Hotkey_Invalid") };
+        hotkey.LostFocus += (_, _) =>
+        {
+            var gesture = HotkeyGesture.Parse(hotkey.Text);
+            hotkeyError.Visibility = gesture is null ? Visibility.Visible : Visibility.Collapsed;
+            if (gesture is not null) { hotkey.Text = gesture.ToString(); _settings.Update(s => s.GlobalHotkey = gesture.ToString()); }
+        };
+        var hotkeyRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        hotkeyRow.Children.Add(hotkey);
+        hotkeyRow.Children.Add(Toggle(s => s.GlobalHotkeyEnabled, (s, v) => s.GlobalHotkeyEnabled = v));
+
+        var identity = AppServices.Get<IAppIdentity>();
+        var hello = LinkButton("Bypass_Try", async () =>
+        {
+            var services = new D1V.Workbench.Composer.ComposerServices
+            {
+                Consent = AppServices.Get<D1V.Platform.Security.IUserConsentService>(),
+                WindowHandle = () => WinRT.Interop.WindowNative.GetWindowHandle(this),
+            };
+            var ok = await D1V.Workbench.Composer.BypassConfirmation.ConfirmAsync(services, _root.XamlRoot, _root.ActualTheme);
+            await D1V.Controls.UI.ShowDialogAsync(new ContentDialog
+            {
+                XamlRoot = _root.XamlRoot, RequestedTheme = _root.ActualTheme, Title = Loc.Get(ok ? "Bypass_Confirmed" : "Bypass_NotConfirmed"),
+                CloseButtonText = Loc.Get("Common_OK"),
+            });
+        });
+
+        return Group(
+            Card("Explorer_Title", identity.IsPackaged ? "Explorer_DescriptionPackaged" : "Explorer_Description",
+                Toggle(s => s.ExplorerContextMenu, (s, v) => s.ExplorerContextMenu = v), ""),
+            Card("Startup_Title", "Startup_Description", Toggle(s => s.StartAtLogin, (s, v) => s.StartAtLogin = v), ""),
+            Card("Tray_Title", "Tray_Description", Toggle(s => s.TrayIcon, (s, v) => s.TrayIcon = v), ""),
+            Card("Background_Title", "Background_Description", Toggle(s => s.KeepRunningInBackground, (s, v) => s.KeepRunningInBackground = v), ""),
+            Card("Hotkey_Title", "Hotkey_Description", hotkeyRow, ""),
+            hotkeyError,
+            Section("Settings_SecuritySection"),
+            Card("Bypass_SettingTitle", "Bypass_SettingDescription", hello, ""));
+    }
+
+    private UIElement About()
+    {
+        var identity = AppServices.Get<IAppIdentity>();
+        var version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.1.0";
+        var daemon = AppServices.Get<IDaemonService>();
+        var daemonText = new TextBlock { Text = DaemonText(daemon.State), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, MaxWidth = 360 };
+        var updateButton = LinkButton("Update_Check", async () =>
+        {
+            var info = await AppServices.Get<IUpdateService>().CheckAsync();
+            await D1V.Controls.UI.ShowDialogAsync(new ContentDialog
+            {
+                XamlRoot = _root.XamlRoot, RequestedTheme = _root.ActualTheme, CloseButtonText = Loc.Get("Common_OK"),
+                Title = info is null ? Loc.Get("Update_None") : Loc.Format("Update_Available", info.Version),
+            });
+        });
+        var mode = Loc.Get(identity.IsPackaged ? "About_Packaged" : "About_Unpackaged");
+        return Group(
+            Card("About_Version", null, new TextBlock { Text = $"D1V {version} · {mode} · {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}", IsTextSelectionEnabled = true }, ""),
+            Card("About_Daemon", null, daemonText, ""),
+            Card("About_DataFolder", null, LinkButton("Common_Open", () => AppServices.Get<IShellLauncher>().RevealInExplorer(AppPaths.AppDataRoot(), select: false)), ""),
+            Card("About_Updates", identity.IsPackaged ? "Update_DescriptionPackaged" : "Update_DescriptionUnpackaged", updateButton, ""),
+            Card("About_Website", null, LinkButton("Common_Open", () => AppServices.Get<IShellLauncher>().Open("https://d1v.ai/")), ""));
+    }
+
+    private static string DaemonText(DaemonState state) => state.Status switch
+    {
+        DaemonStatus.Running => Loc.Format("Daemon_RunningAt", state.Endpoint?.ToString() ?? ""),
+        DaemonStatus.Starting => Loc.Get("Daemon_Connecting"),
+        DaemonStatus.NotInstalled => Loc.Get("Daemon_NotInstalled"),
+        DaemonStatus.Failed => Loc.Format("Daemon_Failed", state.Error ?? ""),
+        _ => Loc.Get("Daemon_Disconnected"),
+    };
+}

@@ -1,0 +1,396 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using D1V.Core.Composer;
+using D1V.Core.Protocol;
+using D1V.Core.Store;
+using D1V.Core.Transcript;
+using D1V.Core.Workbench;
+
+namespace D1V.Workbench.Conversation;
+
+/// <summary>
+/// The conversation page of one session: its rows as slots for a virtualizing list, the follow
+/// state of the scroller, and every action of the rows. Lives on the store's dispatcher (the UI
+/// thread). Core batches notifications once per frame (LocalAgentStore's flush), so the rows are
+/// rebuilt at most once per frame however many deltas arrive; live text only re-maps the tail.
+/// </summary>
+public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
+{
+    private readonly LocalAgentStore _store;
+    private readonly LocalTranscriptState _state;
+    private readonly AnswerSpeaker? _speaker;
+    private List<ConversationRow> _itemRows = [];
+    private int _lastEventsVersion = -1;
+    private long? _forkingSeq;
+    private bool _busy;
+    private bool _disposed;
+    private long _lastSeqSeen;
+    private int _pendingCount;
+
+    public ConversationViewModel(LocalAgentStore store, string sessionId, ComposerCenter? center = null, AnswerSpeaker? speaker = null)
+    {
+        _store = store;
+        SessionId = sessionId;
+        Center = center ?? ComposerCenter.Shared;
+        _speaker = speaker;
+        _state = store.TranscriptState(sessionId);
+        store.Open(sessionId);
+        _state.EventsChanged += OnEventsChanged;
+        _state.LiveChanged += OnLiveChanged;
+        _store.PropertyChanged += OnStoreChanged;
+        Center.PropertyChanged += OnCenterChanged;
+        if (_speaker is not null) _speaker.Changed += OnSpeakerChanged;
+        Refresh();
+        _lastSeqSeen = _state.Transcript.LastSeq;
+        _pendingCount = _store.PendingMessagesFor(sessionId).Count;
+    }
+
+    public string SessionId { get; }
+    public ComposerCenter Center { get; }
+    public LocalAgentStore Store => _store;
+    public LocalTranscriptState State => _state;
+    public AnswerSpeaker? Speaker => _speaker;
+
+    /// <summary>The rows, for the list's ItemsSource. Changes are inserts, removes and in-place slot updates.</summary>
+    public ObservableCollection<RowSlot> Rows { get; } = [];
+
+    public TranscriptFollow Follow { get; } = new();
+
+    public LocalSessionInfo? Session => _store.Session(SessionId);
+    public bool IsWorking => _store.IsWorking(SessionId);
+    public bool IsConnected => _store.Connection.IsConnected;
+    public bool IsEmpty => _state.Items.Count == 0 && _state.Transcript.Live.Count == 0;
+
+    /// <summary>A fork, rewind or edit is in flight: those actions wait.</summary>
+    public bool Busy
+    {
+        get => _busy;
+        private set
+        {
+            if (_busy == value) return;
+            _busy = value;
+            Refresh();
+        }
+    }
+
+    /// <summary>How long the last rebuild took (perf counters for the long transcript and streaming checks).</summary>
+    public TimeSpan LastMapTime { get; private set; }
+    public int MapCount { get; private set; }
+    public int TailMapCount { get; private set; }
+    /// <summary>Time spent mapping rows on the UI thread since the model was made.</summary>
+    public TimeSpan TotalMapTime { get; private set; }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>The view should scroll to the end (following, and something new arrived).</summary>
+    public event Action? ScrollToEndRequested;
+
+    /// <summary>A new answer of the main agent finished: its text, for Narrator.</summary>
+    public event Action<string>? AnswerArrived;
+
+    /// <summary>A new approval waits.</summary>
+    public event Action<LocalApprovalEntry>? ApprovalArrived;
+
+    /// <summary>An action failed: the message to show (the composer shows it).</summary>
+    public event Action<string>? ActionFailed;
+
+    // MARK: Rows
+
+    public ConversationContext Context() => new(
+        SessionId, Session, Center.Supports, IsWorking, IsConnected,
+        id => _store.Session(id), text => Center.TypedCommand(text, SessionId),
+        Busy, _speaker?.Speaking is { } key && key.SessionId == SessionId ? key.Seq : null, _forkingSeq,
+        SpeechAvailable: _speaker is not null);
+
+    /// <summary>Re-maps every row (events arrived, or something the rows depend on changed).</summary>
+    public void Refresh()
+    {
+        if (_disposed) return;
+        var clock = Stopwatch.StartNew();
+        var context = Context();
+        _itemRows = ConversationRowMapper.MapItems(_state.Transcript, context);
+        _lastEventsVersion = _state.EventsVersion;
+        var tail = ConversationRowMapper.MapTail(_state.Transcript, _store.PendingMessagesFor(SessionId), context);
+        var all = new List<ConversationRow>(_itemRows.Count + tail.Count);
+        all.AddRange(_itemRows);
+        all.AddRange(tail);
+        RowDiff.Apply(Rows, all);
+        MapCount++;
+        LastMapTime = clock.Elapsed;
+        TotalMapTime += LastMapTime;
+        OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    /// <summary>Re-maps only the rows after the items (live text, status line, pending messages).</summary>
+    public void RefreshTail()
+    {
+        if (_disposed) return;
+        if (_lastEventsVersion != _state.EventsVersion)
+        {
+            Refresh();
+            return;
+        }
+        var clock = Stopwatch.StartNew();
+        var tail = ConversationRowMapper.MapTail(_state.Transcript, _store.PendingMessagesFor(SessionId), Context());
+        RowDiff.Apply(Rows, tail, _itemRows.Count);
+        TailMapCount++;
+        LastMapTime = clock.Elapsed;
+        TotalMapTime += LastMapTime;
+        OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    private void OnEventsChanged(object? sender, EventArgs e)
+    {
+        var items = _state.Items;
+        var before = _lastSeqSeen;
+        Refresh();
+        _lastSeqSeen = _state.Transcript.LastSeq;
+        // The reader's own message brings the end back.
+        if (items.Count > 0 && items[^1].Kind is LocalTranscriptKind.Message { Source.Kind: LocalMessageSourceKind.User or LocalMessageSourceKind.RemoteUser })
+            Follow.Resume();
+        AnnounceNew(items, before);
+        if (Follow.IsFollowing) ScrollToEndRequested?.Invoke();
+    }
+
+    private void AnnounceNew(IReadOnlyList<LocalTranscriptItem> items, long after)
+    {
+        if (after == 0) return; // the first load is history, not news
+        for (var i = items.Count - 1; i >= 0 && items[i].Seq > after; i--)
+        {
+            var item = items[i];
+            if (item.IsFromSubagent) continue;
+            if (item.Kind is LocalTranscriptKind.TurnFinished)
+            {
+                var text = LocalTurnAnswer.Text(item.Seq, items);
+                if (text.Length > 0) AnswerArrived?.Invoke(text);
+            }
+            else if (item.Kind is LocalTranscriptKind.Approval { Entry.IsPending: true } approval)
+            {
+                ApprovalArrived?.Invoke(approval.Entry);
+            }
+        }
+    }
+
+    private void OnLiveChanged(object? sender, EventArgs e)
+    {
+        RefreshTail();
+        if (Follow.IsFollowing) ScrollToEndRequested?.Invoke();
+    }
+
+    private void OnStoreChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(LocalAgentStore.PendingMessages):
+                var count = _store.PendingMessagesFor(SessionId).Count;
+                // A message queued just now: the reader wants to see it.
+                if (count > _pendingCount) Follow.Resume();
+                _pendingCount = count;
+                RefreshTail();
+                if (Follow.IsFollowing) ScrollToEndRequested?.Invoke();
+                break;
+            case nameof(LocalAgentStore.Connection):
+                Center.NoteConnection(_store.Connection);
+                Refresh();
+                OnPropertyChanged(nameof(IsConnected));
+                OnPropertyChanged(nameof(IsWorking));
+                break;
+            case nameof(LocalAgentStore.Sessions):
+            case nameof(LocalAgentStore.InboxSupported):
+                Refresh();
+                OnPropertyChanged(nameof(IsWorking));
+                break;
+        }
+    }
+
+    private void OnCenterChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ComposerCenter.Unsupported)) Refresh();
+    }
+
+    private void OnSpeakerChanged() => Refresh();
+
+    /// <summary>The reader asked for the latest row.</summary>
+    public void JumpToLatest()
+    {
+        Follow.Resume();
+        ScrollToEndRequested?.Invoke();
+    }
+
+    // MARK: Answer actions
+
+    /// <summary>What the main agent wrote in the turn ending at <paramref name="endSeq"/> (Copy, Read aloud).</summary>
+    public string AnswerText(long endSeq) => LocalTurnAnswer.Text(endSeq, _state.Items);
+
+    public void ToggleReadAloud(long endSeq)
+    {
+        if (_speaker is null) return;
+        _speaker.Toggle(new AnswerSpeaker.Key(SessionId, endSeq), AnswerText(endSeq));
+    }
+
+    public void AskInSideChat() => Center.StartSideChat(SessionId);
+
+    /// <summary>Forks the session through <paramref name="throughSeq"/> and selects the fork.</summary>
+    public async Task ForkAsync(long throughSeq, bool fromAnswer)
+    {
+        if (Busy || !IsConnected) return;
+        if (fromAnswer) _forkingSeq = throughSeq;
+        Busy = true;
+        try
+        {
+            await _store.ForkSessionAsync(SessionId, throughSeq);
+        }
+        catch (Exception error)
+        {
+            Center.NoteFailure(error, LocalMethod.SessionsFork);
+            Fail(LocalAgentStore.Message(error));
+        }
+        finally
+        {
+            _forkingSeq = null;
+            Busy = false;
+        }
+    }
+
+    /// <summary>Sends a wrap-up's suggested reply.</summary>
+    public void SendQuickReply(string text) => _store.Send(text, SessionId);
+
+    public void Respond(LocalApprovalEntry entry, LocalDecision decision, string? note) =>
+        _store.Respond(entry.Approval, SessionId, decision, note);
+
+    // MARK: User message actions
+
+    /// <summary>
+    /// Rewinds to just before the message (after the view's confirmation) and puts the message back
+    /// in the composer, before any draft. Files the agent changed stay as they are.
+    /// </summary>
+    public async Task<bool> RewindAsync(UserMessageRow row)
+    {
+        if (Busy || !row.Actions.ShowsRewind || !row.Actions.RewindEnabled || !IsConnected) return false;
+        var composer = Center.State(SessionId, _store);
+        Busy = true;
+        try
+        {
+            var model = new UserMessageActionsModel(row.Item, Session, Center.Supports, _state.Items, IsWorking, IsConnected);
+            await _store.RewindSessionAsync(SessionId, model.RewindThroughSeq);
+            composer.RestoreCancelled(model.RestoredDraft(row.Text));
+            return true;
+        }
+        catch (Exception error)
+        {
+            Center.NoteFailure(error, LocalMethod.SessionsRewind);
+            composer.Error = LocalAgentStore.Message(error);
+            Fail(composer.Error);
+            return false;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    /// <summary>Whether Save is enabled for an in-place edit of <paramref name="row"/> with <paramref name="draft"/>.</summary>
+    public bool CanSaveEdit(UserMessageRow row, string draft) =>
+        row.Actions.EditEnabled && MessageEdit.CanSave(draft, row.Item.Extras, Busy, IsWorking, IsConnected);
+
+    /// <summary>
+    /// Saves an in-place edit: rewinds to before the message, then sends the edited text as the
+    /// newest message. Returns the error to show in the editor (null on success, the editor closes).
+    /// If the send fails after the rewind, the text goes to the composer so nothing is lost.
+    /// </summary>
+    public async Task<string?> SaveEditAsync(UserMessageRow row, string draft)
+    {
+        if (!CanSaveEdit(row, draft) || MessageEdit.Plan(row.Item, draft) is not { } plan) return null;
+        Busy = true;
+        try
+        {
+            try
+            {
+                await _store.RewindSessionAsync(SessionId, plan.RewindThroughSeq);
+            }
+            catch (Exception error)
+            {
+                Center.NoteFailure(error, LocalMethod.SessionsRewind);
+                return LocalAgentStore.Message(error);
+            }
+            Follow.Resume();
+            try
+            {
+                await _store.SendMessageAsync(new LocalSessionsSendParams(SessionId, plan.Text, LocalDelivery.Queue, plan.Attachments, plan.Mentions));
+            }
+            catch (Exception error)
+            {
+                var composer = Center.State(SessionId, _store);
+                composer.RestoreCancelled(plan.Fallback);
+                composer.Error = LocalAgentStore.Message(error);
+            }
+            return null;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    // MARK: Pending messages
+
+    /// <summary>"Send now": the running turn reads it before its next step.</summary>
+    public async Task SendNowAsync(PendingRow row)
+    {
+        if (!row.SendNowEnabled) return;
+        try
+        {
+            // Taken already: it is on its way anyway, nothing to say.
+            _ = await _store.PromotePendingAsync(row.Entry.Id, SessionId);
+        }
+        catch (Exception error)
+        {
+            Center.NoteFailure(error, LocalMethod.InboxPromote);
+            var composer = Center.State(SessionId, _store);
+            composer.Error = LocalAgentStore.Message(error);
+        }
+    }
+
+    /// <summary>"Cancel and edit": takes the message back into the composer (before a draft), or says it is too late.</summary>
+    public async Task CancelAndEditAsync(PendingRow row)
+    {
+        if (!row.CancelEnabled) return;
+        var composer = Center.State(SessionId, _store);
+        try
+        {
+            switch (await _store.CancelPendingAsync(row.Entry.Id, SessionId))
+            {
+                case LocalPendingOutcome.Done(var cancelled):
+                    composer.RestoreCancelled(cancelled);
+                    break;
+                default:
+                    composer.Show(new ComposerNotice(PendingMessageRowModel.TooLateToEdit, SessionId, "info.circle"));
+                    break;
+            }
+        }
+        catch (Exception error)
+        {
+            Center.NoteFailure(error, LocalMethod.InboxCancel);
+            composer.Error = LocalAgentStore.Message(error);
+        }
+    }
+
+    private void Fail(string? message)
+    {
+        if (!string.IsNullOrEmpty(message)) ActionFailed?.Invoke(message);
+    }
+
+    private void OnPropertyChanged(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _state.EventsChanged -= OnEventsChanged;
+        _state.LiveChanged -= OnLiveChanged;
+        _store.PropertyChanged -= OnStoreChanged;
+        Center.PropertyChanged -= OnCenterChanged;
+        if (_speaker is not null) _speaker.Changed -= OnSpeakerChanged;
+    }
+}

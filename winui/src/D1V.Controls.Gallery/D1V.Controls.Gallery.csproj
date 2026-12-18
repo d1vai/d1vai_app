@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Gallery of the D1V.Controls building blocks with demo data, light and dark.
+      dotnet build -c Debug -p:Platform=ARM64          (or x64)
+      D1V.Controls.Gallery.exe                   interactive
+    Command-line switches (see Program.cs): "screenshot DIR" renders every page light and dark to PNG
+    and exits; "perf FILE" writes streaming, long transcript and large diff timings and exits;
+    "lang zh-Hans" shows the Chinese strings. Each switch is written with two leading dashes.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>$(D1VWindowsTfm)</TargetFramework>
+    <TargetPlatformMinVersion>$(D1VWindowsMinVersion)</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>$(D1VWindowsMinVersion)</SupportedOSPlatformVersion>
+    <RootNamespace>D1V.Controls.Gallery</RootNamespace>
+    <Platforms>x64;ARM64;AnyCPU</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
+    <!-- "Any CPU" (a plain `dotnet build D1V.sln`): this machine's architecture. -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <DefaultLanguage>en-US</DefaultLanguage>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(D1VWindowsAppSdkVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\D1V.Controls\D1V.Controls.csproj" />
+  </ItemGroup>
+</Project>

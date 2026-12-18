@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Tests of the non-visual logic of D1V.Controls (Markdown, streaming split, diff, syntax tokens,
+    composer input rules). The logic lives in src/D1V.Controls/Text and has no WinUI dependency,
+    so it is compiled straight into this plain net9.0 test project: the tests run anywhere
+    `dotnet test` runs, without the Windows App SDK runtime.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\D1V.Controls\Text\*.cs" Link="Text\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\src\D1V.Controls\Strings\**\*.resw" Link="Strings\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="$(D1VTestSdkVersion)" />
+    <PackageReference Include="xunit" Version="$(D1VXunitVersion)" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="$(D1VXunitRunnerVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

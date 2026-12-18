@@ -1,0 +1,242 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace D1V.E2E;
+
+/// <summary>
+/// A keyless OpenAI-compatible model server on 127.0.0.1 (like Ollama or a vLLM box on the LAN), in
+/// the shape of d1v-daemon's tests/local_models.rs: <c>GET /v1/models</c> and streamed
+/// <c>POST /v1/chat/completions</c>. A request that carries a key is refused, so a leaked key shows.
+/// What it answers depends on the last user message:
+/// <list type="bullet">
+/// <item>"write" asks for the <c>write</c> tool (notes.txt), "background" for <c>shell</c> with
+/// <c>run_in_background</c>; after a tool result it answers "Done: …".</item>
+/// <item>"slow" streams for about 20 seconds (queueing, Send now, interrupt).</item>
+/// <item>Anything else streams "Hello from the fake model. You said: …" in a few chunks.</item>
+/// </list>
+/// Title requests get a JSON title. Every chat request body is kept for checks.
+/// </summary>
+public sealed class FakeModelServer : IDisposable
+{
+    public const string ModelId = "fake-coder";
+    private const string TitlePromptStart = "You write the sidebar title";
+
+    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly CancellationTokenSource _stop = new();
+    private readonly List<JsonNode> _chats = [];
+    private int _keyedRequests;
+
+    public FakeModelServer()
+    {
+        _listener.Start();
+        _ = Task.Run(AcceptLoopAsync);
+    }
+
+    public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+    public string BaseUrl => $"http://127.0.0.1:{Port}/v1";
+    public int KeyedRequests => _keyedRequests;
+
+    public IReadOnlyList<JsonNode> Chats
+    {
+        get { lock (_chats) return _chats.ToList(); }
+    }
+
+    private async Task AcceptLoopAsync()
+    {
+        while (!_stop.IsCancellationRequested)
+        {
+            TcpClient client;
+            try { client = await _listener.AcceptTcpClientAsync(_stop.Token); }
+            catch (Exception) { return; }
+            _ = Task.Run(() => ServeAsync(client));
+        }
+    }
+
+    private async Task ServeAsync(TcpClient client)
+    {
+        using var _ = client;
+        try
+        {
+            var stream = client.GetStream();
+            var (head, body) = await ReadRequestAsync(stream);
+            if (head.Length == 0) return;
+            var requestLine = head.Split("\r\n")[0];
+            if (head.Contains("authorization:", StringComparison.OrdinalIgnoreCase))
+            {
+                Interlocked.Increment(ref _keyedRequests);
+                await WriteAsync(stream, "HTTP/1.1 400 Bad Request\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+            }
+            else if (requestLine.StartsWith("GET /v1/models", StringComparison.Ordinal))
+            {
+                var list = $$"""{"object":"list","data":[{"id":"{{ModelId}}","object":"model"}]}""";
+                await WriteAsync(stream, $"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {Encoding.UTF8.GetByteCount(list)}\r\nconnection: close\r\n\r\n{list}");
+            }
+            else if (requestLine.StartsWith("POST /v1/chat/completions", StringComparison.Ordinal))
+            {
+                var request = JsonNode.Parse(body) ?? new JsonObject();
+                lock (_chats) _chats.Add(request);
+                await AnswerAsync(stream, request);
+            }
+            else
+            {
+                await WriteAsync(stream, "HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+            }
+        }
+        catch (Exception e) when (e is IOException or SocketException or JsonException or ObjectDisposedException)
+        {
+            // The daemon hung up (an interrupt): nothing to do.
+        }
+    }
+
+    private static async Task<(string Head, string Body)> ReadRequestAsync(NetworkStream stream)
+    {
+        var buffer = new List<byte>();
+        var chunk = new byte[8192];
+        while (true)
+        {
+            var n = await stream.ReadAsync(chunk);
+            if (n == 0) return ("", "");
+            buffer.AddRange(chunk.AsSpan(0, n).ToArray());
+            var all = buffer.ToArray();
+            var end = IndexOf(all, "\r\n\r\n"u8.ToArray());
+            if (end < 0) continue;
+            var head = Encoding.UTF8.GetString(all, 0, end);
+            var length = 0;
+            foreach (var line in head.Split("\r\n"))
+                if (line.StartsWith("content-length:", StringComparison.OrdinalIgnoreCase)) length = int.Parse(line[15..].Trim());
+            if (all.Length >= end + 4 + length) return (head, Encoding.UTF8.GetString(all, end + 4, length));
+        }
+    }
+
+    private static int IndexOf(byte[] haystack, byte[] needle)
+    {
+        for (var i = 0; i + needle.Length <= haystack.Length; i++)
+            if (haystack.AsSpan(i, needle.Length).SequenceEqual(needle)) return i;
+        return -1;
+    }
+
+    private static Task WriteAsync(NetworkStream stream, string text) => stream.WriteAsync(Encoding.UTF8.GetBytes(text)).AsTask();
+
+    private async Task AnswerAsync(NetworkStream stream, JsonNode request)
+    {
+        var messages = request["messages"]?.AsArray() ?? [];
+        var streaming = request["stream"]?.GetValue<bool>() ?? false;
+        var system = messages.FirstOrDefault(m => m?["role"]?.GetValue<string>() == "system")?["content"]?.ToString() ?? "";
+        var last = messages.LastOrDefault();
+        var lastRole = last?["role"]?.GetValue<string>() ?? "";
+        var lastUser = messages.LastOrDefault(m => m?["role"]?.GetValue<string>() == "user");
+        var userText = TextOf(lastUser?["content"]);
+
+        if (system.StartsWith(TitlePromptStart, StringComparison.Ordinal) || userText.StartsWith(TitlePromptStart, StringComparison.Ordinal))
+        {
+            await ReplyTextAsync(stream, streaming, """{"emoji":"🧪","title":"E2E check"}""", chunks: 1, delay: TimeSpan.Zero);
+            return;
+        }
+        if (lastRole == "tool")
+        {
+            var tool = messages.Reverse().Select(m => m?["tool_calls"]?.AsArray().FirstOrDefault()?["function"]?["name"]?.ToString())
+                .FirstOrDefault(n => n is not null) ?? "tool";
+            await ReplyTextAsync(stream, streaming, $"Done: the {tool} tool finished.", chunks: 3, delay: TimeSpan.FromMilliseconds(120));
+            return;
+        }
+        var lower = userText.ToLowerInvariant();
+        if (lower.Contains("write"))
+        {
+            await ReplyToolAsync(stream, "write", new JsonObject { ["path"] = "notes.txt", ["content"] = "Notes written by the fake model.\nSecond line.\n" });
+            return;
+        }
+        if (lower.Contains("background"))
+        {
+            await ReplyToolAsync(stream, "shell", new JsonObject { ["command"] = "sleep 120", ["run_in_background"] = true });
+            return;
+        }
+        if (lower.Contains("slow"))
+        {
+            var words = Enumerable.Range(1, 50).Select(i => $"word{i} ");
+            await ReplyTextAsync(stream, streaming, "Slow answer: " + string.Concat(words), chunks: 50, delay: TimeSpan.FromMilliseconds(400));
+            return;
+        }
+        await ReplyTextAsync(stream, streaming, $"Hello from the fake model. You said: {userText.Trim()}", chunks: 6, delay: TimeSpan.FromMilliseconds(150));
+    }
+
+    private static string TextOf(JsonNode? content) => content switch
+    {
+        null => "",
+        JsonArray parts => string.Join("\n", parts.Select(p => p?["text"]?.ToString()).Where(t => t is not null)),
+        _ => content.ToString(),
+    };
+
+    private static async Task ReplyTextAsync(NetworkStream stream, bool streaming, string text, int chunks, TimeSpan delay)
+    {
+        if (!streaming)
+        {
+            var body = new JsonObject
+            {
+                ["id"] = "fake", ["object"] = "chat.completion", ["model"] = ModelId,
+                ["choices"] = new JsonArray(new JsonObject
+                {
+                    ["index"] = 0, ["finish_reason"] = "stop",
+                    ["message"] = new JsonObject { ["role"] = "assistant", ["content"] = text },
+                }),
+                ["usage"] = new JsonObject { ["prompt_tokens"] = 10, ["completion_tokens"] = 5 },
+            }.ToJsonString();
+            await WriteAsync(stream, $"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {Encoding.UTF8.GetByteCount(body)}\r\nconnection: close\r\n\r\n{body}");
+            return;
+        }
+        await WriteAsync(stream, "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncache-control: no-cache\r\nconnection: close\r\n\r\n");
+        var size = Math.Max(1, (int)Math.Ceiling(text.Length / (double)chunks));
+        for (var i = 0; i < text.Length; i += size)
+        {
+            var piece = text.Substring(i, Math.Min(size, text.Length - i));
+            await SendEventAsync(stream, new JsonObject
+            {
+                ["choices"] = new JsonArray(new JsonObject { ["index"] = 0, ["delta"] = new JsonObject { ["role"] = "assistant", ["content"] = piece } }),
+            });
+            if (delay > TimeSpan.Zero) await Task.Delay(delay);
+        }
+        await SendEventAsync(stream, new JsonObject
+        {
+            ["choices"] = new JsonArray(new JsonObject { ["index"] = 0, ["delta"] = new JsonObject(), ["finish_reason"] = "stop" }),
+            ["usage"] = new JsonObject { ["prompt_tokens"] = 10, ["completion_tokens"] = 5 },
+        });
+        await WriteAsync(stream, "data: [DONE]\n\n");
+    }
+
+    private static async Task ReplyToolAsync(NetworkStream stream, string name, JsonObject arguments)
+    {
+        await WriteAsync(stream, "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncache-control: no-cache\r\nconnection: close\r\n\r\n");
+        await SendEventAsync(stream, new JsonObject
+        {
+            ["choices"] = new JsonArray(new JsonObject
+            {
+                ["index"] = 0,
+                ["delta"] = new JsonObject
+                {
+                    ["role"] = "assistant",
+                    ["tool_calls"] = new JsonArray(new JsonObject
+                    {
+                        ["index"] = 0, ["id"] = "call_" + Guid.NewGuid().ToString("N")[..8], ["type"] = "function",
+                        ["function"] = new JsonObject { ["name"] = name, ["arguments"] = arguments.ToJsonString() },
+                    }),
+                },
+            }),
+        });
+        await SendEventAsync(stream, new JsonObject
+        {
+            ["choices"] = new JsonArray(new JsonObject { ["index"] = 0, ["delta"] = new JsonObject(), ["finish_reason"] = "tool_calls" }),
+            ["usage"] = new JsonObject { ["prompt_tokens"] = 10, ["completion_tokens"] = 5 },
+        });
+        await WriteAsync(stream, "data: [DONE]\n\n");
+    }
+
+    private static Task SendEventAsync(NetworkStream stream, JsonObject chunk) => WriteAsync(stream, $"data: {chunk.ToJsonString()}\n\n");
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _listener.Stop();
+    }
+}

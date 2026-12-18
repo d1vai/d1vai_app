@@ -1,0 +1,611 @@
+using D1V.Controls;
+using D1V.Controls.Markdown;
+using D1V.Controls.Text;
+using D1V.Controls.Theme;
+using D1V.Core.Localization;
+using D1V.Core.Transcript;
+using D1V.Core.Workbench;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
+using CStrings = D1V.Controls.Strings;
+
+namespace D1V.Workbench.Conversation;
+
+/// <summary>
+/// The element of one row. Created once per kind and recycled by the list: <see cref="Bind"/>
+/// attaches it to a slot and every later change of the slot's row updates the element in place.
+/// Focusable as a whole (Up/Down move between rows, the context key opens the row's menu); Tab
+/// goes into the row's own buttons and text.
+/// </summary>
+internal abstract class RowElement : UserControl
+{
+    private readonly Grid _root = new();
+    private Border? _tag;
+    private FrameworkElement? _body;
+
+    protected RowElement(ConversationTranscriptView owner)
+    {
+        Owner = owner;
+        IsTabStop = true;
+        UseSystemFocusVisuals = true;
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Content = _root;
+        PointerEntered += (_, _) => { if (Row?.AnswerEndSeq is { } end) Owner.Hover.Set(end, true); };
+        PointerExited += (_, _) => { if (Row?.AnswerEndSeq is { } end) Owner.Hover.Set(end, false); };
+        KeyDown += OnKeyDown;
+        ContextRequested += (_, e) =>
+        {
+            e.Handled = Owner.ShowContextMenu(this, e);
+        };
+    }
+
+    protected ConversationTranscriptView Owner { get; }
+    protected ConversationViewModel Model => Owner.Model!;
+    protected D1VPalette Palette => D1VPalette.For(ActualTheme);
+    public RowSlot? Slot { get; private set; }
+    public ConversationRow? Row => Slot?.Row;
+
+    protected void SetBody(FrameworkElement body)
+    {
+        if (_body is not null) _root.Children.Remove(_body);
+        _body = body;
+        Grid.SetRow(body, 1);
+        _root.Children.Add(body);
+    }
+
+    public void Bind(RowSlot slot)
+    {
+        Unbind();
+        Slot = slot;
+        slot.Changed += OnSlotChanged;
+        ApplyCommon(slot.Row);
+        Apply(slot.Row, null);
+    }
+
+    public virtual void Unbind()
+    {
+        if (Slot is null) return;
+        Slot.Changed -= OnSlotChanged;
+        Slot = null;
+    }
+
+    private void OnSlotChanged(RowSlot slot, ConversationRow old)
+    {
+        ApplyCommon(slot.Row);
+        Apply(slot.Row, old);
+    }
+
+    private void ApplyCommon(ConversationRow row)
+    {
+        Margin = new Thickness(row.IsIndented ? 22 : 0, 0, 0, 0);
+        if (row.AgentTag is { } tag)
+        {
+            if (_tag is null)
+            {
+                _tag = UI.Chip(tag, Palette.SecondaryText, Palette, filled: false, glyph: Glyph.Robot);
+                _tag.HorizontalAlignment = HorizontalAlignment.Left;
+                _tag.Margin = new Thickness(0, 0, 0, 4);
+                _root.Children.Add(_tag);
+            }
+            ToolTipService.SetToolTip(_tag, tag);
+            _tag.Visibility = Visibility.Visible;
+        }
+        else if (_tag is not null)
+        {
+            _tag.Visibility = Visibility.Collapsed;
+        }
+        AutomationProperties.SetName(this, SpokenName(row));
+    }
+
+    /// <summary>Applies <paramref name="row"/>; <paramref name="old"/> is the previous row of this slot, null on (re)binding.</summary>
+    protected abstract void Apply(ConversationRow row, ConversationRow? old);
+
+    /// <summary>What Narrator reads for the row as a whole.</summary>
+    protected virtual string SpokenName(ConversationRow row) => "";
+
+    /// <summary>The text Copy in the context menu copies.</summary>
+    public virtual string? CopyText => null;
+
+    /// <summary>Hover over the answer this row belongs to changed (only the turn's end row cares).</summary>
+    public virtual void HoverChanged(long? hoveredEndSeq) { }
+
+    private void OnKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        // Only when the row itself has focus: inside it, the arrows belong to its text and buttons.
+        if (!ReferenceEquals(e.OriginalSource, this)) return;
+        switch (e.Key)
+        {
+            case VirtualKey.Up: e.Handled = Owner.MoveFocus(this, -1); break;
+            case VirtualKey.Down: e.Handled = Owner.MoveFocus(this, 1); break;
+            case VirtualKey.Home: e.Handled = Owner.FocusEdge(first: true); break;
+            case VirtualKey.End: e.Handled = Owner.FocusEdge(first: false); break;
+        }
+    }
+
+    protected static string Shorten(string text, int length = 240) => text.Length <= length ? text : text[..length] + "…";
+}
+
+internal sealed class UserRowElement : RowElement
+{
+    private readonly StackPanel _column = new() { Spacing = 3 };
+    private readonly UserMessageBubble _bubble = new() { ShowsActions = false };
+    private readonly TurnActionBar _bar = new() { CaptionFirst = true, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, -6, 0) };
+    private InlineMessageEditor? _editor;
+
+    public UserRowElement(ConversationTranscriptView owner) : base(owner)
+    {
+        _column.Children.Add(_bubble);
+        _column.Children.Add(_bar);
+        _bar.TrackHover(this);
+        _bar.ActionInvoked += OnAction;
+        SetBody(_column);
+    }
+
+    private UserMessageRow? Message => Row as UserMessageRow;
+
+    public override string? CopyText => Message?.ShownText;
+
+    protected override string SpokenName(ConversationRow row) => CStrings.Get("You") + ": " + Shorten(((UserMessageRow)row).ShownText);
+
+    protected override void Apply(ConversationRow row, ConversationRow? old)
+    {
+        var message = (UserMessageRow)row;
+        var o = old as UserMessageRow;
+        if (o is null || o.ShownText != message.ShownText || o.Text != message.Text)
+        {
+            _bubble.Text = message.Text;
+            _bubble.TypedCommand = message.TypedCommandExpansion is null ? null : message.ShownText;
+        }
+        if (o is null || o.IsRemote != message.IsRemote) _bubble.Caption = message.IsRemote ? ConversationStrings.Get("FromRemote") : null;
+        if (o is null || !o.Attachments.Equals(message.Attachments))
+            _bubble.Attachments = message.Attachments.Count == 0 ? null : CoreAdapters.Attachments(message.Attachments);
+        if (o is null || o.Actions != message.Actions) _bar.Actions = Actions(message.Actions);
+        _bar.Caption = DurationFormat.Relative(message.SentAt, DateTimeOffset.Now, CStrings.Get);
+        SetEditing(Owner.EditingKey == message.Key);
+    }
+
+    private static List<TurnAction> Actions(UserMessageActions a)
+    {
+        var actions = new List<TurnAction>(4);
+        if (a.ShowsFork) actions.Add(new TurnAction("fork", "fork", TurnActions.ForkTitle, a.ForkDetail, a.ForkEnabled));
+        if (a.ShowsRewind) actions.Add(new TurnAction("rewind", Glyph.Undo, UserMessageActionsModel.RewindTitle, a.RewindDetail, a.RewindEnabled));
+        if (a.ShowsEdit) actions.Add(new TurnAction("edit", Glyph.Edit, UserMessageActionsModel.EditTitle, a.EditDetail, a.EditEnabled));
+        actions.Add(new TurnAction("copy", Glyph.Copy, TurnActions.CopyTitle(false)));
+        return actions;
+    }
+
+    private void OnAction(object? sender, ActionInvokedEventArgs e)
+    {
+        if (Message is not { } message) return;
+        switch (e.Id)
+        {
+            case "fork":
+                if (message.Actions.ForkEndSeq is { } end) Owner.Fork(end, fromAnswer: false);
+                break;
+            case "rewind":
+                Owner.ConfirmRewind(message);
+                break;
+            case "edit":
+                Owner.BeginEdit(message.Key);
+                break;
+            case "copy":
+                UI.CopyText(message.ShownText);
+                _bar.Flash("copy");
+                break;
+        }
+    }
+
+    public void SetEditing(bool editing)
+    {
+        if (editing == (_editor is not null)) return;
+        if (!editing)
+        {
+            _column.Children.Remove(_editor);
+            _editor = null;
+            _bubble.Visibility = Visibility.Visible;
+            _bar.Visibility = Visibility.Visible;
+            return;
+        }
+        if (Message is not { } message) return;
+        _editor = new InlineMessageEditor { Text = message.Text, Attachments = _bubble.Attachments, Margin = new Thickness(60, 0, 0, 0) };
+        AutomationProperties.SetName(_editor, MessageEdit.AccessibilityLabel);
+        ToolTipService.SetToolTip(_editor, MessageEdit.SaveHint);
+        _editor.Saved += async (_, args) =>
+        {
+            if (Message is not { } current || _editor is not { } editor) return;
+            if (!Model.CanSaveEdit(current, args.Text))
+            {
+                editor.Error = current.Actions.EditEnabled ? null : current.Actions.EditDetail;
+                return;
+            }
+            var error = await Model.SaveEditAsync(current, args.Text);
+            if (error is null) Owner.EndEdit(current.Key);
+            else if (_editor is not null) _editor.Error = error;
+        };
+        _editor.Canceled += (_, _) => Owner.EndEdit(message.Key);
+        _bubble.Visibility = Visibility.Collapsed;
+        _bar.Visibility = Visibility.Collapsed;
+        _column.Children.Insert(0, _editor);
+        _editor.Loaded += (_, _) => _editor?.FocusEditor();
+    }
+}
+
+internal sealed class AssistantRowElement : RowElement
+{
+    private readonly MarkdownView _markdown = new();
+
+    public AssistantRowElement(ConversationTranscriptView owner) : base(owner) => SetBody(_markdown);
+
+    public override string? CopyText => (Row as AssistantRow)?.Markdown;
+
+    protected override string SpokenName(ConversationRow row) => CStrings.Get("Agent") + ": " + Shorten(((AssistantRow)row).Markdown);
+
+    protected override void Apply(ConversationRow row, ConversationRow? old)
+    {
+        var text = ((AssistantRow)row).Markdown;
+        if (_markdown.Text != text) _markdown.Text = text;
+    }
+}
+
+internal sealed class ToolRowElement : RowElement
+{
+    private readonly ToolCallRow _tool = new();
+
+    public ToolRowElement(ConversationTranscriptView owner) : base(owner) => SetBody(_tool);
+
+    public override string? CopyText => (Row as ToolRow)?.Call.Result?.Output;
+
+    protected override string SpokenName(ConversationRow row) => ((ToolRow)row).Call.Name ?? "";
+
+    protected override void Apply(ConversationRow row, ConversationRow? old)
+    {
+        var tool = (ToolRow)row;
+        if (old is null) _tool.IsExpanded = Owner.IsExpanded(row.Key);
+        _tool.Call = CoreAdapters.Tool(tool.Call, tool.Item.At, Owner.SessionTitle);
+    }
+
+    public override void Unbind()
+    {
+        if (Row is { } row) Owner.SetExpanded(row.Key, _tool.IsExpanded);
+        base.Unbind();
+    }
+}
+
+internal sealed class StepGroupRowElement : RowElement
+{
+    private readonly StepGroupView _group = new();
+
+    public StepGroupRowElement(ConversationTranscriptView owner) : base(owner) => SetBody(_group);
+
+    protected override string SpokenName(ConversationRow row) => ((StepGroupRow)row).Group.FullSummary;
+
+    protected override void Apply(ConversationRow row, ConversationRow? old)
+    {
+        if (old is null) _group.IsExpanded = Owner.IsExpanded(row.Key);
+        _group.Group = CoreAdapters.Group((StepGroupRow)row, Owner.SessionTitle);
+    }
+
+    public override void Unbind()
+    {
+        if (Row is { } row) Owner.SetExpanded(row.Key, _group.IsExpanded);
+        base.Unbind();
+    }
+}
+
+internal sealed class PlanRowElement : RowElement
+{
+    private readonly PlanCard _plan = new();
+
+    public PlanRowElement(ConversationTranscriptView owner) : base(owner) => SetBody(_plan);
+
+    protected override void Apply(ConversationRow row, ConversationRow? old)
+    {
+        var plan = (PlanRow)row;
+        _plan.IsLive = plan.IsLive;
+        _plan.Steps = CoreAdapters.Plan(plan.List);
+    }
+}
+
+internal sealed class ApprovalRowElement : RowElement
+{
+    private readonly ApprovalCard _card = new();
+
+    public ApprovalRowElement(ConversationTranscriptView owner) : base(owner)
+    {
+        SetBody(_card);
+        _card.Decided += (_, e) =>
+        {
+            if (Row is ApprovalRow row) Model.Respond(row.Entry, CoreAdapters.Decision(e.Decision), e.Note);
+        };
+    }
+
+    protected override string SpokenName(ConversationRow row) => ((ApprovalRow)row).Entry.Approval.Summary;
+
+    protected override void Apply(ConversationRow row, ConversationRow? old) => _card.Approval = CoreAdapters.Approval(((ApprovalRow)row).Entry);
+}
+
+/// <summary>The end of a turn: wrap-up, a marker when it did not complete, and the answer's action bar.</summary>
+internal sealed class TurnEndRowElement : RowElement
+{
+    private readonly StackPanel _column = new() { Spacing = 6 };
+    private readonly WrapUpBox _wrapUp = new();
+    private readonly TranscriptMarker _marker = new() { Kind = MarkerKind.Info };
+    private readonly TurnActionBar _bar = new() { Margin = new Thickness(-6, 0, 0, 0) };
+    private bool _hovered;
+
+    public TurnEndRowElement(ConversationTranscriptView owner) : base(owner)
+    {
+        _column.Children.Add(_wrapUp);
+        _column.Children.Add(_marker);
+        _column.Children.Add(_bar);
+        _bar.TrackHover(this);
+        _bar.ActionInvoked += OnAction;
+        _wrapUp.ActionInvoked += (_, e) => Model.SendQuickReply(e.Text);
+        SetBody(_column);
+    }
+
+    private TurnEndRow? End => Row as TurnEndRow;
+
+    public override string? CopyText => End is { } end ? Model.AnswerText(end.Item.Seq) : null;
+
+    protected override string SpokenName(ConversationRow row)
+    {
+        var end = (TurnEndRow)row;
+        return string.Join(", ", new[] { end.WrapUp?.Recap is { } recap ? Shorten(recap) : null, end.OutcomeMarker, end.Detail }.Where(s => !string.IsNullOrEmpty(s)));
+    }
+
+    protected override void Apply(ConversationRow row, ConversationRow? old)
+    {
+        var end = (TurnEndRow)row;
+        if (end.WrapUp is { } wrapUp)
+        {
+            _wrapUp.ShowsActions = end.IsLatest;
+            _wrapUp.WrapUp = CoreAdapters.WrapUp(wrapUp);
+            _wrapUp.Visibility = Visibility.Visible;
+        }
+        else _wrapUp.Visibility = Visibility.Collapsed;
+
+        if (end.OutcomeMarker is { } outcome)
+        {
+            // A turn that did not finish says so all the time, not only under the pointer.
+            _marker.Text = outcome;
+            _marker.Detail = end.Actions is null ? end.Detail : null;
+            _marker.Visibility = Visibility.Visible;
+        }
+        else if (end.ShowsSubagentDone)
+        {
+            _marker.Text = LocalAgentStyle.OutcomeTitle(end.Outcome);
+            _marker.Detail = end.Detail;
+            _marker.Visibility = Visibility.Visible;
+        }
+        else _marker.Visibility = Visibility.Collapsed;
+
+        if (end.Actions is { } a)
+        {
+            var actions = new List<TurnAction> { new("copy", Glyph.Copy, TurnActions.CopyTitle(false)) };
+            if (a.ShowsFork) actions.Add(new TurnAction("fork", "fork", TurnActions.ForkTitle, TurnActions.ForkDetail, a.ForkEnabled));
+            if (a.ShowsReadAloud)
+                actions.Add(a.IsSpeaking
+                    ? new TurnAction("readAloud", Glyph.StopSpeaking, L.T("Stop reading"))
+                    : new TurnAction("readAloud", Glyph.Speaker, L.T("Read aloud")));
+            if (a.ShowsSideChat) actions.Add(new TurnAction("sideChat", Glyph.Chat, TurnActions.SideChatTitle, TurnActions.SideChatDetail));
+            if (old is not TurnEndRow { Actions: { } previous } || previous != a) _bar.Actions = actions;
+            _bar.Caption = a.Detail;
+            _bar.Visibility = Visibility.Visible;
+            ApplyPin(a);
+        }
+        else _bar.Visibility = Visibility.Collapsed;
+    }
+
+    public override void HoverChanged(long? hoveredEndSeq)
+    {
+        _hovered = End is { } end && hoveredEndSeq == end.Item.Seq;
+        if (End?.Actions is { } a) ApplyPin(a);
+    }
+
+    private void ApplyPin(AnswerActions a) => _bar.IsPinned = _hovered || a.IsSpeaking || !a.ForkEnabled && a.ShowsFork && Model.Busy;
+
+    private void OnAction(object? sender, ActionInvokedEventArgs e)
+    {
+        if (End is not { } end) return;
+        switch (e.Id)
+        {
+            case "copy":
+                UI.CopyText(Model.AnswerText(end.Item.Seq));
+                _bar.Flash("copy");
+                break;
+            case "fork":
+                Owner.Fork(end.Item.Seq, fromAnswer: true);
+                break;
+            case "readAloud":
+                Model.ToggleReadAloud(end.Item.Seq);
+                break;
+            case "sideChat":
+                Model.AskInSideChat();
+                Owner.OpenSideChat();
+                break;
+        }
+    }
+}
+
+internal sealed class MarkerRowElement : RowElement
+{
+    private readonly TranscriptMarker _marker = new();
+
+    public MarkerRowElement(ConversationTranscriptView owner) : base(owner)
+    {
+        SetBody(_marker);
+        _marker.Activated += (_, _) =>
+        {
+            if (Row is MarkerRow { Target: { } target }) Owner.ShowSession(target);
+        };
+    }
+
+    public override string? CopyText => Row is MarkerRow m ? m.Detail is { } d ? m.Text + "\n" + d : m.Text : null;
+
+    protected override string SpokenName(ConversationRow row) => ((MarkerRow)row).Text;
+
+    protected override void Apply(ConversationRow row, ConversationRow? old)
+    {
+        var marker = (MarkerRow)row;
+        _marker.Kind = marker.MarkerKind switch
+        {
+            ConversationMarkerKind.Compaction => MarkerKind.Compaction,
+            ConversationMarkerKind.ForkOrigin => MarkerKind.ForkOrigin,
+            ConversationMarkerKind.Idle => MarkerKind.Idle,
+            ConversationMarkerKind.System => MarkerKind.System,
+            ConversationMarkerKind.Error => MarkerKind.Error,
+            _ => MarkerKind.Info,
+        };
+        _marker.Text = marker.Text;
+        _marker.Detail = marker.Detail;
+    }
+}
+
+/// <summary>A background task's result: a quiet card with its Markdown and a way to its task.</summary>
+internal sealed class BackgroundResultRowElement : RowElement
+{
+    private readonly TextBlock _title;
+    private readonly MarkdownView _body = new();
+    private readonly Button _show;
+
+    public BackgroundResultRowElement(ConversationTranscriptView owner) : base(owner)
+    {
+        var p = Palette;
+        _title = UI.Text("", D1VTypography.Caption, p.SecondaryText, D1VTypography.Medium);
+        _show = UI.Ghost(UI.Text(ConversationStrings.Get("ShowTask"), D1VTypography.Caption, p.Link), p, (_, _) =>
+        {
+            if (Row is BackgroundResultRow { Result.TaskId: { } task }) Owner.ShowTask(task);
+        });
+        var header = UI.Columns("auto,*,auto", 6, UI.Icon(Glyph.Tasks, 12, p.SecondaryText), _title, _show);
+        var column = UI.Column(6, header, _body);
+        SetBody(new Border
+        {
+            Child = column,
+            Padding = new Thickness(12, 8, 12, 10),
+            BorderBrush = p.Divider,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+        });
+    }
+
+    public override string? CopyText => (Row as BackgroundResultRow)?.Result.Body;
+
+    protected override string SpokenName(ConversationRow row) => ConversationStrings.Get("BackgroundResult") + ": " + Shorten(((BackgroundResultRow)row).Result.Body);
+
+    protected override void Apply(ConversationRow row, ConversationRow? old)
+    {
+        var result = ((BackgroundResultRow)row).Result;
+        var title = ConversationStrings.Get("BackgroundResult");
+        if (result.Name is { Length: > 0 } name) title += " · " + name;
+        if (result.Status is { Length: > 0 } status) title += " · " + status;
+        _title.Text = title;
+        if (_body.Text != result.Body) _body.Text = result.Body;
+        _show.Visibility = result.TaskId is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+}
+
+/// <summary>Streaming text: appends deltas to the incremental Markdown view instead of re-rendering.</summary>
+internal sealed class LiveTextRowElement : RowElement
+{
+    private readonly StreamingMarkdownView _markdown = new();
+    private string _shown = "";
+
+    public LiveTextRowElement(ConversationTranscriptView owner) : base(owner) => SetBody(_markdown);
+
+    public override string? CopyText => _shown;
+
+    protected override void Apply(ConversationRow row, ConversationRow? old)
+    {
+        var text = ((LiveTextRow)row).Text;
+        if (old is not null && text.Length >= _shown.Length && text.StartsWith(_shown, StringComparison.Ordinal))
+        {
+            if (text.Length > _shown.Length) _markdown.Append(text[_shown.Length..]);
+        }
+        else
+        {
+            _markdown.Text = text;
+        }
+        _shown = text;
+    }
+}
+
+internal sealed class LiveReasoningRowElement : RowElement
+{
+    private readonly TextBlock _text;
+    private readonly ElapsedLabel _elapsed = new();
+
+    public LiveReasoningRowElement(ConversationTranscriptView owner) : base(owner)
+    {
+        var p = Palette;
+        _text = UI.Text("", D1VTypography.Step, p.SecondaryText, wrap: true);
+        _text.MaxLines = 3;
+        _text.TextTrimming = TextTrimming.CharacterEllipsis;
+        var header = UI.Row(6, new LiveActivityIndicator(), UI.Text(ConversationStrings.Get("Thinking"), D1VTypography.Step, p.SecondaryText), _elapsed);
+        SetBody(UI.Column(4, header, _text));
+        AutomationProperties.SetLiveSetting(this, AutomationLiveSetting.Off);
+    }
+
+    protected override string SpokenName(ConversationRow row) => ConversationStrings.Get("Thinking");
+
+    protected override void Apply(ConversationRow row, ConversationRow? old)
+    {
+        var live = (LiveReasoningRow)row;
+        _text.Text = live.Preview;
+        _elapsed.Since = live.Since is { } since ? DateTimeOffset.FromUnixTimeMilliseconds(since) : null;
+    }
+}
+
+internal sealed class LiveStatusRowElement : RowElement
+{
+    private readonly LiveStatusLine _line = new();
+
+    public LiveStatusRowElement(ConversationTranscriptView owner) : base(owner) => SetBody(_line);
+
+    protected override string SpokenName(ConversationRow row) => ConversationStrings.Get("Thinking");
+
+    protected override void Apply(ConversationRow row, ConversationRow? old)
+    {
+        _line.Label = ConversationStrings.Get("Thinking");
+        _line.Since = ((LiveStatusRow)row).Since is { } since ? DateTimeOffset.FromUnixTimeMilliseconds(since) : null;
+    }
+}
+
+internal sealed class PendingRowElement : RowElement
+{
+    private readonly PendingMessageBubble _bubble = new();
+
+    public PendingRowElement(ConversationTranscriptView owner) : base(owner)
+    {
+        SetBody(_bubble);
+        _bubble.SendNowRequested += async (_, _) => { if (Row is PendingRow row) await Model.SendNowAsync(row); };
+        _bubble.CancelAndEditRequested += async (_, _) =>
+        {
+            if (Row is PendingRow row)
+            {
+                await Model.CancelAndEditAsync(row);
+                Owner.FocusComposer();
+            }
+        };
+    }
+
+    public override string? CopyText => (Row as PendingRow)?.CopyText;
+
+    protected override string SpokenName(ConversationRow row) => PendingMessageRowModel.AccessibilityLabel + ": " + Shorten(((PendingRow)row).ShownText);
+
+    protected override void Apply(ConversationRow row, ConversationRow? old)
+    {
+        var pending = (PendingRow)row;
+        _bubble.Text = pending.ShownText;
+        _bubble.Delivery = pending.Entry.Delivery == Core.Protocol.LocalDelivery.Steer ? PendingDelivery.Steer : PendingDelivery.Queue;
+        _bubble.CanSendNow = pending.ShowsSendNow && pending.SendNowEnabled;
+        _bubble.Attachments = pending.Entry.Attachments.Count == 0 ? null : CoreAdapters.Attachments(pending.Entry.Attachments);
+        ToolTipService.SetToolTip(_bubble, pending.Tooltip);
+    }
+}

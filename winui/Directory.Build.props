@@ -1,0 +1,25 @@
+<Project>
+  <!--
+    The one set of shared build settings of every project in winui/ (D1V.sln). Package versions
+    live here so that every project uses the same Windows App SDK, Win2D and test packages.
+    D1V.Core and the net9.0 test projects ignore the Windows properties.
+  -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <Version Condition="'$(Version)' == ''">0.1.0</Version>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <D1VWindowsTfm>net9.0-windows10.0.22621.0</D1VWindowsTfm>
+    <D1VWindowsMinVersion>10.0.19041.0</D1VWindowsMinVersion>
+    <D1VWindowsAppSdkVersion>2.7.2</D1VWindowsAppSdkVersion>
+    <D1VWin2DVersion>1.4.0</D1VWin2DVersion>
+    <D1VTestSdkVersion>17.12.0</D1VTestSdkVersion>
+    <D1VXunitVersion>2.9.2</D1VXunitVersion>
+    <D1VXunitRunnerVersion>2.8.2</D1VXunitRunnerVersion>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Tests of the workbench view models. The models (src/D1V.Workbench/**/Model) use D1V.Core only
+    and no WinUI type, so they are compiled straight into this plain net9.0 project and run
+    against Core's scripted demo daemon, without the Windows App SDK runtime.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\D1V.Workbench\Conversation\Model\*.cs" Link="Conversation\Model\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\D1V.Workbench\Composer\Model\*.cs" Link="Composer\Model\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\D1V.Workbench\Common\Model\*.cs" Link="Common\Model\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\D1V.Workbench\Sidebar\Model\*.cs" Link="Sidebar\Model\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\D1V.Workbench\NewSession\Model\*.cs" Link="NewSession\Model\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\D1V.Workbench\Inspector\Model\*.cs" Link="Inspector\Model\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\D1V.Workbench\Tasks\Model\*.cs" Link="Tasks\Model\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\D1V.Workbench\Settings\Model\*.cs" Link="Settings\Model\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\D1V.Workbench\Onboarding\Model\*.cs" Link="Onboarding\Model\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\src\D1V.Workbench\Strings\en-US\Views.resw" LogicalName="D1V.Workbench.Strings.en-US.Views.resw" />
+    <EmbeddedResource Include="..\..\src\D1V.Workbench\Strings\zh-Hans\Views.resw" LogicalName="D1V.Workbench.Strings.zh-Hans.Views.resw" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="$(D1VTestSdkVersion)" />
+    <PackageReference Include="xunit" Version="$(D1VXunitVersion)" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="$(D1VXunitRunnerVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\D1V.Core\D1V.Core.csproj" />
+  </ItemGroup>
+</Project>

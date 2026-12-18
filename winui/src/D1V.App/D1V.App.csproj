@@ -1,0 +1,83 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The WinUI 3 app. Builds with the plain dotnet CLI:
+      unpackaged (default):  dotnet build -c Debug -p:Platform=ARM64   (or x64)
+      MSIX:                  dotnet publish -c Release -p:Platform=ARM64 -p:D1VPackaged=true  (see scripts\package-msix.ps1)
+    Windows App SDK is self-contained in both modes, so nothing has to be installed first.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>$(D1VWindowsTfm)</TargetFramework>
+    <TargetPlatformMinVersion>$(D1VWindowsMinVersion)</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>$(D1VWindowsMinVersion)</SupportedOSPlatformVersion>
+    <RootNamespace>D1V.App</RootNamespace>
+    <AssemblyName>D1V</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\D1V.ico</ApplicationIcon>
+    <Platforms>x64;ARM64;AnyCPU</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
+    <!-- "Any CPU" (a plain `dotnet build D1V.sln`): this machine's architecture. -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Program.Main does single-instancing and activation routing before the XAML app starts. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <DefaultLanguage>en-US</DefaultLanguage>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <!-- Unpackaged unless D1VPackaged=true: the MSIX path adds identity (toast COM activation, startup task, share target, protocol, alias). -->
+  <PropertyGroup Condition="'$(D1VPackaged)' != 'true'">
+    <WindowsPackageType>None</WindowsPackageType>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(D1VPackaged)' == 'true'">
+    <WindowsPackageType>MSIX</WindowsPackageType>
+    <DefineConstants>$(DefineConstants);D1V_PACKAGED</DefineConstants>
+    <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
+    <AppxBundle>Never</AppxBundle>
+    <!-- scripts\package-msix.ps1 signs the package with signtool afterwards. -->
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+    <AppxPackageDir Condition="'$(AppxPackageDir)' == ''">$(MSBuildProjectDirectory)\..\..\artifacts\msix\</AppxPackageDir>
+    <AppxSymbolPackageEnabled>false</AppxSymbolPackageEnabled>
+    <GenerateTestArtifacts>false</GenerateTestArtifacts>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Manifest Include="$(ApplicationManifest)" />
+    <Content Include="Assets\**\*.png" />
+    <Content Include="Assets\D1V.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!--
+    The daemon is bundled next to D1V.exe when D1VDaemonPath (or the D1V_DAEMON_PATH environment
+    variable) points at a d1vd.exe built from ../../d1v-cli. Without one the app still builds; it then
+    looks for the daemon elsewhere at run time, or shows "daemon not found" (demo mode still runs).
+  -->
+  <PropertyGroup>
+    <D1VDaemonPath Condition="'$(D1VDaemonPath)' == ''">$(D1V_DAEMON_PATH)</D1VDaemonPath>
+  </PropertyGroup>
+  <Target Name="D1VWarnMissingDaemon" BeforeTargets="Build" Condition="'$(D1VDaemonPath)' != '' and !Exists('$(D1VDaemonPath)')">
+    <Warning Text="D1VDaemonPath points at '$(D1VDaemonPath)', which does not exist: d1vd.exe is not bundled." />
+  </Target>
+  <ItemGroup Condition="'$(D1VDaemonPath)' != '' and Exists('$(D1VDaemonPath)')">
+    <Content Include="$(D1VDaemonPath)" Link="d1vd.exe" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(D1VWindowsAppSdkVersion)" />
+    <PackageReference Include="Microsoft.Graphics.Win2D" Version="$(D1VWin2DVersion)" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\D1V.Core\D1V.Core.csproj" />
+    <ProjectReference Include="..\D1V.Platform\D1V.Platform.csproj" />
+    <ProjectReference Include="..\D1V.Controls\D1V.Controls.csproj" />
+    <ProjectReference Include="..\D1V.Workbench\D1V.Workbench.csproj" />
+  </ItemGroup>
+</Project>

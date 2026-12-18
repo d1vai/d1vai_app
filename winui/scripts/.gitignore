@@ -1,0 +1,6 @@
+# Dev signing certificate and its password (new-dev-cert.ps1): never commit.
+.certs/
+*.pfx
+*.cer
+# Screenshot output
+out/

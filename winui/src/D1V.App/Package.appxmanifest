@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSIX manifest (used only when building with -p:D1VPackaged=true).
+  Publisher must equal the subject of the signing certificate; scripts\new-dev-cert.ps1 creates
+  "CN=D1V Development" for local test builds. A store/production build replaces Identity and Publisher.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 uap5 desktop desktop6 com rescap">
+
+  <Identity Name="D1V.Workbench.Dev" Publisher="CN=D1V Development" Version="0.1.0.0" />
+
+  <Properties>
+    <DisplayName>D1V</DisplayName>
+    <PublisherDisplayName>D1V</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <!-- The daemon's state lives in %LOCALAPPDATA%\ai.d1v\local and is shared with the d1v CLI, and
+         "Open in D1V" writes HKCU\Software\Classes: both must reach the real locations. -->
+    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="x-generate" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
+      <uap:VisualElements
+        DisplayName="D1V"
+        Description="D1V local coding workbench"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+      </uap:VisualElements>
+
+      <Extensions>
+        <!-- d1v://session/<id>, d1v://new?folder=… -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="d1v">
+            <uap:DisplayName>D1V</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
+
+        <!-- "d1v" on PATH; also what the Explorer verb and the Run key launch. -->
+        <uap5:Extension Category="windows.appExecutionAlias">
+          <uap5:AppExecutionAlias>
+            <uap5:ExecutionAlias Alias="d1v.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
+
+        <!-- Start at sign-in: off until the user turns it on in Settings > Integrations. -->
+        <uap5:Extension Category="windows.startupTask">
+          <uap5:StartupTask TaskId="D1VStartup" Enabled="false" DisplayName="D1V" />
+        </uap5:Extension>
+
+        <!-- Share text, links, images or files to D1V to start a session with them. -->
+        <uap:Extension Category="windows.shareTarget">
+          <uap:ShareTarget Description="Start a D1V session">
+            <uap:SupportedFileTypes>
+              <uap:SupportsAnyFileType />
+            </uap:SupportedFileTypes>
+            <uap:DataFormat>Text</uap:DataFormat>
+            <uap:DataFormat>URI</uap:DataFormat>
+            <uap:DataFormat>StorageItems</uap:DataFormat>
+            <uap:DataFormat>Bitmap</uap:DataFormat>
+          </uap:ShareTarget>
+        </uap:Extension>
+
+        <!-- Toast buttons (Approve / Reject) activate the app through this COM class even when it is not running. -->
+        <desktop:Extension Category="windows.toastNotificationActivation">
+          <desktop:ToastNotificationActivation ToastActivatorCLSID="b3f8f7e6-03d6-419d-a188-73a59d8b55fb" />
+        </desktop:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="D1V.exe" DisplayName="D1V" Arguments="----AppNotificationActivated:">
+              <com:Class Id="b3f8f7e6-03d6-419d-a188-73a59d8b55fb" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <!-- Needed for the two *WriteVirtualization opt-outs above. -->
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+</Package>
