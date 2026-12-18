@@ -144,7 +144,7 @@ public enum VoiceLanguageChoice {
     /// hearings are wrong far more often than right. Chinese hearings carry no usable
     /// confidence (near zero even when right) and longer sentences are rarely wrong commands.
     public static func isTooDoubtfulToRun(_ heard: VoiceHeard) -> Bool {
-        guard heard.language.hasPrefix("en"), heard.confidence > 0, heard.confidence < 0.3 else { return false }
+        guard heard.language.hasPrefix("en"), heard.confidence > 0, heard.confidence < doubtful else { return false }
         return heard.text.split(whereSeparator: { $0 == " " }).count == 1
     }
 
