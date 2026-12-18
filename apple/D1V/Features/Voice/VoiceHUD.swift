@@ -76,7 +76,7 @@ final class VoiceHUDController {
             context.duration = 0.15
             panel.animator().alphaValue = 0
         }, completionHandler: {
-            MainActor.assumeIsolated { panel.orderOut(nil) }
+            DispatchQueue.main.async { if panel.alphaValue == 0 { panel.orderOut(nil) } }
         })
     }
 

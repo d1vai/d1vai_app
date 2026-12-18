@@ -48,13 +48,22 @@ final class VoiceControlCenter {
     @ObservationIgnored private var agentUsedAt: ContinuousClock.Instant?
     @ObservationIgnored private var agentWatch: Task<Void, Never>?
     @ObservationIgnored private var hotkey = VoiceHotkey.fn
-    @ObservationIgnored private var language = "en-US"
+    @ObservationIgnored private var languages = ["en-US"]
+    @ObservationIgnored private var listeningContext: VoiceContext?
     @ObservationIgnored private var askedForAccess = false
 
     private init() {
         monitor.onOutput = { [weak self] output in self?.handle(output) }
         monitor.onDoubleEscape = { [weak self] in self?.stopAgent(announce: true) }
-        speech.onPartial = { [weak self] text in self?.hud.update(transcript: text) }
+        speech.onPartial = { [weak self] heard in
+            guard let self else { return }
+            let context = self.listeningContext ?? self.context()
+            let pick = VoiceLanguageChoice.pick(heard) { text in
+                if case .local = VoiceCommandRouter.route(text, context: context) { return true }
+                return false
+            }
+            if let pick { self.hud.update(transcript: pick.text) }
+        }
         speech.onLevel = { [weak self] level in self?.hud.model.level = level }
     }
 
@@ -68,13 +77,13 @@ final class VoiceControlCenter {
         let enabled = LocalWorkbench.isAvailable && SystemIntegrationSettings.bool(SystemIntegrationSettings.voiceControl)
         let defaults = UserDefaults.standard
         hotkey = VoiceHotkey(rawValue: defaults.string(forKey: SystemIntegrationSettings.voiceHotkey) ?? "fn") ?? .fn
-        language = VoiceSpeechRecognizer.resolvedLanguage(setting: defaults.string(forKey: SystemIntegrationSettings.voiceLanguage))
+        languages = VoiceSpeechRecognizer.resolvedLanguages(setting: defaults.string(forKey: SystemIntegrationSettings.voiceLanguage))
         hud.model.hotkey = hotkey.symbol
         isEnabled = enabled
         if enabled {
             monitor.start(hotkey: hotkey)
             rebuildIndex()
-            if VoiceSpeechRecognizer.speechStatus == .authorized { speech.warmUp(language: language) }
+            if VoiceSpeechRecognizer.speechStatus == .authorized { languages.forEach { speech.warmUp(language: $0) } }
         } else {
             monitor.stop()
             speech.cancel()
@@ -82,8 +91,8 @@ final class VoiceControlCenter {
         }
     }
 
-    var resolvedLanguage: String { language }
-    var recognizesOnDevice: Bool { speech.isOnDevice(language) }
+    var resolvedLanguages: [String] { languages }
+    var recognizesOnDevice: Bool { languages.allSatisfy { speech.isOnDevice($0) } }
 
     // MARK: Apps
 
@@ -149,7 +158,7 @@ final class VoiceControlCenter {
             log.info("voice: asking for microphone and speech permission")
             Task {
                 if await VoiceSpeechRecognizer.requestAccess() {
-                    speech.warmUp(language: language)
+                    languages.forEach { speech.warmUp(language: $0) }
                 } else {
                     hud.show(.failed, transcript: "", message: String(localized: "Voice control needs the microphone and speech recognition"), hideAfter: .seconds(4))
                 }
@@ -157,13 +166,14 @@ final class VoiceControlCenter {
             return
         }
         do {
-            try speech.start(language: language, hints: hints)
+            listeningContext = context()
+            try speech.start(languages: languages, hints: hints)
         } catch {
             log.error("voice: could not start listening: \(String(describing: error))")
             hud.show(.failed, transcript: "", message: String(localized: "Could not start listening"), hideAfter: .seconds(3))
             return
         }
-        log.info("voice: listening (\(self.language, privacy: .public))")
+        log.info("voice: listening (\(self.languages.joined(separator: ","), privacy: .public))")
         // The pill appears once the press is clearly a hold, so a tap never flashes it.
         showTask?.cancel()
         showTask = Task { [weak self] in
@@ -185,11 +195,26 @@ final class VoiceControlCenter {
         showTask?.cancel()
         guard speech.isListening else { return }
         let released = ContinuousClock.now
-        let context = context()
-        let transcript = await speech.finish { text in
+        let context = listeningContext ?? context()
+        let isCommand: (String) -> Bool = { text in
             if case .local = VoiceCommandRouter.route(text, context: context) { return true }
             return false
         }
+        var candidates = await speech.finish { heard in heard.contains { isCommand($0.text) } }
+        // Not a command in the language that listened: hear the same audio in the other one.
+        if VoiceLanguageChoice.needsSecondOpinion(candidates, isCommand: isCommand), speech.peakLevel > 0.15 {
+            for language in languages where !candidates.contains(where: { $0.language == language }) {
+                if let second = await speech.again(language: language) { candidates.append(second) }
+            }
+        }
+        let picked = VoiceLanguageChoice.pick(candidates, isCommand: isCommand)
+        // Whoever was understood listens first next time.
+        if let picked, let index = languages.firstIndex(of: picked.language), index > 0 {
+            languages.swapAt(0, index)
+        }
+        let transcript = picked?.text ?? ""
+        log.info("voice: heard \(candidates.map { "\($0.language) “\($0.text)” \(String(format: "%.2f", $0.confidence))" }.joined(separator: " | "), privacy: .public)")
+        log.info("voice: level \(String(format: "%.2f", self.speech.peakLevel), privacy: .public) on device \(self.recognizesOnDevice, privacy: .public) errors \(self.speech.errors.joined(separator: "; "), privacy: .public)")
         let heard = ContinuousClock.now
         let intent = VoiceCommandRouter.route(transcript, context: context)
         switch intent {
@@ -305,6 +330,10 @@ final class VoiceControlCenter {
     /// "再大一点" has something to refer to).
     private func ask(_ request: String, released: ContinuousClock.Instant) async {
         guard SystemIntegrationSettings.bool(SystemIntegrationSettings.voiceAgent), let store = environment?.localAgent else {
+            report(request, outcome: String(localized: "Not a command I know"), route: "On this Mac", since: released, failed: true)
+            return
+        }
+        guard VoiceCommandRouter.isRequest(request) else {
             report(request, outcome: String(localized: "Not a command I know"), route: "On this Mac", since: released, failed: true)
             return
         }
