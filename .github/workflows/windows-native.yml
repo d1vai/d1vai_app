@@ -149,9 +149,14 @@ jobs:
           $exe = Get-ChildItem "$env:RUNNER_TEMP/app/bin/D1V.App" -Recurse -Filter D1V.exe | Select-Object -First 1
           $env:D1V_LOCAL_HOME = "$env:RUNNER_TEMP/selfcheck/local"
           $env:D1V_APP_DATA = "$env:RUNNER_TEMP/selfcheck/app"
-          $p = Start-Process $exe.FullName -ArgumentList '--self-check' -Wait -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP/self-check.txt"
+          # Hosted runners are administrators; the app and d1vd refuse that outside test mode.
+          $env:D1V_TEST_MODE = '1'
+          $p = Start-Process $exe.FullName -ArgumentList '--self-check','--allow-elevated' -Wait -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP/self-check.txt"
           Get-Content "$env:RUNNER_TEMP/self-check.txt"
-          if ($p.ExitCode -ne 0) { throw "self-check failed ($($p.ExitCode))" }
+          if ($p.ExitCode -ne 0) {
+            Get-Content "$env:D1V_LOCAL_HOME/logs/d1vd.log" -Tail 30 -ErrorAction SilentlyContinue
+            throw "self-check failed ($($p.ExitCode))"
+          }
 
       - name: UI end-to-end run (opt-in)
         if: github.event_name == 'workflow_dispatch' && inputs.ui_e2e

@@ -230,7 +230,7 @@ public sealed class DaemonSupervisor : IDaemonService, IDisposable
     {
         // An elevated D1V cannot use the daemon (it refuses to run elevated and refuses elevated
         // clients): say so instead of a connection error.
-        if (_isElevated())
+        if (!_options.AllowElevated && _isElevated())
         {
             SetState(new DaemonState(DaemonStatus.Failed, null, "elevated"));
             throw new DaemonLaunchException(DaemonLaunchError.Elevated, "D1V is running as administrator.");
@@ -258,7 +258,9 @@ public sealed class DaemonSupervisor : IDaemonService, IDisposable
             }
             SetState(new DaemonState(DaemonStatus.Starting, endpoint));
             var environment = new Dictionary<string, string> { [DefaultDaemonEndpointResolver.RootVariable] = _options.DataRoot };
-            using var process = _launcher.Start(command, environment, _options.DataRoot, _options.LogPath);
+            // The daemon reads --allow-elevated anywhere on its command line (the standalone d1vd only).
+            var launch = _options.AllowElevated && !command.IsCli ? command with { Arguments = ["--allow-elevated"] } : command;
+            using var process = _launcher.Start(launch, environment, _options.DataRoot, _options.LogPath);
             await WaitForEndpointAsync(endpoint, process, command, cancellationToken);
             SetState(new DaemonState(DaemonStatus.Running, endpoint));
             return endpoint;
