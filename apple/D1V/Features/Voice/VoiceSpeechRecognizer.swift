@@ -34,6 +34,9 @@ final class VoiceSpeechRecognizer {
     private var streams: [Stream] = []
     private var recording: Recording?
     private var hints: [String] = []
+    private var dictation = false
+    /// The recognizer closed the sentence itself (it heard the end, or nothing at all).
+    var hasEnded: Bool { !streams.isEmpty && streams.allSatisfy(\.isFinal) }
     /// Loudest level (0…1) and recognizer errors of the last hold, for the log.
     private(set) var peakLevel: Float = 0
     private(set) var errors: [String] = []
@@ -129,7 +132,8 @@ final class VoiceSpeechRecognizer {
     /// the user talks. The audio is kept, so `again(language:)` can hear the same sentence in
     /// another language afterwards (two on-device recognizers cannot listen at once: the second
     /// reports "No speech detected").
-    func start(languages: [String], hints: [String]) throws {
+    func start(languages: [String], hints: [String], dictation: Bool = false) throws {
+        self.dictation = dictation
         cancel()
         guard Self.microphoneStatus == .authorized else { throw Failure.microphoneDenied }
         guard Self.speechStatus == .authorized else { throw Failure.speechDenied }
@@ -146,10 +150,11 @@ final class VoiceSpeechRecognizer {
         let requests = ready.map { _, recognizer -> SFSpeechAudioBufferRecognitionRequest in
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
-            request.taskHint = .search
-            request.contextualStrings = hints
+            // A command is a few words without punctuation; dictation is prose.
+            request.taskHint = dictation ? .dictation : .search
+            request.contextualStrings = dictation ? [] : hints
             if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
-            request.addsPunctuation = false
+            request.addsPunctuation = dictation
             return request
         }
 
@@ -244,10 +249,10 @@ final class VoiceSpeechRecognizer {
         guard let recording, let recognizer = recognizer(for: language), recognizer.isAvailable else { return nil }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = false
-        request.taskHint = .search
-        request.contextualStrings = hints
+        request.taskHint = dictation ? .dictation : .search
+        request.contextualStrings = dictation ? [] : hints
         if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
-        request.addsPunctuation = false
+        request.addsPunctuation = dictation
         for buffer in recording.buffers { request.append(buffer) }
         request.endAudio()
         let once = Once()

@@ -51,6 +51,8 @@ final class VoiceControlCenter {
     @ObservationIgnored private var languages = ["en-US"]
     @ObservationIgnored private var listeningContext: VoiceContext?
     @ObservationIgnored private var launchObserver: NSObjectProtocol?
+    @ObservationIgnored private var mode = VoiceMode.dictation
+    @ObservationIgnored private var continuousTask: Task<Void, Never>?
     @ObservationIgnored private var askedForAccess = false
 
     private init() {
@@ -94,6 +96,7 @@ final class VoiceControlCenter {
             rebuildIndex()
             if VoiceSpeechRecognizer.speechStatus == .authorized { languages.forEach { speech.warmUp(language: $0) } }
         } else {
+            stopContinuous(quietly: true)
             monitor.stop()
             speech.cancel()
             hud.hide()
@@ -140,49 +143,69 @@ final class VoiceControlCenter {
 
     private func handle(_ output: VoiceHoldRecognizer.Output) {
         switch output {
-        case .begin: begin()
-        case .cancel: cancelListening()
-        case .tap:
+        case .begin(let mode):
+            // Hands-free mode is already listening.
+            guard !isContinuous else { return }
+            self.mode = mode
+            hud.model.mode = mode == .dictation ? .dictation : .control
+            begin()
+        case .cancel:
+            guard !isContinuous else { return }
             cancelListening()
+        case .tap:
+            if !isContinuous { cancelListening() }
             confirmPending()
-        case .end: Task { await end() }
+        case .tripleTap:
+            if isContinuous {
+                stopContinuous()
+            } else {
+                cancelListening()
+                startContinuous()
+            }
+        case .end:
+            guard !isContinuous else { return }
+            Task { await end() }
         }
     }
 
-    private func begin() {
-        guard VoiceSpeechRecognizer.isAuthorized else {
-            // The first hold asks; the user talks on the next one. After a refusal, say why
-            // nothing is heard (once the press is clearly a hold).
-            guard !askedForAccess else {
-                showTask?.cancel()
-                showTask = Task { [weak self] in
-                    try? await Task.sleep(for: .milliseconds(280))
-                    guard !Task.isCancelled, let self else { return }
-                    self.log.info("voice: hold without microphone or speech permission")
-                    self.hud.show(.failed, transcript: "", message: String(localized: "Voice control needs the microphone and speech recognition"), hideAfter: .seconds(3))
-                }
-                return
+    /// Asks for the microphone and speech recognition the first time; false until both are allowed.
+    private func ensureAccess() -> Bool {
+        if VoiceSpeechRecognizer.isAuthorized { return true }
+        // The first press asks; the user talks on the next one. After a refusal, say why
+        // nothing is heard (once the press is clearly a hold).
+        guard !askedForAccess else {
+            showTask?.cancel()
+            showTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(280))
+                guard !Task.isCancelled, let self else { return }
+                self.log.info("voice: hold without microphone or speech permission")
+                self.hud.show(.failed, transcript: "", message: String(localized: "Voice control needs the microphone and speech recognition"), hideAfter: .seconds(3))
             }
-            askedForAccess = true
-            log.info("voice: asking for microphone and speech permission")
-            Task {
-                if await VoiceSpeechRecognizer.requestAccess() {
-                    languages.forEach { speech.warmUp(language: $0) }
-                } else {
-                    hud.show(.failed, transcript: "", message: String(localized: "Voice control needs the microphone and speech recognition"), hideAfter: .seconds(4))
-                }
-            }
-            return
+            return false
         }
+        askedForAccess = true
+        log.info("voice: asking for microphone and speech permission")
+        Task {
+            if await VoiceSpeechRecognizer.requestAccess() {
+                languages.forEach { speech.warmUp(language: $0) }
+            } else {
+                hud.show(.failed, transcript: "", message: String(localized: "Voice control needs the microphone and speech recognition"), hideAfter: .seconds(4))
+            }
+        }
+        return false
+    }
+
+    private func begin() {
+        guard ensureAccess() else { return }
         do {
             listeningContext = context()
-            try speech.start(languages: languages, hints: hints)
+            try speech.start(languages: languages, hints: hints, dictation: mode == .dictation)
         } catch {
             log.error("voice: could not start listening: \(String(describing: error))")
             hud.show(.failed, transcript: "", message: String(localized: "Could not start listening"), hideAfter: .seconds(3))
             return
         }
-        log.info("voice: listening (\(self.languages.joined(separator: ","), privacy: .public))")
+        log.info("voice: listening \(self.mode.rawValue, privacy: .public) (\(self.languages.joined(separator: ","), privacy: .public))")
         // The pill appears once the press is clearly a hold, so a tap never flashes it.
         showTask?.cancel()
         showTask = Task { [weak self] in
@@ -204,13 +227,19 @@ final class VoiceControlCenter {
         showTask?.cancel()
         guard speech.isListening else { return }
         let released = ContinuousClock.now
-        let context = listeningContext ?? context()
-        let isCommand: (String) -> Bool = { text in
-            if case .local = VoiceCommandRouter.route(text, context: context) { return true }
-            return false
+        if mode == .dictation {
+            await finishDictation(released: released)
+        } else {
+            await finishCommand(released: released, continuous: false)
         }
+        // Apps installed since the index was built.
+        if let built = indexBuiltAt, ContinuousClock.now - built > .seconds(600) { rebuildIndex() }
+    }
+
+    /// Closes the microphone and settles on what was said: the language that listened, or,
+    /// when it found no command or doubts its words, the other one hearing the same audio.
+    private func hear(isCommand: @escaping (String) -> Bool) async -> VoiceHeard? {
         var candidates = await speech.finish { heard in heard.contains { isCommand($0.text) } }
-        // Not a command in the language that listened: hear the same audio in the other one.
         if VoiceLanguageChoice.needsSecondOpinion(candidates, isCommand: isCommand), speech.peakLevel > 0.15 {
             for language in languages where !candidates.contains(where: { $0.language == language }) {
                 if let second = await speech.again(language: language) { candidates.append(second) }
@@ -221,21 +250,165 @@ final class VoiceControlCenter {
         if let picked, let index = languages.firstIndex(of: picked.language), index > 0 {
             languages.swapAt(0, index)
         }
-        let transcript = picked?.text ?? ""
         log.info("voice: heard \(candidates.map { "\($0.language) “\($0.text)” \(String(format: "%.2f", $0.confidence))" }.joined(separator: " | "), privacy: .public)")
         log.info("voice: level \(String(format: "%.2f", self.speech.peakLevel), privacy: .public) on device \(self.recognizesOnDevice, privacy: .public) errors \(self.speech.errors.joined(separator: "; "), privacy: .public)")
-        let heard = ContinuousClock.now
-        let intent = VoiceCommandRouter.route(transcript, context: context)
-        switch intent {
-        case .empty:
+        return picked
+    }
+
+    // MARK: Dictation
+
+    /// Types what was said where the cursor is. Without Accessibility it cannot press keys in
+    /// another app, so the words go to the clipboard instead.
+    private func finishDictation(released: ContinuousClock.Instant) async {
+        let picked = await hear { _ in false }
+        let text = (picked?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
             hud.show(.failed, transcript: "", message: String(localized: "Didn’t catch that"), hideAfter: .milliseconds(1_200))
+            return
+        }
+        guard AXIsProcessTrusted() else {
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
+            report(text, outcome: String(localized: "Copied. Press ⌘V to paste, or allow Accessibility so D1V can type"), route: "Dictation", since: released)
+            return
+        }
+        do {
+            _ = try await executor.run(.type(text))
+            report(text, outcome: String(localized: "Typed"), route: "Dictation", since: released)
+        } catch let failure as VoiceActionExecutor.Failure {
+            report(text, outcome: failure.message, route: "Dictation", since: released, failed: true)
+        } catch {
+            report(text, outcome: error.localizedDescription, route: "Dictation", since: released, failed: true)
+        }
+    }
+
+    // MARK: Commands
+
+    private func finishCommand(released: ContinuousClock.Instant, continuous: Bool) async {
+        let context = listeningContext ?? context()
+        let isCommand: (String) -> Bool = { text in
+            if case .local = VoiceCommandRouter.route(text, context: context) { return true }
+            return false
+        }
+        let picked = await hear(isCommand: isCommand)
+        let transcript = picked?.text ?? ""
+        let heard = ContinuousClock.now
+        // A spoken yes or no to what is waiting.
+        if pending != nil, let yes = VoiceCommandRouter.answer(transcript) {
+            if yes {
+                confirmPending()
+            } else {
+                dropPending()
+                hud.show(.done, transcript: "", message: String(localized: "Cancelled"), hideAfter: .milliseconds(1_200))
+            }
+            return
+        }
+        if continuous, VoiceCommandRouter.isStopListening(transcript) {
+            stopContinuous()
+            return
+        }
+        switch VoiceCommandRouter.route(transcript, context: context) {
+        case .empty:
+            if !continuous { hud.show(.failed, transcript: "", message: String(localized: "Didn’t catch that"), hideAfter: .milliseconds(1_200)) }
         case .local(let steps):
             await run(steps, transcript: transcript, released: released, heard: heard)
         case .agent(let request):
-            await ask(request, released: released)
+            // Words the recognizer itself doubts are noise or a misheard command: a model would
+            // only guess. Hands-free mode hears the room too, so it asks for more certainty.
+            let confidence = picked?.confidence ?? 0
+            if confidence > 0, confidence < (continuous ? 0.6 : 0.3) {
+                report(request, outcome: String(localized: "Didn’t catch that"), route: "On this Mac", since: released, failed: true)
+            } else {
+                await ask(request, released: released)
+            }
         }
-        // Apps installed since the index was built.
-        if let built = indexBuiltAt, ContinuousClock.now - built > .seconds(600) { rebuildIndex() }
+    }
+
+    // MARK: Hands-free
+
+    var isContinuous: Bool { continuousTask != nil }
+
+    /// Listens until turned off: each sentence is a command, run when the speaker pauses.
+    private func startContinuous() {
+        guard !isContinuous, ensureAccess() else { return }
+        dropPending()
+        mode = .control
+        hud.model.mode = .continuous
+        hud.model.onClick = { [weak self] in self?.stopContinuous() }
+        hud.isInteractive = true
+        log.info("voice: hands-free on")
+        continuousTask = Task { [weak self] in await self?.continuousLoop() }
+    }
+
+    func stopContinuous(quietly: Bool = false) {
+        guard let task = continuousTask else { return }
+        task.cancel()
+        continuousTask = nil
+        speech.cancel()
+        hud.isInteractive = false
+        hud.model.onClick = nil
+        hud.model.mode = .control
+        log.info("voice: hands-free off")
+        if quietly {
+            hud.hide()
+        } else {
+            hud.show(.done, transcript: "", message: String(localized: "Voice control is off"), hideAfter: .milliseconds(1_500))
+        }
+    }
+
+    private func continuousLoop() async {
+        var quietSince = ContinuousClock.now
+        while !Task.isCancelled {
+            let context = context()
+            listeningContext = context
+            do {
+                try speech.start(languages: languages, hints: hints, dictation: false)
+            } catch {
+                log.error("voice: could not start listening: \(String(describing: error))")
+                stopContinuous(quietly: true)
+                hud.show(.failed, transcript: "", message: String(localized: "Could not start listening"), hideAfter: .seconds(3))
+                return
+            }
+            // A question that waits for "confirm" stays on screen.
+            if pending == nil { hud.show(.listening, transcript: "") }
+            // The sentence ends when the words stop changing: sooner when they already are a command.
+            var words = ""
+            var changed = ContinuousClock.now
+            let opened = ContinuousClock.now
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(60))
+                let now = ContinuousClock.now
+                let text = speech.heard.first?.text ?? ""
+                if text != words {
+                    words = text
+                    changed = now
+                }
+                if !words.isEmpty {
+                    var complete = false
+                    if case .local = VoiceCommandRouter.route(words, context: context) { complete = true }
+                    if pending != nil, VoiceCommandRouter.answer(words) != nil { complete = true }
+                    if now - changed > .milliseconds(complete ? 450 : 1_000) { break }
+                } else if speech.hasEnded || now - opened > .seconds(45) {
+                    break
+                }
+            }
+            guard !Task.isCancelled else { return }
+            if words.isEmpty {
+                speech.cancel()
+                if ContinuousClock.now - quietSince > .seconds(600) {
+                    stopContinuous(quietly: true)
+                    hud.show(.done, transcript: "", message: String(localized: "Voice control turned off after ten quiet minutes"), hideAfter: .seconds(3))
+                    return
+                }
+                continue
+            }
+            quietSince = .now
+            await finishCommand(released: .now, continuous: true)
+            guard !Task.isCancelled else { return }
+            // Leave the result up for a moment before listening again.
+            try? await Task.sleep(for: .milliseconds(pending == nil ? 900 : 200))
+        }
     }
 
     // MARK: Local commands
@@ -296,10 +469,14 @@ final class VoiceControlCenter {
     private func hold(_ steps: [VoiceStep], transcript: String, question: String) {
         dropPending()
         let expires = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(6))
+            try? await Task.sleep(for: .seconds(self?.isContinuous == true ? 10 : 6))
             guard !Task.isCancelled, let self, self.pending != nil else { return }
             self.pending = nil
-            self.hud.hide()
+            if self.isContinuous {
+                self.hud.show(.listening, transcript: "")
+            } else {
+                self.hud.hide()
+            }
         }
         pending = (steps, transcript, expires)
         hud.show(.confirm, transcript: transcript, message: question)
@@ -316,7 +493,7 @@ final class VoiceControlCenter {
         Task { await run(held.steps, transcript: held.transcript, released: .now, confirmed: true) }
     }
 
-    private func report(_ transcript: String, outcome: String, route: String, since: ContinuousClock.Instant, failed: Bool) {
+    private func report(_ transcript: String, outcome: String, route: String, since: ContinuousClock.Instant, failed: Bool = false) {
         let elapsed = Self.milliseconds(since, .now)
         lastReport = Report(transcript: transcript, outcome: outcome, route: route, milliseconds: elapsed)
         log.info("voice: \(route, privacy: .public) \(elapsed) ms: \(outcome, privacy: .public)")

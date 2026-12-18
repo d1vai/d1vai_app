@@ -3469,12 +3469,6 @@
     },
     "Cancelled" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancelled"
-          }
-        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4978,6 +4972,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已复制最后一条回复。"
+          }
+        }
+      }
+    },
+    "Copied. Press ⌘V to paste, or allow Accessibility so D1V can type" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已拷贝，按 ⌘V 粘贴；允许“辅助功能”后 D1V 可直接输入"
           }
         }
       }
@@ -6960,6 +6964,36 @@
         }
       }
     },
+    "Dictate and control this Mac by voice" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用语音听写和控制这台 Mac"
+          }
+        }
+      }
+    },
+    "Dictating…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在听写…"
+          }
+        }
+      }
+    },
+    "Dictation" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "听写"
+          }
+        }
+      }
+    },
     "Didn’t catch that" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8791,12 +8825,12 @@
         }
       }
     },
-    "Hold a key and speak to control this Mac" : {
+    "Hold the key to dictate: your words are typed where the cursor is. Tap it, then hold it within a second, to give a command: “open Safari”, “new tab”, “scroll down”, “click Sign In”, “search for the weather”, “volume to 30” or “打开微信”. Tap it three times for hands-free voice control that keeps listening; tap three times again, click the pill or say “stop listening” to turn it off. Commands run on this Mac at once, without a model. Anything else goes to an agent session that uses the computer for you. Quitting an app or pressing a button such as Delete or Send asks first: tap the key (or say “confirm”). Press Esc twice to stop the agent." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按住一个键说话来操作这台 Mac"
+            "value" : "按住按键听写：说的话会输入到光标所在位置。短按一下，1 秒内再按住，可下达指令：“打开 Safari”“新建标签页”“向下滚动”“点击登录”“搜索天气”“音量调到 30”或 “open WeChat”。连按三下开启持续语音控制，会一直聆听；再连按三下、点击提示条或说“停止语音控制”即可关闭。指令直接在这台 Mac 上执行，不经过模型。其他内容会交给智能体会话替你操作电脑。退出应用或点击“删除”“发送”这类按钮前会先询问：轻点一下按键（或说“确认”）。连按两次 Esc 可停止智能体。"
           }
         }
       }
@@ -9787,12 +9821,12 @@
         }
       }
     },
-    "Listens only while the key is held." : {
+    "Listens while the key is held, or while hands-free control is on." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "只在按住按键时收音。"
+            "value" : "只在按住按键或持续语音控制开启时聆听。"
           }
         }
       }
@@ -16037,12 +16071,22 @@
         }
       }
     },
-    "Say things like “open Safari”, “new tab”, “scroll down”, “click Sign In”, “type hello”, “search for the weather”, “volume to 30” or “打开微信”. Commands like these run on this Mac at once, without a model. Anything else goes to an agent session that uses the computer for you. Quitting an app or pressing a button such as Delete or Send asks first: tap the key to confirm. Press Esc twice to stop the agent." : {
+    "Say a command…" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "可以说“打开微信”“新建标签页”“向下滚动”“点击登录”“输入你好”“搜索天气”“音量调到 30”或“open Safari”。这类指令直接在这台 Mac 上执行，不经过模型。其他请求会交给一个智能体会话替你操作电脑。退出应用，或点按“删除”“发送”这类按钮前会先询问：轻按一下按键确认。连按两次 Esc 可停止智能体。"
+            "value" : "请说指令…"
+          }
+        }
+      }
+    },
+    "Say “confirm” or tap %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "说“确认”或轻点 %@"
           }
         }
       }
@@ -19276,6 +19320,16 @@
         }
       }
     },
+    "Tap %@ three times or click here to turn it off" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连按三下 %@ 或点击这里关闭"
+          }
+        }
+      }
+    },
     "Tap %@ to confirm" : {
       "localizations" : {
         "zh-Hans" : {
@@ -21568,6 +21622,16 @@
         }
       }
     },
+    "Typed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已输入"
+          }
+        }
+      }
+    },
     "Typed “%@”" : {
       "localizations" : {
         "zh-Hans" : {
@@ -22518,12 +22582,42 @@
         }
       }
     },
+    "Voice control is off" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音控制已关闭"
+          }
+        }
+      }
+    },
+    "Voice control is on" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音控制已开启"
+          }
+        }
+      }
+    },
     "Voice control needs the microphone and speech recognition" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "语音控制需要麦克风和语音识别权限"
+          }
+        }
+      }
+    },
+    "Voice control turned off after ten quiet minutes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安静十分钟，语音控制已自动关闭"
           }
         }
       }

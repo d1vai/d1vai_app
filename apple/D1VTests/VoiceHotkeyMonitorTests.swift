@@ -31,7 +31,7 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         let (monitor, outputs, _) = monitor(.fn)
         monitor.handle(flags(63, .function, at: 10))
         monitor.handle(flags(63, [], at: 11.5))
-        XCTAssertEqual(outputs(), [.begin, .end])
+        XCTAssertEqual(outputs(), [.begin(.dictation), .end])
     }
 
     /// The stuck-key timer runs while the key is held; it must not disturb a normal long hold.
@@ -40,16 +40,16 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         let now = ProcessInfo.processInfo.systemUptime
         monitor.handle(flags(63, .function, at: now))
         try await Task.sleep(for: .milliseconds(2_300))
-        XCTAssertEqual(outputs(), [.begin])
+        XCTAssertEqual(outputs(), [.begin(.dictation)])
         monitor.handle(flags(63, [], at: ProcessInfo.processInfo.systemUptime))
-        XCTAssertEqual(outputs(), [.begin, .end])
+        XCTAssertEqual(outputs(), [.begin(.dictation), .end])
     }
 
     func testTappingFnIsATap() {
         let (monitor, outputs, _) = monitor(.fn)
         monitor.handle(flags(63, .function, at: 10))
         monitor.handle(flags(63, [], at: 10.12))
-        XCTAssertEqual(outputs(), [.begin, .tap])
+        XCTAssertEqual(outputs(), [.begin(.dictation), .tap])
     }
 
     func testFnWithAnotherKeyIsAShortcut() {
@@ -57,7 +57,7 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         monitor.handle(flags(63, .function, at: 10))
         monitor.handle(key(51, at: 10.4, modifiers: .function))
         monitor.handle(flags(63, [], at: 11))
-        XCTAssertEqual(outputs(), [.begin, .cancel])
+        XCTAssertEqual(outputs(), [.begin(.dictation), .cancel])
     }
 
     func testFnWhileCommandIsHeldDoesNothing() {
@@ -73,7 +73,7 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         monitor.handle(flags(63, .function, at: 10))
         monitor.handle(flags(56, [.function, .shift], at: 10.5))
         monitor.handle(flags(63, .shift, at: 11))
-        XCTAssertEqual(outputs(), [.begin, .cancel])
+        XCTAssertEqual(outputs(), [.begin(.dictation), .cancel])
     }
 
     func testArrowKeysCarryTheFunctionFlagButAreNotTheKey() {
@@ -89,7 +89,7 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         XCTAssertEqual(outputs(), [])
         monitor.handle(flags(61, .option, at: 3))
         monitor.handle(flags(61, [], at: 4))
-        XCTAssertEqual(outputs(), [.begin, .end])
+        XCTAssertEqual(outputs(), [.begin(.dictation), .end])
     }
 
     func testEscapeTwiceStops() {

@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import Speech
+import SwiftUI
 import XCTest
 @testable import D1V
 
@@ -147,6 +148,43 @@ final class VoiceLiveTests: XCTestCase {
 
         let (_, shortcut) = try await run("最小化")
         XCTAssertLessThan(shortcut, 50, "a shortcut is posted in milliseconds")
+    }
+
+    /// Draws the settings section and the pill in each state to PNG files, to look at.
+    func testRendersSettingsAndPill() throws {
+        guard let folder = ProcessInfo.processInfo.environment["VOICE_SNAPSHOT_DIR"], !folder.isEmpty else {
+            throw XCTSkip("Set TEST_RUNNER_VOICE_SNAPSHOT_DIR to a folder for the pictures.")
+        }
+        func write<V: View>(_ view: V, size: CGSize, name: String, dark: Bool) throws {
+            let host = NSHostingView(rootView: view.environment(\.colorScheme, dark ? .dark : .light))
+            host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            host.frame = CGRect(origin: .zero, size: size)
+            let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.appearance = host.appearance
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
+        }
+        for dark in [true, false] {
+            let suffix = dark ? "dark" : "light"
+            try write(Form { VoiceControlSettingsSection() }.formStyle(.grouped), size: CGSize(width: 620, height: 640), name: "settings-\(suffix)", dark: dark)
+            let states: [(String, VoiceHUDModel.Phase, String, String)] = [
+                ("listening", .listening, "打开计算器", ""), ("done", .done, "set volume to forty", "Volume 40%"),
+                ("confirm", .confirm, "quit calculator", "Quit Calculator? Tap fn to confirm"), ("failed", .failed, "", "Voice control needs the microphone and speech recognition"),
+                ("working", .working, "summarize this page", "summarize this page"),
+            ]
+            for (name, phase, transcript, message) in states {
+                let model = VoiceHUDModel()
+                model.phase = phase
+                model.transcript = transcript
+                model.message = message
+                model.level = 0.6
+                try write(VoiceHUDView(model: model).padding(20).background(dark ? Color.black : Color.white), size: CGSize(width: 520, height: 110), name: "pill-\(name)-\(suffix)", dark: dark)
+            }
+        }
     }
 
     /// Every text Calculator's window shows, joined.

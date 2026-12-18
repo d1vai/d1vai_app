@@ -289,6 +289,86 @@ final class VoiceCommandRouterTests: XCTestCase {
         XCTAssertEqual(steps("press Cancel"), [.click("Cancel")])
     }
 
+    // MARK: The three gestures
+
+    func testHoldDictatesAndTapThenHoldCommands() {
+        var hold = VoiceHoldRecognizer()
+        // A plain hold.
+        XCTAssertEqual(hold.hotkey(down: true, at: 10), .begin(.dictation))
+        XCTAssertEqual(hold.hotkey(down: false, at: 12), .end)
+        // Tap, then hold within a second.
+        XCTAssertEqual(hold.hotkey(down: true, at: 20), .begin(.dictation))
+        XCTAssertEqual(hold.hotkey(down: false, at: 20.1), .tap)
+        XCTAssertEqual(hold.hotkey(down: true, at: 20.8), .begin(.control))
+        XCTAssertEqual(hold.hotkey(down: false, at: 23), .end)
+        // The command hold used the tap up: the next hold dictates again.
+        XCTAssertEqual(hold.hotkey(down: true, at: 23.5), .begin(.dictation))
+        XCTAssertEqual(hold.hotkey(down: false, at: 25), .end)
+        // A tap, then a hold too late.
+        XCTAssertEqual(hold.hotkey(down: true, at: 30), .begin(.dictation))
+        XCTAssertEqual(hold.hotkey(down: false, at: 30.1), .tap)
+        XCTAssertEqual(hold.hotkey(down: true, at: 31.3), .begin(.dictation))
+        XCTAssertEqual(hold.hotkey(down: false, at: 33), .end)
+    }
+
+    func testThreeQuickTapsToggleHandsFree() {
+        var hold = VoiceHoldRecognizer()
+        func tap(_ time: TimeInterval) -> VoiceHoldRecognizer.Output? {
+            _ = hold.hotkey(down: true, at: time)
+            return hold.hotkey(down: false, at: time + 0.08)
+        }
+        XCTAssertEqual(tap(1.0), .tap)
+        XCTAssertEqual(tap(1.3), .tap)
+        XCTAssertEqual(tap(1.6), .tripleTap)
+        // The count starts over: three more turn it off.
+        XCTAssertEqual(tap(5.0), .tap)
+        XCTAssertEqual(tap(5.25), .tap)
+        XCTAssertEqual(tap(5.5), .tripleTap)
+        // Slow taps never add up.
+        XCTAssertEqual(tap(10), .tap)
+        XCTAssertEqual(tap(11), .tap)
+        XCTAssertEqual(tap(12), .tap)
+        // Two taps and a hold is a command, not a third tap.
+        XCTAssertEqual(tap(20), .tap)
+        XCTAssertEqual(tap(20.3), .tap)
+        XCTAssertEqual(hold.hotkey(down: true, at: 20.6), .begin(.control))
+        XCTAssertEqual(hold.hotkey(down: false, at: 22), .end)
+        // Another key in between breaks the run.
+        XCTAssertEqual(tap(30), .tap)
+        XCTAssertNil(hold.otherKey())
+        XCTAssertEqual(hold.hotkey(down: true, at: 30.3), .begin(.dictation))
+    }
+
+    func testNearlyACommandIsThatCommand() {
+        // What recognizers made of commands spoken to this Mac.
+        XCTAssertEqual(key("play down"), key("page down"))
+        XCTAssertEqual(key("next time"), key("next tab"))
+        XCTAssertEqual(key("new tap"), key("new tab"))
+        XCTAssertEqual(key("向一个标签页"), key("下一个标签页"))
+        XCTAssertEqual(key("胖大"), key("放大"))
+        // Not close enough, or a single word: left alone.
+        XCTAssertNil(VoiceCommandRouter.near("coffee"))
+        XCTAssertNil(VoiceCommandRouter.near("please"))
+        XCTAssertNil(VoiceCommandRouter.near("new app"))
+        XCTAssertNil(VoiceCommandRouter.near("summarize this page"))
+        XCTAssertNil(VoiceCommandRouter.near("帮我整理表格"))
+        XCTAssertNil(VoiceCommandRouter.near("next time remind me"))
+        // Nothing that sends, deletes or quits is reached by a near miss.
+        XCTAssertNil(VoiceCommandRouter.near("发宋"))
+        XCTAssertNil(VoiceCommandRouter.near("clothes tab"))
+    }
+
+    func testSpokenAnswersAndStopWords() {
+        XCTAssertEqual(VoiceCommandRouter.answer("确认"), true)
+        XCTAssertEqual(VoiceCommandRouter.answer("Yes."), true)
+        XCTAssertEqual(VoiceCommandRouter.answer("取消"), false)
+        XCTAssertEqual(VoiceCommandRouter.answer("no"), false)
+        XCTAssertNil(VoiceCommandRouter.answer("打开微信"))
+        XCTAssertTrue(VoiceCommandRouter.isStopListening("停止语音控制"))
+        XCTAssertTrue(VoiceCommandRouter.isStopListening("Stop listening"))
+        XCTAssertFalse(VoiceCommandRouter.isStopListening("stop"))
+    }
+
     func testOneStrayWordIsNotATaskForTheAgent() {
         XCTAssertFalse(VoiceCommandRouter.isRequest("Coffee"))
         XCTAssertFalse(VoiceCommandRouter.isRequest("咖啡"))
@@ -372,10 +452,10 @@ final class VoiceCommandRouterTests: XCTestCase {
 
     func testAHoldTalksAndATapDoesNot() {
         var hold = VoiceHoldRecognizer()
-        XCTAssertEqual(hold.hotkey(down: true, at: 0), .begin)
+        XCTAssertEqual(hold.hotkey(down: true, at: 0), .begin(.dictation))
         XCTAssertNil(hold.hotkey(down: true, at: 0.01))
         XCTAssertEqual(hold.hotkey(down: false, at: 1.2), .end)
-        XCTAssertEqual(hold.hotkey(down: true, at: 2), .begin)
+        XCTAssertEqual(hold.hotkey(down: true, at: 2), .begin(.dictation))
         XCTAssertEqual(hold.hotkey(down: false, at: 2.1), .tap)
         XCTAssertNil(hold.hotkey(down: false, at: 2.2))
     }
@@ -383,17 +463,17 @@ final class VoiceCommandRouterTests: XCTestCase {
     func testAnotherKeyMakesItAShortcut() {
         var hold = VoiceHoldRecognizer()
         XCTAssertNil(hold.otherKey())
-        XCTAssertEqual(hold.hotkey(down: true, at: 0), .begin)
+        XCTAssertEqual(hold.hotkey(down: true, at: 0), .begin(.dictation))
         XCTAssertEqual(hold.otherKey(), .cancel)
         XCTAssertNil(hold.otherKey())
         XCTAssertNil(hold.hotkey(down: false, at: 3))
-        XCTAssertEqual(hold.hotkey(down: true, at: 4), .begin)
+        XCTAssertEqual(hold.hotkey(down: true, at: 4), .begin(.dictation))
     }
 
     func testAStuckKeyEnds() {
         var hold = VoiceHoldRecognizer()
         hold.maximumHold = 10
-        XCTAssertEqual(hold.hotkey(down: true, at: 0), .begin)
+        XCTAssertEqual(hold.hotkey(down: true, at: 0), .begin(.dictation))
         XCTAssertNil(hold.tick(at: 5))
         XCTAssertEqual(hold.tick(at: 10.5), .end)
         XCTAssertNil(hold.hotkey(down: false, at: 11))

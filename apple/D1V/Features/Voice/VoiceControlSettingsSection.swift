@@ -20,7 +20,7 @@ struct VoiceControlSettingsSection: View {
 
     var body: some View {
         Section {
-            Toggle("Hold a key and speak to control this Mac", isOn: $enabled)
+            Toggle("Dictate and control this Mac by voice", isOn: $enabled)
             if enabled {
                 Picker("Key", selection: $hotkey) {
                     Text(verbatim: "fn (🌐)").tag(VoiceHotkey.fn.rawValue)
@@ -34,7 +34,7 @@ struct VoiceControlSettingsSection: View {
                     }
                 }
                 Toggle("Hand other requests to an agent", isOn: $agent)
-                row(granted: microphone, title: "Microphone", detail: "Listens only while the key is held.") { requestSpeech() }
+                row(granted: microphone, title: "Microphone", detail: "Listens while the key is held, or while hands-free control is on.") { requestSpeech() }
                 row(granted: speech, title: "Speech Recognition",
                     detail: center.recognizesOnDevice ? "Recognized on this Mac; no audio is sent anywhere." : "This language is recognized by Apple’s servers.") { requestSpeech() }
                 row(granted: accessibility, title: "Accessibility", detail: "See the key in other apps, press keys and controls.") {
@@ -64,7 +64,7 @@ struct VoiceControlSettingsSection: View {
         } header: {
             Text("Voice Control")
         } footer: {
-            Text("Say things like “open Safari”, “new tab”, “scroll down”, “click Sign In”, “type hello”, “search for the weather”, “volume to 30” or “打开微信”. Commands like these run on this Mac at once, without a model. Anything else goes to an agent session that uses the computer for you. Quitting an app or pressing a button such as Delete or Send asks first: tap the key to confirm. Press Esc twice to stop the agent.")
+            Text("Hold the key to dictate: your words are typed where the cursor is. Tap it, then hold it within a second, to give a command: “open Safari”, “new tab”, “scroll down”, “click Sign In”, “search for the weather”, “volume to 30” or “打开微信”. Tap it three times for hands-free voice control that keeps listening; tap three times again, click the pill or say “stop listening” to turn it off. Commands run on this Mac at once, without a model. Anything else goes to an agent session that uses the computer for you. Quitting an app or pressing a button such as Delete or Send asks first: tap the key (or say “confirm”). Press Esc twice to stop the agent.")
         }
         .onChange(of: enabled) { _, on in
             center.settingsChanged()
