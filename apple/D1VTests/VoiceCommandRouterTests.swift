@@ -536,6 +536,63 @@ final class VoiceCommandRouterTests: XCTestCase {
         if case .local = VoiceCommandRouter.route("order a coffee for me", context: context) { XCTFail("a sentence about coffee ran a command") }
     }
 
+    func testHomophonesOfAChineseCommandRun() {
+        guard case .local(let said) = VoiceCommandRouter.route("上一个标签页", context: context()),
+              case .local(let heard) = VoiceCommandRouter.route("上一个标签也", context: context()) else {
+            return XCTFail("the homophone is not a command")
+        }
+        XCTAssertEqual(said, heard)
+    }
+
+    /// Text to command, in bulk: every sentence a user might say for a command, and what
+    /// recognizers have written instead, must reach the same command. No audio, no keys.
+    func testManyWaysToSayTheSameCommand() {
+        let groups: [[String]] = [
+            ["copy", "Copy.", "copy that", "复制", "拷贝", "Coffee", "附近"],
+            ["paste", "Paste", "粘贴"],
+            ["new tab", "New tab.", "新建标签页", "open a new tab"],
+            ["close tab", "关闭标签页", "close this tab"],
+            ["next tab", "Next time", "下一个标签页"],
+            ["previous tab", "上一个标签页", "上一个标签也"],
+            ["page down", "Play down", "下一页", "向爷爷"],
+            ["scroll up", "向上滚动", "往上滚"],
+            ["scroll down", "向下滚动", "往下滚"],
+            ["zoom in", "放大", "胖大"],
+            ["zoom out", "缩小"],
+            ["undo", "撤销"],
+            ["select all", "全选"],
+            ["save", "保存"],
+            ["refresh", "刷新", "reload"],
+            ["volume down", "音量调低", "turn the volume down"],
+            ["volume up", "音量调高"],
+            ["mute", "静音"],
+            ["go back", "返回"],
+        ]
+        var checked = 0
+        for group in groups {
+            guard case .local(let meant) = VoiceCommandRouter.route(group[0], context: context()) else {
+                XCTFail("“\(group[0])” is not a command")
+                continue
+            }
+            for sentence in group.dropFirst() {
+                guard case .local(let steps) = VoiceCommandRouter.route(sentence, context: context()) else {
+                    XCTFail("“\(sentence)” is not a command (meant “\(group[0])”)")
+                    continue
+                }
+                XCTAssertEqual(steps, meant, "“\(sentence)” should be “\(group[0])”")
+                checked += 1
+            }
+        }
+        XCTAssertGreaterThan(checked, 30)
+        // And what is not a command goes to an agent, never to a near command.
+        for sentence in ["summarize this page for me", "帮我总结一下这个页面", "what is on my calendar tomorrow", "order a coffee for me"] {
+            guard case .agent = VoiceCommandRouter.route(sentence, context: context()) else {
+                XCTFail("“\(sentence)” ran a command")
+                continue
+            }
+        }
+    }
+
     func testSpokenDigitsAreAlsoLookedForAsDigits() {
         XCTAssertEqual(VoiceCommandRouter.clickNames(for: "seven"), ["seven", "7"])
         XCTAssertEqual(VoiceCommandRouter.clickNames(for: "aid"), ["aid", "8"])

@@ -159,6 +159,16 @@ public enum VoiceCommandRouter {
         var tied = false
         for entry in nearEntries where entry.chinese == chinese && entry.units.count == parts.count {
             let differing = zip(parts, entry.units).filter { $0 != $1 }
+            // The same sounds written with other characters ("标签也" for "标签页"): nothing is nearer.
+            if chinese, differing.isEmpty {
+                if best == nil || best!.score > -2 {
+                    best = (-2, entry.steps)
+                    tied = false
+                } else if entry.steps != best!.steps {
+                    tied = true
+                }
+                continue
+            }
             guard differing.count == 1, let (heard, meant) = differing.first else { continue }
             let off = distance(heard, meant)
             let sameStart = heard.first == meant.first
