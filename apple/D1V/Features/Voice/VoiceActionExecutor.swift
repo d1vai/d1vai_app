@@ -77,8 +77,23 @@ final class VoiceActionExecutor {
         }
     }
 
+    private static var askedForAccessibility = false
+
+    /// Whether D1V may press keys in other apps. The first time it may not, macOS shows its
+    /// own request with a button to the setting (and lists D1V there, so it is one switch).
+    @discardableResult
+    static func accessibilityAllowed() -> Bool {
+        if AXIsProcessTrusted() { return true }
+        if !askedForAccessibility {
+            askedForAccessibility = true
+            let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+            _ = AXIsProcessTrustedWithOptions(options)
+        }
+        return false
+    }
+
     private func requireAccessibility() throws {
-        guard AXIsProcessTrusted() else {
+        guard Self.accessibilityAllowed() else {
             throw Failure.refused(String(localized: "Allow D1V in System Settings › Privacy & Security › Accessibility"))
         }
     }

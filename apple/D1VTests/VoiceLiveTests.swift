@@ -176,6 +176,16 @@ final class VoiceLiveTests: XCTestCase {
                 ("confirm", .confirm, "quit calculator", "Quit Calculator? Tap fn to confirm"), ("failed", .failed, "", "Voice control needs the microphone and speech recognition"),
                 ("working", .working, "summarize this page", "summarize this page"),
             ]
+            // The three ways of listening.
+            for (name, mode, transcript) in [("dictating", VoiceHUDModel.Mode.dictation, ""), ("command", .control, ""), ("handsfree", .continuous, ""), ("handsfree-heard", .continuous, "音量调到五十")] {
+                let model = VoiceHUDModel()
+                model.phase = .listening
+                model.mode = mode
+                model.transcript = transcript
+                model.level = 0.5
+                try write(VoiceHUDView(model: model).padding(20).background(dark ? Color.black : Color.white), size: CGSize(width: 520, height: 110), name: "pill-\(name)-\(suffix)", dark: dark)
+            }
+            try write(Form { VoiceControlSettingsSection() }.formStyle(.grouped).environment(\.locale, Locale(identifier: "zh-Hans")), size: CGSize(width: 620, height: 640), name: "settings-zh-\(suffix)", dark: dark)
             for (name, phase, transcript, message) in states {
                 let model = VoiceHUDModel()
                 model.phase = phase
