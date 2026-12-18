@@ -449,6 +449,8 @@ public sealed partial class SideChatPane : UserControl
     private ScrollViewer? _entriesScroll;
     private TextBox? _input;
     private string? _shownSide;
+    /// <summary>The question field had focus (or a question was just asked): the next field shown takes focus.</summary>
+    private bool _keepInputFocus;
 
     public SideChatPane(WorkbenchServices services, string parentId, Action? onEmpty = null)
     {
@@ -534,6 +536,7 @@ public sealed partial class SideChatPane : UserControl
         if (_model.Selected is not { } side)
         {
             Watch(null);
+            if (InputHasFocus) _keepInputFocus = true;
             _shownSide = "asking";
             _body.Children.Clear();
             _body.Children.Add(Ui.EmptyState("", ViewStrings.T("SideChat_Asking"), null, p, spinner: true));
@@ -568,6 +571,7 @@ public sealed partial class SideChatPane : UserControl
 
     private void ShowNewField(D1VPalette p)
     {
+        _keepInputFocus = false;
         _shownSide = "new";
         _entries = null;
         var input = _input = new TextBox
@@ -590,11 +594,33 @@ public sealed partial class SideChatPane : UserControl
         if (_input is not { } input || !_model.CanSend(input.Text)) return;
         var question = input.Text;
         input.Text = "";
+        // The field is replaced by the conversation's follow-up field: focus goes there, not to the
+        // next focusable element after the removed one (the pane splitter).
+        _keepInputFocus = true;
         await _model.AskAsync(question);
     }
 
+    /// <summary>Focuses <paramref name="input"/> once it is in the tree, when the field it replaces had focus.</summary>
+    private void FocusReplacement(TextBox input, bool force = false)
+    {
+        if (!force && !_keepInputFocus) return;
+        _keepInputFocus = false;
+        void Focus() => input.Focus(FocusState.Programmatic);
+        if (input.XamlRoot is not null) DispatcherQueue.TryEnqueue(Focus);
+        else
+        {
+            RoutedEventHandler? loaded = null;
+            loaded = (_, _) => { input.Loaded -= loaded; Focus(); };
+            input.Loaded += loaded;
+        }
+    }
+
+    /// <summary>Whether the side chat's field has keyboard focus now.</summary>
+    private bool InputHasFocus => _input is { FocusState: not FocusState.Unfocused };
+
     private void ShowConversation(string sideId, D1VPalette p)
     {
+        if (InputHasFocus) _keepInputFocus = true;
         _shownSide = sideId;
         _entries = Ui.Column(10);
         _entries.Padding = new Thickness(12, 8, 12, 8);
@@ -613,16 +639,28 @@ public sealed partial class SideChatPane : UserControl
         field.Margin = new Thickness(10);
         _body.Children.Clear();
         _body.Children.Add(Ui.Rows("*,Auto", _entriesScroll, field));
+        FocusReplacement(input);
     }
 
     private void RenderEntries(D1VPalette p)
     {
         if (_entries is null) return;
         var entries = _model.Entries;
-        // Rows already shown are kept; only the tail (live text, new rows) is rebuilt.
+        // Rows already shown are kept; only the tail (live text, new rows) is rebuilt. Live text
+        // keeps its streaming view and gets only what arrived since the last render (a new Markdown
+        // view of the whole answer per frame parsed it all again and filled the Markdown cache
+        // with every intermediate text).
         var keep = 0;
         while (keep < entries.Count && keep < _entries.Children.Count && (_entries.Children[keep] as FrameworkElement)?.Tag is string key
                && key == entries[keep].Key + "|" + entries[keep].Text.Length && entries[keep].Kind != SideChatEntryKind.Live) keep++;
+        if (keep < entries.Count && keep < _entries.Children.Count && entries[keep] is { Kind: SideChatEntryKind.Live } live
+            && _entries.Children[keep] is StreamingMarkdownView { Tag: string liveKey } streaming && liveKey.StartsWith(live.Key + "|", StringComparison.Ordinal)
+            && int.TryParse(liveKey.AsSpan(live.Key.Length + 1), out var shown) && shown <= live.Text.Length)
+        {
+            if (live.Text.Length > shown) streaming.Append(live.Text[shown..]);
+            streaming.Tag = live.Key + "|" + live.Text.Length;
+            keep++;
+        }
         while (_entries.Children.Count > keep) _entries.Children.RemoveAt(_entries.Children.Count - 1);
         for (var i = keep; i < entries.Count; i++)
         {
@@ -642,7 +680,8 @@ public sealed partial class SideChatPane : UserControl
             Background = p.Fill, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6),
             HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(24, 0, 0, 0),
         },
-        SideChatEntryKind.Answer or SideChatEntryKind.Live => new MarkdownView { Text = entry.Text },
+        SideChatEntryKind.Answer => new MarkdownView { Text = entry.Text },
+        SideChatEntryKind.Live => new StreamingMarkdownView { Text = entry.Text },
         SideChatEntryKind.Tool => Ui.Row(6, Ui.Icon(Glyph.Wrench, 10, p.TertiaryText), Ui.Text(entry.Text, D1VTypography.Chip, p.TertiaryText)),
         SideChatEntryKind.Error => new InfoBar { Severity = InfoBarSeverity.Error, Message = entry.Text, IsOpen = true, IsClosable = false },
         _ => new ProgressRing { IsActive = true, Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Left },

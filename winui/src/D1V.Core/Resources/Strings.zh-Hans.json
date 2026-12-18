@@ -221,5 +221,11 @@
   "{0}d {1}h": "{0} 天 {1} 小时",
   "{0}h {1}m": "{0} 小时 {1} 分",
   "{0}m {1}s": "{0} 分 {1} 秒",
-  "{0}s": "{0} 秒"
+  "{0}s": "{0} 秒",
+  "Refused: {0}": "已拒绝：{0}",
+  "{0} refused": "{0} 个被拒绝",
+  "you declined it": "你拒绝了",
+  "not allowed": "不允许",
+  "The local service restarted; this turn was interrupted.": "本地服务已重启，这一轮被中断了。",
+  "Retry": "重试"
 }

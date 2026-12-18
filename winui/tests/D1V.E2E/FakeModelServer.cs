@@ -79,6 +79,7 @@ public sealed class FakeModelServer : IDisposable
             {
                 var request = JsonNode.Parse(body) ?? new JsonObject();
                 lock (_chats) _chats.Add(request);
+                Console.WriteLine(Summarize(request));
                 await AnswerAsync(stream, request);
             }
             else
@@ -91,6 +92,39 @@ public sealed class FakeModelServer : IDisposable
             // The daemon hung up (an interrupt): nothing to do.
         }
     }
+
+    /// <summary>One line per request: the last user message's text and every attachment part (type, media type, size).</summary>
+    public static string Summarize(JsonNode request)
+    {
+        var messages = request["messages"]?.AsArray() ?? [];
+        var last = messages.LastOrDefault(m => m?["role"]?.GetValue<string>() == "user");
+        var parts = new List<string>();
+        if (last?["content"] is JsonArray array)
+            foreach (var part in array)
+            {
+                var type = part?["type"]?.ToString() ?? "?";
+                if (type == "text") { parts.Add("text:" + Short(part?["text"]?.ToString() ?? "")); continue; }
+                var url = part?["image_url"]?["url"]?.ToString() ?? part?["file"]?.ToJsonString() ?? "";
+                var media = url.StartsWith("data:", StringComparison.Ordinal) ? url[5..Math.Max(5, url.IndexOf(';'))] : "";
+                var comma = url.IndexOf(',');
+                var bytes = comma > 0 ? (url.Length - comma - 1) * 3 / 4 : url.Length;
+                var size = "";
+                if (comma > 0 && media == "image/png")
+                {
+                    try
+                    {
+                        var data = Convert.FromBase64String(url[(comma + 1)..]);
+                        size = $" {(data[16] << 24) | (data[17] << 16) | (data[18] << 8) | data[19]}x{(data[20] << 24) | (data[21] << 16) | (data[22] << 8) | data[23]}";
+                    }
+                    catch (FormatException) { }
+                }
+                parts.Add($"{type}:{media}{size} ~{bytes} bytes");
+            }
+        else parts.Add("text:" + Short(last?["content"]?.ToString() ?? ""));
+        return $"chat tools={request["tools"]?.AsArray().Count ?? 0} messages={messages.Count} last user: {string.Join(" | ", parts)}";
+    }
+
+    private static string Short(string s) => (s.Length > 80 ? s[..80] + "…" : s).Replace("\n", " ");
 
     private static async Task<(string Head, string Body)> ReadRequestAsync(NetworkStream stream)
     {

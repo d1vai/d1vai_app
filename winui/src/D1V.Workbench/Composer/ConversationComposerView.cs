@@ -8,6 +8,7 @@ using D1V.Core.Protocol;
 using D1V.Core.Store;
 using D1V.Platform.Security;
 using D1V.Platform.Storage;
+using D1V.Workbench.Common;
 using D1V.Workbench.Conversation;
 using D1V.Workbench.NewSession;
 using Microsoft.UI.Input;
@@ -58,10 +59,10 @@ public sealed class ConversationComposerView : UserControl
     private readonly Popup _menuPopup = new() { IsLightDismissEnabled = false };
     private readonly StackPanel _menuRows = new();
     private readonly ScrollViewer _menuScroller;
-    private ComposerTextProjection _projection = ComposerTextProjection.Of(ComposerText.Empty);
+    private readonly ComposerFieldSync _sync;
     private bool _applying;
-    private bool _composing;
     private bool _confirming;
+    private bool _confirmingSend;
 
     public ConversationComposerView(LocalAgentStore store, string sessionId, ComposerCenter? center = null, ComposerServices? services = null)
     {
@@ -69,6 +70,7 @@ public sealed class ConversationComposerView : UserControl
         _services = services ?? new ComposerServices();
         Center = center ?? ComposerCenter.Shared;
         _state = Center.State(sessionId, store);
+        _sync = new ComposerFieldSync(_state);
         IsTabStop = false;
 
         _box = new TextBox
@@ -90,18 +92,18 @@ public sealed class ConversationComposerView : UserControl
         _box.PreviewKeyDown += OnPreviewKeyDown;
         _box.TextChanged += OnTextChanged;
         _box.SelectionChanged += OnSelectionChanged;
-        _box.TextCompositionStarted += (_, _) => _composing = true;
+        _box.TextCompositionStarted += (_, _) => _sync.CompositionStarted();
         _box.TextCompositionEnded += (_, _) =>
         {
-            _composing = false;
-            _state.ViewCompositionEnded();
+            if (_applying) return;
+            Show(_sync.CompositionEnded(ViewText, _box.SelectionStart, _box.SelectionLength));
         };
         _box.Paste += OnPaste;
 
         _attach = IconButton(Glyph.Attach, ConversationStrings.Get("Attach"));
         _attach.Click += (_, _) => AsyncHandler.Run(() => Guarded(PickFilesAsync));
         _send = IconButton(Glyph.Up, ConversationStrings.Get("Send"));
-        _send.Click += (_, _) => _state.HandleKey(ComposerKey.Submit);
+        _send.Click += (_, _) => Route(ComposerKeyRouter.Send(_state), queued: false);
         _stop = IconButton(Glyph.Stop, ConversationStrings.Get("Stop"));
         _stop.Click += (_, _) => _state.Host.Interrupt(_state.SessionId);
 
@@ -167,7 +169,7 @@ public sealed class ConversationComposerView : UserControl
         var stopAccelerator = new KeyboardAccelerator { Key = (VirtualKey)190, Modifiers = VirtualKeyModifiers.Control };
         stopAccelerator.Invoked += (_, e) =>
         {
-            e.Handled = ComposerKeyRouter.Handle(_state, ComposerViewKey.Period, false, true, false, _composing) == ComposerKeyOutcome.Handled;
+            e.Handled = ComposerKeyRouter.Handle(_state, ComposerViewKey.Period, false, true, false, _sync.IsComposing) == ComposerKeyOutcome.Handled;
         };
         KeyboardAccelerators.Add(stopAccelerator);
         // A first message that could not be sent when the session started waits for this composer.
@@ -195,36 +197,36 @@ public sealed class ConversationComposerView : UserControl
 
     // MARK: Text
 
+    /// <summary>The box's text with <c>\n</c> line breaks (the TextBox stores <c>\r</c>).</summary>
+    private string ViewText => _box.Text.Replace('\r', '\n');
+
+    // The box owns what the user types; ComposerFieldSync decides when the model may be written back
+    // (never during an IME composition, never from a stale selection: see its remarks).
     private void OnTextChanged(object sender, TextChangedEventArgs e)
     {
         if (_applying) return;
-        var view = _box.Text.Replace('\r', '\n');
-        if (_projection.EditFor(view) is not { } edit) return;
-        _state.ViewReplaced(edit.Range, edit.Replacement, _composing);
-        // The model may differ from what the box shows (a chip removed whole, a command token).
-        ApplyText(force: false);
+        // The model may read differently from the box (a chip removed whole): then it is shown.
+        Show(_sync.ViewTextChanged(ViewText, _box.SelectionStart, _box.SelectionLength));
     }
 
     private void OnSelectionChanged(object sender, RoutedEventArgs e)
     {
         if (_applying) return;
-        _state.ViewSelectionChanged(_projection.ModelSelection(_box.SelectionStart, _box.SelectionLength), _composing);
+        _sync.ViewSelectionChanged(ViewText, _box.SelectionStart, _box.SelectionLength);
     }
 
-    /// <summary>Shows the model's draft in the box when it differs (a recalled message, an accepted menu row, a restored message).</summary>
-    private void ApplyText(bool force)
+    /// <summary>Shows the model's draft in the box when it changed elsewhere (a recalled message, an accepted menu row, a restored or cleared draft).</summary>
+    private void ApplyText(bool force) => Show(_sync.ModelChanged(ViewText, _box.SelectionStart, _box.SelectionLength, force));
+
+    private void Show(ComposerFieldSync.FieldContent? content)
     {
-        _projection = ComposerTextProjection.Of(_state.Text);
-        var shown = _projection.View.Replace('\n', '\r');
-        if (!force && _box.Text == shown) return;
+        if (content is not { } c) return;
+        var shown = c.Text.Replace('\n', '\r');
         _applying = true;
         try
         {
             if (_box.Text != shown) _box.Text = shown;
-            var selection = _state.Selection;
-            var start = _projection.ViewIndex(selection.Location);
-            var end = _projection.ViewIndex(selection.Location + selection.Length);
-            _box.Select(Math.Clamp(start, 0, shown.Length), Math.Clamp(end - start, 0, shown.Length - Math.Clamp(start, 0, shown.Length)));
+            _box.Select(c.SelectionStart, c.SelectionLength);
         }
         finally { _applying = false; }
     }
@@ -245,13 +247,54 @@ public sealed class ConversationComposerView : UserControl
         };
         if (key == ComposerViewKey.Other) return;
         // VK_PROCESSKEY: an input method is taking the key.
-        var ime = _composing || e.Key == (VirtualKey)229 || e.OriginalKey == (VirtualKey)229;
+        var ime = _sync.IsComposing || e.Key == (VirtualKey)229 || e.OriginalKey == (VirtualKey)229;
         var text = _box.Text;
         var caret = _box.SelectionStart;
         var firstLine = text.LastIndexOf('\r', Math.Max(0, Math.Min(caret, text.Length) - 1)) < 0 || caret == 0;
         var lastLine = text.IndexOf('\r', Math.Min(caret, text.Length)) < 0;
-        var outcome = ComposerKeyRouter.Handle(_state, key, Down(VirtualKey.Shift), Down(VirtualKey.Control), Down(VirtualKey.Menu), ime, firstLine, lastLine);
-        if (outcome == ComposerKeyOutcome.Handled) e.Handled = true;
+        var control = Down(VirtualKey.Control);
+        var outcome = ComposerKeyRouter.Handle(_state, key, Down(VirtualKey.Shift), control, Down(VirtualKey.Menu), ime, firstLine, lastLine);
+        if (outcome != ComposerKeyOutcome.NotHandled) e.Handled = true;
+        Route(outcome, queued: control);
+    }
+
+    /// <summary>Asks before sending a draft that runs a destructive command (<c>/archive</c>); Cancel is the default.</summary>
+    private void Route(ComposerKeyOutcome outcome, bool queued)
+    {
+        if (outcome == ComposerKeyOutcome.ConfirmSend) _ = ConfirmSendAsync(queued);
+    }
+
+    private async Task ConfirmSendAsync(bool queued)
+    {
+        if (_confirmingSend || XamlRoot is null) return;
+        _confirmingSend = true;
+        try
+        {
+            var title = _state.Session?.Title ?? string.Empty;
+            var dialog = new ContentDialog
+            {
+                Title = ViewStrings.TF("Archive_Title", title),
+                Content = new TextBlock { Text = ViewStrings.T("Archive_Message"), TextWrapping = TextWrapping.Wrap },
+                PrimaryButtonText = ViewStrings.T("Menu_Archive"),
+                CloseButtonText = ViewStrings.T("Common_Cancel"),
+                // Archiving is the destructive choice: Enter (and the initial focus) lands on Cancel.
+                DefaultButton = ContentDialogButton.Close,
+                XamlRoot = XamlRoot,
+                RequestedTheme = ActualTheme,
+            };
+            if (await D1V.Controls.UI.ShowDialogAsync(dialog) == ContentDialogResult.Primary
+                && ComposerSlashCommands.PendingConfirmation(_state) is not null)
+                ComposerKeyRouter.SendConfirmed(_state, queued);
+        }
+        catch (Exception error)
+        {
+            _state.Error = error.Message;
+        }
+        finally
+        {
+            _confirmingSend = false;
+            FocusField();
+        }
     }
 
     private static bool Down(VirtualKey key) =>
@@ -411,7 +454,8 @@ public sealed class ConversationComposerView : UserControl
             var index = i;
             button.Click += (_, _) =>
             {
-                if (_state.Menu?.Items.ElementAtOrDefault(index) is { } chosen) _state.Accept(chosen);
+                // A command row only completes into the field; it runs on send.
+                if (_state.Menu?.Items.ElementAtOrDefault(index) is { } chosen) ComposerSlashCommands.Accept(_state, chosen);
                 FocusField();
             };
             AutomationProperties.SetName(button, item.Detail is { } dd ? item.Title + ", " + dd : item.Title);

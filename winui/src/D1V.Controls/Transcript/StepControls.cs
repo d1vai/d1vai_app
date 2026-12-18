@@ -32,7 +32,15 @@ public sealed class ToolCallRow : D1VControl
         var subject = call.Subject is null ? null : UI.Text(call.Subject, D1VTypography.Mono, p.SecondaryText, mono: true);
         if (subject is not null) subject.TextTrimming = TextTrimming.CharacterEllipsis;
         var duration = DurationFormat.Shown(call.Duration) is { } d ? UI.Text(d, D1VTypography.Caption, p.TertiaryText) : null;
-        var header = UI.Columns("auto,*,auto,auto", 8, title, subject, duration, UI.Chevron(p, IsExpanded));
+        // A refusal says so without expanding the row.
+        var note = string.IsNullOrEmpty(call.Note) ? null : UI.Text(call.Note!, D1VTypography.Caption, call.Status == ToolCallStatus.Denied ? p.Waiting : p.Failure);
+        if (note is not null)
+        {
+            note.TextTrimming = TextTrimming.CharacterEllipsis;
+            note.MaxWidth = 320;
+            ToolTipService.SetToolTip(note, call.Note);
+        }
+        var header = UI.Columns("auto,*,auto,auto,auto", 8, title, subject, note, duration, UI.Chevron(p, IsExpanded));
         var button = new Button
         {
             Content = header,
@@ -52,7 +60,7 @@ public sealed class ToolCallRow : D1VControl
             ToolCallStatus.Denied => Strings.Get("Denied"),
             _ => Strings.Get("Failed"),
         };
-        AutomationProperties.SetName(button, $"{call.Name} {call.Subject}, {status}");
+        AutomationProperties.SetName(button, string.IsNullOrEmpty(call.Note) ? $"{call.Name} {call.Subject}, {status}" : $"{call.Name} {call.Subject}, {call.Note}");
         AutomationProperties.SetItemStatus(button, Strings.Get(IsExpanded ? "Expanded" : "Collapsed"));
         var column = new StackPanel();
         column.Children.Add(button);

@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace D1V.Platform.Native;
 
 /// <summary>The few window helpers the app needs directly.</summary>
@@ -17,4 +19,27 @@ public static class Win32Public
         var dpi = Win32.GetDpiForWindow(hwnd);
         return dpi == 0 ? 96 : dpi;
     }
+
+    /// <summary>True when the window is minimised (also when the presenter has not caught up yet).</summary>
+    public static bool IsMinimized(IntPtr hwnd) => hwnd != IntPtr.Zero && Win32.IsIconic(hwnd);
+
+    /// <summary>
+    /// Draws the window frame (its border and, where the system draws one, the caption) dark or
+    /// light, to match the content's theme. Fails quietly on systems without the attribute.
+    /// </summary>
+    public static void SetDarkFrame(IntPtr hwnd, bool dark)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        try
+        {
+            var value = dark ? 1 : 0;
+            _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref value, sizeof(int));
+        }
+        catch (Exception) { }
+    }
+
+    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 }

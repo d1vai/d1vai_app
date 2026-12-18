@@ -269,6 +269,14 @@ public sealed class TranscriptMarker : D1VControl
     /// <summary>For fork origins: the source session was clicked.</summary>
     public event EventHandler? Activated;
 
+    private string? _actionText;
+
+    /// <summary>A button after the text ("Retry"); none when null. Clicking it raises <see cref="ActionInvoked"/>.</summary>
+    public string? ActionText { get => _actionText; set { if (_actionText == value) return; _actionText = value; Invalidate(); } }
+
+    /// <summary>The <see cref="ActionText"/> button was clicked.</summary>
+    public event EventHandler? ActionInvoked;
+
     protected override UIElement Build()
     {
         var p = Palette;
@@ -304,6 +312,15 @@ public sealed class TranscriptMarker : D1VControl
         if (!string.IsNullOrEmpty(Detail) && Kind != MarkerKind.Error) text += " · " + Detail;
         var textBlock = UI.Text(text, D1VTypography.Caption, Kind == MarkerKind.Error ? p.Failure : p.TertiaryText, wrap: true, selectable: Kind == MarkerKind.Error);
         var row = UI.Columns("auto,*", 6, StatusGlyphs.ActionIcon(glyph, brush, 12), textBlock);
+        if (!string.IsNullOrEmpty(ActionText))
+        {
+            var action = UI.Ghost(UI.Text(ActionText!, D1VTypography.Caption, p.Link, D1VTypography.Medium), p,
+                (_, _) => ActionInvoked?.Invoke(this, EventArgs.Empty), minHeight: 26);
+            action.Padding = new Thickness(8, 2, 8, 2);
+            AutomationProperties.SetName(action, ActionText);
+            row = UI.Columns("auto,*,auto", 6, StatusGlyphs.ActionIcon(glyph, brush, 12), textBlock, action);
+            action.VerticalAlignment = VerticalAlignment.Center;
+        }
         if (Kind == MarkerKind.Error && !string.IsNullOrEmpty(Detail))
         {
             var detail = ToolCallDetail.OutputBox(Detail!, p, null, Strings.Get("Error"));

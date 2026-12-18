@@ -23,10 +23,24 @@ public static class AssistantChunks
     /// <summary>Past this, a part ends at the next line even inside a block.</summary>
     public const int HardLength = 2 * PartLength;
 
+    /// <summary>Parts of the answers already split, kept as long as the answer's text is (rows are mapped again on every event).</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<string, IReadOnlyList<string>> Cache = new();
+
     /// <summary>The parts of <paramref name="markdown"/>; one part (the text itself) when it is short.</summary>
+    /// <remarks>
+    /// The rows are mapped again whenever events arrive, and every long answer of the session used to
+    /// be split again each time: new copies of all of them per event. The parts of a given text
+    /// instance are now made once and shared by every mapping (and dropped with the text).
+    /// </remarks>
     public static IReadOnlyList<string> Split(string markdown, int partLength = PartLength)
     {
         if (markdown.Length <= partLength) return [markdown];
+        if (partLength != PartLength) return SplitUncached(markdown, partLength);
+        return Cache.GetValue(markdown, text => SplitUncached(text, PartLength));
+    }
+
+    private static IReadOnlyList<string> SplitUncached(string markdown, int partLength)
+    {
         var hard = 2 * partLength;
         var parts = new List<string>();
         var current = new StringBuilder();

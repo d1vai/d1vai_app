@@ -144,6 +144,31 @@ public sealed class DemoLocalDaemon : IDisposable
         foreach (var transport in dropped) transport.Disconnect();
     }
 
+    // MARK: Scripted turns for tests (soak and reconnect checks drive the daemon step by step)
+
+    /// <summary>Appends <paramref name="body"/> to a session's log and broadcasts it, as the daemon does.</summary>
+    public void EmitForTests(string sessionId, LocalEventBody body) => Async(() => Emit(sessionId, body));
+
+    /// <summary>Broadcasts a <c>stream.delta</c> of the main agent.</summary>
+    public void DeltaForTests(string sessionId, string turnId, string text, LocalStreamChannel channel = LocalStreamChannel.Text) =>
+        Async(() => Broadcast(LocalNotificationMethod.StreamDelta, new LocalStreamDelta(sessionId, turnId, text, channel)));
+
+    /// <summary>Sets a session's state and broadcasts the change.</summary>
+    public void SetStateForTests(string sessionId, LocalSessionState state) => Async(() => SetState(sessionId, state));
+
+    /// <summary>
+    /// The daemon killed mid-turn and started again: every connection drops, and the session comes
+    /// back stopped (<paramref name="state"/>) with no <c>turn_finished</c> for the turn that ran.
+    /// </summary>
+    public void RestartMidTurnForTests(string sessionId, LocalSessionState state = LocalSessionState.Interrupted)
+    {
+        lock (_gate)
+        {
+            if (IndexOf(sessionId) is { } index) _sessions[index] = _sessions[index] with { State = state, UpdatedAt = Now() };
+        }
+        DropConnections();
+    }
+
     /// <summary>The params of every <paramref name="method"/> request received so far, oldest first.</summary>
     public IReadOnlyList<P> ReceivedParams<P>(string method) where P : IWire<P>
     {

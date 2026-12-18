@@ -99,6 +99,16 @@
   <data name="SignOut_Cancel" xml:space="preserve"><value>取消</value></data>
   <data name="Menu_SignIn" xml:space="preserve"><value>登录…</value></data>
   <data name="NewSessionText.Text" xml:space="preserve"><value>新建会话</value></data>
+  <data name="Notifications_OffForApp" xml:space="preserve"><value>Windows 中已关闭 D1V 的通知。打开后，回合结束或会话需要你时会通知你。</value></data>
+  <data name="Notifications_OffForUser" xml:space="preserve"><value>Windows 已关闭通知（或开启了勿扰模式），D1V 无法显示通知。</value></data>
+  <data name="Notifications_OffByPolicy" xml:space="preserve"><value>你所在组织的策略关闭了通知。</value></data>
+  <data name="Notifications_Unavailable" xml:space="preserve"><value>Windows 未告知 D1V 是否可以显示通知。</value></data>
+  <data name="Notifications_NotRegistered" xml:space="preserve"><value>本次运行的 D1V 无法使用通知（隔离或测试运行，或注册失败；请查看日志）。</value></data>
+  <data name="Notifications_OffTitle" xml:space="preserve"><value>通知已关闭</value></data>
+  <data name="Notifications_OpenSystem" xml:space="preserve"><value>打开通知设置</value></data>
+  <data name="Notifications_TestSent" xml:space="preserve"><value>已发送测试通知。如果没有出现，请检查 Windows 通知设置和勿扰模式。</value></data>
+  <data name="Notifications_TestFailed" xml:space="preserve"><value>测试通知未显示：{0}</value></data>
+  <data name="Notifications_TestSession" xml:space="preserve"><value>D1V 测试通知</value></data>
   <data name="Notifications_System" xml:space="preserve"><value>Windows 通知设置</value></data>
   <data name="Notifications_Test" xml:space="preserve"><value>发送</value></data>
   <data name="Notifications_TestTitle" xml:space="preserve"><value>发送测试通知</value></data>

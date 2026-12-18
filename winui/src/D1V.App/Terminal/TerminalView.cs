@@ -250,6 +250,9 @@ public sealed partial class TerminalView : UserControl, IDisposable
     {
         var dark = ActualTheme == ElementTheme.Dark;
         _palette = dark ? Palette.Dark : Palette.Light;
+        // Looked up for this view's theme: the app-wide lookup keeps the theme the app started with.
+        _root.Background = D1V.App.Shell.WindowChrome.ThemeResource<Brush>(this, "TerminalBackgroundBrush");
+        if (_exitBar is not null) _exitBar.Background = D1V.App.Shell.WindowChrome.ThemeResource<Brush>(this, "WorkbenchSurfaceBrush");
         _background = ((SolidColorBrush)_root.Background).Color;
         _foreground = dark ? Color.FromArgb(255, 0xE6, 0xE6, 0xE6) : Color.FromArgb(255, 0x1F, 0x1F, 0x1F);
         var accent = (Color)Application.Current.Resources["SystemAccentColor"];

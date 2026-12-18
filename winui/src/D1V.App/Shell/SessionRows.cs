@@ -18,7 +18,8 @@ public static class SessionStatus
         _ => Loc.Get("State_Idle"),
     };
 
-    public static Brush BrushFor(ShellSession session)
+    /// <summary>The state's brush in <paramref name="themeSource"/>'s theme (which can differ from the app's start-up theme).</summary>
+    public static Brush BrushFor(ShellSession session, FrameworkElement themeSource)
     {
         var key = session.NeedsYou ? "StatusWaitingBrush" : session.State switch
         {
@@ -28,6 +29,6 @@ public static class SessionStatus
             ShellSessionState.Done => "StatusSuccessBrush",
             _ => session.IsUnread ? "StatusRunningBrush" : "StatusIdleBrush",
         };
-        return (Brush)Application.Current.Resources[key];
+        return WindowChrome.ThemeResource<Brush>(themeSource, key);
     }
 }

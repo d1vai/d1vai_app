@@ -214,6 +214,20 @@
   <data name="Tasks_BySession" xml:space="preserve"><value>按会话</value></data>
   <data name="Tasks_EarlierHelp" xml:space="preserve"><value>一天前已结束的任务</value></data>
   <data name="Tasks_Empty" xml:space="preserve"><value>没有后台任务</value></data>
+  <data name="Tasks_ExitCode" xml:space="preserve"><value>退出码 {0}</value></data>
+  <data name="Tasks_ExitNamed" xml:space="preserve"><value>{0}（{1}）</value></data>
+  <data name="Tasks_Exit_CtrlC" xml:space="preserve"><value>已被 Ctrl+C 中止或窗口已关闭</value></data>
+  <data name="Tasks_Exit_Terminated" xml:space="preserve"><value>被其他进程结束</value></data>
+  <data name="Tasks_Exit_AccessViolation" xml:space="preserve"><value>崩溃（访问冲突）</value></data>
+  <data name="Tasks_Exit_StackOverflow" xml:space="preserve"><value>崩溃（栈溢出）</value></data>
+  <data name="Tasks_Exit_FailFast" xml:space="preserve"><value>崩溃（快速失败）</value></data>
+  <data name="Tasks_Exit_DllNotFound" xml:space="preserve"><value>找不到所需的 DLL</value></data>
+  <data name="Tasks_Exit_DllInitFailed" xml:space="preserve"><value>DLL 初始化失败</value></data>
+  <data name="Tasks_Exit_NoMemory" xml:space="preserve"><value>内存不足</value></data>
+  <data name="Tasks_Exit_IllegalInstruction" xml:space="preserve"><value>崩溃（非法指令）</value></data>
+  <data name="Tasks_Exit_DivideByZero" xml:space="preserve"><value>崩溃（除以零）</value></data>
+  <data name="Tasks_Exit_HeapCorruption" xml:space="preserve"><value>崩溃（堆损坏）</value></data>
+  <data name="Tasks_Exit_AccessDenied" xml:space="preserve"><value>拒绝访问</value></data>
   <data name="Tasks_FailedCount" xml:space="preserve"><value>{0} 个失败</value></data>
   <data name="Tasks_Finished" xml:space="preserve"><value>已结束</value></data>
   <data name="Tasks_FinishedCount" xml:space="preserve"><value>{0} 个已结束</value></data>

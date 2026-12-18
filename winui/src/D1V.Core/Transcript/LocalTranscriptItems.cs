@@ -193,6 +193,22 @@ public sealed class LocalLiveStream
     public string SettledText => Text[..SettledLength];
     public string UnsettledText => Text[SettledLength..];
 
+    /// <summary>
+    /// <paramref name="length"/> characters from <paramref name="start"/>, copied out of the buffer
+    /// without materializing the whole text. Views that follow a stream read only what arrived since
+    /// they last looked: reading <see cref="Text"/> on every frame copies the whole answer each time
+    /// (a large answer is a large-object-heap string per frame).
+    /// </summary>
+    public string Slice(int start, int length)
+    {
+        if (length <= 0) return "";
+        if (_cached is not null) return _cached.Substring(start, length);
+        return _text.ToString(start, length);
+    }
+
+    /// <summary>At most the last <paramref name="max"/> characters (live reasoning previews only show the end).</summary>
+    public string Tail(int max) => _text.Length <= max ? Text : Slice(_text.Length - max, max);
+
     public void Append(string delta)
     {
         if (delta.Length == 0) return;

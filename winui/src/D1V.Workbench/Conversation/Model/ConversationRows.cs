@@ -120,10 +120,34 @@ public sealed record BackgroundResultRow(string Key, LocalTranscriptItem Item, L
     public override long? Seq => Item.Seq;
 }
 
-/// <summary>Text streaming in. <paramref name="Settled"/> no longer changes; only <paramref name="Unsettled"/> is parsed again.</summary>
-public sealed record LiveTextRow(string Key, string Settled, string Unsettled) : ConversationRow(Key)
+/// <summary>
+/// Text streaming in: the first <paramref name="Length"/> characters of <paramref name="Stream"/>, of
+/// which the first <paramref name="SettledLength"/> no longer change.
+/// </summary>
+/// <remarks>
+/// The row holds the stream and a length, not the text: the view appends only what arrived since
+/// it last looked (<see cref="Appended"/>). Copying the whole answer into the row on every frame
+/// (settled part, unsettled part, then both joined) made each frame allocate three times the answer;
+/// past ~42,000 characters each copy is a large-object-heap string, which only a full collection
+/// frees. Rows are equal when they show the same stream up to the same length.
+/// </remarks>
+public sealed record LiveTextRow(string Key, LocalLiveStream Stream, int Length, int SettledLength) : ConversationRow(Key)
 {
-    public string Text => Settled + Unsettled;
+    /// <summary>The text this row shows (a copy: for Copy, not for every frame).</summary>
+    public string Text => Stream.Slice(0, Length);
+
+    /// <summary>What this row adds after the first <paramref name="shownLength"/> characters (empty when nothing).</summary>
+    public string Appended(int shownLength) => shownLength >= Length ? "" : Stream.Slice(shownLength, Length - shownLength);
+}
+
+/// <summary>
+/// The main agent's turn ended because the local service stopped mid-turn (it never sent the turn's
+/// end). Shown after the rows instead of a "Thinking" line that would never end; Retry sends the
+/// user's last message again.
+/// </summary>
+public sealed record InterruptedRow(string Key, string TurnId, string? RetryText) : ConversationRow(Key)
+{
+    public bool CanRetry => !string.IsNullOrWhiteSpace(RetryText);
 }
 
 /// <summary>Reasoning streaming in: the last few lines and the turn's elapsed time.</summary>

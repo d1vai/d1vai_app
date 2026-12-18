@@ -32,7 +32,18 @@ public static partial class AppServices
         _notifications ??= new AppNotificationService(() => new NotificationStrings(Loc.Get("Toast_Approve"), Loc.Get("Toast_Reject"), Loc.Get("Toast_Open")))
         {
             Log = message => Diagnostics.Log(message),
+            // Unpackaged: the name and icon Windows shows for D1V's toasts (packaged: the manifest's).
+            UnpackagedDisplayName = AppIdentity.DetectPackaged() ? null : "D1V",
+            UnpackagedIconPath = AppIdentity.DetectPackaged() ? null : NotificationIconPath(),
         };
+
+    /// <summary>A PNG for the toast icon when one is beside the exe, else the app's .ico.</summary>
+    private static string NotificationIconPath()
+    {
+        var assets = Path.Combine(AppContext.BaseDirectory, "Assets");
+        var png = Path.Combine(assets, "Square44x44Logo.targetsize-256_altform-unplated.png");
+        return File.Exists(png) ? png : Path.Combine(assets, "D1V.ico");
+    }
 
     static partial void ConfigureWorkbench(IServiceCollection services, LaunchOptions options);
 
@@ -68,6 +79,7 @@ public static partial class AppServices
         services.AddSingleton<ISecretStore>(_ => new DpapiSecretStore(Path.Combine(AppPaths.AppDataRoot(), "secrets")));
         services.AddSingleton<IPowerService, PowerRequestService>();
         services.AddSingleton(_ => new ConnectivityMonitor(new SystemNetworkPath()));
+        services.AddSingleton(_ => new SystemTheme());
         services.AddSingleton<IUpdateService>(_ => identity.IsPackaged ? new AppInstallerUpdateService() : Updates);
 
         // Files

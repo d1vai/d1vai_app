@@ -119,4 +119,38 @@ public class StreamingMarkdownTests(ITestOutputHelper output)
         // ~200 deltas/s leaves 5 ms per delta for parse + layout; parsing must be a small part of it.
         Assert.True(incremental.TotalMilliseconds / deltas.Count < 1.0, $"parse per delta {incremental.TotalMilliseconds / deltas.Count:F3} ms");
     }
+
+    /// <summary>
+    /// The streaming view appends every delta but renders a few times a second: the tail is parsed
+    /// when it renders, not on every delta, and the blocks are the same as parsing per delta.
+    /// </summary>
+    [Fact]
+    public void DeferredAppendsParseTheTailOncePerRender()
+    {
+        var deltas = Deltas(LongAnswer(20)).Take(400).ToList();
+        const int deltasPerRender = 8; // ~200 deltas a second rendered every 40-80 ms
+
+        var eager = new StreamingMarkdownDocument();
+        foreach (var delta in deltas) eager.Append(delta);
+
+        var deferred = new StreamingMarkdownDocument();
+        var renders = 0;
+        for (var i = 0; i < deltas.Count; i++)
+        {
+            deferred.AppendDeferred(deltas[i]);
+            if ((i + 1) % deltasPerRender == 0 || i == deltas.Count - 1)
+            {
+                _ = deferred.SettledBlocks;
+                _ = deferred.TailBlocks;
+                renders++;
+            }
+        }
+        output.WriteLine($"{deltas.Count} deltas: eager {eager.TailParses} tail parses ({eager.ParsedCharacters:N0} chars), " +
+                         $"deferred {deferred.TailParses} tail parses for {renders} renders ({deferred.ParsedCharacters:N0} chars)");
+        Assert.Equal(deltas.Count, eager.TailParses);
+        Assert.Equal(renders, deferred.TailParses);
+        Assert.Equal(eager.AllBlocks, deferred.AllBlocks);
+        Assert.Equal(MarkdownDocument.Parse(string.Concat(deltas)), deferred.AllBlocks);
+        Assert.True(deferred.ParsedCharacters * 3 < eager.ParsedCharacters);
+    }
 }

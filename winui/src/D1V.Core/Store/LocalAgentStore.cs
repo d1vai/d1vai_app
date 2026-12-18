@@ -412,6 +412,7 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
                 {
                     state.ApplyChecked(run);
                     if (state.Transcript.HasGap) gaps.Add(sessionId);
+                    else CheckOrphanedTurnAfterReplay(sessionId, state);
                 }
                 catch (Exception error)
                 {
@@ -546,7 +547,47 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
         RefreshDerived();
         var state = TranscriptState(sessionId);
         state.SetLiveSnapshot(result.LiveText);
+        CheckOrphanedTurn(sessionId, state, result.Session);
         Touched(state);
+    }
+
+    /// <summary>Sessions whose orphaned-turn check waits for the replay to reach the daemon's seq.</summary>
+    private readonly Dictionary<string, long> _orphanChecks = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Reconciles a turn in progress here with the daemon's own state (after a reconnect, on open,
+    /// after a rebuild). A daemon that was killed mid-turn comes back with the session stopped and
+    /// no <c>turn_finished</c> for that turn: without this, the page kept showing "Thinking" until
+    /// Esc. The turn is ended only when the daemon's answer matches exactly what was applied here
+    /// (same last seq): an older answer says nothing about events applied since, and when the
+    /// replay has not arrived yet the check waits for it.
+    /// </summary>
+    private void CheckOrphanedTurn(string sessionId, LocalTranscriptState state, LocalSessionInfo daemon)
+    {
+        if (daemon.State is LocalSessionState.Running or LocalSessionState.Waiting)
+        {
+            _orphanChecks.Remove(sessionId);
+            return;
+        }
+        var applied = state.Transcript.LastSeq;
+        if (applied < daemon.LastSeq)
+        {
+            _orphanChecks[sessionId] = daemon.LastSeq;
+            return;
+        }
+        _orphanChecks.Remove(sessionId);
+        if (applied == daemon.LastSeq && state.EndOrphanedTurn()) Touched(state);
+    }
+
+    /// <summary>The replay a waiting check needed has been applied: check again with the session as the directory has it now.</summary>
+    private void CheckOrphanedTurnAfterReplay(string sessionId, LocalTranscriptState state)
+    {
+        if (!_orphanChecks.TryGetValue(sessionId, out var through) || state.Transcript.LastSeq < through) return;
+        _orphanChecks.Remove(sessionId);
+        if (_directory[sessionId] is not { } session || session.State is LocalSessionState.Running or LocalSessionState.Waiting) return;
+        // A directory copy that already knows of later events is about those, not this replay.
+        if (session.LastSeq > state.Transcript.LastSeq) return;
+        if (state.EndOrphanedTurn()) Touched(state);
     }
 
     /// <summary>The page size <c>events.list</c> is asked for (the daemon caps it at 500).</summary>

@@ -32,6 +32,62 @@ public static class WindowChrome
         _ => ElementTheme.Default,
     };
 
+    /// <summary>
+    /// The theme a window draws with right now: the setting, or for "System" the system's app mode
+    /// (always Light or Dark, never Default; see <see cref="Appearance"/>).
+    /// </summary>
+    public static ElementTheme CurrentTheme(AppTheme setting) =>
+        ToElementTheme(Appearance.Resolve(setting, D1V.App.Services.AppServices.Get<SystemTheme>().IsDark));
+
+    /// <summary>
+    /// Applies theme and backdrop to a window, live: the content's RequestedTheme (XAML theme
+    /// resources and every view listening to ActualThemeChanged follow), the caption buttons, the
+    /// frame, and a new backdrop (Mica picks its tint from the theme when it is attached).
+    /// </summary>
+    public static void ApplyAppearance(Window window, FrameworkElement root, AppSettings settings)
+    {
+        var theme = CurrentTheme(settings.Theme);
+        var changed = root.RequestedTheme != theme;
+        root.RequestedTheme = theme;
+        StyleCaptionButtons(window.AppWindow, theme);
+        D1V.Platform.Native.Win32Public.SetDarkFrame(WinRT.Interop.WindowNative.GetWindowHandle(window), theme == ElementTheme.Dark);
+        if (changed || !SameBackdrop(window.SystemBackdrop, settings.Backdrop)) ApplyBackdrop(window, settings.Backdrop);
+    }
+
+    private static bool SameBackdrop(SystemBackdrop? current, BackdropKind kind) => (current, kind) switch
+    {
+        (null, BackdropKind.None) => true,
+        (DesktopAcrylicBackdrop, BackdropKind.Acrylic) => true,
+        (MicaBackdrop { Kind: MicaKind.BaseAlt }, BackdropKind.MicaAlt) => true,
+        (MicaBackdrop { Kind: MicaKind.Base }, BackdropKind.Mica) => true,
+        _ => false,
+    };
+
+    /// <summary>
+    /// A theme resource for an element's own theme. Application.Current.Resources[key] answers for the
+    /// theme the app started with, which is wrong once a window's theme changed at run time.
+    /// </summary>
+    public static T ThemeResource<T>(FrameworkElement element, string key) where T : class
+    {
+        var themeKey = element.ActualTheme == ElementTheme.Dark ? "Dark" : "Light";
+        if (FindThemed(Application.Current.Resources, themeKey, key, 0) is T themed) return themed;
+        return (T)Application.Current.Resources[key];
+    }
+
+    private static object? FindThemed(ResourceDictionary dictionary, string themeKey, string key, int depth)
+    {
+        if (depth > 8) return null;
+        foreach (var name in themeKey == "Dark" ? new[] { "Dark", "Default" } : new[] { "Light" })
+        {
+            if (dictionary.ThemeDictionaries.TryGetValue(name, out var theme) && theme is ResourceDictionary themed && themed.TryGetValue(key, out var value))
+                return value;
+        }
+        // Later merged dictionaries win, as in XAML lookup.
+        for (var i = dictionary.MergedDictionaries.Count - 1; i >= 0; i--)
+            if (FindThemed(dictionary.MergedDictionaries[i], themeKey, key, depth + 1) is { } found) return found;
+        return null;
+    }
+
     /// <summary>Caption buttons drawn by the system over our title bar: transparent, coloured for the current theme.</summary>
     public static void StyleCaptionButtons(AppWindow appWindow, ElementTheme actualTheme)
     {

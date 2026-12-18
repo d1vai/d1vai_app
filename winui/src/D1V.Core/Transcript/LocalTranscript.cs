@@ -70,6 +70,15 @@ public sealed class LocalTranscript
     public int UnknownEventCount { get; private set; }
 
     /// <summary>
+    /// A main-agent turn that was still running here when the daemon said the session had stopped
+    /// without ever finishing it (the local service was killed or restarted mid-turn). Set by
+    /// <see cref="EndOrphanedTurn"/>; the page shows a notice with Retry instead of a spinner that
+    /// never ends. Cleared when a new turn starts, the user writes again, or the turn's own
+    /// <c>turn_finished</c> turns up after all.
+    /// </summary>
+    public LocalInterruptedTurn? InterruptedTurn { get; private set; }
+
+    /// <summary>
     /// Forgets everything: the store rebuilds a transcript from <c>events.list</c> after its reducer
     /// failed part-way through a batch (the rows may be half-applied).
     /// </summary>
@@ -91,6 +100,41 @@ public sealed class LocalTranscript
         RunningTurnId = null;
         RunningTurnStartedAt = null;
         UnknownEventCount = 0;
+        InterruptedTurn = null;
+    }
+
+    /// <summary>True when something here says the main agent is still working: a running turn or live text.</summary>
+    public bool LooksBusy => RunningTurnId is not null || _live.Count > 0;
+
+    /// <summary>
+    /// The daemon says the session is not working and every event it has was applied, yet this
+    /// transcript still has a running turn or live text: the turn died with the daemon and its
+    /// <c>turn_finished</c> will never come. Ends it here (live text, running turn) and remembers it
+    /// as interrupted. Returns false when there was nothing to end.
+    /// </summary>
+    public bool EndOrphanedTurn()
+    {
+        if (!LooksBusy) return false;
+        var turnId = RunningTurnId ?? _live.Select(l => l.Key.TurnId).FirstOrDefault(t => t.Length > 0) ?? "";
+        // Not logged for rewinds: a rewind is refused while a turn runs, and nothing after this
+        // point is the turn's.
+        _live.Clear();
+        RunningTurnId = null;
+        RunningTurnStartedAt = null;
+        InterruptedTurn = new LocalInterruptedTurn(turnId, LastSeq, LastUserMessage());
+        return true;
+    }
+
+    /// <summary>The text of the main agent's last user message (what Retry sends again), null when there is none.</summary>
+    private string? LastUserMessage()
+    {
+        for (var i = _items.Count - 1; i >= 0; i--)
+        {
+            if (_items[i].IsFromSubagent) continue;
+            if (_items[i].Kind is LocalTranscriptKind.Message { Source.Kind: LocalMessageSourceKind.User or LocalMessageSourceKind.RemoteUser } m)
+                return m.Text;
+        }
+        return null;
     }
 
     /// <summary>A deep copy (the Swift type is a value type; tests and the store copy it).</summary>
@@ -103,6 +147,7 @@ public sealed class LocalTranscript
             RunningTurnId = RunningTurnId,
             RunningTurnStartedAt = RunningTurnStartedAt,
             UnknownEventCount = UnknownEventCount,
+            InterruptedTurn = InterruptedTurn,
             _buffered = new Dictionary<long, LocalEvent>(_buffered),
         };
         copy._items.AddRange(_items);
@@ -125,6 +170,7 @@ public sealed class LocalTranscript
     public bool SameAs(LocalTranscript other) =>
         SessionId == other.SessionId && LastSeq == other.LastSeq && UnknownEventCount == other.UnknownEventCount &&
         RunningTurnId == other.RunningTurnId && RunningTurnStartedAt == other.RunningTurnStartedAt && Equals(Todo, other.Todo) &&
+        Equals(InterruptedTurn, other.InterruptedTurn) &&
         _items.SequenceEqual(other._items) && _segments.SequenceEqual(other._segments) &&
         _buffered.Keys.Order().SequenceEqual(other._buffered.Keys.Order()) &&
         _live.Count == other._live.Count &&
@@ -363,6 +409,7 @@ public sealed class LocalTranscript
     private void Reduce(LocalEvent e)
     {
         var isMain = !e.IsFromSubagent;
+        if (InterruptedTurn is { } interrupted && isMain && EndsInterruption(e.Body, interrupted)) InterruptedTurn = null;
         switch (e.Body)
         {
             case LocalEventBody.TurnStarted or LocalEventBody.AssistantText or LocalEventBody.Reasoning or LocalEventBody.ToolCall
@@ -495,6 +542,16 @@ public sealed class LocalTranscript
         }
     }
 
+    /// <summary>Whether an event makes the interrupted-turn notice stale: a new turn, a new message from the user, a rewind, or the turn's own end.</summary>
+    private static bool EndsInterruption(LocalEventBody body, LocalInterruptedTurn interrupted) => body switch
+    {
+        LocalEventBody.TurnStarted => true,
+        LocalEventBody.Message { Source.Kind: LocalMessageSourceKind.User or LocalMessageSourceKind.RemoteUser } => true,
+        LocalEventBody.Rewound => true,
+        LocalEventBody.TurnFinished finished => finished.Turn == interrupted.TurnId,
+        _ => false,
+    };
+
     private void EndLive(string turnId, ValueList<string> agentPath, LocalStreamChannel channel)
     {
         var key = new LocalLiveStreamKey(turnId, agentPath, channel);
@@ -529,6 +586,8 @@ public sealed class LocalTranscript
         }
         if (delta.AgentPath.Count <= 1 && RunningTurnId is null)
         {
+            // Text of a new turn: the daemon is working again.
+            if (InterruptedTurn is { } interrupted && interrupted.TurnId != delta.TurnId) InterruptedTurn = null;
             RunningTurnId = delta.TurnId;
             RunningTurnStartedAt = _turnStarts.TryGetValue(delta.TurnId, out var start) ? start : null;
         }
@@ -546,3 +605,8 @@ public sealed class LocalTranscript
         _live.Add(new LocalLiveStream(new LocalLiveStreamKey(turnId, LocalEvent.MainPath, LocalStreamChannel.Text), text));
     }
 }
+
+/// <summary>A turn that ended without a <c>turn_finished</c> because the daemon stopped mid-turn.</summary>
+/// <param name="AfterSeq">The last seq applied when it was noticed (the notice sits after the rows up to it).</param>
+/// <param name="RetryText">The user's last message, which Retry sends again; null when there is none.</param>
+public sealed record LocalInterruptedTurn(string TurnId, long AfterSeq, string? RetryText);

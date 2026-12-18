@@ -107,6 +107,26 @@ public sealed class LocalTranscriptState : INotifyPropertyChanged
         if (_storage.RunningTurnId != RunningTurnId) { RunningTurnId = _storage.RunningTurnId; _changed.Add(nameof(RunningTurnId)); }
     }
 
+    /// <summary>
+    /// Ends a turn the daemon no longer runs (it stopped mid-turn and never wrote the turn's end):
+    /// the live text and the working indicator go, and the rows get the interrupted notice.
+    /// </summary>
+    internal bool EndOrphanedTurn()
+    {
+        if (!_storage.EndOrphanedTurn()) return false;
+        EventsVersion++;
+        LiveVersion++;
+        _eventsDirty = _liveDirty = true;
+        _changed.Add(nameof(EventsVersion));
+        _changed.Add(nameof(LiveVersion));
+        RefreshDerived();
+        return true;
+    }
+
+    /// <summary>Handlers attached to this state's events (tests: a closed page leaves none behind).</summary>
+    public int ObserverCount =>
+        (PropertyChanged?.GetInvocationList().Length ?? 0) + (EventsChanged?.GetInvocationList().Length ?? 0) + (LiveChanged?.GetInvocationList().Length ?? 0);
+
     internal void SetLiveSnapshot(string text)
     {
         _storage.SetLiveSnapshot(text);
