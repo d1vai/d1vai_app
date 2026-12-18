@@ -50,6 +50,7 @@ final class VoiceControlCenter {
     @ObservationIgnored private var hotkey = VoiceHotkey.fn
     @ObservationIgnored private var languages = ["en-US"]
     @ObservationIgnored private var listeningContext: VoiceContext?
+    @ObservationIgnored private var launchObserver: NSObjectProtocol?
     @ObservationIgnored private var askedForAccess = false
 
     private init() {
@@ -70,6 +71,14 @@ final class VoiceControlCenter {
     func attach(_ environment: AppEnvironment) {
         self.environment = environment
         settingsChanged()
+        // This runs from the app's initializer, before AppKit is up: a monitor for the app's own
+        // events added that early never fires (the one for other apps does), so the key was not
+        // heard while D1V was in front. Install them again once the app has launched.
+        if launchObserver == nil {
+            launchObserver = NotificationCenter.default.addObserver(forName: NSApplication.didFinishLaunchingNotification, object: nil, queue: .main) { [weak self] _ in
+                DispatchQueue.main.async { self?.settingsChanged() }
+            }
+        }
     }
 
     /// Applies the settings: the monitor runs only while voice control is on.
