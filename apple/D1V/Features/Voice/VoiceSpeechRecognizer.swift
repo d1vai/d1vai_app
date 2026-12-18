@@ -22,6 +22,8 @@ final class VoiceSpeechRecognizer {
     var onPartial: (([VoiceHeard]) -> Void)?
     /// Input level, 0…1, a few times a second.
     var onLevel: ((Float) -> Void)?
+    /// Each transcript exactly as the recognizer reported it (rehearsals).
+    var onRawPartial: ((String) -> Void)?
 
     private let engine = AVAudioEngine()
     private struct Stream {
@@ -133,10 +135,13 @@ final class VoiceSpeechRecognizer {
     /// the user talks. The audio is kept, so `again(language:)` can hear the same sentence in
     /// another language afterwards (two on-device recognizers cannot listen at once: the second
     /// reports "No speech detected").
-    func start(languages: [String], hints: [String], dictation: Bool = false) throws {
+    ///
+    /// With `file`, the recording is played into the recognizer at its own pace instead of the
+    /// microphone (rehearsals: the same path, no sound, no microphone).
+    func start(languages: [String], hints: [String], dictation: Bool = false, file: URL? = nil) throws {
         self.dictation = dictation
         cancel()
-        guard Self.microphoneStatus == .authorized else { throw Failure.microphoneDenied }
+        guard file != nil || Self.microphoneStatus == .authorized else { throw Failure.microphoneDenied }
         guard Self.speechStatus == .authorized else { throw Failure.speechDenied }
         let available = languages.compactMap { language -> (String, SFSpeechRecognizer)? in
             guard let recognizer = recognizer(for: language), recognizer.isAvailable else { return nil }
@@ -159,6 +164,30 @@ final class VoiceSpeechRecognizer {
             return request
         }
 
+        peakLevel = 0
+        errors = []
+        if let file {
+            let levels = LevelMeter { [weak self] level in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.peakLevel = max(self.peakLevel, level)
+                    self.onLevel?(level)
+                }
+            }
+            let audio = try AVAudioFile(forReading: file)
+            fileFeed = Task.detached {
+                let format = audio.processingFormat
+                while !Task.isCancelled, audio.framePosition < audio.length,
+                      let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 2_048) {
+                    do { try audio.read(into: buffer) } catch { break }
+                    guard buffer.frameLength > 0 else { break }
+                    for request in requests { request.append(buffer) }
+                    recording.add(buffer)
+                    levels.feed(buffer)
+                    try? await Task.sleep(for: .seconds(Double(buffer.frameLength) / format.sampleRate))
+                }
+            }
+        } else {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw Failure.engine("No microphone.") }
@@ -170,8 +199,6 @@ final class VoiceSpeechRecognizer {
                 self.onLevel?(level)
             }
         }
-        peakLevel = 0
-        errors = []
         input.installTap(onBus: 0, bufferSize: 1_024, format: format) { buffer, _ in
             for request in requests { request.append(buffer) }
             recording.add(buffer)
@@ -183,6 +210,7 @@ final class VoiceSpeechRecognizer {
         } catch {
             input.removeTap(onBus: 0)
             throw Failure.engine(error.localizedDescription)
+        }
         }
 
         generation += 1
@@ -204,6 +232,7 @@ final class VoiceSpeechRecognizer {
                     if let problem { self.errors.append(problem) }
                     if let text, !text.isEmpty || self.streams[index].heard.text.isEmpty {
                         // A long dictation with pauses: keep what was said before a restart.
+                        self.onRawPartial?(text)
                         self.streams[index].joiner.feed(text)
                         self.streams[index].heard.text = self.streams[index].joiner.text
                         if confidence > 0 { self.streams[index].heard.confidence = confidence }
@@ -233,6 +262,10 @@ final class VoiceSpeechRecognizer {
         guard isListening else { return heard }
         stopAudio()
         streams.forEach { $0.request.endAudio() }
+        // Prose takes the recognizer longer to close than a command, and its last words are
+        // the ones still on their way: a dictation waits longer before it is typed.
+        let settle = dictation ? max(settle, .milliseconds(700)) : settle
+        let limit = dictation ? max(limit, .milliseconds(2_500)) : limit
         let deadline = ContinuousClock.now + limit
         while !allFinal, ContinuousClock.now < deadline {
             let wait = isComplete(heard) ? quickSettle : settle
@@ -322,9 +355,19 @@ final class VoiceSpeechRecognizer {
 
     private func stopAudio() {
         isListening = false
+        if let fileFeed {
+            fileFeed.cancel()
+            self.fileFeed = nil
+            return
+        }
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
     }
+
+    private var fileFeed: Task<Void, Never>?
+
+    /// Returns when the recording given to `start` has been played to its end.
+    func waitForFile() async { await fileFeed?.value }
 
     /// True when a result arrived before the time ran out.
     private func waitForChange(upTo duration: Duration) async -> Bool {

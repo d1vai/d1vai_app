@@ -111,6 +111,7 @@ final class VoiceControlCenter {
                     self?.hasLaunched = true
                     self?.settingsChanged()
                     self?.rehearseFolderIfAsked()
+                    self?.rehearseDictationIfAsked()
                 }
             }
         }
@@ -167,6 +168,45 @@ final class VoiceControlCenter {
             }
             try? lines.joined(separator: "\n").write(to: directory.appendingPathComponent("results.tsv"), atomically: true, encoding: .utf8)
             log.info("voice: rehearsed \(files.count) recordings")
+        }
+    }
+
+    /// Launched with `-local.voice.rehearsalDictation <recording>`: the recording is dictated
+    /// through the live path (partial results, caption pill, joining across pauses) without
+    /// microphone, sound or pasting, and what would be typed is written next to it as
+    /// `<recording>.dictated.txt`, with every partial result in `<recording>.partials.txt`.
+    private func rehearseDictationIfAsked() {
+        guard let path = UserDefaults.standard.string(forKey: "local.voice.rehearsalDictation"), !didRehearse else { return }
+        didRehearse = true
+        Task {
+            guard await VoiceSpeechRecognizer.requestAccess() else { return }
+            let file = URL(fileURLWithPath: path)
+            var partials: [String] = []
+            var raw: [String] = []
+            caption.reset()
+            hud.model.mode = .dictation
+            hud.show(.listening, transcript: "")
+            let showing = speech.onPartial
+            speech.onPartial = { [weak self] heard in
+                showing?(heard)
+                if let text = heard.first?.text { partials.append(text) }
+                _ = self
+            }
+            speech.onRawPartial = { raw.append($0) }
+            do {
+                try speech.start(languages: Array(languages.prefix(1)), hints: [], dictation: true, file: file)
+            } catch {
+                try? "failed: \(error)".write(to: file.appendingPathExtension("dictated.txt"), atomically: true, encoding: .utf8)
+                return
+            }
+            await speech.waitForFile()
+            let picked = await hear { _ in false }
+            speech.onPartial = showing
+            speech.onRawPartial = nil
+            let text = (picked?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            hud.show(.done, transcript: text, message: "", hideAfter: .seconds(3))
+            try? (["raw:"] + raw + ["", "joined:"] + partials).joined(separator: "\n").write(to: file.appendingPathExtension("partials.txt"), atomically: true, encoding: .utf8)
+            try? text.write(to: file.appendingPathExtension("dictated.txt"), atomically: true, encoding: .utf8)
         }
     }
 
@@ -346,7 +386,10 @@ final class VoiceControlCenter {
     /// when it found no command or doubts its words, the other one hearing the same audio.
     private func hear(isCommand: @escaping (String) -> Bool) async -> VoiceHeard? {
         var candidates = await speech.finish { heard in heard.contains { isCommand($0.text) } }
-        if VoiceLanguageChoice.needsSecondOpinion(candidates, isCommand: isCommand), speech.peakLevel > 0.15 {
+        // A long dictation is not heard again in the other language: the replay is cut off
+        // after a moment and would only offer the beginning.
+        let isLong = (candidates.first?.text.count ?? 0) >= 15
+        if !isLong, VoiceLanguageChoice.needsSecondOpinion(candidates, isCommand: isCommand), speech.peakLevel > 0.15 {
             for language in languages where !candidates.contains(where: { $0.language == language }) {
                 if let second = await speech.again(language: language) { candidates.append(second) }
             }

@@ -196,7 +196,7 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         for partial in ["现在", "现在我按住", "现在我按住说话的时候", "先在我按住说话的时候字幕会闪"] { joiner.feed(partial) }
         XCTAssertEqual(joiner.text, "先在我按住说话的时候字幕会闪", "a revision replaces")
         for partial in ["并且", "并且内容多的时候", "并且内容多的时候会被截断"] { joiner.feed(partial) }
-        XCTAssertEqual(joiner.text, "先在我按住说话的时候字幕会闪并且内容多的时候会被截断")
+        XCTAssertEqual(joiner.text, "先在我按住说话的时候字幕会闪，并且内容多的时候会被截断")
         var english = VoiceTranscriptJoiner()
         for partial in ["Hello", "Hello world this is", "Hello world this is a long sentence", "and", "and then more"] { english.feed(partial) }
         XCTAssertEqual(english.text, "Hello world this is a long sentence and then more")
