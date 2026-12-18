@@ -349,7 +349,8 @@ final class VoiceControlCenter {
             if state == nil || state == .archived || !fresh { sessionId = nil }
         }
         if sessionId == nil {
-            sessionId = await store.createQuietSession(in: FileManager.default.homeDirectoryForCurrentUser, title: String(localized: "Voice Control"))
+            let folder = Self.agentFolder(sessions: store.sessions, home: FileManager.default.homeDirectoryForCurrentUser)
+            sessionId = await store.createQuietSession(in: folder, title: String(localized: "Voice Control"))
         }
         guard let sessionId else {
             report(request, outcome: String(localized: "Could not start a session"), route: "Agent", since: released, failed: true)
@@ -357,9 +358,21 @@ final class VoiceControlCenter {
         }
         agentSessionId = sessionId
         agentUsedAt = .now
+        let after = store.transcript(for: sessionId).items.last?.seq ?? 0
         store.send(Self.prompt(request), to: sessionId, delivery: .steer)
         lastReport = Report(transcript: request, outcome: String(localized: "Handed to the agent"), route: "Agent", milliseconds: Self.milliseconds(released, .now))
-        watch(sessionId, request: request)
+        log.info("voice: handed to the agent in \(Self.milliseconds(released, .now)) ms")
+        watch(sessionId, request: request, after: after)
+    }
+
+    /// Where the voice session runs. The model comes from the folder (its environment or
+    /// provider), so use the folder of the latest session that has one; the home folder often
+    /// has none.
+    static func agentFolder(sessions: [LocalSessionInfo], home: URL) -> URL {
+        let usable = sessions
+            .filter { !$0.model.isEmpty && $0.state != .archived && FileManager.default.fileExists(atPath: $0.cwd) }
+            .max { $0.updatedAt < $1.updatedAt }
+        return usable.map { URL(fileURLWithPath: $0.cwd) } ?? home
     }
 
     /// What the agent is told besides the words: where the user is, and to be brief.
@@ -377,7 +390,7 @@ final class VoiceControlCenter {
         return lines.joined(separator: "\n")
     }
 
-    private func watch(_ sessionId: LocalSessionID, request: String) {
+    private func watch(_ sessionId: LocalSessionID, request: String, after: UInt64 = 0) {
         agentWatch?.cancel()
         agentWatch = Task { [weak self] in
             var started = false
@@ -394,6 +407,23 @@ final class VoiceControlCenter {
                     return
                 }
                 let waited = ContinuousClock.now - begun
+                // A turn that fails at once (no model for the folder) never shows as running.
+                let recent = store.transcript(for: sessionId).items.filter { $0.seq > after }
+                let problem = recent.compactMap { item -> String? in
+                    if case .error(let message) = item.kind { return message }
+                    return nil
+                }.last
+                if let problem {
+                    let noModel = problem.localizedCaseInsensitiveContains("no model")
+                    let line = noModel ? String(localized: "No model is set up for the agent. Open D1V and choose one.") : ComputerAction.preview(problem, limit: 160)
+                    self.log.info("voice: agent failed: \(problem, privacy: .public)")
+                    self.lastReport = Report(transcript: request, outcome: line, route: "Agent", milliseconds: Self.milliseconds(begun, .now))
+                    self.hud.show(.failed, transcript: request, message: line, hideAfter: .seconds(5))
+                    // Start over elsewhere next time.
+                    self.agentSessionId = nil
+                    return
+                }
+                if recent.contains(where: { if case .turnFinished = $0.kind { return true } else { return false } }) { started = true }
                 if (started && state == .idle) || state == .interrupted || (!started && waited > .seconds(20)) || state == nil {
                     let items = store.transcript(for: sessionId).items
                     var answer = ""
