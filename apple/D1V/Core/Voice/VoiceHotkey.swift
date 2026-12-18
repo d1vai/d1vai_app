@@ -169,6 +169,44 @@ public enum VoiceLanguageChoice {
     }
 }
 
+/// Splits what the recognizer has heard so far into the words it has stopped changing and the
+/// words it may still revise, so the caption can show the second lighter.
+///
+/// A recognizer rewrites the end of its sentence as more sound arrives. What two results in a
+/// row agree on (up to a word boundary) is settled; the rest is a draft.
+public struct VoiceCaption: Equatable, Sendable {
+    public private(set) var settled = ""
+    public private(set) var draft = ""
+    private var previous = ""
+
+    public init() {}
+
+    public var text: String { settled + draft }
+
+    public mutating func feed(_ text: String) {
+        let shared = zip(previous, text).prefix { $0 == $1 }.count
+        var cut = shared
+        // Inside a word written with spaces, step back to its start: half a word is not settled.
+        if cut < text.count {
+            let characters = Array(text)
+            let spaced = { (c: Character) in c.isASCII && (c.isLetter || c.isNumber || c == "'") }
+            while cut > 0, spaced(characters[cut - 1]), spaced(characters[cut]) { cut -= 1 }
+        }
+        settled = String(text.prefix(cut))
+        draft = String(text.dropFirst(cut))
+        previous = text
+    }
+
+    /// The sentence is over: all of it stands.
+    public mutating func finish(_ text: String) {
+        settled = text
+        draft = ""
+        previous = text
+    }
+
+    public mutating func reset() { self = VoiceCaption() }
+}
+
 /// What must be confirmed by the user before it runs, even though they said it: speech is
 /// misheard now and then, and these cannot be taken back.
 public enum VoiceSafety {

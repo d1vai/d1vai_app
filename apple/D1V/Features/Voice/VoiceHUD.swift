@@ -19,6 +19,8 @@ final class VoiceHUDModel {
     var phase = Phase.listening
     /// What was heard.
     var transcript = ""
+    /// While listening: the part of `transcript` the recognizer may still change.
+    var draft = ""
     /// What happened or what is asked.
     var message = ""
     var level: Float = 0
@@ -31,8 +33,8 @@ final class VoiceHUDModel {
     }
 
     var mode = Mode.control
-    /// A click on the pill (only taken in hands-free mode).
-    @ObservationIgnored var onClick: (() -> Void)?
+    /// Whether the pill can be closed now (it shows ✕): while listening, working or asking.
+    var isClosable: Bool { phase == .listening || phase == .working || phase == .confirm }
 }
 
 /// A small pill near the bottom of the screen: the words as they are heard, then what was done.
@@ -49,10 +51,15 @@ final class VoiceHUDController {
     func show(_ phase: VoiceHUDModel.Phase, transcript: String? = nil, message: String = "", hideAfter: Duration? = nil) {
         hideTask?.cancel()
         hideTask = nil
-        if let transcript { model.transcript = transcript }
+        if let transcript {
+            model.transcript = transcript
+            model.draft = ""
+        }
         model.message = message
         model.phase = phase
         if phase != .listening { model.level = 0 }
+        // While it can be closed it takes the click; otherwise the mouse goes through it.
+        isInteractive = model.isClosable
         let panel = self.panel ?? makePanel()
         self.panel = panel
         layout(panel)
@@ -78,9 +85,11 @@ final class VoiceHUDController {
         }
     }
 
-    func update(transcript: String) {
-        guard model.transcript != transcript else { return }
+    /// The words so far: `draft` is the end of `transcript` that may still change.
+    func update(transcript: String, draft: String = "") {
+        guard model.transcript != transcript || model.draft != draft else { return }
         model.transcript = transcript
+        model.draft = draft
         if let panel, panel.isVisible { layout(panel) }
     }
 
@@ -110,15 +119,13 @@ final class VoiceHUDController {
         return panel.frame
     }
 
-    /// Whether the pill takes clicks. Only in hands-free mode, where a click turns it off;
-    /// otherwise the mouse goes through it to the app underneath.
-    var isInteractive = false {
+    /// Whether the pill takes clicks (to close it) or lets them through to the app underneath.
+    private(set) var isInteractive = false {
         didSet { panel?.ignoresMouseEvents = !isInteractive }
     }
 
     private func makePanel() -> NSPanel {
         let panel = VoiceHUDPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.onClick = { [weak self] in self?.model.onClick?() }
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
@@ -165,113 +172,207 @@ final class VoiceHUDController {
     }
 }
 
-/// The pill's window. A click on a window of an app that is not in front is normally spent on
-/// bringing it forward and never reaches the view, so the panel takes the click itself.
+/// The pill's window. It never becomes key, and swallows the click that closes it (the click
+/// is read by the mouse monitor, which sees it whether or not D1V is in front).
 private final class VoiceHUDPanel: NSPanel {
-    var onClick: (() -> Void)?
-
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .leftMouseDown {
-            onClick?()
-            return
-        }
+        if event.type == .leftMouseDown || event.type == .leftMouseUp { return }
         super.sendEvent(event)
     }
 }
 
+/// The pill: one line of caption that follows the voice, a small mark for what is happening,
+/// and ✕ while there is something to close.
 struct VoiceHUDView: View {
     let model: VoiceHUDModel
 
     var body: some View {
-        HStack(spacing: 10) {
-            icon
-            VStack(alignment: .leading, spacing: 2) {
-                if !primary.isEmpty {
-                    Text(verbatim: primary)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                }
-                if !secondary.isEmpty {
-                    Text(verbatim: secondary)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+        HStack(alignment: .center, spacing: 11) {
+            mark
+                .frame(width: 14, height: 14)
+            VStack(alignment: .leading, spacing: 3) {
+                caption
+                    .font(.system(size: 16, weight: .semibold))
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
+                if !hint.isEmpty {
+                    Text(verbatim: hint)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Color.primary.opacity(0.55))
                         .lineLimit(2)
                 }
             }
-            .frame(maxWidth: 460, alignment: .leading)
+            .frame(maxWidth: 480, alignment: .leading)
             .fixedSize(horizontal: true, vertical: true)
+            if model.isClosable {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Color.primary.opacity(0.6))
+                    .frame(width: 18, height: 18)
+                    .background(.primary.opacity(0.08), in: Circle())
+                    .accessibilityLabel(Text("Close"))
+            }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.separator, lineWidth: 0.5))
+        .padding(.leading, 16)
+        .padding(.trailing, model.isClosable ? 11 : 16)
+        .padding(.vertical, 11)
+        .voiceGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .padding(8)
     }
 
-    private var primary: String {
+    /// The words. While listening they come as they are heard: what the recognizer has
+    /// settled on in full strength, what it may still change lighter.
+    @ViewBuilder private var caption: some View {
         switch model.phase {
         case .listening:
-            guard model.transcript.isEmpty else { return model.transcript }
-            switch model.mode {
-            case .dictation: return String(localized: "Dictating…")
-            case .control: return String(localized: "Say a command…")
-            case .continuous: return String(localized: "Voice control is on")
+            if model.transcript.isEmpty {
+                Text(verbatim: placeholder).foregroundStyle(Color.primary.opacity(0.4))
+            } else {
+                VoiceCaptionText(settled: String(model.transcript.dropLast(model.draft.count)), draft: model.draft)
             }
-        case .working, .confirm: return model.message
-        case .done, .failed: return model.message
+        case .working, .confirm, .done, .failed:
+            VoiceCaptionText(settled: model.message.isEmpty ? model.transcript : model.message, draft: "")
         }
     }
 
-    private var secondary: String {
+    private var placeholder: String {
+        switch model.mode {
+        case .dictation: return String(localized: "Speak to type…")
+        case .control: return String(localized: "Say a command…")
+        case .continuous: return String(localized: "Listening for commands…")
+        }
+    }
+
+    private var hint: String {
         switch model.phase {
         case .listening:
-            if model.mode == .continuous { return String(localized: "Tap \(model.hotkey) three times or click here to turn it off") }
+            if model.mode == .continuous { return String(localized: "Tap \(model.hotkey) three times to turn off") }
             return model.transcript.isEmpty ? String(localized: "Release \(model.hotkey) when you are done") : ""
         case .working: return String(localized: "Press Esc twice to stop")
         case .confirm:
             return model.mode == .continuous ? String(localized: "Say “confirm” or tap \(model.hotkey)") : String(localized: "Tap \(model.hotkey) to confirm")
-        case .done, .failed: return model.transcript
+        case .done, .failed: return model.message.isEmpty ? "" : model.transcript
         }
     }
 
-    @ViewBuilder private var icon: some View {
+    /// One small mark, no badges: a dot that breathes with the voice, a spinner, a tick.
+    @ViewBuilder private var mark: some View {
         switch model.phase {
         case .listening:
-            if model.mode == .dictation {
-                Image(systemName: "text.cursor").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary)
-            }
-            LevelBars(level: model.level)
+            Circle()
+                .fill(Color.accentColor)
+                .frame(width: 8, height: 8)
+                .scaleEffect(0.8 + 0.7 * CGFloat(model.level))
+                .opacity(0.55 + 0.45 * Double(model.level))
+                .animation(.easeOut(duration: 0.1), value: model.level)
         case .working:
-            ProgressView().controlSize(.small).frame(width: 22, height: 22)
+            ProgressView().controlSize(.mini)
         case .done:
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).foregroundStyle(.green)
+            Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.primary.opacity(0.6))
         case .failed:
-            Image(systemName: "exclamationmark.circle.fill").font(.system(size: 18)).foregroundStyle(.orange)
+            Image(systemName: "exclamationmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.orange)
         case .confirm:
-            Image(systemName: "hand.raised.fill").font(.system(size: 17)).foregroundStyle(.orange)
+            Image(systemName: "questionmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.orange)
         }
     }
 }
 
-/// Four bars that follow the microphone level.
-private struct LevelBars: View {
-    let level: Float
-    private static let weights: [CGFloat] = [0.55, 1, 0.8, 0.45]
+private extension View {
+    /// Liquid Glass where the system has it, a material before.
+    @ViewBuilder
+    func voiceGlass(in shape: some Shape) -> some View {
+        if #available(macOS 26, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(.regularMaterial, in: shape)
+                .overlay(shape.stroke(.primary.opacity(0.08), lineWidth: 0.5))
+        }
+    }
+}
+
+/// A caption that grows without jumping: settled words in full color, the draft after them
+/// lighter. When the text changes, what it shares with the text before stays as it is and only
+/// the new end fades in.
+struct VoiceCaptionText: View {
+    let settled: String
+    let draft: String
+
+    @State private var unchanged = Int.max
+    @State private var version = 0
+
+    private var full: String { settled + draft }
 
     var body: some View {
-        HStack(spacing: 2.5) {
-            ForEach(0..<4, id: \.self) { index in
-                Capsule()
-                    .fill(Color.accentColor)
-                    .frame(width: 3, height: 5 + 15 * CGFloat(level) * Self.weights[index])
+        Group {
+            if #available(macOS 15, *) {
+                text(markFresh: true)
+                    .keyframeAnimator(initialValue: 1.0, trigger: version) { content, progress in
+                        content.textRenderer(VoiceFadeInRenderer(progress: progress))
+                    } keyframes: { _ in
+                        MoveKeyframe(0)
+                        LinearKeyframe(1, duration: 0.15)
+                    }
+            } else {
+                text(markFresh: false)
             }
         }
-        .frame(width: 22, height: 22)
-        .animation(.easeOut(duration: 0.09), value: level)
+        .onChange(of: full) { old, new in
+            unchanged = zip(old, new).prefix { $0 == $1 }.count
+            version &+= 1
+        }
+        .accessibilityLabel(Text(verbatim: full))
+    }
+
+    private func text(markFresh: Bool) -> Text {
+        var pieces: [(String, AnyShapeStyle)] = [(settled, AnyShapeStyle(.primary))]
+        if !draft.isEmpty { pieces.append((draft, AnyShapeStyle(.primary.opacity(0.45)))) }
+        var remaining = unchanged
+        var result = Text(verbatim: "")
+        for (piece, style) in pieces {
+            let keep = min(max(remaining, 0), piece.count)
+            remaining -= piece.count
+            let head = String(piece.prefix(keep))
+            let tail = String(piece.dropFirst(keep))
+            if !head.isEmpty { result = Text("\(result)\(Text(verbatim: head).foregroundStyle(style))") }
+            if !tail.isEmpty {
+                var fresh = Text(verbatim: tail).foregroundStyle(style)
+                if markFresh, #available(macOS 15, *) { fresh = fresh.customAttribute(VoiceFreshText()) }
+                result = Text("\(result)\(fresh)")
+            }
+        }
+        return result
+    }
+}
+
+/// Marks the characters that just changed.
+@available(macOS 15, *)
+private struct VoiceFreshText: TextAttribute {}
+
+/// Draws fresh characters at `progress` opacity and everything else as usual.
+@available(macOS 15, *)
+private struct VoiceFadeInRenderer: TextRenderer, Animatable {
+    var progress: Double
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        for line in layout {
+            for run in line {
+                if run[VoiceFreshText.self] != nil, progress < 1 {
+                    var faded = context
+                    faded.opacity = progress
+                    faded.draw(run)
+                } else {
+                    context.draw(run)
+                }
+            }
+        }
     }
 }
 #endif

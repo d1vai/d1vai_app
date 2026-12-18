@@ -52,16 +52,21 @@ final class VoiceControlCenter {
     @ObservationIgnored private var listeningContext: VoiceContext?
     @ObservationIgnored private var launchObserver: NSObjectProtocol?
     @ObservationIgnored private var mode = VoiceMode.dictation
+    @ObservationIgnored private var caption = VoiceCaption()
     @ObservationIgnored private var continuousTask: Task<Void, Never>?
     @ObservationIgnored private var askedForAccess = false
 
     private init() {
         monitor.onOutput = { [weak self] output in self?.handle(output) }
         monitor.onDoubleEscape = { [weak self] in self?.stopAgent(announce: true) }
-        // A click on the pill turns hands-free mode off. Seen through the mouse monitor: the
-        // click itself does not reliably reach a window of an app that is not in front.
+        // A click on the pill closes whatever it shows. Read from the mouse monitor: the click
+        // itself does not reliably reach a window of an app that is not in front.
         monitor.onMouseDown = { [weak self] point in
-            guard let self, self.isContinuous, self.hud.contains(point) else { return }
+            guard let self, self.hud.model.isClosable, self.hud.contains(point) else { return }
+            self.closePill()
+        }
+        monitor.onEscape = { [weak self] in
+            guard let self, self.isContinuous else { return }
             self.stopContinuous()
         }
         speech.onPartial = { [weak self] heard in
@@ -71,7 +76,9 @@ final class VoiceControlCenter {
                 if case .local = VoiceCommandRouter.route(text, context: context) { return true }
                 return false
             }
-            if let pick { self.hud.update(transcript: pick.text) }
+            guard let pick else { return }
+            self.caption.feed(pick.text)
+            self.hud.update(transcript: self.caption.text, draft: self.caption.draft)
         }
         speech.onLevel = { [weak self] level in self?.hud.model.level = level }
     }
@@ -145,6 +152,23 @@ final class VoiceControlCenter {
         }
     }
 
+    /// ✕ on the pill: stop listening, drop the question, or stop the agent.
+    private func closePill() {
+        if isContinuous {
+            stopContinuous()
+        } else if speech.isListening {
+            // As if another key had been pressed: the release that follows does nothing.
+            monitor.cancelHold()
+            cancelListening()
+            hud.hide()
+        } else if pending != nil {
+            dropPending()
+            hud.hide()
+        } else if hud.model.phase == .working {
+            stopAgent(announce: true)
+        }
+    }
+
     // MARK: The key
 
     private func handle(_ output: VoiceHoldRecognizer.Output) {
@@ -205,6 +229,7 @@ final class VoiceControlCenter {
         guard ensureAccess() else { return }
         do {
             listeningContext = context()
+            caption.reset()
             try speech.start(languages: languages, hints: hints, dictation: mode == .dictation)
         } catch {
             log.error("voice: could not start listening: \(String(describing: error))")
@@ -263,8 +288,8 @@ final class VoiceControlCenter {
 
     // MARK: Dictation
 
-    /// Types what was said where the cursor is. Without Accessibility it cannot press keys in
-    /// another app, so the words go to the clipboard instead.
+    /// Pastes what was said where the cursor is. Without Accessibility it cannot press ⌘V in
+    /// another app, so the words stay on the clipboard for the user to paste.
     private func finishDictation(released: ContinuousClock.Instant) async {
         let picked = await hear { _ in false }
         let text = (picked?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -280,8 +305,8 @@ final class VoiceControlCenter {
             return
         }
         do {
-            _ = try await executor.run(.type(text))
-            report(text, outcome: String(localized: "Typed"), route: "Dictation", since: released)
+            try await executor.paste(text)
+            report(text, outcome: String(localized: "Pasted"), route: "Dictation", since: released)
         } catch let failure as VoiceActionExecutor.Failure {
             report(text, outcome: failure.message, route: "Dictation", since: released, failed: true)
         } catch {
@@ -341,8 +366,6 @@ final class VoiceControlCenter {
         dropPending()
         mode = .control
         hud.model.mode = .continuous
-        hud.model.onClick = { [weak self] in self?.stopContinuous() }
-        hud.isInteractive = true
         log.info("voice: hands-free on")
         continuousTask = Task { [weak self] in await self?.continuousLoop() }
     }
@@ -352,8 +375,6 @@ final class VoiceControlCenter {
         task.cancel()
         continuousTask = nil
         speech.cancel()
-        hud.isInteractive = false
-        hud.model.onClick = nil
         hud.model.mode = .control
         log.info("voice: hands-free off")
         if quietly {
@@ -369,6 +390,7 @@ final class VoiceControlCenter {
             let context = context()
             listeningContext = context
             do {
+                caption.reset()
                 try speech.start(languages: languages, hints: hints, dictation: false)
             } catch {
                 log.error("voice: could not start listening: \(String(describing: error))")
