@@ -45,7 +45,7 @@ public class LocalBackgroundResultTests
               <result>The <title> tag is missing.
             Line two.</result>
             </background-result>
-            """)!;
+            """.ReplaceLineEndings("\n"))!; // a CRLF checkout must not change what the test feeds in
         Assert.Equal("k9", result.TaskId);
         Assert.Equal("review#1", result.Name);
         Assert.Equal("failed", result.Status);
