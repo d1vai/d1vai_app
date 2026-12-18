@@ -167,6 +167,7 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         XCTAssertTrue(VoiceLanguageChoice.isTooDoubtfulToRun(heard("Send", 0.29)))
         XCTAssertFalse(VoiceLanguageChoice.isTooDoubtfulToRun(heard("Mute", 0.64)))
         XCTAssertFalse(VoiceLanguageChoice.isTooDoubtfulToRun(heard("Volume up", 0.17)))
+        XCTAssertTrue(VoiceLanguageChoice.isTooDoubtfulToRun(heard("New tab", 0.04)))
         XCTAssertFalse(VoiceLanguageChoice.isTooDoubtfulToRun(heard("静音", 0.02, "zh-CN")))
         XCTAssertFalse(VoiceLanguageChoice.isTooDoubtfulToRun(heard("Mute", 0)))
         XCTAssertTrue(VoiceLanguageChoice.isUnsure(heard("Mute", 0.64)))
