@@ -145,6 +145,9 @@ public enum VoiceLanguageChoice {
     /// confidence (near zero even when right) and longer sentences are rarely wrong commands.
     public static func isTooDoubtfulToRun(_ heard: VoiceHeard) -> Bool {
         guard heard.language.hasPrefix("en"), heard.confidence > 0, heard.confidence < doubtful else { return false }
+        // Several words the recognizer gives next to nothing for ("New tab" at 0.04 for "next
+        // tab" across a room) were wrong every time in the recorded sets, and never right.
+        if heard.confidence < 0.1 { return true }
         return heard.text.split(whereSeparator: { $0 == " " }).count == 1
     }
 
