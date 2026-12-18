@@ -266,7 +266,7 @@ final class VoiceControlCenter {
             hud.show(.failed, transcript: "", message: String(localized: "Didn’t catch that"), hideAfter: .milliseconds(1_200))
             return
         }
-        guard AXIsProcessTrusted() else {
+        guard VoiceActionExecutor.accessibilityAllowed() else {
             let pasteboard = NSPasteboard.general
             pasteboard.clearContents()
             pasteboard.setString(text, forType: .string)
