@@ -133,7 +133,11 @@ public sealed partial class SessionSidebar : UserControl
 
     private async void PickFolderForNewSession()
     {
-        if (await _services.Picker.PickFolderAsync(_navigator.WindowHandle) is { } folder) _navigator.ShowNewSession(folder);
+        try
+        {
+            if (await _services.Picker.PickFolderAsync(_navigator.WindowHandle) is { } folder) _navigator.ShowNewSession(folder);
+        }
+        catch (Exception error) { D1V.Controls.AsyncHandler.Report(error); }
     }
 
     /// <summary>"Not signed in · Local and LAN models only" with Sign In (which needs the connection), and the plan badge.</summary>

@@ -50,34 +50,103 @@ public static class ConversationRowMapper
         var runningTurnId = transcript.RunningTurnId;
         var isMain = TurnActions.IsMain(context.Session);
 
-        for (var s = 0; s < segments.Count; s++)
+        // A call that needed approval is recorded before its approval request, so its row would sit
+        // above the card and, once allowed, show its result there. The call's row goes right after
+        // its approval card instead (the order the user decided in), and stays hidden while the
+        // card still waits: the card already shows what the call will do.
+        var approvalOf = ApprovalIndexes(items);
+        Dictionary<int, List<int>>? deferred = null;
+
+        void Add(ConversationRow? row, LocalTranscriptItem first, int index)
         {
-            var segment = segments[s];
-            var first = items[segment.Start];
-            ConversationRow? row;
-            if (segment.IsStepGroup)
-            {
-                var groupItems = new LocalTranscriptItem[segment.End - segment.Start];
-                for (var i = segment.Start; i < segment.End; i++) groupItems[i - segment.Start] = items[i];
-                // The trailing group of the running turn is still growing.
-                var isLive = s == segments.Count - 1 && transcript.EndsWithLiveStepGroup;
-                row = new StepGroupRow("g" + first.Seq, groupItems, segment.Start > 0 ? items[segment.Start - 1].At : null, isLive);
-            }
-            else
-            {
-                row = MapItem(first, segment.Start, items, context, forkEnds, latestTurnEnd, runningTurnId, isMain);
-            }
-            if (row is null) continue;
-            var tagged = first.IsFromSubagent && first.Kind is LocalTranscriptKind.Assistant or LocalTranscriptKind.Tool or LocalTranscriptKind.Message;
+            if (row is null) return;
+            // The agent's name heads an answer once, not each part of a long one.
+            var tagged = first.IsFromSubagent && first.Kind is LocalTranscriptKind.Assistant or LocalTranscriptKind.Tool or LocalTranscriptKind.Message
+                && row is not AssistantRow { Part: > 0 };
             rows.Add(row with
             {
                 IsIndented = first.IsFromSubagent,
                 AgentTag = tagged ? TaskBoardModel.AgentLabel(first.AgentPath) : null,
-                AnswerEndSeq = endSeqs[segment.Start],
+                AnswerEndSeq = endSeqs[index],
             });
+        }
+
+        void Defer(int index, int approvalIndex)
+        {
+            deferred ??= [];
+            if (!deferred.TryGetValue(approvalIndex, out var list)) deferred[approvalIndex] = list = [];
+            list.Add(index);
+        }
+
+        for (var s = 0; s < segments.Count; s++)
+        {
+            var segment = segments[s];
+            var first = items[segment.Start];
+            if (segment.IsStepGroup)
+            {
+                // The trailing group of the running turn is still growing.
+                var isLive = s == segments.Count - 1 && transcript.EndsWithLiveStepGroup;
+                var kept = new List<LocalTranscriptItem>(segment.End - segment.Start);
+                var keptStart = -1;
+                for (var i = segment.Start; i < segment.End; i++)
+                {
+                    if (DeferredTo(items[i], i, approvalOf) is { } approvalIndex) { Defer(i, approvalIndex); continue; }
+                    if (keptStart < 0) keptStart = i;
+                    kept.Add(items[i]);
+                }
+                if (kept.Count == 0) continue;
+                Add(new StepGroupRow("g" + kept[0].Seq, kept.ToArray(), keptStart > 0 ? items[keptStart - 1].At : null, isLive), items[keptStart], keptStart);
+                continue;
+            }
+            if (DeferredTo(first, segment.Start, approvalOf) is { } target)
+            {
+                Defer(segment.Start, target);
+                continue;
+            }
+            var mapped = MapItem(first, segment.Start, items, context, forkEnds, latestTurnEnd, runningTurnId, isMain);
+            if (mapped is AssistantRow answer && AssistantChunks.Split(answer.Markdown) is { Count: > 1 } parts)
+            {
+                // A long answer is several rows of comparable height (the list's layout estimates).
+                for (var k = 0; k < parts.Count; k++)
+                {
+                    var part = answer with { Key = k == 0 ? answer.Key : answer.Key + "." + k, Markdown = parts[k], Part = k, Parts = parts.Count };
+                    Add(part, first, segment.Start);
+                }
+            }
+            else Add(mapped, first, segment.Start);
+            if (deferred is not null && deferred.Remove(segment.Start, out var after))
+            {
+                foreach (var index in after)
+                {
+                    var item = items[index];
+                    if (item.Kind is not LocalTranscriptKind.Tool(var call)) continue;
+                    // Hidden until the user decides: the pending card shows the call.
+                    if (first.Kind is LocalTranscriptKind.Approval(var entry) && entry.IsPending && call.IsRunning) continue;
+                    ConversationRow row = item.StepKind is not null
+                        ? new StepGroupRow("g" + item.Seq, new[] { item }, index > 0 ? items[index - 1].At : null,
+                            call.IsRunning && call.TurnId == runningTurnId)
+                        : new ToolRow("e" + item.Seq, item, call);
+                    Add(row, item, index);
+                }
+            }
         }
         return rows;
     }
+
+    /// <summary>The row index of the (first) approval card of each call id.</summary>
+    private static Dictionary<string, int> ApprovalIndexes(IReadOnlyList<LocalTranscriptItem> items)
+    {
+        var result = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < items.Count; i++)
+            if (items[i].Kind is LocalTranscriptKind.Approval(var entry) && entry.Approval.CallId.Length > 0)
+                result.TryAdd(entry.Approval.CallId, i);
+        return result;
+    }
+
+    /// <summary>The approval card a tool row at <paramref name="index"/> is shown after, when that card comes later.</summary>
+    private static int? DeferredTo(LocalTranscriptItem item, int index, Dictionary<string, int> approvalOf) =>
+        item.Kind is LocalTranscriptKind.Tool(var call) && approvalOf.TryGetValue(call.CallId, out var approval) && approval > index
+            ? approval : null;
 
     /// <summary>For each row, the main agent's TurnFinished seq after it (what a fork from a user message keeps); one pass.</summary>
     private static long?[] ForkEndSeqs(IReadOnlyList<LocalTranscriptItem> items)

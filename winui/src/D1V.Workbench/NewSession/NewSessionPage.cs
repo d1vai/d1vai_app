@@ -38,16 +38,32 @@ public sealed partial class NewSessionPage : UserControl
     private readonly InfoBar _error;
     private readonly InfoBar _notice;
     private readonly TextBlock _isolation;
+    private readonly InfoBar _fromLink;
+    private readonly D1V.Platform.Security.IUserConsentService? _consent;
     private readonly FrameCoalescer _refresh;
     private bool _updating;
 
-    public NewSessionPage(WorkbenchServices services, IWorkbenchNavigator navigator, string? folder = null)
+    /// <param name="fromOutside">Opened from a d1v:// link, the Explorer verb, a share or the jump list (see <see cref="NewSessionModel.FromOutside"/>).</param>
+    /// <param name="consent">Windows Hello, for Bypass Permissions (the same confirmation as the composer's).</param>
+    public NewSessionPage(WorkbenchServices services, IWorkbenchNavigator navigator, string? folder = null, bool fromOutside = false,
+        D1V.Platform.Security.IUserConsentService? consent = null)
     {
         _services = services;
         _navigator = navigator;
-        _model = new NewSessionModel(services.Store, services.Settings, services.Files, services.Entry.Cloud == CloudAvailability.Available, services.Online.IsOnline);
+        _consent = consent;
+        _model = new NewSessionModel(services.Store, services.Settings, services.Files, services.Entry.Cloud == CloudAvailability.Available, services.Online.IsOnline,
+            fromOutside);
         if (folder is not null) _model.Request(folder);
         var p = Ui.Palette;
+
+        // A folder from outside is shown in full and read only after the user confirms it.
+        _fromLink = new InfoBar
+        {
+            Severity = InfoBarSeverity.Warning,
+            IsClosable = false,
+            Title = LinkText.BannerTitle,
+            ActionButton = Ui.Button(LinkText.Confirm, (_, _) => AsyncHandler.Run(() => _model.ConfirmFolderAsync())),
+        };
 
         var title = Ui.Text(ViewStrings.T("NewSession_Title"), D1VTypography.PageTitle, p.Text, D1VTypography.SemiBold);
 
@@ -73,10 +89,22 @@ public sealed partial class NewSessionPage : UserControl
         AutomationProperties.SetName(_text, ViewStrings.T("NewSession_FirstMessage"));
         _text.TextChanged += (_, _) => { if (!_updating) { _model.Text = _text.Text; UpdateStart(); } };
         var send = new KeyboardAccelerator { Key = VirtualKey.Enter, Modifiers = VirtualKeyModifiers.Control };
-        send.Invoked += async (_, e) => { e.Handled = true; await StartAsync(); };
+        send.Invoked += (_, e) => { e.Handled = true; AsyncHandler.Run(StartAsync); };
         _text.KeyboardAccelerators.Add(send);
+        // Enter starts the session and Shift+Enter adds a line, as in the Mac's New Session page
+        // (ComposerTextView); a key an input method is composing with stays with it.
+        _text.TextCompositionStarted += (_, _) => _composing = true;
+        _text.TextCompositionEnded += (_, _) => _composing = false;
+        _text.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.Enter) return;
+            var ime = _composing || e.OriginalKey == (VirtualKey)229;
+            if (NewSessionKeys.Enter(Down(VirtualKey.Shift), Down(VirtualKey.Control), Down(VirtualKey.Menu), ime) != NewSessionKeyAction.Start) return;
+            e.Handled = true;
+            AsyncHandler.Run(StartAsync);
+        };
 
-        _start = Ui.Button(ViewStrings.T("NewSession_Start"), async (_, _) => await StartAsync(), accent: true, glyph: Glyph.Up);
+        _start = Ui.Button(ViewStrings.T("NewSession_Start"), (_, _) => AsyncHandler.Run(StartAsync), accent: true, glyph: Glyph.Up);
         ToolTipService.SetToolTip(_start, ViewStrings.T("NewSession_StartHelp"));
         _blocker = Ui.Text("", D1VTypography.Caption, p.SecondaryText, wrap: true);
         _error = new InfoBar { Severity = InfoBarSeverity.Error, IsClosable = true };
@@ -86,6 +114,7 @@ public sealed partial class NewSessionPage : UserControl
         var optionsRow = Ui.Row(8, _modelButton, _effortButton, _presetButton);
         var column = Ui.Column(14,
             title,
+            _fromLink,
             Section(ViewStrings.T("NewSession_Folder"), _folderButton, p),
             Section(ViewStrings.T("NewSession_Environment"), _environment, p),
             Section(ViewStrings.T("NewSession_ModelAndPermissions"), Ui.Column(8, optionsRow, _worktree, _isolation), p),
@@ -115,17 +144,28 @@ public sealed partial class NewSessionPage : UserControl
             _model.SetOnline(isOnline);
             _model.SetCloudAvailable(_services.Entry.Cloud == CloudAvailability.Available);
         };
-        Loaded += async (_, _) =>
+        // Signing in or out changes what needs the cloud and the model picker's note.
+        PropertyChangedEventHandler account = (_, _) =>
         {
+            _model.SetCloudAvailable(_services.Entry.Cloud == CloudAvailability.Available);
+            _refresh.Request();
+        };
+        Loaded += (_, _) =>
+        {
+            _services.Entry.PropertyChanged += account;
             _model.PropertyChanged += changed;
             _services.Store.PropertyChanged += storeChanged;
             _services.Online.Changed += online;
             Update();
-            await _model.PrepareAsync();
-            _text.Focus(FocusState.Programmatic);
+            AsyncHandler.Run(async () =>
+            {
+                await _model.PrepareAsync();
+                _text.Focus(FocusState.Programmatic);
+            });
         };
         Unloaded += (_, _) =>
         {
+            _services.Entry.PropertyChanged -= account;
             _model.PropertyChanged -= changed;
             _services.Store.PropertyChanged -= storeChanged;
             _services.Online.Changed -= online;
@@ -134,6 +174,11 @@ public sealed partial class NewSessionPage : UserControl
     }
 
     public NewSessionModel Model => _model;
+
+    private bool _composing;
+
+    private static bool Down(VirtualKey key) =>
+        Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
     /// <summary>Puts the caret in the first message.</summary>
     public void FocusMessage() => _text.Focus(FocusState.Programmatic);
@@ -156,6 +201,8 @@ public sealed partial class NewSessionPage : UserControl
         _error.IsOpen = _model.Error is not null;
         _notice.Message = _model.Notice ?? "";
         _notice.IsOpen = _model.Notice is not null;
+        _fromLink.Message = _model.AwaitsFolderConfirmation ? LinkText.BannerMessage(_model.Folder!) : "";
+        _fromLink.IsOpen = _model.AwaitsFolderConfirmation;
         _updating = false;
         UpdateStart();
     }
@@ -163,9 +210,10 @@ public sealed partial class NewSessionPage : UserControl
     private void UpdateStart()
     {
         var blocker = _model.Blocker;
-        _start.IsEnabled = blocker is null;
-        _blocker.Text = blocker is { Kind: not NewSessionBlockerKind.EmptyText } b ? b.Message : _model.IsLoading ? ViewStrings.T("Common_Loading") : "";
-        AutomationProperties.SetHelpText(_start, blocker?.Message ?? "");
+        _start.IsEnabled = _model.CanStart;
+        _blocker.Text = _model.AwaitsFolderConfirmation ? LinkText.ConfirmFirst
+            : blocker is { Kind: not NewSessionBlockerKind.EmptyText } b ? b.Message : _model.IsLoading ? ViewStrings.T("Common_Loading") : "";
+        AutomationProperties.SetHelpText(_start, _model.AwaitsFolderConfirmation ? LinkText.ConfirmFirst : blocker?.Message ?? "");
     }
 
     private void UpdateFolder(D1VPalette p)
@@ -189,7 +237,11 @@ public sealed partial class NewSessionPage : UserControl
 
     private async void PickFolder()
     {
-        if (await _services.Picker.PickFolderAsync(_navigator.WindowHandle) is { } folder) await _model.SelectFolderAsync(folder);
+        try
+        {
+            if (await _services.Picker.PickFolderAsync(_navigator.WindowHandle) is { } folder) await _model.SelectFolderAsync(folder);
+        }
+        catch (Exception error) { AsyncHandler.Report(error); }
     }
 
     private void UpdateEnvironment(D1VPalette p)
@@ -253,7 +305,9 @@ public sealed partial class NewSessionPage : UserControl
             foreach (var prov in catalog.Providers)
             {
                 var sub = new MenuFlyoutSubItem { Text = prov.Name, IsEnabled = prov.Available && !prov.Models.IsEmpty };
-                if (!prov.Available && prov.Reason is { } reason) ToolTipService.SetToolTip(sub, reason);
+                // D1V PAI without a folder key: say why the account's models are missing (signed out, expired, offline).
+                var why = !prov.Available && prov.IsPai ? _services.Entry.HostedModelsNote ?? prov.Reason : prov.Reason;
+                if (!prov.Available && why is not null) ToolTipService.SetToolTip(sub, why);
                 foreach (var model in prov.Models)
                 {
                     var (m, pr) = (model, prov);
@@ -262,6 +316,11 @@ public sealed partial class NewSessionPage : UserControl
                     sub.Items.Add(item);
                 }
                 menu.Items.Add(sub);
+            }
+            if (!catalog.Providers.Any(pr => pr.IsPai && pr.Available) && _services.Entry.HostedModelsNote is { } note)
+            {
+                menu.Items.Add(new MenuFlyoutSeparator());
+                menu.Items.Add(new MenuFlyoutItem { Text = note, IsEnabled = false });
             }
         }
         _modelButton.Flyout = menu;
@@ -293,7 +352,7 @@ public sealed partial class NewSessionPage : UserControl
                 Icon = new FontIcon { Glyph = PresetGlyph(value), FontFamily = D1VTypography.Icons },
             };
             ToolTipService.SetToolTip(item, ComposerOptions.PresetDetail(value));
-            item.Click += async (_, _) => await PickPresetAsync(value);
+            item.Click += (_, _) => AsyncHandler.Run(() => PickPresetAsync(value));
             presets.Items.Add(item);
         }
         _presetButton.Flyout = presets;
@@ -307,7 +366,7 @@ public sealed partial class NewSessionPage : UserControl
         // Isolation: another session already works in this folder.
         var shared = _model.Folder is { } folder && !_model.Worktree && _services.Store.Sessions.Any(s =>
             s.State is LocalSessionState.Running or LocalSessionState.Waiting &&
-            string.Equals(Core.Workbench.SessionSidebarModel.NormalizedFolder(s.Cwd), Core.Workbench.SessionSidebarModel.NormalizedFolder(folder), StringComparison.OrdinalIgnoreCase));
+            Core.Workbench.WorkbenchPaths.FolderComparer.Equals(s.Cwd, folder));
         _isolation.Text = shared ? ViewStrings.T(_model.IsGitRepository ? "NewSession_SharedFolderWorktree" : "NewSession_SharedFolder") : "";
         _isolation.Visibility = shared ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -321,21 +380,12 @@ public sealed partial class NewSessionPage : UserControl
         _ => "",
     };
 
+    /// <summary>Bypass Permissions goes through the composer's confirmation: Windows Hello, or a dialog where Hello is not set up.</summary>
     private async Task PickPresetAsync(LocalPermissionPreset preset)
     {
         if (_model.PickPreset(preset)) return;
-        if (XamlRoot is null) return;
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = ViewStrings.T("Bypass_Title"),
-            Content = new TextBlock { Text = ViewStrings.T("Bypass_Message"), TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = ViewStrings.T("Bypass_Confirm"),
-            CloseButtonText = ViewStrings.T("Common_Cancel"),
-            DefaultButton = ContentDialogButton.Close,
-            RequestedTheme = ActualTheme,
-        };
-        if (await D1V.Controls.UI.ShowDialogAsync(dialog) == ContentDialogResult.Primary) _model.ConfirmBypass();
+        var services = new D1V.Workbench.Composer.ComposerServices { Consent = _consent, WindowHandle = () => _navigator.WindowHandle };
+        if (await D1V.Workbench.Composer.BypassConfirmation.ConfirmAsync(services, XamlRoot, ActualTheme)) _model.ConfirmBypass();
     }
 
     private async Task StartAsync()
@@ -364,10 +414,22 @@ public sealed partial class NewSessionPage : UserControl
                 ?? items.OfType<Windows.Storage.StorageFile>().Select(f => Path.GetDirectoryName(f.Path)).FirstOrDefault();
             if (folder is not null) await _model.SelectFolderAsync(folder);
         }
-        catch (Exception) { }
+        catch (Exception error) { AsyncHandler.Report(error); }
         finally
         {
             deferral.Complete();
         }
     }
+}
+
+/// <summary>The page's link texts (Views.resw).</summary>
+internal static class LinkText
+{
+    public static string BannerTitle => ViewStrings.T("NewSession_FromLinkTitle");
+
+    public static string BannerMessage(string folder) => ViewStrings.TF("NewSession_FromLinkMessage", folder);
+
+    public static string Confirm => ViewStrings.T("NewSession_FromLinkConfirm");
+
+    public static string ConfirmFirst => ViewStrings.T("NewSession_FromLinkConfirmFirst");
 }

@@ -23,6 +23,9 @@
     <!-- The sidebar, panes, settings and entry strings, read by ViewStrings without MRT (also in tests). -->
     <EmbeddedResource Include="Strings\en-US\Views.resw" LogicalName="D1V.Workbench.Strings.en-US.Views.resw" />
     <EmbeddedResource Include="Strings\zh-Hans\Views.resw" LogicalName="D1V.Workbench.Strings.zh-Hans.Views.resw" />
+    <!-- Sign-in and account strings (AccountStrings). -->
+    <EmbeddedResource Include="Strings\en-US\Account.resw" LogicalName="D1V.Workbench.Strings.en-US.Account.resw" />
+    <EmbeddedResource Include="Strings\zh-Hans\Account.resw" LogicalName="D1V.Workbench.Strings.zh-Hans.Account.resw" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\D1V.Core\D1V.Core.csproj" />

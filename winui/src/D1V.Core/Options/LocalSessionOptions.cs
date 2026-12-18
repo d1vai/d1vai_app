@@ -244,7 +244,8 @@ public static class NewSessionFolders
     public static ValueList<string> Recents(IEnumerable<string> stored, IEnumerable<LocalSessionInfo> sessions, Func<string, bool> exists, int limit = 10)
     {
         var fromSessions = sessions.OrderByDescending(s => s.UpdatedAt).Select(s => s.Folder);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        // C:\Proj and c:/proj\ are one folder on Windows.
+        var seen = new HashSet<string>(WorkbenchPaths.FolderComparer);
         var result = new List<string>();
         foreach (var path in stored.Concat(fromSessions))
         {

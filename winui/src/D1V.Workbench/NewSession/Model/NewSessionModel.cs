@@ -72,16 +72,41 @@ public sealed class NewSessionModel : INotifyPropertyChanged
     private EnvironmentChoice? _choiceBeforeOffline;
     private bool _envSupported = true;
 
-    public NewSessionModel(LocalAgentStore store, ISettingsStore settings, IWorkbenchFileSystem fs, bool cloudAvailable, bool isOnline)
+    /// <param name="fromOutside">
+    /// The page was opened from outside the app's own UI (a d1v:// link, the Explorer verb, a share,
+    /// the jump list): it starts in Ask whatever the saved default, and a folder it was given is
+    /// only shown until the user confirms it (<see cref="ConfirmFolderAsync"/>): no <c>.env</c>
+    /// check, no model catalogue, no daemon call and no file system check about it before that.
+    /// </param>
+    public NewSessionModel(LocalAgentStore store, ISettingsStore settings, IWorkbenchFileSystem fs, bool cloudAvailable, bool isOnline, bool fromOutside = false)
     {
         _store = store;
         _settings = settings;
         _fs = fs;
         _presets = store.PresetMemory;
         _models = store.ModelMemory;
-        Preset = _presets.DefaultPreset;
+        FromOutside = fromOutside;
+        // A link must never start a session in a remembered Bypass (or Accept Edits) default.
+        Preset = fromOutside ? LocalPermissionPreset.Ask : _presets.DefaultPreset;
         CloudAvailable = cloudAvailable;
         IsOnline = isOnline;
+    }
+
+    /// <summary>Opened from a link, the Explorer verb, a share or the jump list.</summary>
+    public bool FromOutside { get; }
+
+    /// <summary>False while a folder that came from outside waits for the user to confirm it.</summary>
+    public bool FolderConfirmed { get; private set; } = true;
+
+    /// <summary>The folder came from outside and has not been confirmed: show it in full and read nothing about it.</summary>
+    public bool AwaitsFolderConfirmation => !FolderConfirmed && Folder is not null;
+
+    /// <summary>The user checked the folder shown: now it is read (environment, models) like any other.</summary>
+    public async Task ConfirmFolderAsync()
+    {
+        if (FolderConfirmed || Folder is not { } folder) return;
+        FolderConfirmed = true;
+        await SelectFolderAsync(folder);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -147,7 +172,7 @@ public sealed class NewSessionModel : INotifyPropertyChanged
         }
     }
 
-    public bool CanStart => Blocker is null;
+    public bool CanStart => Blocker is null && FolderConfirmed;
 
     // MARK: Folder
 
@@ -158,6 +183,19 @@ public sealed class NewSessionModel : INotifyPropertyChanged
     public async Task PrepareAsync()
     {
         var stored = RefreshRecents();
+        if (FromOutside && _requestedFolder is { } outside && Folder is null)
+        {
+            // From a link: shown, not touched, until the user confirms it.
+            _requestedFolder = null;
+            Folder = outside;
+            FolderConfirmed = false;
+            Env = null;
+            EnvironmentChoice = null;
+            IsGitRepository = false;
+            Worktree = false;
+            Raise();
+            return;
+        }
         var target = NewSessionFolders.Initial(_requestedFolder, Folder ?? stored.FirstOrDefault(), _store.SelectedSession, _store.Sessions);
         _requestedFolder = null;
         if (target is null)
@@ -197,9 +235,11 @@ public sealed class NewSessionModel : INotifyPropertyChanged
         return stored;
     }
 
-    /// <summary>Switches to a folder and reads what the daemon knows about it.</summary>
+    /// <summary>Switches to a folder the user chose (recents, picker, drop, sidebar) and reads what the daemon knows about it.</summary>
     public async Task SelectFolderAsync(string path)
     {
+        // Choosing a folder in the page is the user's own choice: it needs no further confirmation.
+        FolderConfirmed = true;
         path = NewSessionFolders.Normalize(path);
         if (path != Folder)
         {
@@ -218,7 +258,7 @@ public sealed class NewSessionModel : INotifyPropertyChanged
     /// <summary>Reads the folder's environment and model catalogue again.</summary>
     public async Task ReloadAsync()
     {
-        if (Folder is not { } folder) return;
+        if (Folder is not { } folder || !FolderConfirmed) return;
         var generation = ++_loadGeneration;
         if (!_store.Connection.IsConnected) return;
         IsLoading = true;
@@ -360,6 +400,8 @@ public sealed class NewSessionModel : INotifyPropertyChanged
     /// <summary>Applies a permission mode; false when Bypass Permissions needs the user's confirmation first (then <see cref="ConfirmBypass"/>).</summary>
     public bool PickPreset(LocalPermissionPreset preset)
     {
+        // From outside, Bypass is confirmed (Windows Hello) every time, even when it was accepted before.
+        if (preset == LocalPermissionPreset.FullAccess && FromOutside) return false;
         var outcome = _presets.Choose(preset, forNewSession: true);
         if (outcome.NeedsConfirmation) return false;
         Preset = outcome.Applied!.Value;
@@ -383,7 +425,7 @@ public sealed class NewSessionModel : INotifyPropertyChanged
     /// </summary>
     public async Task<string?> StartAsync()
     {
-        if (Folder is not { } folder || Blocker is not null) return null;
+        if (Folder is not { } folder || Blocker is not null || !FolderConfirmed) return null;
         if (EnvironmentChoice == NewSession.EnvironmentChoice.CreateNew)
         {
             // Only reachable while signed in, which this build cannot be yet.

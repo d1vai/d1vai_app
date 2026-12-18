@@ -118,7 +118,7 @@
   <data name="NewSession_SharedFolder" xml:space="preserve"><value>Another session is working in this folder. Their edits can collide.</value></data>
   <data name="NewSession_SharedFolderWorktree" xml:space="preserve"><value>Another session is working in this folder. Turn on Worktree to keep their changes apart.</value></data>
   <data name="NewSession_Start" xml:space="preserve"><value>Start</value></data>
-  <data name="NewSession_StartHelp" xml:space="preserve"><value>Start the session (Ctrl+Enter)</value></data>
+  <data name="NewSession_StartHelp" xml:space="preserve"><value>Start the session (Enter; Shift+Enter adds a line)</value></data>
   <data name="NewSession_Title" xml:space="preserve"><value>New Session</value></data>
   <data name="NewSession_Worktree" xml:space="preserve"><value>Worktree</value></data>
   <data name="NewSession_WorktreeHelp" xml:space="preserve"><value>Work on a separate git worktree and branch, so other sessions in this folder aren't affected.</value></data>
@@ -236,4 +236,16 @@
   <data name="Tasks_StopAll" xml:space="preserve"><value>Stop All</value></data>
   <data name="Providers_OneModel" xml:space="preserve"><value>1 model</value></data>
   <data name="Providers_ConnectedOneModel" xml:space="preserve"><value>Connected · 1 model</value></data>
+  <data name="Files_OpenRiskyTitle" xml:space="preserve"><value>Open This File?</value></data>
+  <data name="Files_OpenRiskyMessage" xml:space="preserve"><value>{0}
+
+This file runs a program or follows a link when it is opened. It was written in the session's folder, possibly by the agent. Open it only if you trust it.</value></data>
+  <data name="Files_OpenAnyway" xml:space="preserve"><value>Open Anyway</value></data>
+  <data name="Files_OpenEllipsis" xml:space="preserve"><value>Open…</value></data>
+  <data name="NewSession_FromLinkTitle" xml:space="preserve"><value>Opened from a link — check the folder</value></data>
+  <data name="NewSession_FromLinkMessage" xml:space="preserve"><value>This page was opened by a link, Explorer or a share, for the folder {0}. Nothing in it is read until you confirm, and the session starts in Ask.</value></data>
+  <data name="NewSession_FromLinkConfirm" xml:space="preserve"><value>Use This Folder</value></data>
+  <data name="NewSession_FromLinkConfirmFirst" xml:space="preserve"><value>Confirm the folder above first.</value></data>
+  <data name="Sidebar_ShowSubtasks" xml:space="preserve"><value>Show Subtasks</value></data>
+  <data name="Sidebar_HideSubtasks" xml:space="preserve"><value>Hide Subtasks</value></data>
 </root>

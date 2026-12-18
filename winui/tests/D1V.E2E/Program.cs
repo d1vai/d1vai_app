@@ -24,6 +24,10 @@ public static class Program
 
     public static int Main(string[] args)
     {
+        // Hand-driven checks of a running app, and a fake model server that keeps running.
+        if (args.Length > 0 && args[0] == "probe") return Probe.Run(args[1..]);
+        if (args.Length > 0 && args[0] == "serve") return Serve(args[1..]);
+        if (args.Length > 0 && args[0] == "account-serve") return AccountServe(args[1..]);
         string Arg(string name, string? fallback = null)
         {
             var i = Array.FindIndex(args, a => a.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -58,6 +62,8 @@ public static class Program
         start.Environment["D1V_LOCAL_HOME"] = localHome;
         start.Environment["D1V_APP_DATA"] = appData;
         start.Environment["D1V_DAEMON_BIN"] = daemon;
+        // Test switches (D1V_DAEMON_BIN, --data-root, --screenshot) are honoured only in test mode.
+        start.Environment["D1V_TEST_MODE"] = "1";
         // Every managed exception goes to <app>\logs\app.log, so a crash can be traced.
         start.Environment["D1V_TRACE_EXCEPTIONS"] = "1";
         start.Environment.Remove("D1V_DAEMON_ENDPOINT");
@@ -124,6 +130,10 @@ public static class Program
         if (!Do("04-streamed-answer", "a new session in the scratch folder sends the first message and streams the model's answer", () =>
         {
             Ui.BringToFront(_window);
+            // A folder from the command line (like a link) is read only once the user confirms it.
+            Ui.Click(ui.Find("Use This Folder", ControlType.Button, timeout: TimeSpan.FromSeconds(20)));
+            Ui.WaitUntil(() => ui.TryFind("Use This Folder", ControlType.Button) is null, TimeSpan.FromSeconds(10), "the folder banner to close");
+            Thread.Sleep(1500);
             if (ui.TryFind(FakeModelServer.ModelId) is null)
             {
                 // The folder has no D1V environment: pick the LAN server's model in the model menu.
@@ -140,6 +150,11 @@ public static class Program
             Ui.Click(ui.Find("Start", ControlType.Button, exact: true));
             ui.Find("You said: hello there", timeout: TimeSpan.FromSeconds(60));
         })) return; // Every later step needs the session.
+        Do("04b-composer-focus", "after Start the composer has focus (not the sidebar splitter or the attach button)", () =>
+        {
+            Ui.WaitUntil(() => Ui.NameOf(AutomationElement.FocusedElement) == "Message" && Ui.TypeOf(AutomationElement.FocusedElement) == ControlType.Edit,
+                TimeSpan.FromSeconds(5), $"focus in the composer (it is on '{Ui.NameOf(AutomationElement.FocusedElement)}')");
+        });
         Do("05-approval", "a write tool call shows an approval card", () =>
         {
             Send(ui, "please write the notes file");
@@ -221,6 +236,26 @@ public static class Program
             Ui.Click(ui.Find("Save", ControlType.Button, exact: true));
             ui.Find("You said: hello edited", timeout: TimeSpan.FromSeconds(60));
         });
+    }
+
+    /// <summary><c>serve [--port N]</c>: the fake model server until the process is killed (for hand-driven checks and the soak).</summary>
+    private static int Serve(string[] args)
+    {
+        var port = args.Length > 1 && args[0] == "--port" ? int.Parse(args[1]) : 0;
+        using var model = new FakeModelServer(port);
+        Console.WriteLine($"fake model server at {model.BaseUrl}");
+        Thread.Sleep(Timeout.Infinite);
+        return 0;
+    }
+
+    /// <summary><c>account-serve [--port N]</c>: the fake d1v.ai account backend until the process is killed (sign-in checks).</summary>
+    private static int AccountServe(string[] args)
+    {
+        var port = args.Length > 1 && args[0] == "--port" ? int.Parse(args[1]) : 0;
+        using var backend = new FakeAccountServer(port);
+        Console.WriteLine($"fake account backend at {backend.BaseUrl} (email {D1V.Core.Account.DemoAccountBackend.DemoEmail}, code {D1V.Core.Account.DemoAccountBackend.DemoCode})");
+        Thread.Sleep(Timeout.Infinite);
+        return 0;
     }
 
     private static string ValueOf(AutomationElement e) =>

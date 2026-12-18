@@ -17,13 +17,17 @@ public sealed class AppIdentity : IAppIdentity
 {
     public const string UnpackagedAppUserModelId = "ai.d1v.D1V.Windows";
 
+    /// <summary>The MSIX execution alias (Package.appxmanifest). Never <c>d1v.exe</c>, the CLI's name.</summary>
+    public const string ExecutionAlias = "d1v-app.exe";
+
     public AppIdentity()
     {
         IsPackaged = DetectPackaged();
         var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "D1V.exe");
         // Packaged: the install folder is not meant to be launched directly; the alias in
         // %LOCALAPPDATA%\Microsoft\WindowsApps starts the app with its identity.
-        var alias = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "d1v.exe");
+        // The alias is not "d1v.exe": that name belongs to the d1v CLI, which the alias would shadow on PATH.
+        var alias = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", ExecutionAlias);
         LaunchExecutable = IsPackaged && File.Exists(alias) ? alias : exe;
         AppUserModelId = IsPackaged ? PackagedAumid() ?? UnpackagedAppUserModelId : UnpackagedAppUserModelId;
     }
@@ -115,7 +119,14 @@ public sealed class ExplorerContextMenu
         _executable = executable;
     }
 
+    /// <summary>Some form of the verb is registered (this or an older version's command).</summary>
     public bool IsInstalled => _registry.GetValue($@"{KeyRoots[0]}\{VerbName}\command", null) is not null;
+
+    /// <summary>
+    /// The verb is registered with this exe and the current command form. False for an older form,
+    /// so the app rewrites it (the coordinator installs when on and not current).
+    /// </summary>
+    public bool IsCurrent => KeyRoots.All(root => _registry.GetValue($@"{root}\{VerbName}\command", null) == Command(_executable));
 
     public void Install(string title)
     {
@@ -137,7 +148,12 @@ public sealed class ExplorerContextMenu
         NotifyShell();
     }
 
-    public static string Command(string executable) => $"\"{executable}\" --open-folder \"%V\"";
+    /// <summary>
+    /// <c>"exe" --open-folder "%V\."</c>: the <c>\.</c> keeps a drive root (<c>C:\</c>) from ending in
+    /// <c>\"</c>, which would escape the closing quote and run the rest of the line into the argument.
+    /// The folder is checked again by <see cref="ActivationParser.NormalizeFolder"/>.
+    /// </summary>
+    public static string Command(string executable) => $"\"{executable}\" --open-folder \"%V\\.\"";
 
     private static void NotifyShell()
     {
@@ -160,7 +176,14 @@ public sealed class ProtocolRegistration
 
     public bool IsRegisteredToThisExe => _registry.GetValue($@"{Key}\shell\open\command", null) == Command(_executable);
 
-    /// <summary>Points d1v:// at this exe (idempotent; updates the path after the app moved).</summary>
+    /// <summary>
+    /// The registered command is an older form (<c>"exe" "%1"</c>, which let a link's quotes add
+    /// switches); <see cref="Register"/> on the next launch replaces it.
+    /// </summary>
+    public bool NeedsMigration => _registry.GetValue($@"{Key}\shell\open\command", null) is { } current
+        && !current.Contains(" " + ActivationParser.UriSwitch + " ", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Points d1v:// at this exe (idempotent; updates the path after the app moved, and replaces the old command form).</summary>
     public void Register()
     {
         if (IsRegisteredToThisExe) return;
@@ -172,7 +195,12 @@ public sealed class ProtocolRegistration
 
     public void Unregister() => _registry.DeleteTree(Key);
 
-    public static string Command(string executable) => $"\"{executable}\" \"%1\"";
+    /// <summary>
+    /// <c>"exe" --uri "%1"</c>. Everything after <c>--uri</c> is read as one link from the raw command
+    /// line (<see cref="ActivationParser.LinkFromRawCommandLine"/>), so a quote in the link cannot
+    /// start another switch.
+    /// </summary>
+    public static string Command(string executable) => $"\"{executable}\" {ActivationParser.UriSwitch} \"%1\"";
 }
 
 public interface IStartupService

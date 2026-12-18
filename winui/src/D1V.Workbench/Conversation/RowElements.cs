@@ -216,7 +216,7 @@ internal sealed class UserRowElement : RowElement
         _editor = new InlineMessageEditor { Text = message.Text, Attachments = _bubble.Attachments, Margin = new Thickness(60, 0, 0, 0) };
         AutomationProperties.SetName(_editor, MessageEdit.AccessibilityLabel);
         ToolTipService.SetToolTip(_editor, MessageEdit.SaveHint);
-        _editor.Saved += async (_, args) =>
+        _editor.Saved += (_, args) => D1V.Controls.AsyncHandler.Run(async () =>
         {
             if (Message is not { } current || _editor is not { } editor) return;
             if (!Model.CanSaveEdit(current, args.Text))
@@ -224,10 +224,12 @@ internal sealed class UserRowElement : RowElement
                 editor.Error = current.Actions.EditEnabled ? null : current.Actions.EditDetail;
                 return;
             }
-            var error = await Model.SaveEditAsync(current, args.Text);
+            string? error;
+            try { error = await Model.SaveEditAsync(current, args.Text); }
+            catch (Exception e) { error = Core.Store.LocalAgentStore.Message(e); }
             if (error is null) Owner.EndEdit(current.Key);
             else if (_editor is not null) _editor.Error = error;
-        };
+        });
         _editor.Canceled += (_, _) => Owner.EndEdit(message.Key);
         _bubble.Visibility = Visibility.Collapsed;
         _bar.Visibility = Visibility.Collapsed;
@@ -242,7 +244,8 @@ internal sealed class AssistantRowElement : RowElement
 
     public AssistantRowElement(ConversationTranscriptView owner) : base(owner) => SetBody(_markdown);
 
-    public override string? CopyText => (Row as AssistantRow)?.Markdown;
+    // The whole answer, also from one part of a long one.
+    public override string? CopyText => (Row as AssistantRow)?.FullText;
 
     protected override string SpokenName(ConversationRow row) => CStrings.Get("Agent") + ": " + Shorten(((AssistantRow)row).Markdown);
 
@@ -584,15 +587,23 @@ internal sealed class PendingRowElement : RowElement
     public PendingRowElement(ConversationTranscriptView owner) : base(owner)
     {
         SetBody(_bubble);
-        _bubble.SendNowRequested += async (_, _) => { if (Row is PendingRow row) await Model.SendNowAsync(row); };
-        _bubble.CancelAndEditRequested += async (_, _) =>
+        _bubble.SendNowRequested += (_, _) => D1V.Controls.AsyncHandler.Run(async () =>
         {
-            if (Row is PendingRow row)
+            try { if (Row is PendingRow row) await Model.SendNowAsync(row); }
+            catch (Exception error) { Owner.ReportFailure(error); }
+        });
+        _bubble.CancelAndEditRequested += (_, _) => D1V.Controls.AsyncHandler.Run(async () =>
+        {
+            try
             {
-                await Model.CancelAndEditAsync(row);
-                Owner.FocusComposer();
+                if (Row is PendingRow row)
+                {
+                    await Model.CancelAndEditAsync(row);
+                    Owner.FocusComposer();
+                }
             }
-        };
+            catch (Exception error) { Owner.ReportFailure(error); }
+        });
     }
 
     public override string? CopyText => (Row as PendingRow)?.CopyText;

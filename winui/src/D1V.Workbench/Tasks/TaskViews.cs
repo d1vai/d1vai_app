@@ -431,8 +431,8 @@ internal sealed partial class TaskDetailView : UserControl
         root.RowSpacing = 4;
         Content = new Border { Child = root, Padding = new Thickness(14), BorderBrush = p.Divider, BorderThickness = new Thickness(1, 0, 0, 0), Background = p.Surface };
         _poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _poll.Tick += async (_, _) => await PollAsync();
-        Loaded += async (_, _) => { _poll.Start(); await PollAsync(); };
+        _poll.Tick += (_, _) => AsyncHandler.Run(PollAsync);
+        Loaded += (_, _) => { _poll.Start(); AsyncHandler.Run(PollAsync); };
     }
 
     public string TaskId { get; }

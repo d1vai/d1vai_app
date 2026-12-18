@@ -175,4 +175,7 @@
   <data name="SubtaskCount" xml:space="preserve"><value>{0} subtasks</value></data>
   <data name="Tabs" xml:space="preserve"><value>Tabs</value></data>
   <data name="WaitingForYou" xml:space="preserve"><value>Waiting for you</value></data>
+  <data name="RejectedNote" xml:space="preserve"><value>Note: {0}</value></data>
+  <data name="Unsandboxed" xml:space="preserve"><value>Runs without a sandbox — approved each time</value></data>
+  <data name="BlockShortened" xml:space="preserve"><value>… {0} more characters are not shown here. Copy the answer to get all of it.</value></data>
 </root>

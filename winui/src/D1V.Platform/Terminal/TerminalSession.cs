@@ -93,24 +93,39 @@ public sealed class TerminalSession : IDisposable
         ExitCode = null;
         var (shell, args) = _shells.Locate(_preferredShell());
         var process = _factory.Start(new PtyStartInfo(shell, args, WorkingDirectory, ShellEnvironment(), Screen.Columns, Screen.Rows));
-        process.Output += data =>
-        {
-            lock (Screen.SyncRoot) _parser.Feed(data.Span);
-            Updated?.Invoke();
-        };
-        process.Exited += code =>
-        {
-            ExitCode = code;
-            Exited?.Invoke(code);
-            Updated?.Invoke();
-        };
+        // Exited first: the first Output subscriber lets the reader start, and its end leads to Exited.
+        process.Exited += OnExited;
+        process.Output += OnOutput;
         _process = process;
+    }
+
+    private void OnOutput(ReadOnlyMemory<byte> data)
+    {
+        lock (Screen.SyncRoot) _parser.Feed(data.Span);
+        Updated?.Invoke();
+    }
+
+    private void OnExited(int code)
+    {
+        ExitCode = code;
+        Exited?.Invoke(code);
+        Updated?.Invoke();
+    }
+
+    /// <summary>Lets go of a process: its late output and exit no longer reach this session.</summary>
+    private void Release(IPtyProcess? process)
+    {
+        if (process is null) return;
+        process.Output -= OnOutput;
+        process.Exited -= OnExited;
+        process.Dispose();
     }
 
     /// <summary>Starts a new shell after the previous one exited, on a fresh screen.</summary>
     public void Restart()
     {
-        _process?.Dispose();
+        Release(_process);
+        _process = null;
         lock (Screen.SyncRoot)
         {
             _parser = new VtParser(Screen);
@@ -151,7 +166,7 @@ public sealed class TerminalSession : IDisposable
 
     public void Dispose()
     {
-        _process?.Dispose();
+        Release(_process);
         _process = null;
     }
 }

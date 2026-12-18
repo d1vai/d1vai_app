@@ -69,6 +69,30 @@ public sealed class LocalTranscript
     /// <summary>Events of types this client does not know.</summary>
     public int UnknownEventCount { get; private set; }
 
+    /// <summary>
+    /// Forgets everything: the store rebuilds a transcript from <c>events.list</c> after its reducer
+    /// failed part-way through a batch (the rows may be half-applied).
+    /// </summary>
+    public void Reset()
+    {
+        _items.Clear();
+        _segments.Clear();
+        _live.Clear();
+        _buffered = [];
+        _toolRows.Clear();
+        _approvalRows.Clear();
+        _pendingApprovalRows.Clear();
+        _diffRows.Clear();
+        _planRows.Clear();
+        _turnStarts.Clear();
+        _undoLog.Clear();
+        LastSeq = 0;
+        Todo = null;
+        RunningTurnId = null;
+        RunningTurnStartedAt = null;
+        UnknownEventCount = 0;
+    }
+
     /// <summary>A deep copy (the Swift type is a value type; tests and the store copy it).</summary>
     public LocalTranscript Clone()
     {
@@ -411,7 +435,7 @@ public sealed class LocalTranscript
                 if (_approvalRows.TryGetValue(resolved.ApprovalId, out var resolvedRow) &&
                     _items[resolvedRow].Kind is LocalTranscriptKind.Approval { Entry: var pending })
                 {
-                    Update(resolvedRow, new LocalTranscriptKind.Approval(pending with { Decision = resolved.Decision, DecidedBy = resolved.By }), e.Seq);
+                    Update(resolvedRow, new LocalTranscriptKind.Approval(pending with { Decision = resolved.Decision, DecidedBy = resolved.By, Feedback = resolved.Feedback }), e.Seq);
                     _pendingApprovalRows.Remove(resolvedRow);
                 }
                 break;

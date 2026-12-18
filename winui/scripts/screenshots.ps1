@@ -47,6 +47,8 @@ foreach ($shot in $shots) {
     $png = Join-Path $Out "$($shot.Name).png"
     Remove-Item -ErrorAction SilentlyContinue $png, "$png.error.txt"
     $arguments = @('--demo', '--screenshot', "`"$png`"") + $shot.Args
+    # --screenshot is a test-only switch: the app honours it only with D1V_TEST_MODE=1.
+    $env:D1V_TEST_MODE = '1'
     $process = Start-Process -FilePath $Exe -ArgumentList $arguments -PassThru
     if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
         # Only the process this script started is stopped.

@@ -44,4 +44,6 @@
   <data name="ShowTask" xml:space="preserve"><value>Show Task</value></data>
   <data name="CopyAnswer" xml:space="preserve"><value>Copy answer</value></data>
   <data name="CodeSaved" xml:space="preserve"><value>Saved {0}</value></data>
+  <data name="PasteFailed" xml:space="preserve"><value>Could not paste: {0}</value></data>
+  <data name="TextFileType" xml:space="preserve"><value>Text file</value></data>
 </root>

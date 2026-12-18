@@ -168,6 +168,8 @@ public sealed class ConversationTranscriptView : UserControl
         ActualThemeChanged += (_, _) => ApplyTheme();
         Loaded += (_, _) =>
         {
+            // Back on screen: listen to the session again and catch up.
+            Model.Attach();
             ApplyTheme();
             ApplyEmpty();
             ScrollToEnd();
@@ -176,6 +178,8 @@ public sealed class ConversationTranscriptView : UserControl
         {
             // Leaving the session stops reading its answer.
             if (Model.Speaker is { Speaking: { } key } speaker && key.SessionId == Model.SessionId) speaker.Stop();
+            // Off screen: nothing long-lived keeps the page alive (store, composer center, speaker).
+            Model.Detach();
         };
     }
 
@@ -299,9 +303,23 @@ public sealed class ConversationTranscriptView : UserControl
 
     // MARK: Actions
 
-    internal async void Fork(long throughSeq, bool fromAnswer) => await Model!.ForkAsync(throughSeq, fromAnswer);
+    internal async void Fork(long throughSeq, bool fromAnswer)
+    {
+        try { await Model!.ForkAsync(throughSeq, fromAnswer); }
+        catch (Exception error) { ReportFailure(error); }
+    }
+
+    /// <summary>An action handler failed (handlers are async void): the composer shows why.</summary>
+    internal void ReportFailure(Exception error) =>
+        Model.Center.State(Model.SessionId, Model.Store).Error = D1V.Core.Store.LocalAgentStore.Message(error);
 
     internal async void ConfirmRewind(UserMessageRow row)
+    {
+        try { await ConfirmRewindAsync(row); }
+        catch (Exception error) { ReportFailure(error); }
+    }
+
+    private async Task ConfirmRewindAsync(UserMessageRow row)
     {
         if (XamlRoot is null) return;
         var dialog = new ContentDialog
@@ -417,7 +435,7 @@ public sealed class ConversationTranscriptView : UserControl
         {
             var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = "snippet" };
             var extension = CodeExtension(language);
-            picker.FileTypeChoices.Add(language is { Length: > 0 } ? language : "Text", [extension]);
+            picker.FileTypeChoices.Add(language is { Length: > 0 } ? language : ConversationStrings.Get("TextFileType"), [extension]);
             WinRT.Interop.InitializeWithWindow.Initialize(picker, _host.WindowHandle());
             var file = await picker.PickSaveFileAsync();
             if (file is null) return;

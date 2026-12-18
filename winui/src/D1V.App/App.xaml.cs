@@ -21,6 +21,9 @@ public partial class App : Application
     private readonly LaunchOptions _options;
     private readonly List<ShellWindow> _windows = [];
     private SettingsWindow? _settingsWindow;
+
+    /// <summary>The Settings window's handle (Windows Hello prompts are parented to it), or zero.</summary>
+    public IntPtr SettingsWindowHandle => _settingsWindow is { } w ? WinRT.Interop.WindowNative.GetWindowHandle(w) : IntPtr.Zero;
     private DispatcherQueue? _dispatcher;
     private bool _exiting;
 
@@ -50,9 +53,44 @@ public partial class App : Application
         {
             System.Diagnostics.Debug.WriteLine($"Unhandled: {e.Exception}");
             Diagnostics.Log($"unhandled: {e.Exception}");
-            // A failing view should not take the sessions (and their terminals) down with it.
+            AppServices.Crashes.Write(e.Exception, "XAML UnhandledException", fatal: false, dump: false);
+            // A failing view should not take the sessions (and their terminals) down with it, but
+            // what it showed may be half-applied: the windows say so and offer to reload.
             e.Handled = true;
+            // From the store's or the reducer's code: the session's state may be half-applied, so it
+            // is read again from the daemon (events.list), not only redrawn.
+            ReportFailure(rebuildState: D1V.Core.Store.StoreFailure.IsFromStore(e.Exception));
         };
+        // Async event handlers catch their own failures (AsyncHandler) and land here instead.
+        D1V.Controls.AsyncHandler.Failed += (error, where) =>
+        {
+            Diagnostics.Log($"handler {where} failed: {error}");
+            AppServices.Crashes.Write(error, "Handler " + where, fatal: false, dump: false);
+            ReportFailure(rebuildState: D1V.Core.Store.StoreFailure.IsFromStore(error));
+        };
+    }
+
+    private long _lastFailureBar;
+
+    /// <summary>
+    /// Shows the "something went wrong" bar in every window, at most every few seconds (a failing
+    /// render loop must not flood). With <paramref name="rebuildState"/> the sessions the windows show
+    /// are read again from the daemon first (the failure came from the store or the reducer).
+    /// </summary>
+    public void ReportFailure(bool rebuildState = false)
+    {
+        var now = Environment.TickCount64;
+        if (now - _lastFailureBar < 5000 && !rebuildState) return;
+        _lastFailureBar = now;
+        void Show()
+        {
+            foreach (var window in _windows)
+            {
+                try { window.ShowFailure(rebuildState); } catch (Exception) { }
+            }
+        }
+        if (_dispatcher is { HasThreadAccess: false } dispatcher) dispatcher.TryEnqueue(Show);
+        else Show();
     }
 
     public static new App? Current { get; private set; }
@@ -65,12 +103,31 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         _dispatcher = DispatcherQueue.GetForCurrentThread();
+        AppServices.StartRelease(_dispatcher, _options);
         var identity = AppServices.Get<IAppIdentity>();
         // Unpackaged: point d1v:// at this exe (the MSIX declares it in the manifest).
         if (!identity.IsPackaged && _options.TouchesSystem)
         {
             try { AppServices.Get<ProtocolRegistration>().Register(); } catch (Exception e) { Diagnostics.Log($"protocol: {e.Message}"); }
+            // d1vai:// brings a web sign-in back from the browser.
+            AppServices.RegisterSignInProtocol();
         }
+
+        // Images are scaled and re-encoded before sending (ComposerImageEncoder on the Mac), and
+        // encoded copies older than a week leave the outbox (WorkbenchComposer.swift).
+        D1V.Core.Composer.ComposerCenter.Shared.ImagePreparer = new D1V.Platform.Storage.WicImagePreparer();
+        D1V.Core.Composer.ComposerOutbox.PruneOnce();
+        // Archiving a session whose worktree has changes keeps the worktree: say so (WorktreeKeptAlert).
+        var store = AppServices.Get<D1V.Workbench.Common.WorkbenchServices>().Store;
+        store.WorktreeKept += (path, reason) =>
+            _dispatcher.TryEnqueue(() => (MainWindow ?? _windows.FirstOrDefault())?.ShowWorktreeKept(path, reason));
+        // A session whose events could not be applied is being read again: say so (no reload needed).
+        store.TranscriptFailed += (sessionId, error) =>
+        {
+            Diagnostics.Log($"transcript of {sessionId} failed, rebuilding: {error}");
+            AppServices.Crashes.Write(error, "Transcript reducer", fatal: false, dump: false);
+            ReportFailure();
+        };
 
         var coordinator = AppServices.Get<ShellCoordinator>();
         coordinator.Start();
@@ -110,6 +167,8 @@ public partial class App : Application
     /// </summary>
     private void ApplyDevelopmentArguments(ShellWindow main)
     {
+        // A link activation carries nothing but the link.
+        if (_options.FromLink) return;
         var args = Environment.GetCommandLineArgs();
         var paneIndex = Array.FindIndex(args, a => a.Equals("--pane", StringComparison.OrdinalIgnoreCase));
         if (paneIndex >= 0 && paneIndex + 1 < args.Length && ParsePane(args[paneIndex + 1]) is { } pane)
@@ -153,7 +212,9 @@ public partial class App : Application
                 (MainWindow ?? OpenMainWindow()).ShowSession(open.SessionId, bringToFront: true);
                 break;
             case ActivationRequest.NewSession newSession:
-                (MainWindow ?? OpenMainWindow()).ShowNewSession(new NewSessionRequest(newSession.Folder, newSession.Prompt), bringToFront: true);
+                // From a link, the Explorer verb, the jump list or the tray: the page starts in Ask and,
+                // with a folder, waits for the user to confirm it (WorkbenchHost.MarkExternal).
+                (MainWindow ?? OpenMainWindow()).ShowNewSession(WorkbenchHost.MarkExternal(new NewSessionRequest(newSession.Folder, newSession.Prompt)), bringToFront: true);
                 break;
             case ActivationRequest.OpenSettings settings:
                 ShowSettings(settings.Page);
@@ -166,6 +227,11 @@ public partial class App : Application
                 break;
             case ActivationTranslator.ShareActivation share:
                 _ = ReceiveShareAsync(share);
+                break;
+            case ActivationRequest.SignInCallback callback:
+                // The browser finished a web sign-in: the account checks it belongs to one started here.
+                (MainWindow ?? OpenMainWindow()).BringToFront();
+                _ = AppServices.Get<IWorkbenchHost>().HandleSignInCallbackAsync(callback.Url);
                 break;
             case ActivationRequest.Invalid invalid:
                 Diagnostics.Log($"ignored activation: {invalid.Reason}");
@@ -187,7 +253,11 @@ public partial class App : Application
             text = (await operation.Data.GetWebLinkAsync()).ToString();
         operation.ReportCompleted();
         var attachments = payload.Files.Concat(payload.Images).ToList();
-        (MainWindow ?? OpenMainWindow()).ShowNewSession(new NewSessionRequest(payload.Folders.FirstOrDefault(), text, attachments), bringToFront: true);
+        // A shared folder gets the same check as a link's (local drive only, no UNC or device paths);
+        // the page treats the share like a link: Ask, and the folder confirmed before it is read.
+        var folder = payload.Folders.Select(ActivationParser.NormalizeFolder).FirstOrDefault(f => f is not null);
+        if (payload.Folders.Count > 0 && folder is null) Diagnostics.Log("share: folder refused (not a local drive path)");
+        (MainWindow ?? OpenMainWindow()).ShowNewSession(WorkbenchHost.MarkExternal(new NewSessionRequest(folder, text, attachments)), bringToFront: true);
     }
 
     public ShellWindow OpenMainWindow(bool activate = true)
@@ -251,6 +321,7 @@ public partial class App : Application
         foreach (var window in _windows.ToList()) window.CloseForExit();
         _settingsWindow?.Close();
         AppServices.Get<ShellCoordinator>().Stop();
+        AppServices.StopRelease();
         base.Exit();
     }
 
@@ -262,23 +333,11 @@ public partial class App : Application
     }
 }
 
-/// <summary>A small log in %LOCALAPPDATA%\D1V\logs\app.log, for what the user cannot see (activation, integration errors).</summary>
+/// <summary>
+/// The app's log in %LOCALAPPDATA%\D1V\logs\app.log, for what the user cannot see (activation,
+/// integration errors): size-capped and redacted (D1V.Platform.Diagnostics.AppLog).
+/// </summary>
 public static class Diagnostics
 {
-    private static readonly object Lock = new();
-
-    public static void Log(string message)
-    {
-        try
-        {
-            var path = Path.Combine(AppPaths.AppDataRoot(), "logs", "app.log");
-            lock (Lock)
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                if (File.Exists(path) && new FileInfo(path).Length > 1_000_000) File.Move(path, path + ".1", overwrite: true);
-                File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {message}{Environment.NewLine}");
-            }
-        }
-        catch (Exception) { }
-    }
+    public static void Log(string message) => D1V.Platform.Diagnostics.AppLog.Write(message);
 }

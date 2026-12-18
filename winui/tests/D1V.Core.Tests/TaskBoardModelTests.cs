@@ -1,3 +1,4 @@
+using D1V.Core.Localization;
 using D1V.Core.Json;
 using D1V.Core.Protocol;
 using D1V.Core.Transcript;
@@ -160,6 +161,17 @@ public class TaskBoardModelTests
         Assert.Equal("3m 05s", TaskBoardModel.Duration(185));
         Assert.Equal("1h 02m", TaskBoardModel.Duration(3600 + 125));
         Assert.Equal("2d 3h", TaskBoardModel.Duration(2 * 86_400 + 3 * 3600 + 59));
+    }
+
+    // Regression: task runtimes showed "3m 05s" in the Chinese UI.
+    [Fact]
+    public void DurationFormattingChinese()
+    {
+        using var _ = L.Use("zh-Hans");
+        Assert.Equal("42 秒", TaskBoardModel.Duration(42.9));
+        Assert.Equal("1 分 37 秒", TaskBoardModel.Duration(97));
+        Assert.Equal("1 小时 02 分", TaskBoardModel.Duration(3600 + 125));
+        Assert.Equal("2 天 3 小时", TaskBoardModel.Duration(2 * 86_400 + 3 * 3600 + 59));
     }
 
     [Fact]

@@ -99,7 +99,7 @@ public sealed class ConversationComposerView : UserControl
         _box.Paste += OnPaste;
 
         _attach = IconButton(Glyph.Attach, ConversationStrings.Get("Attach"));
-        _attach.Click += async (_, _) => await PickFilesAsync();
+        _attach.Click += (_, _) => AsyncHandler.Run(() => Guarded(PickFilesAsync));
         _send = IconButton(Glyph.Up, ConversationStrings.Get("Send"));
         _send.Click += (_, _) => _state.HandleKey(ComposerKey.Submit);
         _stop = IconButton(Glyph.Stop, ConversationStrings.Get("Stop"));
@@ -269,18 +269,35 @@ public sealed class ConversationComposerView : UserControl
 
     private async void OnPaste(object sender, TextControlPasteEventArgs e)
     {
-        var content = Clipboard.GetContent();
-        if (content.Contains(StandardDataFormats.StorageItems) || content.Contains(StandardDataFormats.Bitmap))
+        // The clipboard can be locked by another app (CLIPBRD_E_CANT_OPEN) or hold data that will
+        // not convert: say so in the composer instead of letting the exception escape.
+        try
+        {
+            var content = Clipboard.GetContent();
+            if (content.Contains(StandardDataFormats.StorageItems) || content.Contains(StandardDataFormats.Bitmap))
+            {
+                e.Handled = true;
+                if (_services.Drop is { } drop) Accept(await drop.ReadClipboardAsync(), isDrop: false);
+                return;
+            }
+            if (!content.Contains(StandardDataFormats.Text)) return;
+            // A long paste becomes a card instead of filling the field.
+            e.Handled = true;
+            var text = await content.GetTextAsync();
+            if (!_state.AcceptLongText(text)) _box.SelectedText = text;
+        }
+        catch (Exception error)
         {
             e.Handled = true;
-            if (_services.Drop is { } drop) Accept(await drop.ReadClipboardAsync(), isDrop: false);
-            return;
+            _state.Error = ConversationStrings.Format("PasteFailed", error.Message);
         }
-        if (!content.Contains(StandardDataFormats.Text)) return;
-        // A long paste becomes a card instead of filling the field.
-        e.Handled = true;
-        var text = await content.GetTextAsync();
-        if (!_state.AcceptLongText(text)) _box.SelectedText = text;
+    }
+
+    /// <summary>Runs an async handler and shows its failure in the composer (handlers are async void).</summary>
+    private async Task Guarded(Func<Task> action)
+    {
+        try { await action(); }
+        catch (Exception error) { _state.Error = error.Message; }
     }
 
     private void OnDragOver(object sender, DragEventArgs e)
@@ -297,6 +314,7 @@ public sealed class ConversationComposerView : UserControl
         if (_services.Drop is not { } drop) return;
         var deferral = e.GetDeferral();
         try { Accept(await drop.ReadAsync(e.DataView), isDrop: true); }
+        catch (Exception error) { _state.Error = error.Message; }
         finally { deferral.Complete(); }
     }
 
@@ -578,6 +596,10 @@ public sealed class ConversationComposerView : UserControl
                 _store.PresetMemory.ConfirmBypass();
                 _store.SetPreset(_state.SessionId, LocalPermissionPreset.FullAccess);
             }
+        }
+        catch (Exception error)
+        {
+            _state.Error = error.Message;
         }
         finally
         {

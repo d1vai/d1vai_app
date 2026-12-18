@@ -143,8 +143,7 @@ public sealed class ShellCoordinator
                 break;
             case SessionEventKind.ApprovalRequested:
                 if (settings.NotifyNeedsApproval && !(onScreen && settings.NotifyOnlyWhenInactive))
-                    _notifications.Show(new SessionNotification(e.SessionId, AttentionKind.NeedsApproval, Title(session),
-                        e.Summary ?? Loc.Get("Toast_NeedsApproval"), e.RequestId));
+                    ShowApprovalToast(e, session);
                 if (!onScreen && settings.FlashOnAttention) FlashMain();
                 break;
             case SessionEventKind.ApprovalResolved:
@@ -152,6 +151,22 @@ public sealed class ShellCoordinator
                 break;
         }
         UpdateAttention();
+    }
+
+    /// <summary>
+    /// The toast says what is asked (tool and command or path); Approve is on it only for a low-risk
+    /// file edit inside the session's folder, and its buttons carry a ticket bound to that request.
+    /// Without the request's content (not loaded yet) it only opens the session.
+    /// </summary>
+    private void ShowApprovalToast(SessionEvent e, ShellSession session)
+    {
+        if (_notifications is IApprovalNotifications approvals && _host.Catalog is StoreSessionCatalog catalog
+            && catalog.PendingApproval(e.SessionId, e.RequestId) is { } pending)
+        {
+            approvals.ShowApproval(ApprovalToastPolicy.Build(e.SessionId, Title(session), pending.Folder, pending.Approval));
+            return;
+        }
+        _notifications.Show(new SessionNotification(e.SessionId, AttentionKind.NeedsApproval, Title(session), Loc.Get("Toast_NeedsApproval")));
     }
 
     private static string Title(ShellSession session) =>
@@ -219,8 +234,16 @@ public sealed class ShellCoordinator
                 try
                 {
                     await _host.Catalog.ConnectAsync();
-                    await _host.Catalog.RespondToApprovalAsync(action.SessionId, action.RequestId!, action.Verb == NotificationVerb.Approve);
-                    await _notifications.ClearSessionAsync(action.SessionId);
+                    // The ticket must match the request still pending (a replaced or changed request, a
+                    // toast from an earlier run or made-up arguments do not), and Approve needs a low-risk one.
+                    var answered = _host.Catalog is StoreSessionCatalog catalog && action.RequestId is { } ticket
+                        && catalog.RespondFromToast(action.SessionId, ticket, action.Verb == NotificationVerb.Approve);
+                    if (answered) await _notifications.ClearSessionAsync(action.SessionId);
+                    else
+                    {
+                        Diagnostics.Log("toast answer not used: the request changed, is gone, or needs the window");
+                        App.Current?.Route(new ActivationRequest.OpenSession(action.SessionId));
+                    }
                 }
                 catch (Exception e)
                 {
@@ -256,7 +279,8 @@ public sealed class ShellCoordinator
 
         try
         {
-            if (settings.ExplorerContextMenu && !_explorerMenu.IsInstalled) _explorerMenu.Install(Loc.Get("Explorer_OpenInD1V"));
+            // IsCurrent: an older command form (or another exe) is rewritten.
+            if (settings.ExplorerContextMenu && !_explorerMenu.IsCurrent) _explorerMenu.Install(Loc.Get("Explorer_OpenInD1V"));
             else if (!settings.ExplorerContextMenu && _explorerMenu.IsInstalled) _explorerMenu.Uninstall();
         }
         catch (Exception e) { Diagnostics.Log($"explorer menu: {e.Message}"); }

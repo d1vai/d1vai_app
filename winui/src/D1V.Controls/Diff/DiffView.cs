@@ -88,13 +88,13 @@ public sealed class DiffView : D1VControl
         var copy = UI.Ghost(copyIcon, p, minHeight: 28);
         copy.Width = 32;
         ActionTooltip.Attach(copy, Strings.Get("CopyDiff"));
-        copy.Click += async (_, _) =>
+        copy.Click += (_, _) => AsyncHandler.Run(async () =>
         {
             UI.CopyText(DiffText ?? "");
             copyIcon.Glyph = Glyph.Check;
             await Task.Delay(1500);
             copyIcon.Glyph = Glyph.Copy;
-        };
+        });
 
         var root = new Grid();
         if (compact)

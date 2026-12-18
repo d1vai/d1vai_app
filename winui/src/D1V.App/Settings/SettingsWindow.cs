@@ -21,7 +21,7 @@ namespace D1V.App.Settings;
 /// </summary>
 public sealed partial class SettingsWindow : Window
 {
-    public static readonly string[] Pages = ["general", "appearance", "notifications", "providers", "integrations", "about"];
+    public static readonly string[] Pages = ["account", "general", "appearance", "notifications", "providers", "integrations", "about"];
 
     private readonly IAppSettingsStore _settings = AppServices.Get<IAppSettingsStore>();
     private readonly NavigationView _nav;
@@ -46,6 +46,7 @@ public sealed partial class SettingsWindow : Window
             IsPaneToggleButtonVisible = false,
             OpenPaneLength = 240,
         };
+        AddItem("account", "\uE77B");
         AddItem("general", "");
         AddItem("appearance", "");
         AddItem("notifications", "");
@@ -186,6 +187,14 @@ public sealed partial class SettingsWindow : Window
         return button;
     }
 
+    /// <summary>A button whose work is asynchronous: a failure is reported, not thrown into the dispatcher.</summary>
+    private static Button LinkButton(string key, Func<Task> action)
+    {
+        var button = new Button { Content = Loc.Get(key) };
+        button.Click += (_, _) => D1V.Controls.AsyncHandler.Run(action);
+        return button;
+    }
+
     // MARK: - Pages
 
     private UIElement General()
@@ -196,7 +205,15 @@ public sealed partial class SettingsWindow : Window
         language.SelectionChanged += (_, _) => restartNote.IsOpen = true;
 
         var shell = new TextBox { MinWidth = 240, PlaceholderText = Loc.Get("Terminal_ShellAuto"), Text = _settings.Current.TerminalShell ?? "" };
-        shell.LostFocus += (_, _) => _settings.Update(s => s.TerminalShell = string.IsNullOrWhiteSpace(shell.Text) ? null : shell.Text.Trim());
+        shell.LostFocus += (_, _) =>
+        {
+            var value = string.IsNullOrWhiteSpace(shell.Text) ? null : shell.Text.Trim();
+            // The shell the user typed here is approved (sealed); one written into the file by anything else is not used.
+            var secrets = AppServices.Get<D1V.Platform.Security.ISecretStore>();
+            if (value is null) secrets.Delete("terminal-shell-approval");
+            else secrets.Set("terminal-shell-approval", D1V.Workbench.NewSession.TerminalShellPolicy.Approve(value, AppServices.Get<D1V.Workbench.NewSession.SettingsSeal>()));
+            _settings.Update(s => s.TerminalShell = value);
+        };
 
         return Group(
             Card("Language_Title", "Language_Description", language, ""),
@@ -292,36 +309,5 @@ public sealed partial class SettingsWindow : Window
             Card("Bypass_SettingTitle", "Bypass_SettingDescription", hello, ""));
     }
 
-    private UIElement About()
-    {
-        var identity = AppServices.Get<IAppIdentity>();
-        var version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.1.0";
-        var daemon = AppServices.Get<IDaemonService>();
-        var daemonText = new TextBlock { Text = DaemonText(daemon.State), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, MaxWidth = 360 };
-        var updateButton = LinkButton("Update_Check", async () =>
-        {
-            var info = await AppServices.Get<IUpdateService>().CheckAsync();
-            await D1V.Controls.UI.ShowDialogAsync(new ContentDialog
-            {
-                XamlRoot = _root.XamlRoot, RequestedTheme = _root.ActualTheme, CloseButtonText = Loc.Get("Common_OK"),
-                Title = info is null ? Loc.Get("Update_None") : Loc.Format("Update_Available", info.Version),
-            });
-        });
-        var mode = Loc.Get(identity.IsPackaged ? "About_Packaged" : "About_Unpackaged");
-        return Group(
-            Card("About_Version", null, new TextBlock { Text = $"D1V {version} · {mode} · {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}", IsTextSelectionEnabled = true }, ""),
-            Card("About_Daemon", null, daemonText, ""),
-            Card("About_DataFolder", null, LinkButton("Common_Open", () => AppServices.Get<IShellLauncher>().RevealInExplorer(AppPaths.AppDataRoot(), select: false)), ""),
-            Card("About_Updates", identity.IsPackaged ? "Update_DescriptionPackaged" : "Update_DescriptionUnpackaged", updateButton, ""),
-            Card("About_Website", null, LinkButton("Common_Open", () => AppServices.Get<IShellLauncher>().Open("https://d1v.ai/")), ""));
-    }
-
-    private static string DaemonText(DaemonState state) => state.Status switch
-    {
-        DaemonStatus.Running => Loc.Format("Daemon_RunningAt", state.Endpoint?.ToString() ?? ""),
-        DaemonStatus.Starting => Loc.Get("Daemon_Connecting"),
-        DaemonStatus.NotInstalled => Loc.Get("Daemon_NotInstalled"),
-        DaemonStatus.Failed => Loc.Format("Daemon_Failed", state.Error ?? ""),
-        _ => Loc.Get("Daemon_Disconnected"),
-    };
+    private UIElement About() => ReleaseAbout();
 }

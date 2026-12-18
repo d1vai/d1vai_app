@@ -179,6 +179,171 @@ public sealed class Ui(int processId)
         Thread.Sleep(150);
     }
 
+    public static void MoveTo(int x, int y)
+    {
+        SetCursorPos(x, y);
+        // A real move event too: SetCursorPos alone does not always raise pointer-entered.
+        Send(new INPUT { type = INPUT_MOUSE, u = new InputUnion { mi = new MOUSEINPUT { dwFlags = 0x0001 /* MOVE */ } } });
+        Thread.Sleep(60);
+    }
+
+    public static void MouseButton(bool down) => Send(MouseInput(down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP));
+
+    public static void Drag(int x1, int y1, int x2, int y2)
+    {
+        MoveTo(x1, y1);
+        MouseButton(down: true);
+        Thread.Sleep(100);
+        for (var i = 1; i <= 20; i++) { MoveTo(x1 + (x2 - x1) * i / 20, y1 + (y2 - y1) * i / 20); Thread.Sleep(15); }
+        Thread.Sleep(100);
+        MouseButton(down: false);
+        Thread.Sleep(150);
+    }
+
+    public static void Wheel(int notches)
+    {
+        Send(new INPUT { type = INPUT_MOUSE, u = new InputUnion { mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_WHEEL, mouseData = unchecked((uint)(notches * 120)) } } });
+        Thread.Sleep(120);
+    }
+
+    /// <summary>
+    /// Types ASCII letters, digits, space and a few marks as scan codes (no Unicode events), so an
+    /// active input method sees them as keystrokes and composes, like a person typing pinyin.
+    /// </summary>
+    public static void TypeScanCodes(string text)
+    {
+        foreach (var ch in text)
+        {
+            var vkScan = VkKeyScan(ch);
+            if (vkScan == -1) continue;
+            var vk = (ushort)(vkScan & 0xff);
+            var shift = (vkScan & 0x100) != 0;
+            var scan = (ushort)MapVirtualKey(vk, 0);
+            var inputs = new List<INPUT>();
+            if (shift) inputs.Add(ScanInput(0x10, (ushort)MapVirtualKey(0x10, 0), 0));
+            inputs.Add(ScanInput(vk, scan, 0));
+            inputs.Add(ScanInput(vk, scan, KEYEVENTF_KEYUP));
+            if (shift) inputs.Add(ScanInput(0x10, (ushort)MapVirtualKey(0x10, 0), KEYEVENTF_KEYUP));
+            Send(inputs.ToArray());
+            Thread.Sleep(40);
+        }
+    }
+
+    private static INPUT ScanInput(ushort vk, ushort scan, uint flags) =>
+        new() { type = INPUT_KEYBOARD, u = new InputUnion { ki = new KEYBDINPUT { wVk = vk, wScan = scan, dwFlags = flags | 0x0008 /* SCANCODE */ } } };
+
+    private static readonly Dictionary<string, ushort> KeyNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ctrl"] = 0x11, ["shift"] = 0x10, ["alt"] = 0x12, ["lalt"] = 0xA4, ["lshift"] = 0xA0, ["win"] = 0x5B, ["enter"] = 0x0D, ["esc"] = 0x1B, ["tab"] = 0x09,
+        ["space"] = 0x20, ["back"] = 0x08, ["del"] = 0x2E, ["up"] = 0x26, ["down"] = 0x28, ["left"] = 0x25, ["right"] = 0x27,
+        ["home"] = 0x24, ["end"] = 0x23, ["pgup"] = 0x21, ["pgdn"] = 0x22, ["f2"] = 0x71, ["f4"] = 0x73, ["f6"] = 0x75, ["f10"] = 0x79, ["period"] = 0xBE,
+        ["comma"] = 0xBC, ["apps"] = 0x5D, ["prtsc"] = 0x2C, ["slash"] = 0xBF, ["minus"] = 0xBD, ["plus"] = 0xBB,
+    };
+
+    /// <summary>A chord written like <c>ctrl+shift+d</c>, <c>enter</c>, <c>f2</c>, <c>ctrl+1</c>, sent as virtual keys with their scan codes.</summary>
+    public static void Keys(string chord)
+    {
+        var keys = chord.Split('+').Select(k => KeyNames.TryGetValue(k, out var vk) ? vk : (ushort)char.ToUpperInvariant(k[0])).ToArray();
+        static bool Extended(ushort vk) => vk is 0x21 or 0x22 or 0x23 or 0x24 or 0x25 or 0x26 or 0x27 or 0x28 or 0x2E or 0x5B or 0x5D;
+        INPUT Key(ushort vk, bool up) => new()
+        {
+            type = INPUT_KEYBOARD,
+            u = new InputUnion { ki = new KEYBDINPUT { wVk = vk, wScan = (ushort)MapVirtualKey(vk, 0), dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (Extended(vk) ? 1u : 0u) } },
+        };
+        Send(keys.Select(k => Key(k, false)).Concat(keys.Reverse().Select(k => Key(k, true))).ToArray());
+        Thread.Sleep(150);
+    }
+
+    /// <summary>The screen pixels under the window (popups, tooltips and the candidate window included).</summary>
+    public static string CaptureScreenArea(AutomationElement window, string path)
+    {
+        var hwnd = new IntPtr(window.Current.NativeWindowHandle);
+        DwmGetWindowAttribute(hwnd, 9, out var frame, Marshal.SizeOf<RECT>());
+        var width = Math.Max(1, frame.Right - frame.Left);
+        var height = Math.Max(1, frame.Bottom - frame.Top);
+        using var bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bitmap)) g.CopyFromScreen(frame.Left, frame.Top, 0, 0, new Size(width, height));
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        bitmap.Save(path, ImageFormat.Png);
+        return path;
+    }
+
+    /// <summary>The foreground window's keyboard layout, the IME's open state and conversion mode, and the candidate window's position.</summary>
+    public static string ImeState()
+    {
+        var hwnd = GetForegroundWindow();
+        var thread = GetWindowThreadProcessId(hwnd, out _);
+        var layout = GetKeyboardLayout(thread);
+        var ime = ImmGetDefaultIMEWnd(hwnd);
+        var open = SendMessage(ime, 0x0283 /* WM_IME_CONTROL */, 0x0005 /* IMC_GETOPENSTATUS */, IntPtr.Zero);
+        var mode = SendMessage(ime, 0x0283, 0x0001 /* IMC_GETCONVERSIONMODE */, IntPtr.Zero);
+        var candidates = FindWindow("Microsoft.IME.UIManager.CandidateWindow.Host", null);
+        var where = "none";
+        if (candidates != IntPtr.Zero && IsWindowVisible(candidates) && GetWindowRect(candidates, out var r)) where = $"[{r.Left},{r.Top} {r.Right - r.Left}x{r.Bottom - r.Top}]";
+        return $"layout=0x{layout.ToInt64():x8} open={open} conversion=0x{mode.ToInt64():x} (native={(mode.ToInt64() & 1) != 0}) candidates={where}";
+    }
+
+    /// <summary>The foreground window: class, title and process id (who gets the keystrokes).</summary>
+    public static string ForegroundDescription()
+    {
+        var hwnd = GetForegroundWindow();
+        GetWindowThreadProcessId(hwnd, out var pid);
+        var cls = new System.Text.StringBuilder(256);
+        GetClassName(hwnd, cls, cls.Capacity);
+        var title = new System.Text.StringBuilder(256);
+        GetWindowText(hwnd, title, title.Capacity);
+        string name;
+        try { name = Process.GetProcessById((int)pid).ProcessName; } catch (Exception) { name = "?"; }
+        return $"hwnd=0x{hwnd.ToInt64():x} pid={pid} ({name}) class={cls} title=\"{title}\"";
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int max);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int max);
+
+    public static void GetWindowRectPublic(IntPtr hwnd, out int l, out int t, out int r, out int b)
+    {
+        GetWindowRect(hwnd, out var rect);
+        (l, t, r, b) = (rect.Left, rect.Top, rect.Right, rect.Bottom);
+    }
+
+    public static void GetCursor(out int x, out int y)
+    {
+        GetCursorPos(out var p);
+        (x, y) = (p.X, p.Y);
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct PROCESSENTRY32
+    {
+        public uint dwSize, cntUsage, th32ProcessID;
+        public IntPtr th32DefaultHeapID;
+        public uint th32ModuleID, cntThreads, th32ParentProcessID;
+        public int pcPriClassBase;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szExeFile;
+    }
+
+    [DllImport("kernel32.dll")] public static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern bool Process32First(IntPtr snapshot, ref PROCESSENTRY32 entry);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern bool Process32Next(IntPtr snapshot, ref PROCESSENTRY32 entry);
+    [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr handle);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int cmd);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern short VkKeyScan(char ch);
+    [DllImport("user32.dll")] private static extern uint MapVirtualKey(uint code, uint type);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll")] private static extern IntPtr GetKeyboardLayout(uint thread);
+    [DllImport("imm32.dll")] private static extern IntPtr ImmGetDefaultIMEWnd(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hwnd, uint msg, int w, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string? cls, string? name);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+
     public const ushort VK_RETURN = 0x0D, VK_CONTROL = 0x11, VK_SHIFT = 0x10, VK_ESCAPE = 0x1B, VK_OEM_PERIOD = 0xBE;
 
     public static void BringToFront(AutomationElement window)

@@ -124,7 +124,8 @@ public static class SessionSidebarModel
             return new SessionSidebarNode(session, kids.Select(Node).ToValueList());
         }
 
-        var byFolder = new Dictionary<string, List<LocalSessionInfo>>(StringComparer.Ordinal);
+        // Folder spellings of one Windows folder (case, separators) make one group, named as first seen.
+        var byFolder = new Dictionary<string, List<LocalSessionInfo>>(WorkbenchPaths.FolderComparer);
         foreach (var root in roots)
         {
             var folder = NormalizedFolder(root.Folder);
@@ -249,7 +250,7 @@ public sealed record SidebarCollapseState
 
     public SidebarCollapseState(IEnumerable<string>? collapsedFolders = null, IEnumerable<string>? expandedSessions = null)
     {
-        CollapsedFolders = new HashSet<string>(collapsedFolders ?? [], StringComparer.Ordinal);
+        CollapsedFolders = new HashSet<string>(collapsedFolders ?? [], WorkbenchPaths.FolderComparer);
         ExpandedSessions = new HashSet<string>(expandedSessions ?? [], StringComparer.Ordinal);
     }
 
@@ -291,7 +292,7 @@ public sealed record SidebarCollapseState
     public SidebarCollapseState SetFolderExpanded(string folder, bool expanded)
     {
         var key = SessionSidebarModel.NormalizedFolder(folder);
-        var folders = new HashSet<string>(CollapsedFolders, StringComparer.Ordinal);
+        var folders = new HashSet<string>(CollapsedFolders, WorkbenchPaths.FolderComparer);
         if (expanded) folders.Remove(key); else folders.Add(key);
         return new(folders, ExpandedSessions);
     }
@@ -306,7 +307,7 @@ public sealed record SidebarCollapseState
     /// <summary>Drops entries for sessions and folders that no longer exist, so the stored value does not grow forever.</summary>
     public SidebarCollapseState Pruned(IEnumerable<string> keepingFolders, IEnumerable<string> sessions)
     {
-        var folders = new HashSet<string>(keepingFolders, StringComparer.Ordinal);
+        var folders = new HashSet<string>(keepingFolders, WorkbenchPaths.FolderComparer);
         var ids = new HashSet<string>(sessions, StringComparer.Ordinal);
         return new(CollapsedFolders.Where(folders.Contains), ExpandedSessions.Where(ids.Contains));
     }

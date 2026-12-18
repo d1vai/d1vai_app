@@ -47,9 +47,16 @@ public sealed record UserMessageRow(string Key, LocalTranscriptItem Item, string
 }
 
 /// <summary>An answer of the agent (Markdown).</summary>
-public sealed record AssistantRow(string Key, LocalTranscriptItem Item, string Markdown) : ConversationRow(Key)
+/// <summary>
+/// An answer, or one part of a long one (<see cref="AssistantChunks"/>): <see cref="Markdown"/> is what
+/// this row shows, <see cref="FullText"/> the whole answer (Copy).
+/// </summary>
+public sealed record AssistantRow(string Key, LocalTranscriptItem Item, string Markdown, int Part = 0, int Parts = 1) : ConversationRow(Key)
 {
     public override long? Seq => Item.Seq;
+
+    /// <summary>The whole text of the answer this row belongs to.</summary>
+    public string FullText => Item.Kind is LocalTranscriptKind.Assistant(_, var text) ? text : Markdown;
 }
 
 /// <summary>A tool call shown on its own (not part of a step group).</summary>

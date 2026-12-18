@@ -71,3 +71,78 @@ internal static class T
         }
     }
 }
+
+/// <summary>
+/// A clock tests move by hand: timers (and <c>Task.Delay(…, provider)</c>) fire only in <see cref="Advance"/>,
+/// so a test of "nothing happens within N ms" never depends on how busy the machine is.
+/// </summary>
+internal sealed class ManualTimeProvider : TimeProvider
+{
+    private readonly object _lock = new();
+    private readonly List<ManualTimer> _timers = [];
+    private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    public override DateTimeOffset GetUtcNow() { lock (_lock) return _now; }
+
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+    public override long GetTimestamp() => GetUtcNow().UtcTicks;
+
+    /// <summary>Timers waiting to fire.</summary>
+    public int PendingTimers { get { lock (_lock) return _timers.Count(t => t.Due is not null); } }
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        var timer = new ManualTimer(this, callback, state);
+        timer.Change(dueTime, period);
+        return timer;
+    }
+
+    /// <summary>Moves the clock and runs every timer that came due, in order.</summary>
+    public void Advance(TimeSpan by)
+    {
+        DateTimeOffset target;
+        lock (_lock) target = _now + by;
+        while (true)
+        {
+            ManualTimer? next;
+            lock (_lock)
+            {
+                next = _timers.Where(t => t.Due is { } due && due <= target).OrderBy(t => t.Due).FirstOrDefault();
+                if (next is null) { _now = target; return; }
+                _now = next.Due!.Value;
+                next.Due = next.Period is { } p && p > TimeSpan.Zero ? _now + p : null;
+            }
+            next.Fire();
+        }
+    }
+
+    private sealed class ManualTimer(ManualTimeProvider owner, TimerCallback callback, object? state) : ITimer
+    {
+        public DateTimeOffset? Due;
+        public TimeSpan? Period;
+
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            lock (owner._lock)
+            {
+                if (!owner._timers.Contains(this)) owner._timers.Add(this);
+                Due = dueTime == Timeout.InfiniteTimeSpan ? null : owner._now + dueTime;
+                Period = period == Timeout.InfiniteTimeSpan ? null : period;
+            }
+            return true;
+        }
+
+        public void Fire() => callback(state);
+
+        public void Dispose()
+        {
+            lock (owner._lock) owner._timers.Remove(this);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
+        }
+    }
+}

@@ -45,6 +45,9 @@ public sealed class ApprovalCard : D1VControl
         var subject = UI.Text(approval.Subject, D1VTypography.Mono, p.SecondaryText, mono: true, wrap: true, selectable: true);
         column.Children.Add(subject);
         if (!string.IsNullOrEmpty(approval.Diff)) column.Children.Add(new DiffView { DiffText = approval.Diff!, IsCompact = true, MaxViewHeight = 260 });
+        if (D1V.Controls.Text.ApprovalCardRules.ShowsUnsandboxedNote(approval is ApprovalData { Unsandboxed: true }, pending))
+            column.Children.Add(UI.Row(6, UI.Icon(Glyph.Shield, 12, p.Waiting),
+                UI.Text(Strings.Get("Unsandboxed"), D1VTypography.Caption, p.SecondaryText, wrap: true)));
 
         if (approval.Decision is { } decision)
         {
@@ -57,6 +60,9 @@ public sealed class ApprovalCard : D1VControl
             });
             column.Children.Add(UI.Row(6, UI.Icon(allows ? Glyph.Completed : Glyph.Error, 12, allows ? p.Success : p.Failure),
                                        UI.Text(label, D1VTypography.Caption, p.SecondaryText)));
+            // The note sent with a rejection stays on the card (as on the Mac).
+            if (D1V.Controls.Text.ApprovalCardRules.RejectionNote(decision == ApprovalDecision.Reject, (approval as ApprovalData)?.Feedback) is { } feedback)
+                column.Children.Add(UI.Text(Strings.Format("RejectedNote", feedback), D1VTypography.Caption, p.SecondaryText, wrap: true, selectable: true));
         }
         else
         {
@@ -98,7 +104,8 @@ public sealed class ApprovalCard : D1VControl
             allow.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         }
         row.Children.Add(allow);
-        if (approval.GrantPattern is { } pattern)
+        // Unsandboxed calls (shell commands on Windows) are approved each time, never granted.
+        if (D1V.Controls.Text.ApprovalCardRules.ShowsAlwaysAllow(approval.GrantPattern, approval is ApprovalData { Unsandboxed: true }) && approval.GrantPattern is { } pattern)
         {
             var always = UI.Outline(Strings.Get("AlwaysAllow"), p, (_, _) => Decide(ApprovalDecision.AllowAlways, null));
             ToolTipService.SetToolTip(always, Strings.Format("AlwaysAllowDetail", approval.Tool, pattern));
@@ -115,6 +122,8 @@ public sealed class ApprovalCard : D1VControl
             var note = UI.Ghost(UI.Row(5, UI.Icon(Glyph.Message, 12, p.SecondaryText), UI.Text(Strings.Get("RejectWithNoteEllipsis"), D1VTypography.Caption, p.SecondaryText)), p,
                 (_, _) => { _composingNote = true; Rebuild(); }, minHeight: 32);
             ToolTipService.SetToolTip(note, Strings.Get("NotePlaceholder"));
+            // Its content is an icon and text: name the button itself for screen readers.
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(note, Strings.Get("RejectWithNoteEllipsis"));
             row.Children.Add(note);
         }
         if (approval.LocalOnly)

@@ -32,19 +32,18 @@ public sealed class WorkbenchHost : IWorkbenchHost
         _catalog = new StoreSessionCatalog(services.Store);
         // A first message that could not be sent waits for the session's composer.
         services.Store.DraftReturned += NewSessionDrafts.Put;
+        // Each handler is attached once: the entry phase decides which screen shows; any entry
+        // change may change the account; the store's selection follows the sidebar.
+        _phase = services.Entry.Phase;
         services.Entry.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(EntryModel.Phase) or null && services.Entry.Phase != _phase)
             {
                 _phase = services.Entry.Phase;
-        services.Store.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(LocalAgentStore.SelectedSessionId) && !_selecting && services.Store.SelectedSessionId is { } id) SessionSelected?.Invoke(id);
-        };
                 EntryChanged?.Invoke();
             }
         };
-        _phase = services.Entry.Phase;
+        services.Entry.PropertyChanged += (_, _) => AccountChanged?.Invoke();
         services.Store.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(LocalAgentStore.SelectedSessionId) && !_selecting && services.Store.SelectedSessionId is { } id) SessionSelected?.Invoke(id);
@@ -86,9 +85,41 @@ public sealed class WorkbenchHost : IWorkbenchHost
     public InspectorView CreateSidePanel(IShellContext context, Func<string, FrameworkElement?> terminalFactory) =>
         new(_services, new Navigator(context, _services)) { TerminalFactory = terminalFactory };
 
+    // MARK: - Where a New Session request came from
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NewSessionRequest, object> External = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NewSessionRequest, object> Internal = new();
+
+    /// <summary>
+    /// Marks a request that came from outside the app's own UI (a d1v:// link, the Explorer verb, a
+    /// share, the jump list or tray). Returns the same instance; ShellWindow hands it to
+    /// <see cref="CreateNewSessionPage"/> unchanged.
+    /// </summary>
+    public static NewSessionRequest MarkExternal(NewSessionRequest request)
+    {
+        External.AddOrUpdate(request, true);
+        return request;
+    }
+
+    private static NewSessionRequest MarkInternal(NewSessionRequest request)
+    {
+        Internal.AddOrUpdate(request, true);
+        return request;
+    }
+
+    /// <summary>
+    /// From outside: marked so, or, failing safe, any request with a folder, text or files that the
+    /// workbench's own navigation did not make (a plain "New Session" from the window has none).
+    /// </summary>
+    public static bool IsExternal(NewSessionRequest request) =>
+        External.TryGetValue(request, out _)
+        || (!Internal.TryGetValue(request, out _) && (request.Folder is not null || !string.IsNullOrEmpty(request.Prompt) || request.Attachments is { Count: > 0 }));
+
     public UIElement CreateNewSessionPage(NewSessionRequest request, IShellContext context)
     {
-        var page = new NewSessionPage(_services, new Navigator(context, _services), request.Folder);
+        // From outside, the page starts in Ask whatever the saved default, shows the folder in full
+        // and reads nothing about it (no .env check, no daemon call) until the user confirms it.
+        var page = new NewSessionPage(_services, new Navigator(context, _services), request.Folder, fromOutside: IsExternal(request), consent: _consent);
         var prompt = request.Prompt ?? "";
         // Shared files arrive as paths; they go into the first message as text the agent can open.
         if (request.Attachments is { Count: > 0 } files) prompt = string.Join("\n", new[] { prompt }.Concat(files).Where(s => s.Length > 0));
@@ -98,15 +129,40 @@ public sealed class WorkbenchHost : IWorkbenchHost
 
     public UIElement CreateBackgroundTasksPage(IShellContext context) => new BackgroundTasksPage(_services, new Navigator(context, _services));
 
-    public UIElement CreateCloudPage(CloudPage page) => new CloudPlaceholderPage(page, _services.Entry);
+    public UIElement CreateCloudPage(CloudPage page) => new CloudPlaceholderPage(page, _services.Entry, OpenOnWeb);
+
+    private void OpenOnWeb(Uri url)
+    {
+        try { _services.Launcher.Open(url.AbsoluteUri); } catch (Exception) { }
+    }
 
     public SessionListView CreateSessionList(IShellContext context) => new(_services, new Navigator(context, _services));
 
-    public UIElement? CreateSettingsPage(string pageKey) => pageKey is "providers" or "modelProviders" ? new WorkbenchSettingsPage(_services) : null;
+    public UIElement? CreateSettingsPage(string pageKey) => pageKey switch
+    {
+        "providers" or "modelProviders" => new WorkbenchSettingsPage(_services)
+        {
+            // The default preset's Bypass asks Windows Hello (or the dialog) as the composer does.
+            BypassServices = new ComposerServices { Consent = _consent, WindowHandle = () => App.Current?.SettingsWindowHandle ?? IntPtr.Zero },
+        },
+        "account" => new AccountSettingsPage(_services),
+        _ => null,
+    };
 
     public UIElement? CreateEntryView() => _services.Entry.Phase == EntryPhase.SignIn ? new EntryView(_services.Entry) : null;
 
     public void ShowEntry() => _services.Entry.LeaveLocalOnly();
+
+    public AccountSummary Account => _services.Entry.Summary;
+
+    public event Action? AccountChanged;
+
+    public void SignOut() => _services.Entry.SignOut();
+
+    public async Task HandleSignInCallbackAsync(Uri url)
+    {
+        if (!await _services.Entry.HandleSignInCallbackAsync(url)) D1V.App.Diagnostics.Log("account: sign-in callback not used");
+    }
 
     public void SelectSession(string? sessionId)
     {
@@ -121,7 +177,7 @@ public sealed class WorkbenchHost : IWorkbenchHost
     {
         public IntPtr WindowHandle => context.WindowHandle;
         public void ShowSession(string sessionId) => context.ShowSession(sessionId);
-        public void ShowNewSession(string? folder) => context.ShowNewSession(new NewSessionRequest(folder));
+        public void ShowNewSession(string? folder) => context.ShowNewSession(MarkInternal(new NewSessionRequest(folder)));
         public void ShowBackgroundTasks() => context.ShowBackgroundTasks();
         public void OpenPane(InspectorPane pane) => context.OpenSidePane(pane);
         public void OpenSessionInNewWindow(string sessionId) => context.OpenSessionInNewWindow(sessionId);
@@ -171,11 +227,39 @@ public sealed class StoreSessionCatalog : ISessionCatalog
     /// <summary>Local sessions are archived, not deleted.</summary>
     public Task DeleteAsync(string sessionId) { _store.Archive(sessionId); return Task.CompletedTask; }
 
+    /// <summary>
+    /// Answers a pending request by id, for callers that showed the user the request itself. Toast
+    /// buttons go through <see cref="RespondFromToast"/>, which checks what the toast showed.
+    /// </summary>
     public Task RespondToApprovalAsync(string sessionId, string requestId, bool approve)
     {
         var entry = _store.TranscriptState(sessionId).PendingApprovals.FirstOrDefault(a => a.Approval.Id == requestId);
         if (entry is not null) _store.Respond(entry.Approval, sessionId, approve ? LocalDecision.AllowOnce : LocalDecision.Reject);
         return Task.CompletedTask;
+    }
+
+    /// <summary>The pending request <paramref name="requestId"/> of a session and the folder the session works in; null once it is no longer pending.</summary>
+    public (LocalApproval Approval, string? Folder)? PendingApproval(string sessionId, string? requestId)
+    {
+        var pending = _store.TranscriptStates.GetValueOrDefault(sessionId)?.PendingApprovals;
+        var entry = requestId is null ? pending?.FirstOrDefault() : pending?.FirstOrDefault(a => a.Approval.Id == requestId);
+        if (entry is null) return null;
+        return (entry.Approval, _store.Session(sessionId)?.Cwd ?? Find(sessionId)?.Folder);
+    }
+
+    /// <summary>
+    /// A toast's Approve or Reject. Answers only when the toast's ticket matches the request still
+    /// pending (same session, request id and content, made by this run), and approves only a
+    /// low-risk request. False when nothing was answered: the caller shows the session instead.
+    /// </summary>
+    public bool RespondFromToast(string sessionId, string ticket, bool approve)
+    {
+        var (requestId, _) = D1V.Platform.Notifications.ApprovalToastPolicy.ReadTicket(ticket);
+        if (PendingApproval(sessionId, requestId) is not { } pending) return false;
+        if (!D1V.Platform.Notifications.ApprovalToastPolicy.Matches(ticket, sessionId, pending.Approval)) return false;
+        if (approve && !D1V.Platform.Notifications.ApprovalToastPolicy.IsLowRisk(pending.Approval, pending.Folder)) return false;
+        _store.Respond(pending.Approval, sessionId, approve ? LocalDecision.AllowOnce : LocalDecision.Reject);
+        return true;
     }
 
     public Task ConnectAsync(CancellationToken cancellationToken = default)

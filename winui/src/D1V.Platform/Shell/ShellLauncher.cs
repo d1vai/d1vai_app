@@ -52,12 +52,24 @@ public sealed class ShellLauncher : IShellLauncher
 
     public void OpenInTerminal(string folder)
     {
-        if (FindOnPath("wt.exe") is { } wt) Start(wt, $"-d \"{folder.TrimEnd('\\')}\\.\"");
-        else
+        var shell = new Terminal.DefaultShellLocator(_fileExists, _environment).Locate(null).Executable;
+        Process.Start(TerminalStartInfo(FindOnPath("wt.exe"), shell, folder));
+    }
+
+    /// <summary>
+    /// The folder never goes on the command line: Windows Terminal splits its arguments on <c>;</c>
+    /// even inside quotes, so a folder named <c>a;calc</c> would run a second command. It starts in
+    /// the folder as its working directory and opens its tab there (<c>-d .</c>).
+    /// </summary>
+    public static ProcessStartInfo TerminalStartInfo(string? windowsTerminal, string fallbackShell, string folder)
+    {
+        var info = new ProcessStartInfo(windowsTerminal ?? fallbackShell) { WorkingDirectory = folder, UseShellExecute = false };
+        if (windowsTerminal is not null)
         {
-            var shell = new Terminal.DefaultShellLocator(_fileExists, _environment).Locate(null).Executable;
-            Process.Start(new ProcessStartInfo(shell) { WorkingDirectory = folder, UseShellExecute = true });
+            info.ArgumentList.Add("-d");
+            info.ArgumentList.Add(".");
         }
+        return info;
     }
 
     public bool IsVSCodeInstalled => VSCodePath() is not null;
@@ -65,10 +77,43 @@ public sealed class ShellLauncher : IShellLauncher
     public bool OpenInVSCode(string folder)
     {
         if (VSCodePath() is not { } code) return false;
-        if (code.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase))
-            Process.Start(new ProcessStartInfo(code, Terminal.CommandLine.Quote(folder)) { UseShellExecute = false, CreateNoWindow = true });
-        else Start(code, Terminal.CommandLine.Quote(folder));
+        if (VSCodeStartInfo(code, folder, _fileExists, _environment("ComSpec")) is not { } info) return false;
+        Process.Start(info);
         return true;
+    }
+
+    /// <summary>Characters cmd.exe acts on even inside an argument (BatBadBut): a folder with any of them is not passed to <c>code.cmd</c>.</summary>
+    public const string CmdMetacharacters = "&|<>^%!\"\r\n";
+
+    /// <summary>
+    /// How to open <paramref name="folder"/> in VS Code. <c>Code.exe</c> runs directly with the
+    /// folder as one argument. A <c>code.cmd</c> on PATH goes through cmd.exe, which acts on
+    /// <c>&amp; | &lt; &gt; ^ % !</c> even inside quotes: first the <c>Code.exe</c> next to it
+    /// (<c>bin\code.cmd</c> sits under the install folder) is used instead; failing that, a folder
+    /// with a cmd metacharacter is refused (null) and any other is passed quoted, never bare.
+    /// </summary>
+    public static ProcessStartInfo? VSCodeStartInfo(string code, string folder, Func<string, bool> fileExists, string? comSpec = null)
+    {
+        if (code.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || code.EndsWith(".bat", StringComparison.OrdinalIgnoreCase))
+        {
+            // Split by hand so the rule is the same on every OS (tests run off Windows too).
+            static string? Parent(string path) => path.TrimEnd('\\', '/') is var p && p.LastIndexOfAny(['\\', '/']) is var at and > 0 ? p[..at] : null;
+            var install = Parent(code) is { } bin ? Parent(bin) : null;
+            var exe = install is null ? null : install + "\\Code.exe";
+            if (exe is not null && fileExists(exe)) code = exe;
+            else
+            {
+                if (folder.IndexOfAny(CmdMetacharacters.ToCharArray()) >= 0 || code.IndexOfAny(CmdMetacharacters.ToCharArray()) >= 0) return null;
+                // cmd /d /s /c ""code.cmd" "folder"": /s strips only the outer quotes; nothing inside is special.
+                var target = folder.EndsWith('\\') ? folder + "." : folder;
+                var cmd = new ProcessStartInfo(comSpec is { Length: > 0 } c ? c : "cmd.exe") { UseShellExecute = false, CreateNoWindow = true };
+                cmd.Arguments = $"/d /s /c \"\"{code}\" \"{target}\"\"";
+                return cmd;
+            }
+        }
+        var info = new ProcessStartInfo(code) { UseShellExecute = false };
+        info.ArgumentList.Add(folder);
+        return info;
     }
 
     public void Open(string target) => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });

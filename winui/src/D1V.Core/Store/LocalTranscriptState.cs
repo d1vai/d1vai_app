@@ -69,6 +69,33 @@ public sealed class LocalTranscriptState : INotifyPropertyChanged
         RefreshDerived();
     }
 
+    /// <summary>For tests: makes the reducer throw for the events it matches (stands in for a reducer bug).</summary>
+    internal Func<LocalEvent, bool>? FaultForTests { get; set; }
+
+    /// <summary>
+    /// Applies events, failing as a whole: when the reducer throws, the rows may be half-applied, so
+    /// the caller resets the transcript (<see cref="Reset"/>) and reads it again from the daemon.
+    /// </summary>
+    internal void ApplyChecked(IReadOnlyList<LocalEvent> events)
+    {
+        if (FaultForTests is { } fault)
+            foreach (var e in events)
+                if (fault(e)) throw new InvalidOperationException($"reducer fault at seq {e.Seq}");
+        Apply(events);
+    }
+
+    /// <summary>Empties the transcript (it is read again from the daemon) and announces the change.</summary>
+    internal void Reset()
+    {
+        _storage.Reset();
+        EventsVersion++;
+        LiveVersion++;
+        _eventsDirty = _liveDirty = true;
+        _changed.Add(nameof(EventsVersion));
+        _changed.Add(nameof(LiveVersion));
+        RefreshDerived();
+    }
+
     internal void Apply(LocalStreamDelta delta)
     {
         if (delta.SessionId != _storage.SessionId || delta.Text.Length == 0) return;

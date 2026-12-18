@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Acct_Account" xml:space="preserve"><value>Account</value></data>
+  <data name="Acct_AccountMenu" xml:space="preserve"><value>Account…</value></data>
+  <data name="Acct_Back" xml:space="preserve"><value>Back</value></data>
+  <data name="Acct_BrowserFailed" xml:space="preserve"><value>Couldn't open your browser.</value></data>
+  <data name="Acct_BrowserTitle" xml:space="preserve"><value>Continue in Your Browser</value></data>
+  <data name="Acct_BrowserWaiting" xml:space="preserve"><value>Finish signing in with {0} in your browser. D1V comes back when you're done.</value></data>
+  <data name="Acct_Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Acct_ChangeEmail" xml:space="preserve"><value>Change Email</value></data>
+  <data name="Acct_CloudHandOff" xml:space="preserve"><value>This part of D1V is on the website. It opens in your browser.</value></data>
+  <data name="Acct_CloudOffline" xml:space="preserve"><value>Needs an internet connection.</value></data>
+  <data name="Acct_CodePlaceholder" xml:space="preserve"><value>Verification code</value></data>
+  <data name="Acct_CodeSent" xml:space="preserve"><value>We sent a code to {0}.</value></data>
+  <data name="Acct_Continue" xml:space="preserve"><value>Continue</value></data>
+  <data name="Acct_ContinueEmail" xml:space="preserve"><value>Continue with Email</value></data>
+  <data name="Acct_ContinueWith" xml:space="preserve"><value>Continue with {0}</value></data>
+  <data name="Acct_CouldNotSignIn" xml:space="preserve"><value>Couldn't Sign In</value></data>
+  <data name="Acct_Email" xml:space="preserve"><value>Email</value></data>
+  <data name="Acct_EmailPrompt" xml:space="preserve"><value>We'll email you a code to sign in.</value></data>
+  <data name="Acct_EmailTitle" xml:space="preserve"><value>Sign In with Email</value></data>
+  <data name="Acct_ErrCancelled" xml:space="preserve"><value>The request was cancelled.</value></data>
+  <data name="Acct_ErrDecoding" xml:space="preserve"><value>The server sent a response this version of the app can't read.</value></data>
+  <data name="Acct_ErrGeneric" xml:space="preserve"><value>Something went wrong. Please try again.</value></data>
+  <data name="Acct_ErrHttp" xml:space="preserve"><value>The server returned an error ({0}).</value></data>
+  <data name="Acct_ErrNoCode" xml:space="preserve"><value>Sign-in didn't return an authorization code.</value></data>
+  <data name="Acct_ErrTransport" xml:space="preserve"><value>Can't reach the server. Check your connection and try again.</value></data>
+  <data name="Acct_Expired" xml:space="preserve"><value>Your session has expired. Please sign in again.</value></data>
+  <data name="Acct_HoursUnlimited" xml:space="preserve"><value>Unlimited cloud workspace hours</value></data>
+  <data name="Acct_HoursUsage" xml:space="preserve"><value>{0} of {1} hours</value></data>
+  <data name="Acct_LocalDetailOffline" xml:space="preserve"><value>Sessions run on this PC with local or LAN models only (for example Ollama or LM Studio). Sign in when you're back online for D1V models and cloud projects.</value></data>
+  <data name="Acct_LocalDetailOnline" xml:space="preserve"><value>Sessions run on this PC with local or LAN models only (for example Ollama or LM Studio). Sign in any time for D1V models and cloud projects.</value></data>
+  <data name="Acct_LocalModelsOnly" xml:space="preserve"><value>Local and LAN models only</value></data>
+  <data name="Acct_ManageOnWeb" xml:space="preserve"><value>Manage on d1v.ai</value></data>
+  <data name="Acct_ModelsExpired" xml:space="preserve"><value>Your session has expired. Sign in again to use D1V models.</value></data>
+  <data name="Acct_ModelsOffline" xml:space="preserve"><value>You're offline. Local and LAN models keep working; D1V models need the internet.</value></data>
+  <data name="Acct_ModelsReady" xml:space="preserve"><value>D1V models are available through your account.</value></data>
+  <data name="Acct_ModelsSignIn" xml:space="preserve"><value>Sign in to D1V to use D1V models. Local and LAN models work without an account.</value></data>
+  <data name="Acct_NotSignedIn" xml:space="preserve"><value>Not signed in</value></data>
+  <data name="Acct_Offline" xml:space="preserve"><value>You're offline. Sign-in needs an internet connection.</value></data>
+  <data name="Acct_OpenOnWeb" xml:space="preserve"><value>Open on d1v.ai</value></data>
+  <data name="Acct_OtherOptions" xml:space="preserve"><value>Other Sign-In Options</value></data>
+  <data name="Acct_Password" xml:space="preserve"><value>Password</value></data>
+  <data name="Acct_Plan" xml:space="preserve"><value>Plan</value></data>
+  <data name="Acct_PlanUsage" xml:space="preserve"><value>Plan &amp; Usage</value></data>
+  <data name="Acct_Pricing" xml:space="preserve"><value>Plans &amp; Pricing</value></data>
+  <data name="Acct_Projects" xml:space="preserve"><value>Projects</value></data>
+  <data name="Acct_ProjectsUsage" xml:space="preserve"><value>{0} of {1}</value></data>
+  <data name="Acct_Resend" xml:space="preserve"><value>Resend</value></data>
+  <data name="Acct_ResendIn" xml:space="preserve"><value>Resend in {0}s</value></data>
+  <data name="Acct_SignIn" xml:space="preserve"><value>Sign In</value></data>
+  <data name="Acct_SignInMenu" xml:space="preserve"><value>Sign In…</value></data>
+  <data name="Acct_SignOut" xml:space="preserve"><value>Sign Out</value></data>
+  <data name="Acct_SignOutConfirm" xml:space="preserve"><value>Sign out of D1V?</value></data>
+  <data name="Acct_SignOutDetail" xml:space="preserve"><value>Sessions on this PC stay. D1V models stop until you sign in again.</value></data>
+  <data name="Acct_SignedOutDetail" xml:space="preserve"><value>Without an account, sessions use the local and LAN models you add under Model Providers.</value></data>
+  <data name="Acct_SigningIn" xml:space="preserve"><value>Signing in…</value></data>
+  <data name="Acct_SourceFree" xml:space="preserve"><value>Free plan</value></data>
+  <data name="Acct_SourceGrant" xml:space="preserve"><value>Granted by D1V</value></data>
+  <data name="Acct_SourceSubscription" xml:space="preserve"><value>Subscription</value></data>
+  <data name="Acct_Tagline" xml:space="preserve"><value>Describe an idea. Ship a real app.</value></data>
+  <data name="Acct_Terms" xml:space="preserve"><value>By continuing you agree to the D1V Terms of Service and Privacy Policy.</value></data>
+  <data name="Acct_Title" xml:space="preserve"><value>Sign in to D1V</value></data>
+  <data name="Acct_Until" xml:space="preserve"><value>until {0}</value></data>
+  <data name="Acct_UseCode" xml:space="preserve"><value>Use Email Code Instead</value></data>
+  <data name="Acct_UseLocal" xml:space="preserve"><value>Use Local Workbench Without an Account</value></data>
+  <data name="Acct_UsePassword" xml:space="preserve"><value>Use Password Instead</value></data>
+  <data name="Acct_WorkspaceHours" xml:space="preserve"><value>Cloud workspace hours</value></data>
+</root>

@@ -407,7 +407,8 @@ public sealed class ViewStringsTests
         foreach (var dir in dirs)
             foreach (var file in Directory.EnumerateFiles(Path.Combine(root, dir), "*.cs", SearchOption.AllDirectories))
                 foreach (Match m in Regex.Matches(File.ReadAllText(file), "\"([A-Z][a-zA-Z]+_[A-Za-z]+)\""))
-                    used.Add(m.Groups[1].Value);
+                    // Acct_ keys live in Account.resw (AccountStrings), checked by AccountWorkbenchTests.
+                    if (!m.Groups[1].Value.StartsWith("Acct_", StringComparison.Ordinal)) used.Add(m.Groups[1].Value);
         Assert.NotEmpty(used);
         foreach (var language in new[] { "en-US", "zh-Hans" })
         {

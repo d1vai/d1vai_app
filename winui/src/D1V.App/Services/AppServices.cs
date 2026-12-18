@@ -68,7 +68,7 @@ public static partial class AppServices
         services.AddSingleton<ISecretStore>(_ => new DpapiSecretStore(Path.Combine(AppPaths.AppDataRoot(), "secrets")));
         services.AddSingleton<IPowerService, PowerRequestService>();
         services.AddSingleton(_ => new ConnectivityMonitor(new SystemNetworkPath()));
-        services.AddSingleton<IUpdateService>(_ => identity.IsPackaged ? new AppInstallerUpdateService() : new NoUpdateService());
+        services.AddSingleton<IUpdateService>(_ => identity.IsPackaged ? new AppInstallerUpdateService() : Updates);
 
         // Files
         services.AddSingleton<IFolderAdvisor, FolderAdvisor>();
@@ -77,7 +77,9 @@ public static partial class AppServices
 
         // Daemon
         var daemonOptions = DaemonOptions.Default() with { };
-        if (options.DataRoot is { Length: > 0 } root) daemonOptions = daemonOptions with { DataRoot = root };
+        // --data-root: test mode only, a local drive path only (the parser already enforces both; checked again here).
+        if (options.TestMode && !options.FromLink && options.DataRoot is { Length: > 0 } root && ActivationParser.IsLocalDrivePath(root))
+            daemonOptions = daemonOptions with { DataRoot = root };
         services.AddSingleton(daemonOptions);
         services.AddSingleton<IDaemonService>(_ => DaemonSupervisor.CreateDefault(daemonOptions));
         services.AddSingleton<D1V.Core.Transport.IDaemonEndpointResolver>(_ => new DaemonEndpointResolver(daemonOptions, new DaemonLocator()));
@@ -91,7 +93,19 @@ public static partial class AppServices
             var factory = sp.GetRequiredService<IPtyFactory>();
             var shells = sp.GetRequiredService<IShellLocator>();
             var settings = sp.GetRequiredService<IAppSettingsStore>();
-            return new TerminalPool((id, cwd) => new TerminalSession(id, cwd, factory, shells, () => settings.Current.TerminalShell));
+            var secrets = sp.GetRequiredService<ISecretStore>();
+            var seal = sp.GetRequiredService<D1V.Workbench.NewSession.SettingsSeal>();
+            // A shell set by hand in the settings file (not one Windows has, not approved in Settings) is not started.
+            string? Shell() => D1V.Workbench.NewSession.TerminalShellPolicy.Accept(settings.Current.TerminalShell,
+                D1V.Workbench.NewSession.TerminalShellPolicy.DetectedShells(Environment.GetEnvironmentVariable, File.Exists),
+                secrets.Get("terminal-shell-approval"), seal);
+            return new TerminalPool((id, cwd) => new TerminalSession(id, cwd, factory, shells, Shell));
+        });
+        // Seals the settings that must not change behind the app's back (bypass consent, preset, terminal shell).
+        services.AddSingleton(sp =>
+        {
+            var secrets = sp.GetRequiredService<ISecretStore>();
+            return D1V.Workbench.NewSession.SettingsSeal.FromSecretStore(() => secrets.Get("settings-seal-key"), v => secrets.Set("settings-seal-key", v));
         });
 
         // Workbench views

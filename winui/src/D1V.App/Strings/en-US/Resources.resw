@@ -92,6 +92,11 @@
   <data name="Menu_Quit" xml:space="preserve"><value>Quit D1V</value></data>
   <data name="Menu_RevealInExplorer" xml:space="preserve"><value>Show in File Explorer</value></data>
   <data name="Menu_Settings" xml:space="preserve"><value>Settings</value></data>
+  <data name="Menu_Account" xml:space="preserve"><value>Account…</value></data>
+  <data name="Menu_SignOut" xml:space="preserve"><value>Sign Out</value></data>
+  <data name="SignOut_Title" xml:space="preserve"><value>Sign out of D1V?</value></data>
+  <data name="SignOut_Detail" xml:space="preserve"><value>Sessions on this PC stay. D1V models stop until you sign in again.</value></data>
+  <data name="SignOut_Cancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="Menu_SignIn" xml:space="preserve"><value>Sign in…</value></data>
   <data name="NewSessionText.Text" xml:space="preserve"><value>New Session</value></data>
   <data name="Notifications_System" xml:space="preserve"><value>Windows notification settings</value></data>
@@ -120,6 +125,7 @@
   <data name="SettingsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Settings (Ctrl+,)</value></data>
   <data name="SettingsPage_about" xml:space="preserve"><value>About</value></data>
   <data name="SettingsPage_appearance" xml:space="preserve"><value>Appearance</value></data>
+  <data name="SettingsPage_account" xml:space="preserve"><value>Account</value></data>
   <data name="SettingsPage_general" xml:space="preserve"><value>General</value></data>
   <data name="SettingsPage_integrations" xml:space="preserve"><value>Integrations</value></data>
   <data name="SettingsPage_notifications" xml:space="preserve"><value>Notifications</value></data>
@@ -187,4 +193,38 @@
   <data name="CommunityText.Text" xml:space="preserve"><value>Community</value></data>
   <data name="Daemon_NotFoundDetail" xml:space="preserve"><value>The local agent (d1vd.exe) was not found. Put d1vd.exe next to D1V.exe, or set D1V_DAEMON_BIN to its path, then choose Retry.</value></data>
   <data name="Daemon_StartFailed" xml:space="preserve"><value>The local agent did not start: {0}</value></data>
+  <data name="WorktreeKept_Title" xml:space="preserve"><value>Worktree Kept</value></data>
+  <data name="WorktreeKept_Message" xml:space="preserve"><value>The session's worktree was kept. Commit or remove it when you are done.</value></data>
+  <data name="WorktreeKept_Reason" xml:space="preserve"><value>The session's worktree was kept because {0}. Commit or remove it when you are done.</value></data>
+  <data name="Failure_Title" xml:space="preserve"><value>Something went wrong</value></data>
+  <data name="Failure_Message" xml:space="preserve"><value>Part of this window may be out of date. The app keeps running; details are in the log.</value></data>
+  <data name="Failure_Reload" xml:space="preserve"><value>Reload Session</value></data>
+  <data name="Update_DescriptionInstaller" xml:space="preserve"><value>D1V checks for new versions and asks before installing one.</value></data>
+  <data name="Update_NotConfigured" xml:space="preserve"><value>This build has no update feed. Download new versions from d1v.ai.</value></data>
+  <data name="Update_Automatic" xml:space="preserve"><value>Check for updates automatically</value></data>
+  <data name="Update_InstallRestart" xml:space="preserve"><value>Install and restart</value></data>
+  <data name="Update_Download" xml:space="preserve"><value>Download</value></data>
+  <data name="Update_Downloading" xml:space="preserve"><value>Downloading… {0}%</value></data>
+  <data name="Update_Failed" xml:space="preserve"><value>Update failed: {0}</value></data>
+  <data name="Update_Checking" xml:space="preserve"><value>Checking…</value></data>
+  <data name="Update_BusyTitle" xml:space="preserve"><value>Stop running work and update?</value></data>
+  <data name="Update_BusyMessage" xml:space="preserve"><value>{0} running session(s) and {1} background task(s) will stop: updating restarts D1V and its local agent.</value></data>
+  <data name="Update_InstallAnyway" xml:space="preserve"><value>Update now</value></data>
+  <data name="Update_Later" xml:space="preserve"><value>Later</value></data>
+  <data name="Update_Skip" xml:space="preserve"><value>Skip this version</value></data>
+  <data name="Update_ToastTitle" xml:space="preserve"><value>D1V {0} is available</value></data>
+  <data name="Update_ToastBody" xml:space="preserve"><value>Open Settings to install it.</value></data>
+  <data name="Update_ReleaseNotes" xml:space="preserve"><value>Release notes</value></data>
+  <data name="About_Diagnostics" xml:space="preserve"><value>Diagnostics</value></data>
+  <data name="About_DiagnosticsDescription" xml:space="preserve"><value>Logs and crash reports stay on this PC. Copied diagnostics leave out keys, tokens, prompts and file contents.</value></data>
+  <data name="About_OpenLogs" xml:space="preserve"><value>Open logs folder</value></data>
+  <data name="About_CopyDiagnostics" xml:space="preserve"><value>Copy diagnostics</value></data>
+  <data name="About_Copied" xml:space="preserve"><value>Copied</value></data>
+  <data name="About_Notices" xml:space="preserve"><value>Third-party notices</value></data>
+  <data name="About_Unsigned" xml:space="preserve"><value>unsigned build</value></data>
+  <data name="Terminal_PasteTitle" xml:space="preserve"><value>Paste {0} Lines?</value></data>
+  <data name="Terminal_PasteMessage" xml:space="preserve"><value>The terminal runs each line as soon as it is pasted. Check the text first.</value></data>
+  <data name="Terminal_PasteConfirm" xml:space="preserve"><value>Paste</value></data>
+  <data name="Terminal_PasteCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Daemon_Elevated" xml:space="preserve"><value>D1V should not run as administrator. Close it and open it again normally (not with “Run as administrator”): the local agent refuses elevated apps, so it cannot change protected parts of Windows by mistake.</value></data>
 </root>

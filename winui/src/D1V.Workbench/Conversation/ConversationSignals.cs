@@ -60,8 +60,9 @@ public sealed class ConversationSignals : IDisposable
         _taskbar.SetProgress(_window(), TaskbarProgress.Paused);
         if (_isForeground()) return;
         _taskbar.Flash(_window());
-        _notifications?.Show(new SessionNotification(_model.SessionId, AttentionKind.NeedsApproval, _model.Session?.Title ?? "", entry.Approval.Summary,
-            entry.Approval.Id));
+        // Approve only for low-risk requests, bound to this exact request (ApprovalToastPolicy).
+        var toast = ApprovalToastPolicy.Build(_model.SessionId, _model.Session?.Title ?? "", _model.Session?.Cwd, entry.Approval);
+        if (_notifications is IApprovalNotifications approvals) approvals.ShowApproval(toast);
     }
 
     private static string Shorten(string text) => text.Length > 180 ? text[..180] + "…" : text;

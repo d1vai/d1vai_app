@@ -18,10 +18,17 @@ public sealed record LocalAttachment(string Path, string Name, string? Mime = nu
     /// <summary>The image types the daemon gives to the model.</summary>
     public static readonly IReadOnlySet<string> ImageMimes = new HashSet<string> { "image/png", "image/jpeg", "image/gif", "image/webp" };
 
+    /// <summary>Enum words this client did not know when it read the value (written back unchanged).</summary>
+    public WireEnumNames? UnknownEnumNames { get; init; }
+
     public static LocalAttachment Read(JsonElement e)
     {
         var path = e.Str("path");
-        return new(path, e.OptStr("name") ?? PathText.LastComponent(path), e.OptStr("mime"), e.EnumOr("kind", LocalAttachmentKind.File), e.OptLong("size"));
+        var names = new WireEnumNames.Builder();
+        return new(path, e.OptStr("name") ?? PathText.LastComponent(path), e.OptStr("mime"), e.EnumOr("kind", LocalAttachmentKind.File, names), e.OptLong("size"))
+        {
+            UnknownEnumNames = names.Build(),
+        };
     }
 
     public void Write(Utf8JsonWriter w)
@@ -30,7 +37,7 @@ public sealed record LocalAttachment(string Path, string Name, string? Mime = nu
         w.WriteString("path", Path);
         w.WriteString("name", Name);
         w.Opt("mime", Mime);
-        w.Enum("kind", Kind);
+        w.Enum("kind", Kind, UnknownEnumNames);
         w.Opt("size", Size);
         w.WriteEndObject();
     }
@@ -54,6 +61,9 @@ public sealed record LocalMention(LocalMentionKind Kind, string Value, string? T
 
     public static LocalMention Unknown(string kind) => new(LocalMentionKind.Unknown, kind);
 
+    /// <summary>Enum words this client did not know when it read the value (written back unchanged).</summary>
+    public WireEnumNames? UnknownEnumNames { get; init; }
+
     public string? FilePath => Kind == LocalMentionKind.File ? Value : null;
     public string? SessionId => Kind == LocalMentionKind.Session ? Value : null;
 
@@ -66,9 +76,15 @@ public sealed record LocalMention(LocalMentionKind Kind, string Value, string? T
         return kind switch
         {
             "file" => File(e.Str("path"), e.OptStr("resolved_path"), e.OptBool("exists")),
-            "session" => Session(e.Str("session_id"), e.OptStr("title"), e.OptEnum<LocalSessionState>("state")),
+            "session" => SessionMention(e),
             _ => Unknown(kind),
         };
+    }
+
+    private static LocalMention SessionMention(JsonElement e)
+    {
+        var names = new WireEnumNames.Builder();
+        return Session(e.Str("session_id"), e.OptStr("title"), e.OptEnum<LocalSessionState>("state", names)) with { UnknownEnumNames = names.Build() };
     }
 
     public void Write(Utf8JsonWriter w)
@@ -87,7 +103,7 @@ public sealed record LocalMention(LocalMentionKind Kind, string Value, string? T
                 w.WriteString("kind", "session");
                 w.WriteString("session_id", Value);
                 w.Opt("title", Title);
-                w.OptEnum("state", State);
+                w.OptEnum("state", State, UnknownEnumNames);
                 break;
             default:
                 w.WriteString("kind", Value);
@@ -133,8 +149,16 @@ public sealed record LocalFileHit(string Path, LocalFileHitKind Kind) : IWire<Lo
         }
     }
 
-    public static LocalFileHit Read(JsonElement e) => new(e.Str("path"), e.EnumOr("kind", LocalFileHitKind.File));
-    public void Write(Utf8JsonWriter w) { w.WriteStartObject(); w.WriteString("path", Path); w.Enum("kind", Kind); w.WriteEndObject(); }
+    /// <summary>Enum words this client did not know when it read the value (written back unchanged).</summary>
+    public WireEnumNames? UnknownEnumNames { get; init; }
+
+    public static LocalFileHit Read(JsonElement e)
+    {
+        var names = new WireEnumNames.Builder();
+        return new(e.Str("path"), e.EnumOr("kind", LocalFileHitKind.File, names)) { UnknownEnumNames = names.Build() };
+    }
+
+    public void Write(Utf8JsonWriter w) { w.WriteStartObject(); w.WriteString("path", Path); w.Enum("kind", Kind, UnknownEnumNames); w.WriteEndObject(); }
 }
 
 public sealed record LocalFilesSearchResult(ValueList<LocalFileHit> Items, bool Truncated = false) : IWire<LocalFilesSearchResult>
@@ -157,8 +181,15 @@ public sealed record LocalCustomCommand(string Name, string Description = "", st
 {
     public string Id => Name;
 
-    public static LocalCustomCommand Read(JsonElement e) => new(e.Str("name"), e.StrOr("description", ""), e.OptStr("argument_hint"),
-        e.EnumOr("source", LocalCommandSource.Unknown), e.OptStr("path"));
+    /// <summary>Enum words this client did not know when it read the value (written back unchanged).</summary>
+    public WireEnumNames? UnknownEnumNames { get; init; }
+
+    public static LocalCustomCommand Read(JsonElement e)
+    {
+        var names = new WireEnumNames.Builder();
+        return new(e.Str("name"), e.StrOr("description", ""), e.OptStr("argument_hint"),
+            e.EnumOr("source", LocalCommandSource.Unknown, names), e.OptStr("path")) { UnknownEnumNames = names.Build() };
+    }
 
     public void Write(Utf8JsonWriter w)
     {
@@ -166,7 +197,7 @@ public sealed record LocalCustomCommand(string Name, string Description = "", st
         w.WriteString("name", Name);
         w.WriteString("description", Description);
         w.Opt("argument_hint", ArgumentHint);
-        w.Enum("source", Source);
+        w.Enum("source", Source, UnknownEnumNames);
         w.Opt("path", Path);
         w.WriteEndObject();
     }
@@ -268,23 +299,31 @@ public sealed record LocalInboxEntry : IWire<LocalInboxEntry>
     /// <summary>Written by the person here or on another device, so shown and editable as theirs.</summary>
     public bool IsFromUser => Source.CanAuthorize;
 
-    public static LocalInboxEntry Read(JsonElement e) => new()
+    /// <summary>Enum words this client did not know when it read the value (written back unchanged).</summary>
+    public WireEnumNames? UnknownEnumNames { get; init; }
+
+    public static LocalInboxEntry Read(JsonElement e)
     {
-        Id = e.Str("id"),
-        Text = e.StrOr("text", ""),
-        Delivery = e.EnumOr("delivery", LocalDelivery.Queue),
-        Source = e.OptObj<LocalMessageSource>("source") ?? LocalMessageSource.User,
-        CreatedAt = e.LongOr("created_at", 0),
-        Attachments = e.ListOr("attachments", LocalAttachment.Read),
-        Mentions = e.ListOr("mentions", LocalMention.Read),
-    };
+        var names = new WireEnumNames.Builder();
+        return new()
+        {
+            Id = e.Str("id"),
+            Text = e.StrOr("text", ""),
+            Delivery = e.EnumOr("delivery", LocalDelivery.Queue, names),
+            Source = e.OptObj<LocalMessageSource>("source") ?? LocalMessageSource.User,
+            CreatedAt = e.LongOr("created_at", 0),
+            Attachments = e.ListOr("attachments", LocalAttachment.Read),
+            Mentions = e.ListOr("mentions", LocalMention.Read),
+            UnknownEnumNames = names.Build(),
+        };
+    }
 
     public void Write(Utf8JsonWriter w)
     {
         w.WriteStartObject();
         w.WriteString("id", Id);
         w.WriteString("text", Text);
-        w.Enum("delivery", Delivery);
+        w.Enum("delivery", Delivery, UnknownEnumNames);
         w.Obj("source", Source);
         w.WriteNumber("created_at", CreatedAt);
         w.NonEmptyList("attachments", Attachments);

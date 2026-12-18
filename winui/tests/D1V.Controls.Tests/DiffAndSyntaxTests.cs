@@ -185,12 +185,59 @@ public class DurationFormatTests
     [InlineData(42_900, "42s")]
     [InlineData(185_000, "3m 05s")]
     [InlineData(3_720_000, "1h 02m")]
-    public void Compact(long ms, string expected) => Assert.Equal(expected, DurationFormat.Compact(TimeSpan.FromMilliseconds(ms)));
+    public void Compact(long ms, string expected)
+    {
+        DurationFormat.Language = "en-US";
+        Assert.Equal(expected, DurationFormat.Compact(TimeSpan.FromMilliseconds(ms)));
+    }
+
+    // Regression: the Chinese UI showed the running step's elapsed time as "1m 37s".
+    [Theory]
+    [InlineData(0, "0 秒")]
+    [InlineData(42_900, "42 秒")]
+    [InlineData(97_000, "1 分 37 秒")]
+    [InlineData(185_000, "3 分 05 秒")]
+    [InlineData(3_720_000, "1 小时 02 分")]
+    public void CompactChinese(long ms, string expected)
+    {
+        try
+        {
+            DurationFormat.Language = "zh-Hans";
+            Assert.Equal(expected, DurationFormat.Compact(TimeSpan.FromMilliseconds(ms)));
+        }
+        finally { DurationFormat.Language = "en-US"; }
+    }
 
     [Fact]
     public void ShownHidesSubSecond()
     {
+        DurationFormat.Language = "en-US";
         Assert.Null(DurationFormat.Shown(TimeSpan.FromMilliseconds(999)));
         Assert.Equal("1s", DurationFormat.Shown(TimeSpan.FromSeconds(1)));
+    }
+}
+
+/// <summary>Regression: rapid Copy clicks (or a recycled row) left a permanent check on the button.</summary>
+public class FlashTrackerTests
+{
+    [Fact]
+    public void RapidFlashesRestoreTheOriginalOnce()
+    {
+        var flashes = new FlashTracker();
+        var first = flashes.Begin("copy", "copy-glyph");
+        var second = flashes.Begin("copy", "check-glyph"); // clicked again while the check shows
+        Assert.Null(flashes.End("copy", first));            // the first timer does not restore
+        Assert.Equal("copy-glyph", flashes.End("copy", second));
+        Assert.False(flashes.IsFlashing("copy"));
+    }
+
+    [Fact]
+    public void ResetDropsFlashesOfRebuiltButtons()
+    {
+        var flashes = new FlashTracker();
+        var generation = flashes.Begin("copy", "copy-glyph");
+        flashes.Reset();
+        Assert.Null(flashes.End("copy", generation));
+        Assert.Equal("copy-glyph", flashes.End("copy", flashes.Begin("copy", "copy-glyph")));
     }
 }

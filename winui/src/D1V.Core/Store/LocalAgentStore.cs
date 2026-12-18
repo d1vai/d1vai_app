@@ -191,6 +191,12 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
 
     public LocalConnectionState Connection { get => _connection; private set => Set(ref _connection, value, nameof(Connection)); }
 
+    /// <summary>
+    /// Whether the connected daemon offers <paramref name="method"/> (<see cref="LocalClient.Supports"/>): from
+    /// its <c>hello</c> list when it sent one, else true until a call answered <c>method_not_found</c>.
+    /// </summary>
+    public bool Supports(string method) => _client.Supports(method);
+
     /// <summary>Every session seen, including archived and side sessions.</summary>
     public LocalSessionDirectory Directory => _directory;
 
@@ -238,7 +244,7 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
     /// <summary>Per session, the user's messages the session has not taken yet, as shown under the transcript, oldest first. Empty sessions have no key.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<LocalInboxEntry>> PendingMessages => _pendingMessages;
 
-    /// <summary>False once the daemon answered <c>inbox.list</c> with <c>method_not_found</c> (an older daemon): no pending rows, no errors. Reset on every connection.</summary>
+    /// <summary>False when the daemon's <c>hello</c> list leaves out <c>inbox.list</c>, or (a daemon without a list) once it answered <c>inbox.list</c> with <c>method_not_found</c>: no pending rows, no errors. Set again on every connection.</summary>
     public bool InboxSupported { get => _inboxSupported; private set => Set(ref _inboxSupported, value, nameof(InboxSupported)); }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -394,6 +400,7 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
         try
         {
             var gaps = new HashSet<string>(StringComparer.Ordinal);
+            List<(string SessionId, Exception Error)>? failed = null;
             string? runSession = null;
             var run = new List<LocalEvent>();
             void EndRun()
@@ -401,9 +408,18 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
                 if (runSession is not { } sessionId || run.Count == 0) return;
                 ConsumePending(sessionId, run);
                 var state = TranscriptState(sessionId);
-                state.Apply(run);
+                try
+                {
+                    state.ApplyChecked(run);
+                    if (state.Transcript.HasGap) gaps.Add(sessionId);
+                }
+                catch (Exception error)
+                {
+                    // The reducer failed part-way: the rows may be half-applied. Nothing else in the
+                    // batch is lost; this session is emptied and read again from the daemon.
+                    (failed ??= []).Add((sessionId, error));
+                }
                 Touched(state);
-                if (state.Transcript.HasGap) gaps.Add(sessionId);
                 run.Clear();
                 runSession = null;
             }
@@ -441,8 +457,11 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
                         if (problem != _launchProblem) LaunchProblem = problem;
                         if (state.IsConnected)
                         {
-                            // The daemon may have been replaced by a newer one.
-                            InboxSupported = true;
+                            // The daemon may have been replaced by a newer one. Its hello list, when it
+                            // sent one, answers now; otherwise inbox.list finds out.
+                            InboxSupported = state.Lists(LocalMethod.InboxList) ?? true;
+                            if (!_inboxSupported)
+                                foreach (var id in _inbox.Keys.ToArray()) ReceiveInbox([], id);
                             _ = ReloadAsync();
                             OnConnected?.Invoke();
                         }
@@ -453,6 +472,12 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
             RefreshDerived();
             foreach (var sessionId in gaps)
                 if (_openedSessions.Contains(sessionId)) _ = BackfillAsync(sessionId);
+            if (failed is not null)
+                foreach (var (sessionId, error) in failed)
+                {
+                    TranscriptFailed?.Invoke(sessionId, error);
+                    _ = RebuildTranscriptAsync(sessionId);
+                }
         }
         finally
         {
@@ -524,23 +549,70 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
         Touched(state);
     }
 
-    /// <summary>Fills a gap in a transcript with <c>events.list</c>.</summary>
+    /// <summary>The page size <c>events.list</c> is asked for (the daemon caps it at 500).</summary>
+    internal const int BackfillPageLimit = 500;
+
+    /// <summary>Sessions whose pages came back larger than the transport's frame limit: the smaller page size that is used for them since.</summary>
+    private readonly Dictionary<string, int> _backfillLimits = new(StringComparer.Ordinal);
+
+    /// <summary>Sessions where even a one-event page is over the frame limit, with the seq it stopped at: not asked again until the transcript moves on.</summary>
+    private readonly Dictionary<string, long> _backfillStuckAt = new(StringComparer.Ordinal);
+
+    /// <summary>The page size a session's backfill asks for now (tests).</summary>
+    internal int BackfillLimit(string sessionId) => _backfillLimits.GetValueOrDefault(sessionId, BackfillPageLimit);
+
+    /// <summary>
+    /// Fills a gap in a transcript with <c>events.list</c>. A page larger than the transport's frame limit
+    /// resets the connection (<see cref="LocalClientErrorKind.FrameTooLarge"/>): the same page is then asked
+    /// for again in halves, down to one event; a single event over the limit ends the backfill for that seq
+    /// instead of reconnecting forever.
+    /// </summary>
     private async Task BackfillAsync(string sessionId)
     {
+        if (_backfillStuckAt.TryGetValue(sessionId, out var stuck) && TranscriptFor(sessionId).LastSeq == stuck) return;
         if (!_backfilling.Add(sessionId)) return;
         try
         {
             await DelayOnUi(_timing.BackfillDelay);
             var more = true;
+            var reconnectWaits = 0;
             while (more && TranscriptFor(sessionId).HasGap)
             {
+                var limit = BackfillLimit(sessionId);
                 LocalEventsListResult page;
-                try { page = await OnUi(_client.ListEventsAsync(new LocalEventsListParams(sessionId, TranscriptFor(sessionId).LastSeq))); }
+                try
+                {
+                    page = await OnUi(_client.ListEventsAsync(new LocalEventsListParams(sessionId, TranscriptFor(sessionId).LastSeq, limit)));
+                }
+                catch (LocalClientException e) when (e.Kind == LocalClientErrorKind.FrameTooLarge)
+                {
+                    if (limit <= 1)
+                    {
+                        _backfillStuckAt[sessionId] = TranscriptFor(sessionId).LastSeq;
+                        LastError = L.T("An event of this session is too large to load.");
+                        return;
+                    }
+                    _backfillLimits[sessionId] = Math.Max(1, limit / 2);
+                    reconnectWaits = 0;
+                    continue;
+                }
+                catch (LocalClientException e) when (e.Kind is LocalClientErrorKind.NotConnected or LocalClientErrorKind.Disconnected
+                    && _backfillLimits.ContainsKey(sessionId) && reconnectWaits < MaxBackfillReconnectWaits)
+                {
+                    // Reconnecting after the oversized frame: try again once the connection is back.
+                    reconnectWaits++;
+                    await DelayOnUi(_timing.BackfillDelay);
+                    continue;
+                }
                 catch (Exception) { return; }
+                _backfillStuckAt.Remove(sessionId);
                 var state = TranscriptState(sessionId);
+                var before = state.Transcript.LastSeq;
                 state.Apply(page.Events);
                 Touched(state);
-                more = page.HasMore && page.Events.Count > 0;
+                // A page that moved nothing forward (its first event was left out as unreadable) would
+                // come back the same: stop instead of asking for it again.
+                more = page.HasMore && page.Events.Count > 0 && state.Transcript.LastSeq > before;
             }
         }
         finally
@@ -548,6 +620,71 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
             _backfilling.Remove(sessionId);
         }
     }
+
+    private const int MaxBackfillReconnectWaits = 50;
+
+    /// <summary>
+    /// A session's events could not be applied (a reducer failure): its transcript is being rebuilt
+    /// from <c>events.list</c>. The app says so ("Something went wrong").
+    /// </summary>
+    public event Action<string, Exception>? TranscriptFailed;
+
+    /// <summary>
+    /// Empties a session's transcript and reads all of it again with <c>events.list</c>, then its live
+    /// text. Used after its reducer failed, and by the app when an unexpected error came from the
+    /// store's or the reducer's code (what the session shows may be half-applied). Approval cards come
+    /// back in the state the daemon has: none stays clickable for a request already answered.
+    /// </summary>
+    public async Task RebuildTranscriptAsync(string sessionId)
+    {
+        if (!_rebuilding.Add(sessionId)) return;
+        // Backfills of this session wait: the rebuild reads everything.
+        var ownsBackfill = _backfilling.Add(sessionId);
+        try
+        {
+            var state = TranscriptState(sessionId);
+            state.Reset();
+            Touched(state);
+            var more = true;
+            while (more)
+            {
+                var limit = BackfillLimit(sessionId);
+                LocalEventsListResult page;
+                try
+                {
+                    page = await OnUi(_client.ListEventsAsync(new LocalEventsListParams(sessionId, state.Transcript.LastSeq, limit)));
+                }
+                catch (LocalClientException e) when (e.Kind == LocalClientErrorKind.FrameTooLarge && limit > 1)
+                {
+                    _backfillLimits[sessionId] = Math.Max(1, limit / 2);
+                    continue;
+                }
+                var before = state.Transcript.LastSeq;
+                BeginBatch();
+                try
+                {
+                    state.ApplyChecked(page.Events);
+                    Touched(state);
+                }
+                finally { EndBatch(); }
+                more = page.HasMore && page.Events.Count > 0 && state.Transcript.LastSeq > before;
+            }
+            await RefreshLiveTextAsync(sessionId);
+        }
+        catch (Exception e)
+        {
+            Report(e);
+        }
+        finally
+        {
+            if (ownsBackfill) _backfilling.Remove(sessionId);
+            _rebuilding.Remove(sessionId);
+        }
+        // Events that came in meanwhile and waited for earlier ones.
+        if (TranscriptFor(sessionId).HasGap && _openedSessions.Contains(sessionId)) _ = BackfillAsync(sessionId);
+    }
+
+    private readonly HashSet<string> _rebuilding = new(StringComparer.Ordinal);
 
     internal void Report(Exception error)
     {
@@ -711,9 +848,13 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
         }
     }
 
+    /// <summary><c>sessions.update</c> replies handled so far (tests wait for them instead of sleeping).</summary>
+    internal int SettledUpdates { get; private set; }
+
     /// <summary>Ends the fields an update request was the last to set. After a success the daemon's copies decide them again; after a failure they show the daemon's value at once.</summary>
     private void Settle(string sessionId, int generation, bool failed)
     {
+        SettledUpdates++;
         if (!_pendingEdits.TryGetValue(sessionId, out var edit)) return;
         var fields = edit.Generations.Where(pair => pair.Value == generation).Select(pair => pair.Key).ToList();
         if (fields.Count == 0) return;
@@ -727,10 +868,23 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
     }
 
     /// <summary>Answers an approval. <paramref name="feedback"/> only goes with a rejection: the agent continues with it.</summary>
-    public void Respond(LocalApproval approval, string sessionId, LocalDecision decision, string? feedback = null)
+    public void Respond(LocalApproval approval, string sessionId, LocalDecision decision, string? feedback = null) =>
+        _ = RespondAsync(approval, sessionId, decision, feedback);
+
+    /// <summary>Answers an approval; false (and the error reported) when the daemon did not take it.</summary>
+    public async Task<bool> RespondAsync(LocalApproval approval, string sessionId, LocalDecision decision, string? feedback = null)
     {
         var parameters = new LocalApprovalsRespondParams(sessionId, approval.Id, decision, decision == LocalDecision.Reject ? feedback : null);
-        Perform(client => client.RespondAsync(parameters));
+        try
+        {
+            await OnUi(_client.RespondAsync(parameters));
+            return true;
+        }
+        catch (Exception e)
+        {
+            Report(e);
+            return false;
+        }
     }
 
     // MARK: Task actions
@@ -806,9 +960,13 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
         ShowPending(sessionId);
     }
 
+    /// <summary>Delayed pending-row checks that have run (tests).</summary>
+    internal int RevealChecks { get; private set; }
+
     private async Task RevealLaterAsync(string sessionId, HashSet<string> ids)
     {
         await DelayOnUi(_timing.PendingRevealDelay);
+        RevealChecks++;
         var still = (_inbox.GetValueOrDefault(sessionId) ?? []).Select(item => item.Id).Where(ids.Contains).ToList();
         if (still.Count == 0) return;
         foreach (var id in still) _revealedInbox.Add(id);

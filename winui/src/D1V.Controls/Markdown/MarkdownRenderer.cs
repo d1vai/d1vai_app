@@ -215,7 +215,23 @@ internal sealed class MarkdownRenderer(D1VPalette palette, MarkdownStyle style)
 
     private readonly List<(Run Run, int Length)> _codeRuns = new();
 
+    /// <summary>
+    /// Characters of one block that are shown. A block far longer than anyone reads in a chat (an
+    /// agent that printed a whole file into a paragraph) made the transcript's rows overlap and
+    /// its scroll position jump; the rest is left out with a note, and Copy still copies all of it.
+    /// </summary>
+    public const int MaxShownBlockLength = MarkdownBlockCap.MaxShownLength;
+
     private void AddInlines(InlineCollection inlines, string markdown, double size, bool bold, Context context)
+    {
+        (markdown, var omitted) = MarkdownBlockCap.Cut(markdown);
+        AddParsedInlines(inlines, markdown, size, bold, context);
+        if (omitted > 0)
+            AddRuns(inlines, "\n" + Strings.Format("BlockShortened", omitted.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)),
+                InlineStyle.Italic, size - 1, context, Palette.TertiaryText);
+    }
+
+    private void AddParsedInlines(InlineCollection inlines, string markdown, double size, bool bold, Context context)
     {
         foreach (var run in MarkdownInline.Parse(markdown))
         {
@@ -330,18 +346,21 @@ public static class MarkdownLinks
 
     public static async void Open(string target)
     {
-        var args = new LinkRequestedEventArgs(target);
-        LinkRequested?.Invoke(null, args);
-        if (args.Handled) return;
-        if (LinkSafety.OpenableUri(target) is not { } uri) return;
+        Uri? uri = null;
         try
         {
+            var args = new LinkRequestedEventArgs(target);
+            LinkRequested?.Invoke(null, args);
+            if (args.Handled) return;
+            if (LinkSafety.OpenableUri(target) is not { } openable) return;
+            uri = openable;
             await Windows.System.Launcher.LaunchUriAsync(uri);
         }
-        catch
+        catch (Exception error)
         {
+            if (uri is null) { AsyncHandler.Report(error); return; }
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
-            catch { }
+            catch (Exception) { }
         }
     }
 }

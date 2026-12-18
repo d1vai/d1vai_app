@@ -32,19 +32,36 @@ public interface IPtyFactory
 public sealed record PtyStartInfo(string Executable, IReadOnlyList<string> Arguments, string WorkingDirectory,
     IReadOnlyDictionary<string, string> Environment, int Columns, int Rows);
 
-/// <summary>A ConPTY (CreatePseudoConsole) process. Windows 10 1809+.</summary>
+/// <summary>
+/// A ConPTY (CreatePseudoConsole) process. Windows 10 1809+.
+/// Lifetime: the wait thread owns the process handle and closes it last; the pseudo console handle
+/// is used and closed only under <see cref="_gate"/>, so a resize never races its close; and
+/// <see cref="Exited"/> fires after the output thread has drained everything the program wrote.
+/// </summary>
 public sealed class PseudoConsoleProcess : IPtyProcess
 {
-    private readonly IntPtr _console;
+    private readonly object _gate = new();
+    private IntPtr _console;                  // under _gate; Zero once closed
     private readonly SafeFileHandle _input;   // we write
-    private readonly SafeFileHandle _output;  // we read
+    private readonly SafeFileHandle _outputPipe;  // we read
     private readonly FileStream _inputStream;
-    private readonly IntPtr _process;
+    private IntPtr _process;                  // owned by WaitLoop; Zero once closed (under _gate)
     private readonly object _writeLock = new();
+    private readonly Thread _reader;
     private int _disposed;
     private volatile bool _exited;
 
-    public event Action<ReadOnlyMemory<byte>>? Output;
+    private Action<ReadOnlyMemory<byte>>? _output;
+    // Set once someone listens: the reader starts on construction, before Start's caller can
+    // subscribe, and must not read (and drop) the program's first output before then.
+    private readonly ManualResetEventSlim _listening = new(false);
+
+    public event Action<ReadOnlyMemory<byte>>? Output
+    {
+        add { _output += value; _listening.Set(); }
+        remove { _output -= value; }
+    }
+
     public event Action<int>? Exited;
 
     public int ProcessId { get; }
@@ -54,11 +71,12 @@ public sealed class PseudoConsoleProcess : IPtyProcess
     {
         _console = console;
         _input = input;
-        _output = output;
+        _outputPipe = output;
         _process = process;
         ProcessId = pid;
         _inputStream = new FileStream(_input, FileAccess.Write, 1, false);
-        new Thread(ReadLoop) { IsBackground = true, Name = "ConPTY output" }.Start();
+        _reader = new Thread(ReadLoop) { IsBackground = true, Name = "ConPTY output" };
+        _reader.Start();
         new Thread(WaitLoop) { IsBackground = true, Name = "ConPTY wait" }.Start();
     }
 
@@ -129,25 +147,43 @@ public sealed class PseudoConsoleProcess : IPtyProcess
 
     public void Resize(int columns, int rows)
     {
-        if (_disposed != 0) return;
-        Win32.ResizePseudoConsole(_console, new Win32.COORD { X = (short)Math.Clamp(columns, 2, 1000), Y = (short)Math.Clamp(rows, 1, 1000) });
+        lock (_gate)
+        {
+            if (_console == IntPtr.Zero) return;
+            Win32.ResizePseudoConsole(_console, new Win32.COORD { X = (short)Math.Clamp(columns, 2, 1000), Y = (short)Math.Clamp(rows, 1, 1000) });
+        }
     }
 
     private void ReadLoop()
     {
         var buffer = new byte[16 * 1024];
-        using var stream = new FileStream(_output, FileAccess.Read, 1, false);
+        using var stream = new FileStream(_outputPipe, FileAccess.Read, 1, false);
+        // The pipe holds what the program writes until then (a listener that never comes: read anyway).
+        _listening.Wait(TimeSpan.FromSeconds(5));
         try
         {
             while (true)
             {
                 var read = stream.Read(buffer, 0, buffer.Length);
                 if (read <= 0) break;
-                Output?.Invoke(buffer.AsMemory(0, read).ToArray());
+                _output?.Invoke(buffer.AsMemory(0, read).ToArray());
             }
         }
         catch (IOException) { }
         catch (ObjectDisposedException) { }
+    }
+
+    /// <summary>Closes the pseudo console once (it flushes the output pipe, which ends the read loop).</summary>
+    private void CloseConsole()
+    {
+        IntPtr console;
+        lock (_gate)
+        {
+            console = _console;
+            _console = IntPtr.Zero;
+        }
+        // Outside the lock: ClosePseudoConsole can block until the reader drains the pipe.
+        if (console != IntPtr.Zero) Win32.ClosePseudoConsole(console);
     }
 
     private void WaitLoop()
@@ -155,24 +191,38 @@ public sealed class PseudoConsoleProcess : IPtyProcess
         Win32.WaitForSingleObject(_process, Win32.INFINITE);
         Win32.GetExitCodeProcess(_process, out var code);
         _exited = true;
+        // The last output first: closing the console ends the pipe, the reader finishes.
+        CloseConsole();
+        _reader.Join(TimeSpan.FromSeconds(5));
+        lock (_gate)
+        {
+            Win32.CloseHandle(_process);
+            _process = IntPtr.Zero;
+        }
         Exited?.Invoke(unchecked((int)code));
-        // Closing the console flushes the remaining output and ends the read loop.
         Dispose();
     }
 
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        // ClosePseudoConsole can block until the output pipe is drained: do it off the caller's thread.
-        var console = _console;
-        var process = _process;
+        try { _inputStream.Dispose(); } catch (IOException) { }
+        if (_exited) return;
+        // Closing the console ends the shell (it gets CTRL_CLOSE). Off the caller's thread: it can
+        // block. A shell that does not go within two seconds is ended; WaitLoop still owns the handle.
         Task.Run(() =>
         {
-            Win32.ClosePseudoConsole(console);
-            if (!_exited) Win32.WaitForSingleObject(process, 2000);
-            Win32.CloseHandle(process);
+            CloseConsole();
+            lock (_gate)
+            {
+                if (_process == IntPtr.Zero) return;
+            }
+            Thread.Sleep(2000);
+            lock (_gate)
+            {
+                if (_process != IntPtr.Zero && !_exited) Win32.TerminateProcess(_process, 1);
+            }
         });
-        try { _inputStream.Dispose(); } catch (IOException) { }
     }
 }
 

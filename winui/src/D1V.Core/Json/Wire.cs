@@ -238,6 +238,76 @@ public static class Wire
         e.OptStr(name) is { } s ? EnumMap<T>.Instance.Parse(s) : null;
 
     public static string WireName<T>(this T value) where T : struct, System.Enum => EnumMap<T>.Instance.Name(value);
+
+    // MARK: Enums that keep a name this client does not know
+
+    /// <summary>Like <see cref="Enum{T}(JsonElement, string)"/>; a name this client does not know is kept in <paramref name="names"/>.</summary>
+    public static T Enum<T>(this JsonElement e, string name, WireEnumNames.Builder names) where T : struct, System.Enum =>
+        names.Note(name, e.Str(name), EnumMap<T>.Instance);
+
+    public static T EnumOr<T>(this JsonElement e, string name, T fallback, WireEnumNames.Builder names) where T : struct, System.Enum =>
+        e.OptStr(name) is { } s ? names.Note(name, s, EnumMap<T>.Instance) : fallback;
+
+    public static T? OptEnum<T>(this JsonElement e, string name, WireEnumNames.Builder names) where T : struct, System.Enum =>
+        e.OptStr(name) is { } s ? names.Note(name, s, EnumMap<T>.Instance) : null;
+
+    /// <summary>
+    /// Writes an enum member. When the value is the enum's <c>Unknown</c> member and <paramref name="names"/>
+    /// kept the daemon's word for <paramref name="name"/>, that word goes back, never "unknown".
+    /// </summary>
+    public static void Enum<T>(this Utf8JsonWriter w, string name, T value, WireEnumNames? names) where T : struct, System.Enum =>
+        w.WriteString(name, EnumMap<T>.Instance.IsUnknown(value) && names?[name] is { } raw ? raw : EnumMap<T>.Instance.Name(value));
+
+    public static void OptEnum<T>(this Utf8JsonWriter w, string name, T? value, WireEnumNames? names) where T : struct, System.Enum
+    {
+        if (value is { } v) w.Enum(name, v, names);
+    }
+}
+
+/// <summary>
+/// The wire words of enum members a record was read with that this client does not know (they read as the
+/// enum's <c>Unknown</c>), by member name. Writing the record back sends those words unchanged, so a value a
+/// newer daemon introduced round-trips instead of becoming "unknown". Compared by value.
+/// </summary>
+public sealed class WireEnumNames : IEquatable<WireEnumNames>
+{
+    private readonly SortedDictionary<string, string> _names;
+
+    private WireEnumNames(SortedDictionary<string, string> names) => _names = names;
+
+    /// <summary>The word read for <paramref name="member"/>, when this client did not know it.</summary>
+    public string? this[string member] => _names.GetValueOrDefault(member);
+
+    public IReadOnlyDictionary<string, string> All => _names;
+
+    /// <summary>One record's names while it is read; <see cref="Build"/> gives null when every word was known.</summary>
+    public sealed class Builder
+    {
+        private SortedDictionary<string, string>? _names;
+
+        internal T Note<T>(string member, string word, EnumMap<T> map) where T : struct, Enum
+        {
+            if (map.Knows(word)) return map.Parse(word);
+            (_names ??= new(StringComparer.Ordinal))[member] = word;
+            return map.Parse(word);
+        }
+
+        public WireEnumNames? Build() => _names is null ? null : new WireEnumNames(_names);
+    }
+
+    public bool Equals(WireEnumNames? other) =>
+        other is not null && _names.Count == other._names.Count && _names.All(p => other._names.TryGetValue(p.Key, out var v) && v == p.Value);
+
+    public override bool Equals(object? obj) => Equals(obj as WireEnumNames);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        foreach (var (key, value) in _names) { hash.Add(key); hash.Add(value); }
+        return hash.ToHashCode();
+    }
+
+    public override string ToString() => string.Join(", ", _names.Select(p => $"{p.Key}={p.Value}"));
 }
 
 /// <summary>
@@ -265,6 +335,8 @@ public sealed class EnumMap<T> where T : struct, Enum
     }
 
     public T Parse(string name) => _byName.TryGetValue(name, out var v) ? v : _unknown;
+    public bool Knows(string name) => _byName.ContainsKey(name);
+    public bool IsUnknown(T value) => EqualityComparer<T>.Default.Equals(value, _unknown);
     public string Name(T value) => _byValue.TryGetValue(value, out var n) ? n : "unknown";
     public IEnumerable<string> Names => _byName.Keys;
 }

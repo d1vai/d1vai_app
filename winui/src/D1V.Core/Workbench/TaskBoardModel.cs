@@ -258,12 +258,12 @@ public static class TaskBoardModel
     /// <summary>Compact duration: <c>42s</c>, <c>3m 05s</c>, <c>1h 02m</c>, <c>2d 3h</c>.</summary>
     public static string Duration(double seconds)
     {
-        var total = (long)Math.Floor(seconds);
-        var c = CultureInfo.InvariantCulture;
-        if (total < 60) return total.ToString(c) + "s";
-        if (total < 3600) return string.Format(c, "{0}m {1:00}s", total / 60, total % 60);
-        if (total < 86_400) return string.Format(c, "{0}h {1:00}m", total / 3600, total % 3600 / 60);
-        return string.Format(c, "{0}d {1}h", total / 86_400, total % 86_400 / 3600);
+        // Localized like LocalDurationFormat ("42 秒", "3 分 05 秒", "1 小时 02 分", "2 天 3 小时").
+        var total = Math.Max(0L, (long)Math.Floor(seconds));
+        if (total < 60) return L.T("{0}s", total);
+        if (total < 3600) return L.T("{0}m {1}s", total / 60, (total % 60).ToString("00", CultureInfo.InvariantCulture));
+        if (total < 86_400) return L.T("{0}h {1}m", total / 3600, (total % 3600 / 60).ToString("00", CultureInfo.InvariantCulture));
+        return L.T("{0}d {1}h", total / 86_400, total % 86_400 / 3600);
     }
 
     /// <summary>Resident memory: <c>840 KB</c>, <c>312 MB</c>, <c>1.4 GB</c> (decimal units).</summary>

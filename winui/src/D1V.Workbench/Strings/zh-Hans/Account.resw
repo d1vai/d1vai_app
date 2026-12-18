@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Acct_Account" xml:space="preserve"><value>账户</value></data>
+  <data name="Acct_AccountMenu" xml:space="preserve"><value>账户…</value></data>
+  <data name="Acct_Back" xml:space="preserve"><value>返回</value></data>
+  <data name="Acct_BrowserFailed" xml:space="preserve"><value>无法打开浏览器。</value></data>
+  <data name="Acct_BrowserTitle" xml:space="preserve"><value>请在浏览器中继续</value></data>
+  <data name="Acct_BrowserWaiting" xml:space="preserve"><value>请在浏览器中完成 {0} 登录，完成后会回到 D1V。</value></data>
+  <data name="Acct_Cancel" xml:space="preserve"><value>取消</value></data>
+  <data name="Acct_ChangeEmail" xml:space="preserve"><value>更换邮箱</value></data>
+  <data name="Acct_CloudHandOff" xml:space="preserve"><value>D1V 的这部分功能在网站上，将在浏览器中打开。</value></data>
+  <data name="Acct_CloudOffline" xml:space="preserve"><value>需要联网。</value></data>
+  <data name="Acct_CodePlaceholder" xml:space="preserve"><value>验证码</value></data>
+  <data name="Acct_CodeSent" xml:space="preserve"><value>验证码已发送到 {0}。</value></data>
+  <data name="Acct_Continue" xml:space="preserve"><value>继续</value></data>
+  <data name="Acct_ContinueEmail" xml:space="preserve"><value>通过邮箱继续</value></data>
+  <data name="Acct_ContinueWith" xml:space="preserve"><value>通过 {0} 继续</value></data>
+  <data name="Acct_CouldNotSignIn" xml:space="preserve"><value>无法登录</value></data>
+  <data name="Acct_Email" xml:space="preserve"><value>邮箱</value></data>
+  <data name="Acct_EmailPrompt" xml:space="preserve"><value>我们会向你的邮箱发送登录验证码。</value></data>
+  <data name="Acct_EmailTitle" xml:space="preserve"><value>邮箱登录</value></data>
+  <data name="Acct_ErrCancelled" xml:space="preserve"><value>请求已取消。</value></data>
+  <data name="Acct_ErrDecoding" xml:space="preserve"><value>服务器返回了当前版本无法识别的内容。</value></data>
+  <data name="Acct_ErrGeneric" xml:space="preserve"><value>出错了，请重试。</value></data>
+  <data name="Acct_ErrHttp" xml:space="preserve"><value>服务器返回了错误（{0}）。</value></data>
+  <data name="Acct_ErrNoCode" xml:space="preserve"><value>登录没有返回授权码。</value></data>
+  <data name="Acct_ErrTransport" xml:space="preserve"><value>无法连接服务器，请检查网络后重试。</value></data>
+  <data name="Acct_Expired" xml:space="preserve"><value>登录已过期，请重新登录。</value></data>
+  <data name="Acct_HoursUnlimited" xml:space="preserve"><value>云工作区时长不限</value></data>
+  <data name="Acct_HoursUsage" xml:space="preserve"><value>已用 {0} / {1} 小时</value></data>
+  <data name="Acct_LocalDetailOffline" xml:space="preserve"><value>会话在这台电脑上运行，只能使用本地或局域网模型（例如 Ollama 或 LM Studio）。恢复联网后登录，即可使用 D1V 模型和云端项目。</value></data>
+  <data name="Acct_LocalDetailOnline" xml:space="preserve"><value>会话只在这台电脑上运行，且只能使用本地或局域网模型（例如 Ollama 或 LM Studio）。随时登录即可使用 D1V 模型和云端项目。</value></data>
+  <data name="Acct_LocalModelsOnly" xml:space="preserve"><value>仅限本地和局域网模型</value></data>
+  <data name="Acct_ManageOnWeb" xml:space="preserve"><value>在 d1v.ai 上管理</value></data>
+  <data name="Acct_ModelsExpired" xml:space="preserve"><value>登录已过期，重新登录后即可使用 D1V 模型。</value></data>
+  <data name="Acct_ModelsOffline" xml:space="preserve"><value>当前离线。本地和局域网模型照常可用；D1V 模型需要联网。</value></data>
+  <data name="Acct_ModelsReady" xml:space="preserve"><value>已可通过你的账户使用 D1V 模型。</value></data>
+  <data name="Acct_ModelsSignIn" xml:space="preserve"><value>登录 D1V 即可使用 D1V 模型。本地和局域网模型无需账户。</value></data>
+  <data name="Acct_NotSignedIn" xml:space="preserve"><value>未登录</value></data>
+  <data name="Acct_Offline" xml:space="preserve"><value>当前离线。登录需要联网。</value></data>
+  <data name="Acct_OpenOnWeb" xml:space="preserve"><value>在 d1v.ai 上打开</value></data>
+  <data name="Acct_OtherOptions" xml:space="preserve"><value>其他登录方式</value></data>
+  <data name="Acct_Password" xml:space="preserve"><value>密码</value></data>
+  <data name="Acct_Plan" xml:space="preserve"><value>套餐</value></data>
+  <data name="Acct_PlanUsage" xml:space="preserve"><value>套餐与用量</value></data>
+  <data name="Acct_Pricing" xml:space="preserve"><value>套餐与价格</value></data>
+  <data name="Acct_Projects" xml:space="preserve"><value>项目</value></data>
+  <data name="Acct_ProjectsUsage" xml:space="preserve"><value>{0} / {1}</value></data>
+  <data name="Acct_Resend" xml:space="preserve"><value>重新发送</value></data>
+  <data name="Acct_ResendIn" xml:space="preserve"><value>{0} 秒后重发</value></data>
+  <data name="Acct_SignIn" xml:space="preserve"><value>登录</value></data>
+  <data name="Acct_SignInMenu" xml:space="preserve"><value>登录…</value></data>
+  <data name="Acct_SignOut" xml:space="preserve"><value>退出登录</value></data>
+  <data name="Acct_SignOutConfirm" xml:space="preserve"><value>要退出登录吗？</value></data>
+  <data name="Acct_SignOutDetail" xml:space="preserve"><value>这台电脑上的会话会保留。重新登录前无法使用 D1V 模型。</value></data>
+  <data name="Acct_SignedOutDetail" xml:space="preserve"><value>未登录时，会话使用你在“模型服务商”中添加的本地和局域网模型。</value></data>
+  <data name="Acct_SigningIn" xml:space="preserve"><value>正在登录…</value></data>
+  <data name="Acct_SourceFree" xml:space="preserve"><value>免费套餐</value></data>
+  <data name="Acct_SourceGrant" xml:space="preserve"><value>由 D1V 赠送</value></data>
+  <data name="Acct_SourceSubscription" xml:space="preserve"><value>订阅</value></data>
+  <data name="Acct_Tagline" xml:space="preserve"><value>说出想法，上线真正的应用。</value></data>
+  <data name="Acct_Terms" xml:space="preserve"><value>继续即表示你同意 D1V 的服务条款和隐私政策。</value></data>
+  <data name="Acct_Title" xml:space="preserve"><value>登录 D1V</value></data>
+  <data name="Acct_Until" xml:space="preserve"><value>有效期至 {0}</value></data>
+  <data name="Acct_UseCode" xml:space="preserve"><value>改用邮箱验证码</value></data>
+  <data name="Acct_UseLocal" xml:space="preserve"><value>不登录，使用本地工作台</value></data>
+  <data name="Acct_UsePassword" xml:space="preserve"><value>改用密码登录</value></data>
+  <data name="Acct_WorkspaceHours" xml:space="preserve"><value>云工作区时长</value></data>
+</root>

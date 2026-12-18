@@ -58,7 +58,7 @@ public sealed class CodeBlockView : D1VControl
             copy.Width = 32;
             copy.HorizontalAlignment = HorizontalAlignment.Right;
             ActionTooltip.Attach(copy, Strings.Get("CopyCode"));
-            copy.Click += async (_, _) =>
+            copy.Click += (_, _) => AsyncHandler.Run(async () =>
             {
                 UI.CopyText(Code ?? "");
                 copyIcon.Glyph = Glyph.Check;
@@ -66,7 +66,7 @@ public sealed class CodeBlockView : D1VControl
                 await Task.Delay(1500);
                 copyIcon.Glyph = Glyph.Copy;
                 ActionTooltip.Attach(copy, Strings.Get("CopyCode"));
-            };
+            });
             var header = UI.Columns("*,auto", 0, label, copy);
             header.Margin = new Thickness(0, 2, 4, 0);
             root.Children.Add(header.At(0));

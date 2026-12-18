@@ -87,8 +87,9 @@ public sealed partial class InspectorView : UserControl
     {
         if (sessionId == _sessionId) return;
         _sessionId = sessionId;
-        _panes.Clear();
         _host.Children.Clear();
+        foreach (var pane in _panes.Values) Release(pane);
+        _panes.Clear();
         Apply();
     }
 
@@ -118,6 +119,12 @@ public sealed partial class InspectorView : UserControl
         accelerator.Invoked += (_, e) => { Open(pane); e.Handled = true; };
         KeyboardAccelerators.Add(accelerator);
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+    }
+
+    /// <summary>A pane that will not be shown again lets go of what it listens to (a terminal's shell and canvas).</summary>
+    private static void Release(FrameworkElement pane)
+    {
+        if (pane is IDisposable disposable) disposable.Dispose();
     }
 
     private static InspectorPane? Pane(string id) => InspectorPanes.FromRawValue(id);
@@ -157,8 +164,12 @@ public sealed partial class InspectorView : UserControl
         _strip.SelectedId = tabs.Selected?.RawValue();
 
         // Drop panes whose tab closed.
-        foreach (var gone in _panes.Keys.Where(p => !tabs.Tabs.Contains(p)).ToList()) _panes.Remove(gone);
         _host.Children.Clear();
+        foreach (var gone in _panes.Keys.Where(p => !tabs.Tabs.Contains(p)).ToList())
+        {
+            Release(_panes[gone]);
+            _panes.Remove(gone);
+        }
         if (tabs.Selected is not { } selected)
         {
             _host.Children.Add(Ui.EmptyState("", ViewStrings.T("Inspector_NoTabs"), ViewStrings.T("Inspector_NoTabsDetail"), Ui.PaletteOf(this)));

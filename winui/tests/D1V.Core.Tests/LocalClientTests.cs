@@ -449,7 +449,8 @@ public class LocalTransportTests
         // …and the override before everything.
         env["D1V_DAEMON_ENDPOINT"] = "d1vd-dev";
         Assert.Equal(@"\\.\pipe\d1vd-dev", resolver.Resolve()!.PipePath);
-        Assert.Equal(new DaemonEndpoint("p", "srv"), DaemonEndpoint.Parse(@"\\srv\pipe\p"));
+        // Only pipes on this machine (a remote pipe would get this user's credentials).
+        Assert.Throws<FormatException>(() => DaemonEndpoint.Parse(@"\\srv\pipe\p"));
         Assert.Throws<FormatException>(() => DaemonEndpoint.Parse(@"\\srv\share\p"));
         // D1V_LOCAL_HOME moves the root.
         Assert.Equal(@"D:\d1v", DefaultDaemonEndpointResolver.DefaultRoot(k => k == "D1V_LOCAL_HOME" ? @"D:\d1v" : null));

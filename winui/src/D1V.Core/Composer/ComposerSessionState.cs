@@ -298,9 +298,13 @@ public sealed partial class ComposerSessionState : INotifyPropertyChanged
         return true;
     }
 
-    /// <summary>Pasted text too long for the field (<see cref="ComposerPaste.IsLongPaste"/>) becomes a card.</summary>
+    /// <summary>
+    /// Pasted or dropped text too long for the field (<see cref="ComposerPaste.IsLongPaste"/>) becomes a card.
+    /// Returns false for shorter text: the caller inserts it into the field as typed text.
+    /// </summary>
     public bool AcceptLongText(string text)
     {
+        if (!ComposerPaste.IsLongPaste(text)) return false;
         AddLongText(text);
         return true;
     }

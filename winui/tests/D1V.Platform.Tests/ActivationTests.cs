@@ -40,7 +40,7 @@ public class ActivationTests
     [Fact]
     public void LaunchOptions()
     {
-        var (request, options) = ActivationParser.ParseCommandLine(["--demo", "--screenshot", @"C:\shots\a.png", "--theme", "dark", "--lang", "zh-Hans"]);
+        var (request, options) = ActivationParser.ParseCommandLine(["--demo", "--screenshot", @"C:\shots\a.png", "--theme", "dark", "--lang", "zh-Hans"], testMode: true);
         Assert.IsType<ActivationRequest.Launch>(request);
         Assert.True(options.Demo);
         Assert.Equal(@"C:\shots\a.png", options.ScreenshotPath);
@@ -59,10 +59,10 @@ public class ActivationTests
         Assert.Equal(new ActivationRequest.OpenSession(id, newWindow), ActivationParser.ParseUri(new Uri(uri)));
 
     [Fact]
-    public void NewSessionUriWithFolderAndPrompt()
+    public void NewSessionUriTakesTheFolderButNeverAPrompt()
     {
         var request = ActivationParser.ParseUri(new Uri("d1v://new?folder=C%3A%5Csrc%5Capp&prompt=fix+the+build"));
-        Assert.Equal(new ActivationRequest.NewSession(@"C:\src\app", "fix the build"), request);
+        Assert.Equal(new ActivationRequest.NewSession(@"C:\src\app"), request);
     }
 
     [Theory]
@@ -135,7 +135,7 @@ public class JumpListTests
         var content = JumpListModel.Build(sessions, "Recent", "New Session", "Background Tasks");
         Assert.Equal(JumpListModel.MaxRecent, content.Recent.Count);
         Assert.Equal("🚀 Task 11", content.Recent[0].Title);
-        Assert.Equal("--session s11", content.Recent[0].Arguments);
+        Assert.Equal("--session \"s11\"", content.Recent[0].Arguments);
         Assert.Equal(@"C:\src\p11", content.Recent[0].Description);
         Assert.Equal(["--new-session", "--background-tasks"], content.Tasks.Select(t => t.Arguments));
     }
@@ -161,7 +161,8 @@ public class JumpListTests
         var content = JumpListModel.Build([new RecentSession("abc", "t", null, @"C:\a", DateTimeOffset.Now)], "R", "N", "B");
         foreach (var entry in content.Recent.Concat(content.Tasks))
         {
-            var request = ActivationParser.ParseCommandLine(entry.Arguments.Split(' ')).Request;
+            // As Windows splits it: the quotes around the id are not part of the argument.
+            var request = ActivationParser.ParseCommandLine(entry.Arguments.Split(' ').Select(a => a.Trim('"')).ToArray()).Request;
             Assert.IsNotType<ActivationRequest.Invalid>(request);
             Assert.IsNotType<ActivationRequest.Launch>(request);
         }

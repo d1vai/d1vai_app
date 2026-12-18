@@ -25,7 +25,7 @@ namespace D1V.App.Terminal;
 /// wheel and selection back to the shell. Scrollback scrolls with the wheel or the scroll bar;
 /// new output snaps back to the bottom.
 /// </summary>
-public sealed partial class TerminalView : UserControl
+public sealed partial class TerminalView : UserControl, IDisposable
 {
     private const double Inset = 8;
 
@@ -96,9 +96,15 @@ public sealed partial class TerminalView : UserControl
         _root.SizeChanged += (_, _) => UpdateSize();
         ActualThemeChanged += (_, _) => { UpdateColors(); Invalidate(); };
         // A side panel tab that is switched away from unloads its pane; coming back loads it again.
-        Loaded += (_, _) => { Subscribe(); UpdateColors(); UpdateSize(); Invalidate(); };
-        Unloaded += (_, _) => Unsubscribe();
-        _settings.Changed += OnSettingsChanged;
+        // Settings are watched only while on screen: the store outlives every pane.
+        Loaded += (_, _) =>
+        {
+            if (_disposed) return;
+            Subscribe();
+            if (!_watchingSettings) { _settings.Changed += OnSettingsChanged; _watchingSettings = true; }
+            UpdateColors(); UpdateSize(); Invalidate();
+        };
+        Unloaded += (_, _) => { Unsubscribe(); StopWatchingSettings(); };
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.IBeam);
     }
 
@@ -113,7 +119,30 @@ public sealed partial class TerminalView : UserControl
         Invalidate();
     }
 
-    private bool _subscribed;
+    private bool _subscribed, _watchingSettings, _disposed;
+
+    private void StopWatchingSettings()
+    {
+        if (!_watchingSettings) return;
+        _watchingSettings = false;
+        _settings.Changed -= OnSettingsChanged;
+    }
+
+    /// <summary>
+    /// The pane is gone for good (its tab closed, another session shown): lets go of the shell's
+    /// events and the settings, and frees the Win2D canvas. The shell keeps running in the pool.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        Unsubscribe();
+        StopWatchingSettings();
+        _canvas.Draw -= OnDraw;
+        _canvas.RemoveFromVisualTree();
+        _format?.Dispose();
+        _format = null;
+    }
 
     private void Subscribe()
     {
@@ -427,13 +456,74 @@ public sealed partial class TerminalView : UserControl
         _terminal.Send(text);
     }
 
+    private bool _confirmingPaste;
+
     private async Task PasteAsync()
     {
+        if (_terminal is null || _confirmingPaste) return;
+        string text;
+        try
+        {
+            var content = Clipboard.GetContent();
+            if (!content.Contains(StandardDataFormats.Text)) return;
+            text = await content.GetTextAsync();
+        }
+        catch (Exception e)
+        {
+            // Another app holds the clipboard (CLIPBRD_E_CANT_OPEN): nothing is pasted.
+            Diagnostics.Log($"terminal paste: {e.Message}");
+            return;
+        }
         if (_terminal is null) return;
-        var content = Clipboard.GetContent();
-        if (!content.Contains(StandardDataFormats.Text)) return;
-        var text = await content.GetTextAsync();
+        // Without bracketed paste every line break runs the line before it: ask first.
+        if (TerminalInput.PasteNeedsConfirmation(text, _terminal.Screen.BracketedPaste) && !await ConfirmPasteAsync(text)) return;
+        if (_terminal is null) return;
         Send(TerminalInput.EncodePaste(text, _terminal.Screen.BracketedPaste));
+    }
+
+    private async Task<bool> ConfirmPasteAsync(string text)
+    {
+        if (XamlRoot is null) return false;
+        _confirmingPaste = true;
+        try
+        {
+            var lines = text.Replace("\r\n", "\n").TrimEnd('\n', '\r').Split('\n', '\r');
+            var preview = string.Join("\n", lines.Take(12)) + (lines.Length > 12 ? "\n…" : "");
+            var dialog = new ContentDialog
+            {
+                Title = Loc.Format("Terminal_PasteTitle", lines.Length),
+                Content = new StackPanel
+                {
+                    Spacing = 8,
+                    Children =
+                    {
+                        new TextBlock { Text = Loc.Get("Terminal_PasteMessage"), TextWrapping = TextWrapping.Wrap },
+                        new ScrollViewer
+                        {
+                            MaxHeight = 220,
+                            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                            Content = new TextBlock { Text = preview, FontFamily = new FontFamily("Cascadia Mono, Consolas"), IsTextSelectionEnabled = true },
+                        },
+                    },
+                },
+                PrimaryButtonText = Loc.Get("Terminal_PasteConfirm"),
+                CloseButtonText = Loc.Get("Terminal_PasteCancel"),
+                DefaultButton = ContentDialogButton.Close,
+                XamlRoot = XamlRoot,
+                RequestedTheme = ActualTheme,
+            };
+            return await D1V.Controls.UI.ShowDialogAsync(dialog) == ContentDialogResult.Primary;
+        }
+        catch (Exception e)
+        {
+            Diagnostics.Log($"terminal paste confirm: {e.Message}");
+            return false;
+        }
+        finally
+        {
+            _confirmingPaste = false;
+            FocusTerminal();
+        }
     }
 
     private void SetFocused(bool focused)
