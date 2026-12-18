@@ -295,5 +295,17 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         XCTAssertEqual(VoiceAnalyzerStream.join("部署到", "Vercel"), "部署到Vercel")
         XCTAssertEqual(VoiceAnalyzerStream.join("First part.", ""), "First part.")
     }
+
+    func testEnglishWordsFromTheChineseRecognizerAreHeardAgainInEnglish() {
+        let isCommand: (String) -> Bool = { ["open the free", "open safari", "打开 safari"].contains($0.lowercased()) }
+        let bent = VoiceHeard(language: "zh-CN", text: "Open the free", confidence: 0.79)
+        XCTAssertTrue(VoiceLanguageChoice.needsSecondOpinion([bent], isCommand: isCommand))
+        let english = VoiceHeard(language: "en-US", text: "Open Safari", confidence: 0.6)
+        XCTAssertEqual(VoiceLanguageChoice.pick([bent, english], isCommand: isCommand)?.text, "Open Safari")
+        // A Chinese command, with or without an app's name in it, is not doubted.
+        XCTAssertFalse(VoiceLanguageChoice.needsSecondOpinion([VoiceHeard(language: "zh-CN", text: "打开 Safari", confidence: 0.9)], isCommand: isCommand))
+        // Nothing better in English: the first hearing still runs.
+        XCTAssertEqual(VoiceLanguageChoice.pick([bent, VoiceHeard(language: "en-US", text: "Hope and so far", confidence: 0.3)], isCommand: isCommand)?.text, "Open the free")
+    }
 }
 #endif

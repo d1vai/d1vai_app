@@ -160,7 +160,9 @@ public enum VoiceLanguageChoice {
         guard let first = said.first else { return nil }
         // Several heard a command (noise can sound like "send"): the one more sure of its words.
         let commands = said.filter { isCommand($0.text) }
-        if let command = commands.max(by: { sureness($0) < sureness($1) }) { return command }
+        // English words are the English recognizer's to judge when it heard a command too.
+        let native = commands.filter { !isForeignEnglish($0) }
+        if let command = (native.isEmpty ? commands : native).max(by: { sureness($0) < sureness($1) }) { return command }
         let best = said.max { $0.confidence < $1.confidence } ?? first
         return best.confidence > first.confidence + 0.08 ? best : first
     }
@@ -193,7 +195,17 @@ public enum VoiceLanguageChoice {
         let commands = heard.filter { isCommand($0.text) }
         // A request for the agent heard clearly is in the right language already.
         if commands.isEmpty, heard.contains(where: { $0.confidence >= sure && $0.text.split(separator: " ").count >= 3 }) { return false }
-        return commands.isEmpty || commands.allSatisfy { $0.confidence > 0 && $0.confidence < doubtful }
+        if commands.isEmpty || commands.allSatisfy({ $0.confidence > 0 && $0.confidence < doubtful }) { return true }
+        // English words written down by another language's recognizer ("open Safari" comes out
+        // of the Chinese one as "Open the free", which is an app too): English should hear it.
+        return commands.allSatisfy { isForeignEnglish($0) }
+    }
+
+    /// Latin-script words from a recognizer that is not listening for English.
+    static func isForeignEnglish(_ heard: VoiceHeard) -> Bool {
+        guard !heard.language.hasPrefix("en") else { return false }
+        let letters = heard.text.unicodeScalars.filter { $0.properties.isAlphabetic }
+        return !letters.isEmpty && letters.allSatisfy { $0.isASCII }
     }
 }
 
