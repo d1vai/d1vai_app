@@ -110,6 +110,28 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         XCTAssertEqual(VoiceSpeechRecognizer.resolvedLanguage(setting: "auto", preferred: ["fr-FR"]), "en-US")
     }
 
+    func testAClickIsPassedOnAndThePillKnowsItsPlace() throws {
+        let (monitor, outputs, _) = monitor(.fn)
+        var clicks = 0
+        monitor.onMouseDown = { _ in clicks += 1 }
+        let click = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 1, windowNumber: 0, context: nil,
+                                                     eventNumber: 0, clickCount: 1, pressure: 1))
+        monitor.handle(flags(63, .function, at: 1))
+        monitor.handle(click)
+        XCTAssertEqual(clicks, 1)
+        // The click does not end the hold.
+        XCTAssertEqual(outputs(), [.begin(.dictation)])
+
+        let hud = VoiceHUDController()
+        XCTAssertFalse(hud.contains(.zero), "nothing is shown yet")
+        hud.show(.listening, transcript: "")
+        defer { hud.hide() }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        let frame = try XCTUnwrap(hud.frame)
+        XCTAssertTrue(hud.contains(CGPoint(x: frame.midX, y: frame.midY)))
+        XCTAssertFalse(hud.contains(CGPoint(x: frame.maxX + 40, y: frame.midY)))
+    }
+
     func testAutoListensInTheFirstTwoLanguagesOffered() {
         XCTAssertEqual(VoiceSpeechRecognizer.resolvedLanguages(setting: "auto", preferred: ["en-JP", "zh-Hant-JP", "zh-Hans-JP"]), ["en-US", "zh-CN"])
         XCTAssertEqual(VoiceSpeechRecognizer.resolvedLanguages(setting: "auto", preferred: ["zh-Hant-TW", "en-US", "ja-JP"]), ["zh-TW", "en-US"])
