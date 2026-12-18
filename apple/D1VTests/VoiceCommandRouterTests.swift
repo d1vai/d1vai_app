@@ -567,7 +567,8 @@ final class VoiceCommandRouterTests: XCTestCase {
             ["volume up", "音量调高"],
             ["mute", "静音"],
             ["go back", "返回"],
-            ["brightness up", "调亮屏幕", "屏幕亮一点"],
+            ["brightness up", "调亮屏幕", "屏幕亮一点", "漂亮屏幕"],
+            ["page up", "上一页", "上衣"],
             ["brightness down", "调暗屏幕"],
             ["bold", "加粗"],
         ]

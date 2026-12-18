@@ -393,6 +393,7 @@ public enum VoiceCommandRouter {
             "scroll to bottom", "go to bottom", "bottom", "bottom of page", "scroll to the bottom")
         add(chord("pagedown", "Page Down"), "下一页", "下翻一页", "向下翻页", "翻页", "往下翻页", "page down", "next page")
         add(chord("pagedown", "Page Down"), "向爷爷", "下一夜", "夏邑", "下一业")
+        add(chord("pageup", "Page Up"), "上衣", "上一夜", "上一业")
         add(chord("cmd+b", "Bold"), "加粗", "粗体", "bold", "make it bold")
         add(chord("cmd+i", "Italic"), "斜体", "italic", "italics")
         add(chord("cmd+u", "Underline"), "下划线", "underline")
@@ -506,7 +507,7 @@ public enum VoiceCommandRouter {
 
     static func brightness(_ phrase: String) -> VoiceStep? {
         let named = ["亮度", "屏幕亮", "brightness", "screen bright"].contains { phrase.contains($0) }
-        if ["亮", "调亮", "屏幕亮", "太暗了", "brighter", "调亮屏幕", "屏幕调亮", "屏幕亮一点", "亮一点"].contains(phrase) { return .brightness(.up) }
+        if ["亮", "调亮", "屏幕亮", "太暗了", "brighter", "调亮屏幕", "屏幕调亮", "屏幕亮一点", "亮一点", "漂亮屏幕"].contains(phrase) { return .brightness(.up) }
         if ["暗", "调暗", "屏幕暗", "太亮了", "dimmer", "darker", "调暗屏幕", "屏幕调暗", "屏幕暗一点", "暗一点"].contains(phrase) { return .brightness(.down) }
         guard named, phrase.count <= 20 else { return nil }
         if ["高", "亮点", "调亮", "增", "加", "大", "up", "brighter", "raise", "increase", "higher"].contains(where: { phrase.contains($0) }) { return .brightness(.up) }
