@@ -130,7 +130,6 @@ By hand, on a clean x64 and a clean Arm64 machine (or VM snapshots), with the do
 | **Download page** | The website currently offers the macOS DMG | Point a Windows button at `https://github.com/d1vai/d1vai_app/releases/latest/download/D1V-Setup-x64.exe` (and `-arm64`), like `d1vai/app/lib/app-downloads.ts` does for `D1V.dmg` |
 | **winget** | Optional discovery and `winget install d1vai.D1V` | Review `winget\` (identifier `d1vai.D1V`, schema 1.28.0, `InstallerType: inno`, `Scope: user`) and submit, after the first signed release |
 | **Version line** | Windows starts at 2.0.0 next to macOS 2.0.0, or at 1.0.0 | One decision, then keep it |
-| **`d1vd --version` and a version resource** | `d1vd` has no `--version` (any argument starts the daemon) and no Windows version resource | Ask `d1v-cli` to add both. The app accepts only a `d1vd.exe` next to `D1V.exe` (or in `daemon\`), checks after connecting that the pipe server's image is that file, and, when a version resource exists, that its `OriginalFilename`/`InternalName` is `d1vd` |
 | **Native crash dumps** | The in-app crash reporter covers .NET exceptions; a crash in native code (WinUI, WebView2, the GPU driver) goes to Windows Error Reporting | Optional: document `HKCU\Software\Microsoft\Windows\Windows Error Reporting\LocalDumps\D1V.exe` for support cases |
 | **The licence review** | See [Licences](#licences) | Two items need a look before the first public release |
 
@@ -290,10 +289,9 @@ Measured on the Arm64 VM (Windows 11 26200, 4 vCPU), same commit, self-contained
   off) D1V.App, D1V.Workbench and D1V.Controls reference only WinUI, Foundation,
   InteractiveExperiences, DWrite, Base and Runtime (`Directory.Build.targets`). Development builds
   are unchanged.
-- **ReadyToRun:** on (provisional). It costs about 60 MB and saves JIT time at start, which matters
-  most for XAML-heavy first windows; the headless `--version` cold start is about 35% faster. The
-  first-window time still has to be measured on a desktop session (below), then confirmed or flipped
-  (`-NoReadyToRun`).
+- **ReadyToRun:** on. It costs about 60 MB; on the desktop session the first frame came about 4%
+  sooner with it (3218 ms against 3342 ms, median of 5) and the headless `--version` cold start is
+  about 35% faster. Turn it off with `-NoReadyToRun`.
 - **Trimming / Native AOT:** not used. WinUI supports trimming since Windows App SDK 1.6, but needs
   CsWinRT-friendly code and roots for reflection
   ([release notes](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/release-notes/windows-app-sdk-1-6));
@@ -327,11 +325,19 @@ Budget (to hold releases to):
 - idle memory after the first window at most 250 MB private working set for D1V.exe, at most
   100 MB for `d1vd.exe` with no session running.
 
-**Needs a desktop session (not measured yet):** first-window time and memory. On a machine where
-starting windows is fine, run `scripts\measure-startup.ps1 -Root <folder with variant folders> -Runs 5`
-(each variant folder is a published app; it starts `D1V.exe --demo --isolated --screenshot` with
-`D1V_TEST_MODE=1` and scratch data folders, and prints the time until the first frame is captured
-and the peak working set), then fill in this table and confirm or change the ReadyToRun default.
+First window, measured on the Arm64 VM's desktop session (`scripts\measure-startup.ps1 -Runs 5`,
+`D1V.exe --demo --isolated --screenshot`, time until the first frame is captured, median of 5):
+
+| Variant | First frame | Peak working set |
+| --- | --- | --- |
+| Whole Windows App SDK + ReadyToRun | 3223 ms | about 345 MB |
+| **Used components + ReadyToRun (release default)** | **3218 ms** | **about 357 MB** |
+| Used components, IL only | 3342 ms | about 356 MB |
+
+The VM is slower than the budget's reference laptop and the demo opens a populated workbench, so
+these are upper bounds; the peak working set is not the idle private set the budget names. Still to
+measure on real hardware: first window warm and cold on a mid-range x64 laptop, and idle private
+memory after the first window.
 
 ## Licences
 
