@@ -5,14 +5,24 @@ The Flutter app at the repository root is the older client.
 
 ## Ship every macOS change to this Mac
 
-When a feature or fix in the macOS app is finished and its checks pass, build a notarized DMG
-of the latest code and install it into `/Applications`, replacing the copy that is there (the
-build from before the fix). Do this without waiting to be asked. A change to the local daemon in
-`../d1v-cli` counts too: the DMG bundles `d1vd`.
+When a batch of features or fixes in the macOS app is finished and its checks pass, build a
+notarized copy of the latest code and install it into `/Applications`, replacing the copy that
+is there. Do this without waiting to be asked. A change to the local daemon in `../d1v-cli`
+counts too: the app bundles `d1vd`.
+
+Package once per batch, not once per fix: while iterating, check each change in the debug
+build (for voice, the silent rehearsals), and notarize and install when the batch is done or
+the user wants to try it.
 
 ```bash
-apple/scripts/build_dmg_apple_silicon.sh --install
+apple/scripts/build_dmg_apple_silicon.sh --install --app-only   # this Mac: one notarization, no dmg
+apple/scripts/build_dmg_apple_silicon.sh --install              # also the dmg, for a release
 ```
+
+- `--app-only` notarizes and staples the app and skips the dmg and its second notarization.
+  Use it for work in progress on this Mac; build the dmg when the build is handed to anyone.
+- The script prints how long each stage took, and reuses the `d1vd` it built for the same
+  clean `d1v-cli` commit.
 
 - The script builds the Developer ID (`ReleaseDirect`) app with `d1vd` bundled, signs, notarizes
   and staples it, writes `apple/build/release/D1V-AppleSilicon.dmg`, then quits D1V, moves the

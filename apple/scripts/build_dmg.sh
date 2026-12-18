@@ -18,6 +18,9 @@
 #                    new app to /Applications and open it.
 #                    Only on a Mac of that kind.
 #   --install-only   Skip the build and install the last build of that kind.
+#   --app-only       Notarize and staple the app but make no dmg: one wait for Apple instead
+#                    of two. For installing work in progress on this Mac (with --install);
+#                    a build that is handed to anyone else needs the dmg.
 #   --no-daemon      Do not bundle d1vd (the app then looks for an installed d1v CLI).
 #
 # Optional environment:
@@ -37,7 +40,24 @@ IDENTITY="${DEVELOPER_ID_IDENTITY:-Developer ID Application: HASH CLOUD LIMITED 
 APPLE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="${APPLE_DIR}/build/release"
 
-log() { printf '\n==> %s\n' "$*"; }
+# Each stage says how long the one before it took; the totals are listed at the end.
+STAGE=""
+STAGE_START=${SECONDS}
+TIMINGS=()
+log() {
+  if [[ -n "${STAGE}" ]]; then
+    TIMINGS+=("$(printf '%4d s  %s' $((SECONDS - STAGE_START)) "${STAGE}")")
+    printf '    (%d s)\n' $((SECONDS - STAGE_START))
+  fi
+  STAGE="$*"
+  STAGE_START=${SECONDS}
+  printf '\n==> %s\n' "$*"
+}
+timings() {
+  log "Timings"
+  printf '%s\n' "${TIMINGS[@]}"
+  printf '%4d s  total\n' "${SECONDS}"
+}
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 # Runs a command up to 4 times, 10 s apart: signing needs Apple's timestamp server and the
@@ -55,12 +75,14 @@ ARCH=""
 INSTALL=0
 BUILD=1
 BUNDLE_DAEMON=1
+APP_ONLY=0
 ENV_FILE="${ASC_ENV_FILE:-${HOME}/.appstoreconnect/admin.env}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --install) INSTALL=1 ;;
     --install-only) INSTALL=1; BUILD=0 ;;
     --no-daemon) BUNDLE_DAEMON=0 ;;
+    --app-only) APP_ONLY=1 ;;
     --arch) [[ $# -ge 2 ]] || die "--arch needs arm64 or x86_64."; ARCH="$2"; shift ;;
     --env-file) [[ $# -ge 2 ]] || die "--env-file needs a path."; ENV_FILE="$2"; shift ;;
     -h|--help) sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed -e '$d' -e 's/^# \{0,1\}//'; exit 0 ;;
@@ -237,9 +259,24 @@ if [[ ${BUNDLE_DAEMON} -eq 1 ]]; then
     log "Adding the Rust target ${RUST_TARGET}"
     (cd "${CLI_DIR}" && retry rustup target add "${RUST_TARGET}") || die "Could not add the Rust target ${RUST_TARGET}."
   fi
-  (cd "${CLI_DIR}" && cargo build --release --locked -q -p d1v-daemon --bin d1vd --target "${RUST_TARGET}")
+  # A clean checkout at a commit built before gives the same d1vd: keep it by commit.
+  DAEMON_CACHE=""
+  if commit="$(git -C "${CLI_DIR}" rev-parse HEAD 2>/dev/null)" && [[ -z "$(git -C "${CLI_DIR}" status --porcelain 2>/dev/null)" ]]; then
+    DAEMON_CACHE="${APPLE_DIR}/build/d1vd-cache/${RUST_TARGET}/${commit}/d1vd"
+  fi
   mkdir -p "${APP_PATH}/Contents/Helpers" "${APP_PATH}/Contents/Library/LaunchAgents"
-  cp "${CLI_DIR}/target/${RUST_TARGET}/release/d1vd" "${APP_PATH}/Contents/Helpers/d1vd"
+  if [[ -n "${DAEMON_CACHE}" && -f "${DAEMON_CACHE}" ]]; then
+    echo "d1vd of ${commit:0:7} was built before; using that copy"
+    cp "${DAEMON_CACHE}" "${APP_PATH}/Contents/Helpers/d1vd"
+  else
+    (cd "${CLI_DIR}" && cargo build --release --locked -q -p d1v-daemon --bin d1vd --target "${RUST_TARGET}")
+    cp "${CLI_DIR}/target/${RUST_TARGET}/release/d1vd" "${APP_PATH}/Contents/Helpers/d1vd"
+    if [[ -n "${DAEMON_CACHE}" ]]; then
+      rm -rf "${APPLE_DIR}/build/d1vd-cache/${RUST_TARGET}"
+      mkdir -p "$(dirname "${DAEMON_CACHE}")"
+      cp "${APP_PATH}/Contents/Helpers/d1vd" "${DAEMON_CACHE}"
+    fi
+  fi
   cp "${APPLE_DIR}/D1V/Resources/ai.d1v.d1vd.plist" "${APP_PATH}/Contents/Library/LaunchAgents/"
   retry codesign --force --sign "${IDENTITY}" --timestamp --options runtime --identifier ai.d1v.d1vd \
     "${APP_PATH}/Contents/Helpers/d1vd"
@@ -278,6 +315,15 @@ xcrun stapler staple "${APP_PATH}"
 xcrun stapler validate "${APP_PATH}"
 spctl -a -vv "${APP_PATH}"
 
+if [[ ${APP_ONLY} -eq 1 ]]; then
+  echo "--app-only: no dmg was made (the last one was removed, so none is out of date)."
+  if [[ ${INSTALL} -eq 1 ]]; then
+    install_app
+  fi
+  timings
+  exit 0
+fi
+
 log "Building ${APP_NAME}.dmg"
 STAGING="${WORK_DIR}/staging"
 mkdir -p "${STAGING}"
@@ -302,3 +348,4 @@ shasum -a 256 "${DMG_PATH}"
 if [[ ${INSTALL} -eq 1 ]]; then
   install_app
 fi
+timings
