@@ -56,6 +56,7 @@ final class VoiceControlCenter {
     @ObservationIgnored private var continuousTask: Task<Void, Never>?
     @ObservationIgnored private var askedForAccess = false
     @ObservationIgnored private var didRehearse = false
+    @ObservationIgnored private var isUnsure = false
     /// Whether the app has finished launching (true at once in tests, which have no launch).
     @ObservationIgnored private var hasLaunched = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
@@ -358,6 +359,7 @@ final class VoiceControlCenter {
     /// another app, so the words stay on the clipboard for the user to paste.
     private func finishDictation(released: ContinuousClock.Instant) async {
         let picked = await hear { _ in false }
+        isUnsure = false
         let text = (picked?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
             hud.show(.failed, transcript: "", message: String(localized: "Didn’t catch that"), hideAfter: .milliseconds(1_200))
@@ -405,6 +407,9 @@ final class VoiceControlCenter {
             stopContinuous()
             return
         }
+        // English hearings come with a usable confidence (Chinese ones are near zero even when
+        // right): below this the command still runs, but the pill says what was done.
+        isUnsure = picked.map { $0.language.hasPrefix("en") && $0.confidence < 0.8 } ?? false
         switch VoiceCommandRouter.route(transcript, context: context) {
         case .empty:
             if !continuous { hud.show(.failed, transcript: "", message: String(localized: "Didn’t catch that"), hideAfter: .milliseconds(1_200)) }
@@ -599,7 +604,9 @@ final class VoiceControlCenter {
         // what went wrong, and in a rehearsal, where nothing happens, to say what would have.
         if failed {
             hud.show(.failed, transcript: transcript, message: outcome, hideAfter: .milliseconds(2_600))
-        } else if Self.isRehearsal {
+        } else if Self.isRehearsal || isUnsure {
+            // Heard with a doubt ("new tab" can come back as "mute"): say what was done, so a
+            // wrong guess is seen and not just felt.
             hud.show(.done, transcript: transcript, message: outcome, hideAfter: .milliseconds(1_400))
         } else if !isContinuous {
             hud.hide()
