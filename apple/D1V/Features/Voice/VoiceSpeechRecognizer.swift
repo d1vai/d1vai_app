@@ -29,6 +29,7 @@ final class VoiceSpeechRecognizer {
         let request: SFSpeechAudioBufferRecognitionRequest
         let task: SFSpeechRecognitionTask
         var isFinal: Bool
+        var joiner = VoiceTranscriptJoiner()
     }
 
     private var streams: [Stream] = []
@@ -202,7 +203,9 @@ final class VoiceSpeechRecognizer {
                     guard let self, self.generation == current, index < self.streams.count else { return }
                     if let problem { self.errors.append(problem) }
                     if let text, !text.isEmpty || self.streams[index].heard.text.isEmpty {
-                        self.streams[index].heard.text = text
+                        // A long dictation with pauses: keep what was said before a restart.
+                        self.streams[index].joiner.feed(text)
+                        self.streams[index].heard.text = self.streams[index].joiner.text
                         if confidence > 0 { self.streams[index].heard.confidence = confidence }
                         self.onPartial?(self.heard)
                     }

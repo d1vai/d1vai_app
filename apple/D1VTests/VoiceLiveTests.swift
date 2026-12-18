@@ -179,14 +179,16 @@ final class VoiceLiveTests: XCTestCase {
             // The three ways of listening.
             for (name, mode, transcript, draft) in [("dictating", VoiceHUDModel.Mode.dictation, "", ""), ("command", .control, "", ""), ("handsfree", .continuous, "", ""),
                                                     ("handsfree-heard", .continuous, "音量调到五十", "五十"),
-                                                    ("dictating-heard", .dictation, "Hello world, this is a longer dictation that", " dictation that")] {
+                                                    ("dictating-heard", .dictation, "Hello world, this is a longer dictation that", " dictation that"),
+                                                    ("dictating-two-lines", .dictation, "现在我按住 fn 说话的时候，这个字幕会一直闪跳，并且输入的内容比较多的时候会有问题", "会有问题"),
+                                                    ("dictating-long", .dictation, "现在我按住 fn 说话的时候，这个字幕会一直闪跳，并且输入的内容比较多的时候会有问题，所以需要让已经显示的文字保持在原来的行里不动，新的文字接在后面，超过三行以后整体向上滚动，只显示最新的三行内容", "三行内容")] {
                 let model = VoiceHUDModel()
                 model.phase = .listening
                 model.mode = mode
                 model.transcript = transcript
                 model.draft = draft
                 model.level = 0.5
-                try write(VoiceHUDView(model: model).padding(20).background(dark ? Color.black : Color.white), size: CGSize(width: 520, height: 110), name: "pill-\(name)-\(suffix)", dark: dark)
+                try write(VoiceHUDView(model: model).background(dark ? Color.black : Color.white), size: CGSize(width: 720, height: 150), name: "pill-\(name)-\(suffix)", dark: dark)
             }
             try write(Form { VoiceControlSettingsSection() }.formStyle(.grouped).environment(\.locale, Locale(identifier: "zh-Hans")), size: CGSize(width: 620, height: 640), name: "settings-zh-\(suffix)", dark: dark)
             for (name, phase, transcript, message) in states {
@@ -195,7 +197,7 @@ final class VoiceLiveTests: XCTestCase {
                 model.transcript = transcript
                 model.message = message
                 model.level = 0.6
-                try write(VoiceHUDView(model: model).padding(20).background(dark ? Color.black : Color.white), size: CGSize(width: 520, height: 110), name: "pill-\(name)-\(suffix)", dark: dark)
+                try write(VoiceHUDView(model: model).background(dark ? Color.black : Color.white), size: CGSize(width: 720, height: 150), name: "pill-\(name)-\(suffix)", dark: dark)
             }
         }
     }
