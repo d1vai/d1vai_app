@@ -1,0 +1,450 @@
+using System.ComponentModel;
+using D1V.Controls;
+using D1V.Controls.Diff;
+using D1V.Controls.Markdown;
+using D1V.Controls.Theme;
+using D1V.Core.Composer;
+using D1V.Core.Options;
+using D1V.Core.Protocol;
+using D1V.Workbench.Common;
+using D1V.Workbench.NewSession;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+
+namespace D1V.Workbench.Settings;
+
+/// <summary>
+/// The workbench's settings: Model Providers (your providers, one-click Ollama / LM Studio, a
+/// server on the local network, add / edit / test / remove), defaults for new sessions (model,
+/// effort, permission mode), remembered permissions (revoke), and offline behaviour.
+/// The shell asks for it with the page key "providers".
+/// </summary>
+public sealed partial class WorkbenchSettingsPage : UserControl
+{
+    private readonly WorkbenchServices _services;
+    private readonly ProvidersModel _providers;
+    private readonly GrantsModel _grants;
+    private readonly ModelChoiceMemory _models;
+    private readonly PermissionPresetMemory _presets;
+    private readonly StackPanel _providerList;
+    private readonly StackPanel _grantList;
+    private readonly StackPanel _defaults;
+    private readonly TextBlock _offlineFooter;
+    private readonly FrameCoalescer _refresh;
+    private LocalModelsListResult? _catalog;
+
+    public WorkbenchSettingsPage(WorkbenchServices services)
+    {
+        _services = services;
+        _providers = new ProvidersModel(services.Store);
+        _grants = new GrantsModel(services.Store);
+        _models = new ModelChoiceMemory(services.Settings);
+        _presets = new PermissionPresetMemory(services.Settings);
+        var p = Ui.Palette;
+
+        _providerList = Ui.Column(2);
+        _grantList = Ui.Column(2);
+        _defaults = Ui.Column(10);
+        _offlineFooter = Ui.Text("", D1VTypography.Caption, p.SecondaryText, wrap: true);
+
+        var addProvider = Ui.Button(ViewStrings.T("Providers_Add"), async (_, _) => await EditAsync(new ProviderDraft()), glyph: Glyph.Add);
+        var local = Ui.Row(8,
+            Ui.Button("Ollama", async (_, _) => await EditAsync(ProvidersModel.DraftFor(ProvidersModel.OnThisPc.First(k => k.Id == "ollama")))),
+            Ui.Button("LM Studio", async (_, _) => await EditAsync(ProvidersModel.DraftFor(ProvidersModel.OnThisPc.First(k => k.Id == "lmstudio")))),
+            Ui.Button(ViewStrings.T("Providers_LanServer"), async (_, _) => await EditAsync(ProvidersModel.DraftFor(null)), glyph: ""));
+
+        var offlineToggle = new ToggleSwitch
+        {
+            IsOn = services.Settings.Get(NewSessionModel.OfflinePrefersLocalKey) != "false",
+            OnContent = ViewStrings.T("Settings_OfflinePrefersLocal"),
+            OffContent = ViewStrings.T("Settings_OfflinePrefersLocal"),
+        };
+        offlineToggle.Toggled += (_, _) => services.Settings.Set(NewSessionModel.OfflinePrefersLocalKey, offlineToggle.IsOn ? "true" : "false");
+
+        var column = Ui.Column(22,
+            Ui.Text(ViewStrings.T("Settings_Title"), D1VTypography.PageTitle, p.Text, D1VTypography.SemiBold),
+            Group(ViewStrings.T("Providers_Yours"), ViewStrings.T("Providers_YoursDetail"), p, _providerList, addProvider),
+            Group(ViewStrings.T("Providers_LocalAndLan"), ViewStrings.T("Providers_LocalAndLanDetail"), p, local, _offlineFooter),
+            Group(ViewStrings.T("Settings_Defaults"), ViewStrings.T("Settings_DefaultsDetail"), p, _defaults),
+            Group(ViewStrings.T("Grants_Title"), ViewStrings.T("Grants_Detail"), p, _grantList),
+            Group(ViewStrings.T("Settings_Offline"), ViewStrings.T("Settings_OfflineDetail"), p, offlineToggle));
+        column.MaxWidth = 760;
+        column.HorizontalAlignment = HorizontalAlignment.Left;
+        column.Padding = new Thickness(28, 24, 28, 28);
+        Content = Ui.PageScroller(column);
+
+        _refresh = new FrameCoalescer(Update);
+        PropertyChangedEventHandler changed = (_, _) => _refresh.Request();
+        PropertyChangedEventHandler storeChanged = async (_, e) =>
+        {
+            if (e.PropertyName is nameof(Core.Store.LocalAgentStore.Connection) && services.Store.Connection.IsConnected && !_providers.IsLoaded) await ReloadAsync();
+        };
+        Action<bool> online = _ => _refresh.Request();
+        Loaded += async (_, _) =>
+        {
+            _providers.PropertyChanged += changed;
+            _grants.PropertyChanged += changed;
+            services.Store.PropertyChanged += storeChanged;
+            services.Online.Changed += online;
+            Update();
+            await ReloadAsync();
+        };
+        Unloaded += (_, _) =>
+        {
+            _providers.PropertyChanged -= changed;
+            _grants.PropertyChanged -= changed;
+            services.Store.PropertyChanged -= storeChanged;
+            services.Online.Changed -= online;
+            _refresh.Cancel();
+        };
+    }
+
+    public ProvidersModel Providers => _providers;
+    public GrantsModel Grants => _grants;
+
+    /// <summary>Reads providers, the default catalogue and grants again.</summary>
+    public async Task ReloadAsync()
+    {
+        await Task.WhenAll(_providers.ReloadAsync(), _grants.ReloadAsync(), LoadCatalogAsync());
+        Update();
+    }
+
+    private async Task LoadCatalogAsync()
+    {
+        if (!_services.Store.Connection.IsConnected) return;
+        try { _catalog = await _services.Store.LoadCatalogAsync(null, force: true); }
+        catch (Exception) { _catalog = null; }
+    }
+
+    private static FrameworkElement Group(string title, string? detail, D1VPalette p, params UIElement?[] content)
+    {
+        var body = Ui.Column(8, content);
+        var card = Ui.Card(body, p);
+        return Ui.Column(6, Ui.SectionTitle(title, p), detail is null ? null : Ui.Text(detail, D1VTypography.Caption, p.SecondaryText, wrap: true), card);
+    }
+
+    private void Update()
+    {
+        var p = Ui.PaletteOf(this);
+        UpdateProviders(p);
+        UpdateDefaults(p);
+        UpdateGrants(p);
+        _offlineFooter.Text = _services.Online.IsOnline ? ViewStrings.T("Providers_LocalFooter") : ViewStrings.T("Providers_LocalFooterOffline");
+    }
+
+    private void UpdateProviders(D1VPalette p)
+    {
+        _providerList.Children.Clear();
+        if (!_providers.IsConnected && !_providers.IsLoaded)
+        {
+            _providerList.Children.Add(Ui.Text(ViewStrings.T("Providers_AgentNotRunning"), D1VTypography.Caption, p.SecondaryText, wrap: true));
+            return;
+        }
+        if (!_providers.IsLoaded)
+        {
+            _providerList.Children.Add(Ui.Row(8, new ProgressRing { IsActive = true, Width = 14, Height = 14 }, Ui.Text(ViewStrings.T("Common_Loading"), D1VTypography.Caption, p.SecondaryText)));
+            return;
+        }
+        if (_providers.IsUnsupported)
+            _providerList.Children.Add(new InfoBar { Severity = InfoBarSeverity.Warning, IsOpen = true, IsClosable = false, Message = ViewStrings.T("Providers_Unsupported") });
+        if (_providers.LoadError is { } error)
+            _providerList.Children.Add(new InfoBar { Severity = InfoBarSeverity.Error, IsOpen = true, IsClosable = false, Message = error });
+        if (_providers.Providers.Count == 0)
+            _providerList.Children.Add(Ui.Text(ViewStrings.T("Providers_None"), D1VTypography.Caption, p.SecondaryText, wrap: true));
+        foreach (var row in _providers.Providers) _providerList.Children.Add(ProviderRowView(row, p));
+    }
+
+    private FrameworkElement ProviderRowView(ProviderRow row, D1VPalette p)
+    {
+        var icon = Ui.Icon(row.IsLocal ? "" : row.Provider.Available ? Glyph.Globe : Glyph.Warning, 14, row.Provider.Available ? p.SecondaryText : p.Waiting);
+        var title = Ui.Row(6, Ui.Text(row.Name, D1VTypography.RowTitle, p.Text, D1VTypography.Medium),
+            row.IsDefault ? Ui.Chip(ViewStrings.T("Providers_DefaultBadge"), p.Accent, p.AccentSoft) : null,
+            row.IsLocal ? Ui.Chip(ViewStrings.T("Providers_LocalBadge"), p.SecondaryText, p.Fill) : null);
+        var text = Ui.Column(1, title, Ui.Text(row.Subtitle, D1VTypography.Caption, row.Provider.Available ? p.SecondaryText : p.Waiting, wrap: true));
+        var edit = Ui.IconButton(Glyph.Edit, ViewStrings.TF("Providers_EditNamed", row.Name), p, async (_, _) => await EditAsync(new ProviderDraft(row.Provider)));
+        var remove = Ui.IconButton("\uE74D", ViewStrings.TF("Providers_RemoveNamed", row.Name), p, async (_, _) => await ConfirmRemoveAsync(row));
+        var grid = Ui.Columns("24,*,Auto,Auto", 8, icon, text, edit, remove);
+        grid.Padding = new Thickness(4, 6, 0, 6);
+        AutomationProperties.SetName(grid, row.Name);
+        return grid;
+    }
+
+    private async Task ConfirmRemoveAsync(ProviderRow row)
+    {
+        if (XamlRoot is null) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = ViewStrings.TF("Providers_RemoveTitle", row.Name),
+            Content = new TextBlock { Text = ViewStrings.T("Providers_RemoveMessage"), TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = ViewStrings.T("Common_Remove"),
+            CloseButtonText = ViewStrings.T("Common_Cancel"),
+            DefaultButton = ContentDialogButton.Close,
+            RequestedTheme = ActualTheme,
+        };
+        if (await D1V.Controls.UI.ShowDialogAsync(dialog) == ContentDialogResult.Primary)
+        {
+            await _providers.RemoveAsync(row);
+            await LoadCatalogAsync();
+            Update();
+        }
+    }
+
+    /// <summary>The provider editor (ProviderEditorSheet.swift) as a dialog.</summary>
+    public async Task EditAsync(ProviderDraft draft)
+    {
+        if (XamlRoot is null) return;
+        var editor = new ProviderEditor(_providers, draft);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = draft.IsEditing ? ViewStrings.TF("Providers_EditNamed", draft.EffectiveName) : ViewStrings.T("Providers_AddTitle"),
+            Content = editor,
+            PrimaryButtonText = draft.IsEditing ? ViewStrings.T("Common_Save") : ViewStrings.T("Common_Add"),
+            CloseButtonText = ViewStrings.T("Common_Cancel"),
+            DefaultButton = ContentDialogButton.Primary,
+            RequestedTheme = ActualTheme,
+        };
+        editor.ValidityChanged += valid => dialog.IsPrimaryButtonEnabled = valid;
+        dialog.IsPrimaryButtonEnabled = editor.IsValid;
+        dialog.PrimaryButtonClick += async (_, args) =>
+        {
+            var deferral = args.GetDeferral();
+            var error = await editor.SaveAsync();
+            if (error is not null) args.Cancel = true;
+            deferral.Complete();
+        };
+        if (await D1V.Controls.UI.ShowDialogAsync(dialog) == ContentDialogResult.Primary)
+        {
+            await LoadCatalogAsync();
+            Update();
+        }
+    }
+
+    private void UpdateDefaults(D1VPalette p)
+    {
+        _defaults.Children.Clear();
+        // Model
+        var modelButton = new DropDownButton { MinWidth = 220 };
+        AutomationProperties.SetName(modelButton, ViewStrings.T("Settings_DefaultModel"));
+        var current = _catalog is { } catalog ? _models.InitialChoice(catalog) : null;
+        var currentProvider = current is null ? null : _catalog?.Provider(current.Provider);
+        modelButton.Content = current is null ? ViewStrings.T(_catalog is null ? "NewSession_ModelLoading" : "NewSession_ModelNone")
+            : (currentProvider?.Model(current.Model)?.DisplayName ?? current.Model) + (currentProvider is null ? "" : "  ·  " + currentProvider.DisplayName);
+        var menu = new MenuFlyout();
+        if (_catalog is { } cat)
+        {
+            foreach (var provider in cat.Providers)
+            {
+                var sub = new MenuFlyoutSubItem { Text = provider.DisplayName, IsEnabled = provider.Available && !provider.Models.IsEmpty };
+                foreach (var model in provider.Models)
+                {
+                    var (m, pr) = (model, provider);
+                    var item = new ToggleMenuFlyoutItem { Text = model.DisplayName, IsChecked = current?.Provider == provider.Id && current?.Model == model.Id };
+                    item.Click += (_, _) => { _models.Remember(_models.Pick(m, pr, current?.Effort)); Update(); };
+                    sub.Items.Add(item);
+                }
+                menu.Items.Add(sub);
+            }
+        }
+        modelButton.Flyout = menu;
+        modelButton.IsEnabled = _catalog is not null;
+        _defaults.Children.Add(Labeled(ViewStrings.T("Settings_DefaultModel"), modelButton, p));
+
+        // Effort
+        if (current is not null && currentProvider?.Model(current.Model)?.SupportsEffort == true)
+        {
+            var effort = new ComboBox { ItemsSource = LocalEffortTitles.Offered.Select(e => e.Title()).ToList(), MinWidth = 140 };
+            effort.SelectedIndex = Math.Max(0, LocalEffortTitles.Offered.ToList().IndexOf(current.Effort ?? LocalEffort.Medium));
+            AutomationProperties.SetName(effort, ViewStrings.T("NewSession_Effort"));
+            effort.SelectionChanged += (_, _) =>
+            {
+                if (effort.SelectedIndex >= 0) _models.Remember(current with { Effort = LocalEffortTitles.Offered[effort.SelectedIndex] });
+            };
+            _defaults.Children.Add(Labeled(ViewStrings.T("NewSession_Effort"), effort, p));
+        }
+
+        // Permission mode
+        var presets = PermissionPresets.Offered.ToList();
+        var preset = new ComboBox { ItemsSource = presets.Select(ComposerOptions.PresetTitle).ToList(), MinWidth = 180, SelectedIndex = presets.IndexOf(_presets.DefaultPreset) };
+        AutomationProperties.SetName(preset, ViewStrings.T("NewSession_Permissions"));
+        var updating = false;
+        preset.SelectionChanged += async (_, _) =>
+        {
+            if (updating || preset.SelectedIndex < 0) return;
+            var chosen = presets[preset.SelectedIndex];
+            if (_presets.Choose(chosen, forNewSession: true).NeedsConfirmation)
+            {
+                if (await ConfirmBypassAsync()) _presets.ConfirmBypass();
+                updating = true;
+                preset.SelectedIndex = presets.IndexOf(_presets.DefaultPreset);
+                updating = false;
+            }
+        };
+        _defaults.Children.Add(Labeled(ViewStrings.T("Settings_DefaultPermissions"), preset, p));
+    }
+
+    private async Task<bool> ConfirmBypassAsync()
+    {
+        if (XamlRoot is null) return false;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = ViewStrings.T("Bypass_Title"),
+            Content = new TextBlock { Text = ViewStrings.T("Bypass_Message"), TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = ViewStrings.T("Bypass_Confirm"),
+            CloseButtonText = ViewStrings.T("Common_Cancel"),
+            DefaultButton = ContentDialogButton.Close,
+            RequestedTheme = ActualTheme,
+        };
+        return await D1V.Controls.UI.ShowDialogAsync(dialog) == ContentDialogResult.Primary;
+    }
+
+    private static FrameworkElement Labeled(string label, UIElement control, D1VPalette p)
+    {
+        var grid = Ui.Columns("180,*", 12, Ui.Text(label, D1VTypography.RowTitle, p.Text), control);
+        return grid;
+    }
+
+    private void UpdateGrants(D1VPalette p)
+    {
+        _grantList.Children.Clear();
+        if (_grants.Error is { } error)
+        {
+            _grantList.Children.Add(Ui.Text(error, D1VTypography.Caption, p.Failure, wrap: true));
+            return;
+        }
+        if (_grants.Grants.Count == 0)
+        {
+            _grantList.Children.Add(Ui.Text(ViewStrings.T(_grants.IsLoaded ? "Grants_None" : "Common_Loading"), D1VTypography.Caption, p.SecondaryText));
+            return;
+        }
+        foreach (var row in _grants.Grants)
+        {
+            var text = Ui.Column(1, Ui.Text(GrantsModel.Describe(row.Grant), D1VTypography.RowTitle, p.Text, mono: true),
+                Ui.Text(row.Scope + " · " + row.Folder, D1VTypography.Caption, p.SecondaryText));
+            var revoke = Ui.Button(ViewStrings.T("Grants_Revoke"), async (_, _) => await _grants.RevokeAsync(row));
+            AutomationProperties.SetName(revoke, ViewStrings.TF("Grants_RevokeNamed", GrantsModel.Describe(row.Grant)));
+            var grid = Ui.Columns("*,Auto", 8, text, revoke);
+            grid.Padding = new Thickness(4, 6, 0, 6);
+            _grantList.Children.Add(grid);
+        }
+    }
+}
+
+/// <summary>The fields of the provider editor: address with suggestions, key, name, default toggle, protocol and models, Test Connection.</summary>
+internal sealed partial class ProviderEditor : UserControl
+{
+    private readonly ProvidersModel _providers;
+    private readonly ProviderDraft _draft;
+    private readonly AutoSuggestBox _address;
+    private readonly TextBlock _addressFooter;
+    private readonly PasswordBox _key;
+    private readonly TextBox _name;
+    private readonly ToggleSwitch _default;
+    private readonly ComboBox _protocol;
+    private readonly TextBox _models;
+    private readonly TextBlock _testResult;
+    private readonly TextBlock _error;
+    private readonly ProgressRing _testing;
+
+    public ProviderEditor(ProvidersModel providers, ProviderDraft draft)
+    {
+        _providers = providers;
+        _draft = draft;
+        var p = Ui.Palette;
+        _name = new TextBox { Header = ViewStrings.T("Providers_Name"), Text = draft.Name };
+        _name.TextChanged += (_, _) => { if (_name.Text != _draft.Name) { _draft.Name = _name.Text; _draft.NameEdited = true; } };
+        _address = new AutoSuggestBox { Header = ViewStrings.T("Providers_Address"), Text = draft.Address, PlaceholderText = "https://api.example.com/v1" };
+        _address.TextChanged += (sender, args) =>
+        {
+            _draft.Address = _address.Text;
+            _draft.AddressChanged();
+            if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+                _address.ItemsSource = KnownProvider.Suggestions(_address.Text).Select(k => k.Name + " — " + k.BaseUrl).ToList();
+            Update();
+        };
+        _address.SuggestionChosen += (_, args) =>
+        {
+            var chosen = KnownProvider.Suggestions(_address.Text).FirstOrDefault(k => args.SelectedItem as string == k.Name + " — " + k.BaseUrl);
+            if (chosen is not null)
+            {
+                _draft.Apply(chosen);
+                _address.Text = _draft.Address;
+                _name.Text = _draft.Name;
+            }
+            Update();
+        };
+        _addressFooter = Ui.Text("", D1VTypography.Caption, p.SecondaryText, wrap: true);
+        _key = new PasswordBox { Header = ViewStrings.T("Providers_Key") };
+        _key.PasswordChanged += (_, _) => { _draft.Key = _key.Password; Update(); };
+        _default = new ToggleSwitch { Header = ViewStrings.T("Providers_UseAsDefault"), IsOn = draft.MakeDefault };
+        _default.Toggled += (_, _) => _draft.MakeDefault = _default.IsOn;
+        var protocols = new[] { LocalProviderProtocolChoice.Auto, LocalProviderProtocolChoice.Chat, LocalProviderProtocolChoice.Responses, LocalProviderProtocolChoice.Anthropic };
+        _protocol = new ComboBox { Header = ViewStrings.T("Providers_Protocol"), ItemsSource = protocols.Select(ProvidersModel.ProtocolTitle).ToList(), SelectedIndex = Array.IndexOf(protocols, draft.Protocol) };
+        _protocol.SelectionChanged += (_, _) => { if (_protocol.SelectedIndex >= 0) _draft.Protocol = protocols[_protocol.SelectedIndex]; };
+        _models = new TextBox { Header = ViewStrings.T("Providers_Models"), Text = draft.ModelsText, PlaceholderText = ViewStrings.T("Providers_ModelsPlaceholder"), AcceptsReturn = false };
+        _models.TextChanged += (_, _) => _draft.ModelsText = _models.Text;
+        var advanced = new Expander
+        {
+            Header = ViewStrings.T("Providers_Advanced"),
+            Content = Ui.Column(10, _protocol, _models),
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
+        _testing = new ProgressRing { IsActive = false, Width = 14, Height = 14, Visibility = Visibility.Collapsed };
+        _testResult = Ui.Text("", D1VTypography.Caption, p.SecondaryText, wrap: true);
+        var test = Ui.Button(ViewStrings.T("Providers_Test"), async (_, _) => await TestAsync(), glyph: "");
+        _error = Ui.Text("", D1VTypography.Caption, p.Failure, wrap: true);
+        Content = new ScrollViewer
+        {
+            Content = Ui.Column(12, _address, _addressFooter, _key, _name, _default, advanced, Ui.Row(8, test, _testing), _testResult, _error),
+            MinWidth = 420,
+        };
+        Update();
+    }
+
+    public event Action<bool>? ValidityChanged;
+
+    public bool IsValid => _draft.Problem is null;
+
+    private void Update()
+    {
+        var p = Ui.PaletteOf(this);
+        _key.PlaceholderText = ProvidersModel.KeyPrompt(_draft);
+        _addressFooter.Text = _draft.Problem switch
+        {
+            ProviderDraftProblem.BadAddress => ViewStrings.T("Providers_BadAddress"),
+            ProviderDraftProblem.KeyNeededForNewHost => ViewStrings.T("Providers_KeyNeededNewHost"),
+            _ when _draft.Known is { } known => ViewStrings.TF("Providers_Matches", known.Name),
+            _ when _draft.IsOnLocalNetwork => ViewStrings.T("Providers_OnLan"),
+            _ when _draft.IsThirdParty => ViewStrings.T("Providers_ThirdParty"),
+            _ => "",
+        };
+        _addressFooter.Foreground = _draft.Problem is ProviderDraftProblem.BadAddress or ProviderDraftProblem.KeyNeededForNewHost ? p.Waiting : p.SecondaryText;
+        if (!_draft.NameEdited && _name.Text != _draft.Name) _name.Text = _draft.Name;
+        ValidityChanged?.Invoke(IsValid);
+    }
+
+    private async Task TestAsync()
+    {
+        _testing.Visibility = Visibility.Visible;
+        _testing.IsActive = true;
+        _testResult.Text = ViewStrings.T("Providers_Testing");
+        var result = await _providers.TestAsync(_draft);
+        _testing.IsActive = false;
+        _testing.Visibility = Visibility.Collapsed;
+        var p = Ui.PaletteOf(this);
+        _testResult.Foreground = result.Ok ? p.Success : p.Failure;
+        _testResult.Text = ProvidersModel.TestSummary(result) + (result.Ok && !result.Models.IsEmpty ? "\n" + ProvidersModel.TestModels(result) : "");
+    }
+
+    /// <summary>Saves; null on success, else the error shown under the fields.</summary>
+    public async Task<string?> SaveAsync()
+    {
+        _error.Text = "";
+        var error = await _providers.SaveAsync(_draft);
+        if (error is not null) _error.Text = error;
+        return error;
+    }
+}

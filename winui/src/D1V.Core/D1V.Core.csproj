@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <RootNamespace>D1V.Core</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="D1V.Core.Tests" />
+    <!-- WithCulture=false: keep the tables in D1V.Core.dll, not in satellite assemblies named after the file's culture. -->
+    <EmbeddedResource Include="Resources\Strings.*.json" LogicalName="D1V.Core.Resources.%(Filename)%(Extension)" WithCulture="false" />
+  </ItemGroup>
+</Project>

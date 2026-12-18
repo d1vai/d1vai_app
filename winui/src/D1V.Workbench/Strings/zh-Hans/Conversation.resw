@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="OriginForked" xml:space="preserve"><value>分叉自 {0}</value></data>
+  <data name="OriginSubtask" xml:space="preserve"><value>{0} 的子任务</value></data>
+  <data name="SessionIdle" xml:space="preserve"><value>{0} 已空闲</value></data>
+  <data name="SessionArchived" xml:space="preserve"><value>{0} 已归档</value></data>
+  <data name="FromRemote" xml:space="preserve"><value>来自手机或网页</value></data>
+  <data name="Thinking" xml:space="preserve"><value>思考</value></data>
+  <data name="JumpToLatest" xml:space="preserve"><value>跳到最新消息</value></data>
+  <data name="EmptyTranscript" xml:space="preserve"><value>让 agent 在这个目录里做点什么。</value></data>
+  <data name="PlaceholderRunning" xml:space="preserve"><value>随时补充指示，Ctrl+Enter 排到本轮之后</value></data>
+  <data name="PlaceholderIdle" xml:space="preserve"><value>给 agent 发消息，/ 调用命令，@ 引用文件…</value></data>
+  <data name="Stop" xml:space="preserve"><value>停止 (Ctrl+.)</value></data>
+  <data name="Send" xml:space="preserve"><value>发送</value></data>
+  <data name="Queue" xml:space="preserve"><value>排队 (Ctrl+Enter)</value></data>
+  <data name="Attach" xml:space="preserve"><value>添加附件</value></data>
+  <data name="RemoveAttachment" xml:space="preserve"><value>移除附件</value></data>
+  <data name="Save" xml:space="preserve"><value>保存</value></data>
+  <data name="Cancel" xml:space="preserve"><value>取消</value></data>
+  <data name="CopyCode" xml:space="preserve"><value>拷贝代码</value></data>
+  <data name="SaveCodeAs" xml:space="preserve"><value>另存为…</value></data>
+  <data name="RewindEllipsis" xml:space="preserve"><value>回退…</value></data>
+  <data name="BypassTitle" xml:space="preserve"><value>允许绕过权限？</value></data>
+  <data name="BypassMessage" xml:space="preserve"><value>智能体将以你在这台电脑上的用户权限编辑文件、运行命令和使用工具，事先不再询问。请只在你信任的文件夹中使用。之后不会再次询问，新会话也会默认使用此模式，直到你选择其他模式。</value></data>
+  <data name="BypassConsent" xml:space="preserve"><value>确认允许 D1V 以绕过权限模式运行智能体</value></data>
+  <data name="BypassConfirm" xml:space="preserve"><value>绕过权限</value></data>
+  <data name="NewAnswer" xml:space="preserve"><value>智能体已回复</value></data>
+  <data name="NeedsApproval" xml:space="preserve"><value>智能体需要你的批准</value></data>
+  <data name="Model" xml:space="preserve"><value>模型</value></data>
+  <data name="Effort" xml:space="preserve"><value>思考强度</value></data>
+  <data name="Permissions" xml:space="preserve"><value>权限</value></data>
+  <data name="Remove" xml:space="preserve"><value>移除</value></data>
+  <data name="Conversation" xml:space="preserve"><value>对话</value></data>
+  <data name="MessageField" xml:space="preserve"><value>消息</value></data>
+  <data name="SpeechUnavailable" xml:space="preserve"><value>这台电脑无法朗读。</value></data>
+  <data name="DropToAttach" xml:space="preserve"><value>拖放到这里以附加</value></data>
+  <data name="Preparing" xml:space="preserve"><value>正在准备…</value></data>
+  <data name="SessionLoading" xml:space="preserve"><value>正在载入…</value></data>
+  <data name="BackgroundResult" xml:space="preserve"><value>后台结果</value></data>
+  <data name="ShowTask" xml:space="preserve"><value>查看任务</value></data>
+  <data name="CopyAnswer" xml:space="preserve"><value>拷贝回答</value></data>
+  <data name="CodeSaved" xml:space="preserve"><value>已保存 {0}</value></data>
+</root>

@@ -1,0 +1,353 @@
+using D1V.Controls.Text;
+using D1V.Controls.Theme;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Media;
+
+namespace D1V.Controls.Markdown;
+
+/// <summary>
+/// Turns parsed Markdown blocks into WinUI elements: one element per top-level block, so a
+/// streaming view can keep the elements of settled blocks and replace only the tail. Text blocks
+/// are <see cref="RichTextBlock"/>s whose selection is joined across blocks by
+/// <see cref="MarkdownSelection"/>; code blocks, tables and rules are their own elements.
+/// </summary>
+internal sealed class MarkdownRenderer(D1VPalette palette, MarkdownStyle style)
+{
+    public D1VPalette Palette { get; } = palette;
+    public MarkdownStyle Style { get; } = style;
+
+    /// <summary>Shared context menu of the text blocks (Copy, Select all), set by the owning view.</summary>
+    public FlyoutBase? TextMenu { get; set; }
+
+    private readonly record struct Context(bool Secondary, int ListLevel);
+
+    /// <summary>The element for one top-level block. <paramref name="first"/> drops a heading's extra space above.</summary>
+    public FrameworkElement Render(MarkdownBlock block, bool first) => Render(block, new Context(false, 0), first);
+
+    private FrameworkElement Render(MarkdownBlock block, Context context, bool first)
+    {
+        switch (block)
+        {
+            case MarkdownBlock.Heading heading:
+            {
+                var rtb = NewText(Style.HeadingSize(heading.Level), context);
+                var paragraph = new Paragraph();
+                AddInlines(paragraph.Inlines, heading.Text, Style.HeadingSize(heading.Level), bold: true, context);
+                rtb.Blocks.Add(paragraph);
+                rtb.Margin = new Thickness(0, first ? 0 : Math.Max(0, Style.HeadingSpacing(heading.Level)), 0, 0);
+                AutomationProperties.SetHeadingLevel(rtb, heading.Level switch
+                {
+                    1 => Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1,
+                    2 => Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2,
+                    3 => Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3,
+                    4 => Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level4,
+                    5 => Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level5,
+                    _ => Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level6,
+                });
+                MarkdownSelection.SetCopyPrefix(rtb, new string('#', heading.Level) + " ");
+                FinishText(rtb);
+                return rtb;
+            }
+            case MarkdownBlock.Paragraph paragraphBlock:
+            {
+                var rtb = NewText(Style.BodySize, context);
+                var paragraph = new Paragraph();
+                AddInlines(paragraph.Inlines, paragraphBlock.Text, Style.BodySize, bold: false, context);
+                rtb.Blocks.Add(paragraph);
+                FinishText(rtb);
+                return rtb;
+            }
+            case MarkdownBlock.Image image:
+            {
+                var rtb = NewText(Style.BodySize, context);
+                var paragraph = new Paragraph();
+                paragraph.Inlines.Add(new Run { Text = "\U0001F5BC️ ", Foreground = Palette.SecondaryText });
+                paragraph.Inlines.Add(Link(string.IsNullOrWhiteSpace(image.Alt) ? image.Source : image.Alt, image.Source, Style.BodySize, InlineStyle.None, context));
+                rtb.Blocks.Add(paragraph);
+                FinishText(rtb);
+                return rtb;
+            }
+            case MarkdownBlock.Rule:
+                return new Border { Height = 1, Background = Palette.Divider, Margin = new Thickness(0, 4, 0, 4) };
+            case MarkdownBlock.Code code:
+                return new CodeBlockView { Code = code.Text, CodeLanguage = code.Language, IsClosed = code.Closed, CodeFontSize = Style.CodeSize };
+            case MarkdownBlock.Table table:
+                return new MarkdownTableView(table, this);
+            case MarkdownBlock.Quote quote:
+                return RenderQuote(quote, context);
+            case MarkdownBlock.List list:
+                return RenderList(list, context);
+            default:
+                return new Border();
+        }
+    }
+
+    private FrameworkElement RenderQuote(MarkdownBlock.Quote quote, Context context)
+    {
+        var inner = new Context(true, context.ListLevel);
+        var content = new StackPanel { Spacing = Style.BlockSpacing };
+        for (var i = 0; i < quote.Blocks.Count; i++)
+        {
+            var element = Render(quote.Blocks[i], inner, i == 0);
+            if (element is RichTextBlock rtb) MarkdownSelection.SetCopyPrefix(rtb, "> " + MarkdownSelection.GetCopyPrefix(rtb));
+            content.Children.Add(element);
+        }
+        var bar = new Border { Width = 3, CornerRadius = new CornerRadius(1.5), Background = Palette.QuoteBar };
+        var grid = UI.Columns("3,*", Math.Round(Style.BodySize * 0.8), bar, content);
+        return grid;
+    }
+
+    private FrameworkElement RenderList(MarkdownBlock.List list, Context context)
+    {
+        var isTask = list.Items.Any(i => i.Checked is not null);
+        // Loose when an item holds more than one paragraph.
+        var tight = !list.Items.Any(i => i.Blocks.Count(b => b is MarkdownBlock.Paragraph) > 1);
+        var gap = Math.Round(Style.BodySize * 0.5);
+        double markerBox;
+        if (list.Ordered)
+        {
+            var widest = $"{list.Start + Math.Max(list.Items.Count - 1, 0)}.".Length;
+            markerBox = Math.Max(Math.Ceiling(widest * Style.BodySize * 0.58) + gap, Math.Round(Style.BodySize * 1.6));
+        }
+        else
+        {
+            markerBox = Math.Round(Style.BodySize * (isTask ? 1.75 : 1.6));
+        }
+
+        var stack = new StackPanel { Spacing = tight ? Style.ItemSpacing : Style.BlockSpacing };
+        var inner = context with { ListLevel = context.ListLevel + 1 };
+        for (var index = 0; index < list.Items.Count; index++)
+        {
+            var item = list.Items[index];
+            var number = list.Start + index;
+            var prefix = new string(' ', context.ListLevel * 2)
+                         + (item.Checked is { } c ? (c ? "- [x] " : "- [ ] ") : list.Ordered ? $"{number}. " : "- ");
+            var content = new StackPanel { Spacing = tight ? Style.ItemSpacing : Style.BlockSpacing };
+            for (var b = 0; b < item.Blocks.Count; b++)
+            {
+                var element = Render(item.Blocks[b], inner, b == 0);
+                if (b == 0 && element is RichTextBlock rtb) MarkdownSelection.SetCopyPrefix(rtb, prefix);
+                content.Children.Add(element);
+            }
+            if (item.Blocks.Count == 0) content.Children.Add(NewText(Style.BodySize, inner));
+            var marker = Marker(list.Ordered, number, item.Checked, context.ListLevel, gap);
+            var grid = UI.Columns($"{markerBox},*", 0, marker, content);
+            stack.Children.Add(grid);
+        }
+        return stack;
+    }
+
+    private FrameworkElement Marker(bool ordered, int number, bool? isChecked, int level, double gap)
+    {
+        var lineHeight = Style.LineHeight;
+        if (isChecked is { } done)
+        {
+            var box = new Border
+            {
+                Width = 15,
+                Height = 15,
+                CornerRadius = new CornerRadius(4),
+                BorderThickness = new Thickness(done ? 0 : 1.2),
+                BorderBrush = Palette.TertiaryText,
+                Background = done ? Palette.Link : Palette.Transparent,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, (lineHeight - 15) / 2 + 1, 0, 0),
+                Child = done ? UI.Icon(Glyph.Check, 9, Palette.OnAccent) : null,
+            };
+            AutomationProperties.SetName(box, Strings.Get(done ? "Done" : "NotStarted"));
+            return box;
+        }
+        var bullets = new[] { "•", "◦", "▪" };
+        var text = new TextBlock
+        {
+            Text = ordered ? $"{number}." : bullets[level % bullets.Length],
+            FontFamily = D1VTypography.Text,
+            FontSize = Style.BodySize,
+            FontWeight = ordered ? D1VTypography.Regular : D1VTypography.Bold,
+            Foreground = ordered ? Palette.SecondaryText : Palette.TertiaryText,
+            LineHeight = lineHeight,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 0, gap, 0),
+        };
+        Typography.SetNumeralAlignment(text, FontNumeralAlignment.Tabular);
+        AutomationProperties.SetAccessibilityView(text, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        return text;
+    }
+
+    // MARK: Text
+
+    private RichTextBlock NewText(double size, Context context)
+    {
+        var rtb = new RichTextBlock
+        {
+            FontFamily = D1VTypography.Text,
+            FontSize = size,
+            Foreground = context.Secondary ? Palette.SecondaryText : Palette.Text,
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true,
+            LineHeight = Math.Round(size * 1.45),
+            LineStackingStrategy = LineStackingStrategy.MaxHeight,
+            SelectionHighlightColor = Palette.Accent,
+            OpticalMarginAlignment = OpticalMarginAlignment.TrimSideBearings,
+        };
+        if (TextMenu is not null) rtb.ContextFlyout = TextMenu;
+        return rtb;
+    }
+
+    /// <summary>A text block of table cells and other callers, styled like paragraphs.</summary>
+    public RichTextBlock CellText(string markdown, bool header, TextAlignment alignment)
+    {
+        var rtb = NewText(Style.BodySize - 1, new Context(false, 0));
+        rtb.TextAlignment = alignment;
+        var paragraph = new Paragraph();
+        AddInlines(paragraph.Inlines, markdown, Style.BodySize - 1, header, new Context(false, 0));
+        rtb.Blocks.Add(paragraph);
+        FinishText(rtb);
+        return rtb;
+    }
+
+    private readonly List<(Run Run, int Length)> _codeRuns = new();
+
+    private void AddInlines(InlineCollection inlines, string markdown, double size, bool bold, Context context)
+    {
+        foreach (var run in MarkdownInline.Parse(markdown))
+        {
+            if (run.Link is { } link)
+            {
+                inlines.Add(Link(run.Text, link, size, run.Style | (bold ? InlineStyle.Bold : 0), context));
+                continue;
+            }
+            AddRuns(inlines, run.Text, run.Style | (bold ? InlineStyle.Bold : 0), size, context, null);
+        }
+    }
+
+    private void AddRuns(InlineCollection inlines, string text, InlineStyle styles, double size, Context context, Brush? foreground)
+    {
+        var lines = text.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (i > 0) inlines.Add(new LineBreak());
+            if (lines[i].Length == 0) continue;
+            var run = new Run { Text = lines[i] };
+            if ((styles & InlineStyle.Bold) != 0) run.FontWeight = D1VTypography.SemiBold;
+            if ((styles & InlineStyle.Italic) != 0) run.FontStyle = Windows.UI.Text.FontStyle.Italic;
+            if ((styles & InlineStyle.Strikethrough) != 0)
+            {
+                run.TextDecorations = Windows.UI.Text.TextDecorations.Strikethrough;
+                run.Foreground = Palette.SecondaryText;
+            }
+            if ((styles & InlineStyle.Code) != 0)
+            {
+                run.FontFamily = D1VTypography.Code;
+                run.FontSize = Math.Round(size * 0.9);
+                _codeRuns.Add((run, lines[i].Length));
+            }
+            if (foreground is not null) run.Foreground = foreground;
+            inlines.Add(run);
+        }
+    }
+
+    private Hyperlink Link(string text, string target, double size, InlineStyle styles, Context context)
+    {
+        var hyperlink = new Hyperlink
+        {
+            UnderlineStyle = UnderlineStyle.None,
+            Foreground = Palette.Link,
+        };
+        AddRuns(hyperlink.Inlines, text, styles & ~InlineStyle.Strikethrough, size, context, Palette.Link);
+        MarkdownLinks.Attach(hyperlink, target);
+        return hyperlink;
+    }
+
+    /// <summary>Puts the inline code pills (text highlighters) on a finished text block.</summary>
+    private void FinishText(RichTextBlock rtb)
+    {
+        if (_codeRuns.Count == 0) return;
+        // TextRange counts characters of the block's plain text. TextPointer.Offset also counts
+        // element boundaries, so the offsets are computed by walking the inlines instead.
+        var wanted = _codeRuns.ToDictionary(c => (Inline)c.Run, c => c.Length);
+        // A highlighter without a foreground paints its text black (unreadable in dark mode), so it carries the body colour.
+        var highlighter = new TextHighlighter { Background = Palette.InlineCodeBackground, Foreground = Palette.Text };
+        var position = 0;
+        void Walk(InlineCollection inlines)
+        {
+            foreach (var inline in inlines)
+            {
+                switch (inline)
+                {
+                    case Run run:
+                        if (wanted.TryGetValue(run, out var length)) highlighter.Ranges.Add(new TextRange(position, length));
+                        position += run.Text?.Length ?? 0;
+                        break;
+                    case Span span:
+                        Walk(span.Inlines);
+                        break;
+                    default:
+                        position += 1;
+                        break;
+                }
+            }
+        }
+        var first = true;
+        foreach (var block in rtb.Blocks)
+        {
+            if (!first) position += 1;
+            first = false;
+            if (block is Paragraph paragraph) Walk(paragraph.Inlines);
+        }
+        _codeRuns.Clear();
+        if (highlighter.Ranges.Count > 0) rtb.TextHighlighters.Add(highlighter);
+    }
+}
+
+/// <summary>
+/// Opening links from agent text: only http(s) and mailto open (see <see cref="LinkSafety"/>);
+/// the host can take over with <see cref="LinkRequested"/> (e.g. open in the built-in browser).
+/// </summary>
+public static class MarkdownLinks
+{
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Hyperlink, string> Targets = new();
+
+    /// <summary>Raised before a link opens. Set <see cref="LinkRequestedEventArgs.Handled"/> to stop the default.</summary>
+    public static event EventHandler<LinkRequestedEventArgs>? LinkRequested;
+
+    internal static void Attach(Hyperlink hyperlink, string target)
+    {
+        Targets.AddOrUpdate(hyperlink, target);
+        ToolTipService.SetToolTip(hyperlink, target);
+        hyperlink.Click += (sender, _) =>
+        {
+            if (Targets.TryGetValue(sender, out var url)) Open(url);
+        };
+    }
+
+    public static async void Open(string target)
+    {
+        var args = new LinkRequestedEventArgs(target);
+        LinkRequested?.Invoke(null, args);
+        if (args.Handled) return;
+        if (LinkSafety.OpenableUri(target) is not { } uri) return;
+        try
+        {
+            await Windows.System.Launcher.LaunchUriAsync(uri);
+        }
+        catch
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
+            catch { }
+        }
+    }
+}
+
+public sealed class LinkRequestedEventArgs(string target) : EventArgs
+{
+    public string Target { get; } = target;
+    public bool Handled { get; set; }
+}

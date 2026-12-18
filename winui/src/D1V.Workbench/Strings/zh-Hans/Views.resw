@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Account_LocalModelsOnly" xml:space="preserve"><value>仅限本地和局域网模型</value></data>
+  <data name="Account_NotSignedIn" xml:space="preserve"><value>未登录</value></data>
+  <data name="Account_PlanLocal" xml:space="preserve"><value>本地</value></data>
+  <data name="Agent_CouldNotStart" xml:space="preserve"><value>本地代理无法启动</value></data>
+  <data name="Agent_CouldNotStartShort" xml:space="preserve"><value>本地代理无法启动</value></data>
+  <data name="Agent_NotRunning" xml:space="preserve"><value>本地代理没有运行</value></data>
+  <data name="Agent_Restarting" xml:space="preserve"><value>正在重启本地代理…</value></data>
+  <data name="Agent_RestartingDetail" xml:space="preserve"><value>它重新运行后会话会回来。</value></data>
+  <data name="Agent_Starting" xml:space="preserve"><value>正在启动本地 agent…</value></data>
+  <data name="Agent_StartingDetail" xml:space="preserve"><value>会话在这台电脑上的本地代理中运行。</value></data>
+  <data name="Agent_TooOld" xml:space="preserve"><value>本地代理版本太旧，无法配合这个 App</value></data>
+  <data name="Agent_TooOldShort" xml:space="preserve"><value>本地代理版本太旧</value></data>
+  <data name="Agent_TryAgain" xml:space="preserve"><value>重试</value></data>
+  <data name="Archive_Message" xml:space="preserve"><value>会话会从边栏移走，本地代理会保留它的记录。</value></data>
+  <data name="Archive_Title" xml:space="preserve"><value>归档“{0}”？</value></data>
+  <data name="Bypass_Confirm" xml:space="preserve"><value>绕过权限</value></data>
+  <data name="Bypass_Message" xml:space="preserve"><value>代理会不经询问就编辑文件和运行命令。只在能恢复的文件夹里使用。</value></data>
+  <data name="Bypass_Title" xml:space="preserve"><value>跳过权限确认？</value></data>
+  <data name="Changes_Empty" xml:space="preserve"><value>agent 修改的文件会显示在这里。</value></data>
+  <data name="Cloud_Chat" xml:space="preserve"><value>项目对话</value></data>
+  <data name="Cloud_ChatDetail" xml:space="preserve"><value>与 D1V 云端项目对话。</value></data>
+  <data name="Cloud_Community" xml:space="preserve"><value>社区</value></data>
+  <data name="Cloud_CommunityDetail" xml:space="preserve"><value>D1V 用户分享的应用和模板。</value></data>
+  <data name="Cloud_Projects" xml:space="preserve"><value>项目</value></data>
+  <data name="Cloud_ProjectsDetail" xml:space="preserve"><value>你的 D1V 云端项目、预览和部署。</value></data>
+  <data name="Cloud_ReasonAccount" xml:space="preserve"><value>登录 D1V 后才能使用。</value></data>
+  <data name="Cloud_ReasonComing" xml:space="preserve"><value>云端页面即将登陆 Windows 版。不用它们，本地工作台也能完整使用。</value></data>
+  <data name="Cloud_ReasonOffline" xml:space="preserve"><value>需要连接互联网。</value></data>
+  <data name="Common_Add" xml:space="preserve"><value>添加</value></data>
+  <data name="Common_Cancel" xml:space="preserve"><value>取消</value></data>
+  <data name="Common_Close" xml:space="preserve"><value>关闭</value></data>
+  <data name="Common_Collapsed" xml:space="preserve"><value>已折叠</value></data>
+  <data name="Common_Expanded" xml:space="preserve"><value>已展开</value></data>
+  <data name="Common_Loading" xml:space="preserve"><value>正在加载…</value></data>
+  <data name="Common_More" xml:space="preserve"><value>更多</value></data>
+  <data name="Common_Refresh" xml:space="preserve"><value>刷新</value></data>
+  <data name="Common_Remove" xml:space="preserve"><value>移除</value></data>
+  <data name="Common_Save" xml:space="preserve"><value>保存</value></data>
+  <data name="Common_Search" xml:space="preserve"><value>搜索</value></data>
+  <data name="Common_Send" xml:space="preserve"><value>发送</value></data>
+  <data name="Emoji_Any" xml:space="preserve"><value>任意表情</value></data>
+  <data name="Emoji_AnyPlaceholder" xml:space="preserve"><value>输入或粘贴一个表情</value></data>
+  <data name="Emoji_Hint" xml:space="preserve"><value>Win + . 打开表情面板。</value></data>
+  <data name="Entry_LocalOnlyDetailOffline" xml:space="preserve"><value>你现在离线。本地工作台用本地和局域网模型在这台电脑上运行会话。</value></data>
+  <data name="Entry_LocalOnlyDetailOnline" xml:space="preserve"><value>用你自己的服务商密钥或本地模型在这台电脑上运行会话。之后可以再登录。</value></data>
+  <data name="Entry_Offline" xml:space="preserve"><value>你现在离线。登录需要连接互联网。</value></data>
+  <data name="Entry_SignIn" xml:space="preserve"><value>登录</value></data>
+  <data name="Entry_SignInComing" xml:space="preserve"><value>Windows 版即将支持登录 D1V。现在可以先使用本地工作台。</value></data>
+  <data name="Entry_SignInToD1V" xml:space="preserve"><value>登录 D1V</value></data>
+  <data name="Entry_Tagline" xml:space="preserve"><value>在你自己的电脑上和代理一起构建。</value></data>
+  <data name="Entry_Terms" xml:space="preserve"><value>继续即表示你同意 D1V 的服务条款和隐私政策。</value></data>
+  <data name="Entry_Title" xml:space="preserve"><value>欢迎使用 D1V</value></data>
+  <data name="Entry_UseLocal" xml:space="preserve"><value>不登录，使用本地工作台</value></data>
+  <data name="Files_CannotRead" xml:space="preserve"><value>无法读取此文件夹。</value></data>
+  <data name="Files_ClosePreview" xml:space="preserve"><value>关闭预览</value></data>
+  <data name="Files_EmptyFolder" xml:space="preserve"><value>此文件夹为空。</value></data>
+  <data name="Files_Filter" xml:space="preserve"><value>筛选文件</value></data>
+  <data name="Files_NoMatch" xml:space="preserve"><value>没有匹配的文件。</value></data>
+  <data name="Files_NoPreview" xml:space="preserve"><value>无法预览。</value></data>
+  <data name="Files_Open" xml:space="preserve"><value>打开</value></data>
+  <data name="Files_PreviewFailed" xml:space="preserve"><value>无法读取这个文件。</value></data>
+  <data name="Files_Reveal" xml:space="preserve"><value>在文件资源管理器中显示</value></data>
+  <data name="Files_TooLarge" xml:space="preserve"><value>文件太大，无法预览（{0}）。</value></data>
+  <data name="Gate_NeedsAccount" xml:space="preserve"><value>登录 D1V 后才能使用</value></data>
+  <data name="Gate_Offline" xml:space="preserve"><value>需要联网</value></data>
+  <data name="Grants_Detail" xml:space="preserve"><value>你选择“始终允许”的命令和工具。撤销后会再次询问。</value></data>
+  <data name="Grants_None" xml:space="preserve"><value>没有记住的权限。</value></data>
+  <data name="Grants_Revoke" xml:space="preserve"><value>撤销</value></data>
+  <data name="Grants_RevokeNamed" xml:space="preserve"><value>撤销 {0}</value></data>
+  <data name="Grants_ScopeFolder" xml:space="preserve"><value>这个文件夹</value></data>
+  <data name="Grants_ScopeSession" xml:space="preserve"><value>会话“{0}”</value></data>
+  <data name="Grants_Title" xml:space="preserve"><value>权限</value></data>
+  <data name="Inspector_BackgroundTasks" xml:space="preserve"><value>后台任务</value></data>
+  <data name="Inspector_NewSideChat" xml:space="preserve"><value>新建旁支对话</value></data>
+  <data name="Inspector_NoSession" xml:space="preserve"><value>选择一个会话来查看它的改动、文件和任务。</value></data>
+  <data name="Inspector_NoTabs" xml:space="preserve"><value>没有打开的标签页</value></data>
+  <data name="Inspector_NoTabsDetail" xml:space="preserve"><value>用 + 打开改动、文件、终端、任务或旁聊。</value></data>
+  <data name="Inspector_TerminalShell" xml:space="preserve"><value>这个会话的文件夹不在这台电脑上，无法为它打开终端。</value></data>
+  <data name="Menu_Archive" xml:space="preserve"><value>归档</value></data>
+  <data name="Menu_ChangeEmoji" xml:space="preserve"><value>更换表情符号…</value></data>
+  <data name="Menu_CopyPath" xml:space="preserve"><value>拷贝路径</value></data>
+  <data name="Menu_NewSessionInFolder" xml:space="preserve"><value>在此文件夹中新建会话</value></data>
+  <data name="Menu_OpenInNewWindow" xml:space="preserve"><value>在新窗口中打开</value></data>
+  <data name="Menu_Rename" xml:space="preserve"><value>重命名</value></data>
+  <data name="Menu_RevealFolder" xml:space="preserve"><value>在文件资源管理器中显示</value></data>
+  <data name="Menu_StopAllTasks" xml:space="preserve"><value>停止该会话的全部任务</value></data>
+  <data name="NewSession_ChooseFolder" xml:space="preserve"><value>选择文件夹</value></data>
+  <data name="NewSession_ChooseFolderEllipsis" xml:space="preserve"><value>选择文件夹…</value></data>
+  <data name="NewSession_CreateEnvNeedsAccount" xml:space="preserve"><value>创建环境需要 D1V 账户。选择“无环境”可以立即开始。</value></data>
+  <data name="NewSession_DropFolder" xml:space="preserve"><value>在这个文件夹中开始会话</value></data>
+  <data name="NewSession_Effort" xml:space="preserve"><value>思考强度</value></data>
+  <data name="NewSession_EnvFileFound" xml:space="preserve"><value>这个文件夹有 .env 文件（{0} 个键），但没有 D1V 密钥。</value></data>
+  <data name="NewSession_EnvFolder" xml:space="preserve"><value>此文件夹的环境</value></data>
+  <data name="NewSession_EnvFolderBound" xml:space="preserve"><value>已绑定 D1V 项目。</value></data>
+  <data name="NewSession_EnvFolderKeys" xml:space="preserve"><value>来自 .env（{0} 个键）。</value></data>
+  <data name="NewSession_EnvNeedsFolder" xml:space="preserve"><value>请先选择文件夹。</value></data>
+  <data name="NewSession_EnvNew" xml:space="preserve"><value>新环境</value></data>
+  <data name="NewSession_EnvNewDetail" xml:space="preserve"><value>创建带模型密钥和数据库的 D1V 环境。</value></data>
+  <data name="NewSession_EnvNone" xml:space="preserve"><value>无环境</value></data>
+  <data name="NewSession_EnvNoneDetail" xml:space="preserve"><value>使用你自己的服务商密钥或本地模型。</value></data>
+  <data name="NewSession_EnvUnknown" xml:space="preserve"><value>本地代理无法读取这个文件夹的环境。</value></data>
+  <data name="NewSession_Environment" xml:space="preserve"><value>环境</value></data>
+  <data name="NewSession_FirstMessage" xml:space="preserve"><value>第一条消息</value></data>
+  <data name="NewSession_Folder" xml:space="preserve"><value>目录</value></data>
+  <data name="NewSession_Model" xml:space="preserve"><value>模型</value></data>
+  <data name="NewSession_ModelAndPermissions" xml:space="preserve"><value>模型和权限</value></data>
+  <data name="NewSession_ModelLoading" xml:space="preserve"><value>正在加载模型…</value></data>
+  <data name="NewSession_ModelNone" xml:space="preserve"><value>没有可用的模型</value></data>
+  <data name="NewSession_NoEnvHint" xml:space="preserve"><value>D1V 模型需要环境。请选择你的服务商或本地模型。</value></data>
+  <data name="NewSession_Permissions" xml:space="preserve"><value>权限</value></data>
+  <data name="NewSession_Placeholder" xml:space="preserve"><value>要让代理做什么？</value></data>
+  <data name="NewSession_SharedFolder" xml:space="preserve"><value>另一个会话正在这个文件夹中工作，双方的编辑可能冲突。</value></data>
+  <data name="NewSession_SharedFolderWorktree" xml:space="preserve"><value>另一个会话正在这个文件夹中工作。打开工作树可以让双方的改动互不影响。</value></data>
+  <data name="NewSession_Start" xml:space="preserve"><value>开始</value></data>
+  <data name="NewSession_StartHelp" xml:space="preserve"><value>开始会话（Ctrl+Enter）</value></data>
+  <data name="NewSession_Title" xml:space="preserve"><value>新建会话</value></data>
+  <data name="NewSession_Worktree" xml:space="preserve"><value>工作树</value></data>
+  <data name="NewSession_WorktreeHelp" xml:space="preserve"><value>在单独的 git 工作树和分支上工作，不影响此文件夹中的其他会话。</value></data>
+  <data name="NewSession_WorktreeNeedsGit" xml:space="preserve"><value>工作树需要 git 仓库。</value></data>
+  <data name="Protocol_Anthropic" xml:space="preserve"><value>Anthropic Messages</value></data>
+  <data name="Protocol_Auto" xml:space="preserve"><value>自动</value></data>
+  <data name="Protocol_Chat" xml:space="preserve"><value>Chat Completions</value></data>
+  <data name="Protocol_Responses" xml:space="preserve"><value>Responses</value></data>
+  <data name="Providers_Add" xml:space="preserve"><value>添加服务商…</value></data>
+  <data name="Providers_AddTitle" xml:space="preserve"><value>添加服务商</value></data>
+  <data name="Providers_Address" xml:space="preserve"><value>地址</value></data>
+  <data name="Providers_Advanced" xml:space="preserve"><value>高级</value></data>
+  <data name="Providers_AgentNotRunning" xml:space="preserve"><value>服务商由本地代理保存，而它没有运行。</value></data>
+  <data name="Providers_BadAddress" xml:space="preserve"><value>这不是网址。</value></data>
+  <data name="Providers_Connected" xml:space="preserve"><value>已连接</value></data>
+  <data name="Providers_ConnectedModels" xml:space="preserve"><value>已连接 · {0} 个模型</value></data>
+  <data name="Providers_CouldNotConnect" xml:space="preserve"><value>无法连接</value></data>
+  <data name="Providers_DefaultBadge" xml:space="preserve"><value>默认</value></data>
+  <data name="Providers_EditNamed" xml:space="preserve"><value>编辑 {0}</value></data>
+  <data name="Providers_EnterAddress" xml:space="preserve"><value>请输入地址。</value></data>
+  <data name="Providers_Key" xml:space="preserve"><value>API Key</value></data>
+  <data name="Providers_KeyKeep" xml:space="preserve"><value>留空则保留已保存的密钥</value></data>
+  <data name="Providers_KeyNeededNewHost" xml:space="preserve"><value>新地址需要重新输入密钥。</value></data>
+  <data name="Providers_KeyNotNeeded" xml:space="preserve"><value>不需要</value></data>
+  <data name="Providers_KeyOptional" xml:space="preserve"><value>在你的网络中可不填</value></data>
+  <data name="Providers_KeyPaste" xml:space="preserve"><value>粘贴密钥</value></data>
+  <data name="Providers_LanServer" xml:space="preserve"><value>局域网中的服务器…</value></data>
+  <data name="Providers_LocalAndLan" xml:space="preserve"><value>本地和局域网模型</value></data>
+  <data name="Providers_LocalAndLanDetail" xml:space="preserve"><value>在这台电脑或你网络中另一台电脑上运行的模型，离线也能用。</value></data>
+  <data name="Providers_LocalBadge" xml:space="preserve"><value>本地</value></data>
+  <data name="Providers_LocalFooter" xml:space="preserve"><value>Ollama 和 LM Studio 需要在运行并开启服务器。</value></data>
+  <data name="Providers_LocalFooterOffline" xml:space="preserve"><value>你现在离线：本地和局域网模型仍然可用。</value></data>
+  <data name="Providers_Matches" xml:space="preserve"><value>已识别：{0}</value></data>
+  <data name="Providers_ModelCount" xml:space="preserve"><value>{0} 个模型</value></data>
+  <data name="Providers_Models" xml:space="preserve"><value>模型</value></data>
+  <data name="Providers_ModelsPlaceholder" xml:space="preserve"><value>用逗号分隔，服务器不列出模型时填写</value></data>
+  <data name="Providers_Name" xml:space="preserve"><value>名称</value></data>
+  <data name="Providers_None" xml:space="preserve"><value>还没有服务商。用你自己的密钥添加一个，或使用本地模型。</value></data>
+  <data name="Providers_OnLan" xml:space="preserve"><value>在你的局域网中。</value></data>
+  <data name="Providers_Protocol" xml:space="preserve"><value>协议</value></data>
+  <data name="Providers_RemoveMessage" xml:space="preserve"><value>它的密钥会从这台电脑删除。使用它的会话会换用其他模型。</value></data>
+  <data name="Providers_RemoveNamed" xml:space="preserve"><value>移除 {0}</value></data>
+  <data name="Providers_RemoveTitle" xml:space="preserve"><value>移除 {0}？</value></data>
+  <data name="Providers_Test" xml:space="preserve"><value>测试连接</value></data>
+  <data name="Providers_Testing" xml:space="preserve"><value>正在测试…</value></data>
+  <data name="Providers_ThirdParty" xml:space="preserve"><value>兼容 OpenAI 的服务器。</value></data>
+  <data name="Providers_Unsupported" xml:space="preserve"><value>请更新本地代理以管理服务商。</value></data>
+  <data name="Providers_UpdateToAdd" xml:space="preserve"><value>请更新本地代理以添加服务商。</value></data>
+  <data name="Providers_UpdateToTest" xml:space="preserve"><value>请更新本地代理以测试服务商。</value></data>
+  <data name="Providers_UseAsDefault" xml:space="preserve"><value>用于没有 D1V key 的文件夹</value></data>
+  <data name="Providers_Yours" xml:space="preserve"><value>我的服务商</value></data>
+  <data name="Providers_YoursDetail" xml:space="preserve"><value>你用自己的密钥添加的模型服务商。密钥保存在本地代理中。</value></data>
+  <data name="Settings_DefaultModel" xml:space="preserve"><value>模型</value></data>
+  <data name="Settings_DefaultPermissions" xml:space="preserve"><value>权限模式</value></data>
+  <data name="Settings_Defaults" xml:space="preserve"><value>新会话</value></data>
+  <data name="Settings_DefaultsDetail" xml:space="preserve"><value>新会话的初始设置。新建会话页面会记住你上次的选择。</value></data>
+  <data name="Settings_Offline" xml:space="preserve"><value>离线</value></data>
+  <data name="Settings_OfflineDetail" xml:space="preserve"><value>没有网络时，云端模型无法回答。</value></data>
+  <data name="Settings_OfflinePrefersLocal" xml:space="preserve"><value>离线时优先使用本地或局域网模型</value></data>
+  <data name="Settings_Title" xml:space="preserve"><value>模型服务商</value></data>
+  <data name="SideChat_AskPlaceholder" xml:space="preserve"><value>问一个旁支问题…</value></data>
+  <data name="SideChat_Asking" xml:space="preserve"><value>正在提问…</value></data>
+  <data name="SideChat_CloseHelp" xml:space="preserve"><value>关闭并归档此旁支对话</value></data>
+  <data name="SideChat_CloseTab" xml:space="preserve"><value>关闭 {0}</value></data>
+  <data name="SideChat_FollowUp" xml:space="preserve"><value>追问</value></data>
+  <data name="SideChat_FollowUpPlaceholder" xml:space="preserve"><value>继续追问…</value></data>
+  <data name="SideChat_Intro" xml:space="preserve"><value>输入 /btw 加上问题，即可旁支提问，不会加入此会话。</value></data>
+  <data name="SideChat_Question" xml:space="preserve"><value>旁支问题</value></data>
+  <data name="Sidebar_BackgroundTasks" xml:space="preserve"><value>后台任务</value></data>
+  <data name="Sidebar_BackgroundTasksRunning" xml:space="preserve"><value>正在运行的后台任务</value></data>
+  <data name="Sidebar_DropFolder" xml:space="preserve"><value>在这个文件夹中新建会话</value></data>
+  <data name="Sidebar_Forks" xml:space="preserve"><value>{0} 个分支</value></data>
+  <data name="Sidebar_NewSession" xml:space="preserve"><value>新建会话</value></data>
+  <data name="Sidebar_NewSessionHelp" xml:space="preserve"><value>新建会话（Ctrl+N）。右键可选择文件夹。</value></data>
+  <data name="Sidebar_NewSessionInFolderPick" xml:space="preserve"><value>在文件夹中新建会话…</value></data>
+  <data name="Sidebar_NoMatches" xml:space="preserve"><value>没有匹配的会话</value></data>
+  <data name="Sidebar_NoMatchesDetail" xml:space="preserve"><value>没有与“{0}”匹配的内容。</value></data>
+  <data name="Sidebar_NoSessions" xml:space="preserve"><value>还没有会话</value></data>
+  <data name="Sidebar_NoSessionsDetail" xml:space="preserve"><value>新建一个会话，让代理处理某个文件夹。</value></data>
+  <data name="Sidebar_Search" xml:space="preserve"><value>搜索会话</value></data>
+  <data name="Sidebar_SessionTitle" xml:space="preserve"><value>会话标题</value></data>
+  <data name="Sidebar_Sessions" xml:space="preserve"><value>会话</value></data>
+  <data name="Sidebar_Subtasks" xml:space="preserve"><value>{0} 个子任务</value></data>
+  <data name="Sidebar_TasksRunning" xml:space="preserve"><value>{0} 个后台任务正在运行</value></data>
+  <data name="Size_Bytes" xml:space="preserve"><value>{0} 字节</value></data>
+  <data name="Size_KB" xml:space="preserve"><value>{0} KB</value></data>
+  <data name="Size_MB" xml:space="preserve"><value>{0} MB</value></data>
+  <data name="Tasks_Active" xml:space="preserve"><value>进行中</value></data>
+  <data name="Tasks_AllKinds" xml:space="preserve"><value>全部种类</value></data>
+  <data name="Tasks_AllSessions" xml:space="preserve"><value>全部会话</value></data>
+  <data name="Tasks_AllStates" xml:space="preserve"><value>全部状态</value></data>
+  <data name="Tasks_ByKind" xml:space="preserve"><value>按种类</value></data>
+  <data name="Tasks_BySession" xml:space="preserve"><value>按会话</value></data>
+  <data name="Tasks_EarlierHelp" xml:space="preserve"><value>一天前已结束的任务</value></data>
+  <data name="Tasks_Empty" xml:space="preserve"><value>没有后台任务</value></data>
+  <data name="Tasks_FailedCount" xml:space="preserve"><value>{0} 个失败</value></data>
+  <data name="Tasks_Finished" xml:space="preserve"><value>已结束</value></data>
+  <data name="Tasks_FinishedCount" xml:space="preserve"><value>{0} 个已结束</value></data>
+  <data name="Tasks_GroupTasks" xml:space="preserve"><value>任务分组</value></data>
+  <data name="Tasks_HasPorts" xml:space="preserve"><value>占用端口</value></data>
+  <data name="Tasks_HideEarlier" xml:space="preserve"><value>隐藏 {0} 个更早结束的任务</value></data>
+  <data name="Tasks_NoGroups" xml:space="preserve"><value>不分组</value></data>
+  <data name="Tasks_NoMatches" xml:space="preserve"><value>没有匹配的任务</value></data>
+  <data name="Tasks_NoOutput" xml:space="preserve"><value>还没有输出。</value></data>
+  <data name="Tasks_NoneRecent" xml:space="preserve"><value>过去 24 小时内没有任务</value></data>
+  <data name="Tasks_OpenSession" xml:space="preserve"><value>打开会话</value></data>
+  <data name="Tasks_Output" xml:space="preserve"><value>输出</value></data>
+  <data name="Tasks_Pin" xml:space="preserve"><value>会话结束后继续运行</value></data>
+  <data name="Tasks_PinnedHelp" xml:space="preserve"><value>已固定：会话结束后继续运行</value></data>
+  <data name="Tasks_Restart" xml:space="preserve"><value>重启</value></data>
+  <data name="Tasks_RunningCount" xml:space="preserve"><value>{0} 个运行中</value></data>
+  <data name="Tasks_Search" xml:space="preserve"><value>搜索任务</value></data>
+  <data name="Tasks_ShowEarlier" xml:space="preserve"><value>显示 {0} 个更早结束的任务</value></data>
+  <data name="Tasks_Stop" xml:space="preserve"><value>停止</value></data>
+  <data name="Tasks_StopAll" xml:space="preserve"><value>全部停止</value></data>
+  <data name="Providers_OneModel" xml:space="preserve"><value>1 个模型</value></data>
+  <data name="Providers_ConnectedOneModel" xml:space="preserve"><value>已连接 · 1 个模型</value></data>
+</root>

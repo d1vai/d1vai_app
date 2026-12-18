@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="OriginForked" xml:space="preserve"><value>Forked from {0}</value></data>
+  <data name="OriginSubtask" xml:space="preserve"><value>Subtask of {0}</value></data>
+  <data name="SessionIdle" xml:space="preserve"><value>{0} is idle</value></data>
+  <data name="SessionArchived" xml:space="preserve"><value>{0} was archived</value></data>
+  <data name="FromRemote" xml:space="preserve"><value>From your phone or the web</value></data>
+  <data name="Thinking" xml:space="preserve"><value>Thinking</value></data>
+  <data name="JumpToLatest" xml:space="preserve"><value>Jump to latest message</value></data>
+  <data name="EmptyTranscript" xml:space="preserve"><value>Ask the agent to do something in this folder.</value></data>
+  <data name="PlaceholderRunning" xml:space="preserve"><value>Steer the agent, Ctrl+Enter to queue</value></data>
+  <data name="PlaceholderIdle" xml:space="preserve"><value>Message the agent, / for commands, @ for files…</value></data>
+  <data name="Stop" xml:space="preserve"><value>Stop (Ctrl+.)</value></data>
+  <data name="Send" xml:space="preserve"><value>Send</value></data>
+  <data name="Queue" xml:space="preserve"><value>Queue (Ctrl+Enter)</value></data>
+  <data name="Attach" xml:space="preserve"><value>Add attachments</value></data>
+  <data name="RemoveAttachment" xml:space="preserve"><value>Remove attachment</value></data>
+  <data name="Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="CopyCode" xml:space="preserve"><value>Copy code</value></data>
+  <data name="SaveCodeAs" xml:space="preserve"><value>Save as…</value></data>
+  <data name="RewindEllipsis" xml:space="preserve"><value>Rewind…</value></data>
+  <data name="BypassTitle" xml:space="preserve"><value>Allow Bypass Permissions?</value></data>
+  <data name="BypassMessage" xml:space="preserve"><value>The agent will edit files, run commands and use tools without asking you first, with your user's access to this PC. Only use it in folders you trust. You won't be asked again, and new sessions will start in this mode until you pick another.</value></data>
+  <data name="BypassConsent" xml:space="preserve"><value>Confirm that D1V may run the agent with Bypass Permissions</value></data>
+  <data name="BypassConfirm" xml:space="preserve"><value>Bypass Permissions</value></data>
+  <data name="NewAnswer" xml:space="preserve"><value>The agent answered</value></data>
+  <data name="NeedsApproval" xml:space="preserve"><value>The agent needs your approval</value></data>
+  <data name="Model" xml:space="preserve"><value>Model</value></data>
+  <data name="Effort" xml:space="preserve"><value>Effort</value></data>
+  <data name="Permissions" xml:space="preserve"><value>Permissions</value></data>
+  <data name="Remove" xml:space="preserve"><value>Remove</value></data>
+  <data name="Conversation" xml:space="preserve"><value>Conversation</value></data>
+  <data name="MessageField" xml:space="preserve"><value>Message</value></data>
+  <data name="SpeechUnavailable" xml:space="preserve"><value>Reading aloud is not available on this PC.</value></data>
+  <data name="DropToAttach" xml:space="preserve"><value>Drop files to attach</value></data>
+  <data name="Preparing" xml:space="preserve"><value>Preparing…</value></data>
+  <data name="SessionLoading" xml:space="preserve"><value>Loading…</value></data>
+  <data name="BackgroundResult" xml:space="preserve"><value>Background result</value></data>
+  <data name="ShowTask" xml:space="preserve"><value>Show Task</value></data>
+  <data name="CopyAnswer" xml:space="preserve"><value>Copy answer</value></data>
+  <data name="CodeSaved" xml:space="preserve"><value>Saved {0}</value></data>
+</root>

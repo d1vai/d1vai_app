@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Account_LocalModelsOnly" xml:space="preserve"><value>Local and LAN models only</value></data>
+  <data name="Account_NotSignedIn" xml:space="preserve"><value>Not signed in</value></data>
+  <data name="Account_PlanLocal" xml:space="preserve"><value>Local</value></data>
+  <data name="Agent_CouldNotStart" xml:space="preserve"><value>The Local Agent Couldn't Start</value></data>
+  <data name="Agent_CouldNotStartShort" xml:space="preserve"><value>The local agent couldn't start</value></data>
+  <data name="Agent_NotRunning" xml:space="preserve"><value>The local agent isn't running</value></data>
+  <data name="Agent_Restarting" xml:space="preserve"><value>Restarting the local agent…</value></data>
+  <data name="Agent_RestartingDetail" xml:space="preserve"><value>Sessions come back when it's running again.</value></data>
+  <data name="Agent_Starting" xml:space="preserve"><value>Starting the local agent…</value></data>
+  <data name="Agent_StartingDetail" xml:space="preserve"><value>Sessions run in the local agent on this PC.</value></data>
+  <data name="Agent_TooOld" xml:space="preserve"><value>The local agent is too old for this app</value></data>
+  <data name="Agent_TooOldShort" xml:space="preserve"><value>Local agent too old</value></data>
+  <data name="Agent_TryAgain" xml:space="preserve"><value>Try Again</value></data>
+  <data name="Archive_Message" xml:space="preserve"><value>The session leaves the sidebar. Its transcript is kept by the local agent.</value></data>
+  <data name="Archive_Title" xml:space="preserve"><value>Archive “{0}”?</value></data>
+  <data name="Bypass_Confirm" xml:space="preserve"><value>Bypass Permissions</value></data>
+  <data name="Bypass_Message" xml:space="preserve"><value>The agent edits files and runs commands without asking. Use it only in folders you can restore.</value></data>
+  <data name="Bypass_Title" xml:space="preserve"><value>Bypass Permissions?</value></data>
+  <data name="Changes_Empty" xml:space="preserve"><value>Files the agent edits show up here.</value></data>
+  <data name="Cloud_Chat" xml:space="preserve"><value>Project Chat</value></data>
+  <data name="Cloud_ChatDetail" xml:space="preserve"><value>Chat with a D1V cloud project.</value></data>
+  <data name="Cloud_Community" xml:space="preserve"><value>Community</value></data>
+  <data name="Cloud_CommunityDetail" xml:space="preserve"><value>Apps and templates shared by D1V users.</value></data>
+  <data name="Cloud_Projects" xml:space="preserve"><value>Projects</value></data>
+  <data name="Cloud_ProjectsDetail" xml:space="preserve"><value>Your D1V cloud projects, their previews and deployments.</value></data>
+  <data name="Cloud_ReasonAccount" xml:space="preserve"><value>Sign in to D1V to use this.</value></data>
+  <data name="Cloud_ReasonComing" xml:space="preserve"><value>Cloud pages are coming to the Windows app. The local workbench works fully without them.</value></data>
+  <data name="Cloud_ReasonOffline" xml:space="preserve"><value>Needs an internet connection.</value></data>
+  <data name="Common_Add" xml:space="preserve"><value>Add</value></data>
+  <data name="Common_Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Common_Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Common_Collapsed" xml:space="preserve"><value>Collapsed</value></data>
+  <data name="Common_Expanded" xml:space="preserve"><value>Expanded</value></data>
+  <data name="Common_Loading" xml:space="preserve"><value>Loading…</value></data>
+  <data name="Common_More" xml:space="preserve"><value>More</value></data>
+  <data name="Common_Refresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Common_Remove" xml:space="preserve"><value>Remove</value></data>
+  <data name="Common_Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Common_Search" xml:space="preserve"><value>Search</value></data>
+  <data name="Common_Send" xml:space="preserve"><value>Send</value></data>
+  <data name="Emoji_Any" xml:space="preserve"><value>Any emoji</value></data>
+  <data name="Emoji_AnyPlaceholder" xml:space="preserve"><value>Type or paste an emoji</value></data>
+  <data name="Emoji_Hint" xml:space="preserve"><value>Win + . opens the emoji panel.</value></data>
+  <data name="Entry_LocalOnlyDetailOffline" xml:space="preserve"><value>You're offline. The local workbench runs sessions on this PC with local and LAN models.</value></data>
+  <data name="Entry_LocalOnlyDetailOnline" xml:space="preserve"><value>Run sessions on this PC with your own provider keys or local models. You can sign in later.</value></data>
+  <data name="Entry_Offline" xml:space="preserve"><value>You're offline. Signing in needs an internet connection.</value></data>
+  <data name="Entry_SignIn" xml:space="preserve"><value>Sign In</value></data>
+  <data name="Entry_SignInComing" xml:space="preserve"><value>Signing in to D1V is coming to the Windows app. Use the local workbench meanwhile.</value></data>
+  <data name="Entry_SignInToD1V" xml:space="preserve"><value>Sign In to D1V</value></data>
+  <data name="Entry_Tagline" xml:space="preserve"><value>Build with agents on your own machine.</value></data>
+  <data name="Entry_Terms" xml:space="preserve"><value>By continuing you agree to D1V's Terms of Service and Privacy Policy.</value></data>
+  <data name="Entry_Title" xml:space="preserve"><value>Welcome to D1V</value></data>
+  <data name="Entry_UseLocal" xml:space="preserve"><value>Use Local Workbench Without an Account</value></data>
+  <data name="Files_CannotRead" xml:space="preserve"><value>This folder can't be read.</value></data>
+  <data name="Files_ClosePreview" xml:space="preserve"><value>Close Preview</value></data>
+  <data name="Files_EmptyFolder" xml:space="preserve"><value>This folder is empty.</value></data>
+  <data name="Files_Filter" xml:space="preserve"><value>Filter Files</value></data>
+  <data name="Files_NoMatch" xml:space="preserve"><value>No files match.</value></data>
+  <data name="Files_NoPreview" xml:space="preserve"><value>No preview available.</value></data>
+  <data name="Files_Open" xml:space="preserve"><value>Open</value></data>
+  <data name="Files_PreviewFailed" xml:space="preserve"><value>The file can't be read.</value></data>
+  <data name="Files_Reveal" xml:space="preserve"><value>Reveal in File Explorer</value></data>
+  <data name="Files_TooLarge" xml:space="preserve"><value>Too large to preview ({0}).</value></data>
+  <data name="Gate_NeedsAccount" xml:space="preserve"><value>Sign in to D1V to use this</value></data>
+  <data name="Gate_Offline" xml:space="preserve"><value>Needs an internet connection</value></data>
+  <data name="Grants_Detail" xml:space="preserve"><value>Commands and tools you allowed always. Revoke one to be asked again.</value></data>
+  <data name="Grants_None" xml:space="preserve"><value>No remembered permissions.</value></data>
+  <data name="Grants_Revoke" xml:space="preserve"><value>Revoke</value></data>
+  <data name="Grants_RevokeNamed" xml:space="preserve"><value>Revoke {0}</value></data>
+  <data name="Grants_ScopeFolder" xml:space="preserve"><value>This folder</value></data>
+  <data name="Grants_ScopeSession" xml:space="preserve"><value>Session “{0}”</value></data>
+  <data name="Grants_Title" xml:space="preserve"><value>Permissions</value></data>
+  <data name="Inspector_BackgroundTasks" xml:space="preserve"><value>Background Tasks</value></data>
+  <data name="Inspector_NewSideChat" xml:space="preserve"><value>New Side Chat</value></data>
+  <data name="Inspector_NoSession" xml:space="preserve"><value>Select a session to see its changes, files and tasks.</value></data>
+  <data name="Inspector_NoTabs" xml:space="preserve"><value>No tabs open</value></data>
+  <data name="Inspector_NoTabsDetail" xml:space="preserve"><value>Use + to open Changes, Files, Terminal, Tasks or a side chat.</value></data>
+  <data name="Inspector_TerminalShell" xml:space="preserve"><value>The session's folder is not on this PC, so there is no shell for it.</value></data>
+  <data name="Menu_Archive" xml:space="preserve"><value>Archive</value></data>
+  <data name="Menu_ChangeEmoji" xml:space="preserve"><value>Change Emoji…</value></data>
+  <data name="Menu_CopyPath" xml:space="preserve"><value>Copy Path</value></data>
+  <data name="Menu_NewSessionInFolder" xml:space="preserve"><value>New Session in This Folder</value></data>
+  <data name="Menu_OpenInNewWindow" xml:space="preserve"><value>Open in New Window</value></data>
+  <data name="Menu_Rename" xml:space="preserve"><value>Rename</value></data>
+  <data name="Menu_RevealFolder" xml:space="preserve"><value>Reveal in File Explorer</value></data>
+  <data name="Menu_StopAllTasks" xml:space="preserve"><value>Stop All Tasks of This Session</value></data>
+  <data name="NewSession_ChooseFolder" xml:space="preserve"><value>Choose a folder</value></data>
+  <data name="NewSession_ChooseFolderEllipsis" xml:space="preserve"><value>Choose Folder…</value></data>
+  <data name="NewSession_CreateEnvNeedsAccount" xml:space="preserve"><value>Creating an environment needs a D1V account. Choose No Environment to start now.</value></data>
+  <data name="NewSession_DropFolder" xml:space="preserve"><value>Start a session in this folder</value></data>
+  <data name="NewSession_Effort" xml:space="preserve"><value>Effort</value></data>
+  <data name="NewSession_EnvFileFound" xml:space="preserve"><value>This folder has a .env file ({0} keys) without a D1V key.</value></data>
+  <data name="NewSession_EnvFolder" xml:space="preserve"><value>This folder's environment</value></data>
+  <data name="NewSession_EnvFolderBound" xml:space="preserve"><value>Bound to a D1V project.</value></data>
+  <data name="NewSession_EnvFolderKeys" xml:space="preserve"><value>From .env ({0} keys).</value></data>
+  <data name="NewSession_EnvNeedsFolder" xml:space="preserve"><value>Choose a folder first.</value></data>
+  <data name="NewSession_EnvNew" xml:space="preserve"><value>New Environment</value></data>
+  <data name="NewSession_EnvNewDetail" xml:space="preserve"><value>Creates a D1V environment with a model key and a database.</value></data>
+  <data name="NewSession_EnvNone" xml:space="preserve"><value>No Environment</value></data>
+  <data name="NewSession_EnvNoneDetail" xml:space="preserve"><value>Use your own provider keys or local models.</value></data>
+  <data name="NewSession_EnvUnknown" xml:space="preserve"><value>The local agent can't read this folder's environment.</value></data>
+  <data name="NewSession_Environment" xml:space="preserve"><value>Environment</value></data>
+  <data name="NewSession_FirstMessage" xml:space="preserve"><value>First message</value></data>
+  <data name="NewSession_Folder" xml:space="preserve"><value>Folder</value></data>
+  <data name="NewSession_Model" xml:space="preserve"><value>Model</value></data>
+  <data name="NewSession_ModelAndPermissions" xml:space="preserve"><value>Model and permissions</value></data>
+  <data name="NewSession_ModelLoading" xml:space="preserve"><value>Loading models…</value></data>
+  <data name="NewSession_ModelNone" xml:space="preserve"><value>No model available</value></data>
+  <data name="NewSession_NoEnvHint" xml:space="preserve"><value>D1V models need an environment. Pick one of your providers or a local model.</value></data>
+  <data name="NewSession_Permissions" xml:space="preserve"><value>Permissions</value></data>
+  <data name="NewSession_Placeholder" xml:space="preserve"><value>What should the agent do?</value></data>
+  <data name="NewSession_SharedFolder" xml:space="preserve"><value>Another session is working in this folder. Their edits can collide.</value></data>
+  <data name="NewSession_SharedFolderWorktree" xml:space="preserve"><value>Another session is working in this folder. Turn on Worktree to keep their changes apart.</value></data>
+  <data name="NewSession_Start" xml:space="preserve"><value>Start</value></data>
+  <data name="NewSession_StartHelp" xml:space="preserve"><value>Start the session (Ctrl+Enter)</value></data>
+  <data name="NewSession_Title" xml:space="preserve"><value>New Session</value></data>
+  <data name="NewSession_Worktree" xml:space="preserve"><value>Worktree</value></data>
+  <data name="NewSession_WorktreeHelp" xml:space="preserve"><value>Work on a separate git worktree and branch, so other sessions in this folder aren't affected.</value></data>
+  <data name="NewSession_WorktreeNeedsGit" xml:space="preserve"><value>Worktrees need a git repository.</value></data>
+  <data name="Protocol_Anthropic" xml:space="preserve"><value>Anthropic Messages</value></data>
+  <data name="Protocol_Auto" xml:space="preserve"><value>Automatic</value></data>
+  <data name="Protocol_Chat" xml:space="preserve"><value>Chat Completions</value></data>
+  <data name="Protocol_Responses" xml:space="preserve"><value>Responses</value></data>
+  <data name="Providers_Add" xml:space="preserve"><value>Add Provider…</value></data>
+  <data name="Providers_AddTitle" xml:space="preserve"><value>Add Provider</value></data>
+  <data name="Providers_Address" xml:space="preserve"><value>Address</value></data>
+  <data name="Providers_Advanced" xml:space="preserve"><value>Advanced</value></data>
+  <data name="Providers_AgentNotRunning" xml:space="preserve"><value>Providers are kept by the local agent, which isn't running.</value></data>
+  <data name="Providers_BadAddress" xml:space="preserve"><value>This isn't a web address.</value></data>
+  <data name="Providers_Connected" xml:space="preserve"><value>Connected</value></data>
+  <data name="Providers_ConnectedModels" xml:space="preserve"><value>Connected · {0} models</value></data>
+  <data name="Providers_CouldNotConnect" xml:space="preserve"><value>Couldn't connect</value></data>
+  <data name="Providers_DefaultBadge" xml:space="preserve"><value>Default</value></data>
+  <data name="Providers_EditNamed" xml:space="preserve"><value>Edit {0}</value></data>
+  <data name="Providers_EnterAddress" xml:space="preserve"><value>Enter an address.</value></data>
+  <data name="Providers_Key" xml:space="preserve"><value>API Key</value></data>
+  <data name="Providers_KeyKeep" xml:space="preserve"><value>Leave empty to keep the saved key</value></data>
+  <data name="Providers_KeyNeededNewHost" xml:space="preserve"><value>A new address needs its key again.</value></data>
+  <data name="Providers_KeyNotNeeded" xml:space="preserve"><value>Not needed</value></data>
+  <data name="Providers_KeyOptional" xml:space="preserve"><value>Optional on your network</value></data>
+  <data name="Providers_KeyPaste" xml:space="preserve"><value>Paste the key</value></data>
+  <data name="Providers_LanServer" xml:space="preserve"><value>Server on My Network…</value></data>
+  <data name="Providers_LocalAndLan" xml:space="preserve"><value>Local and LAN Models</value></data>
+  <data name="Providers_LocalAndLanDetail" xml:space="preserve"><value>Models that run on this PC or another computer on your network. They work offline.</value></data>
+  <data name="Providers_LocalBadge" xml:space="preserve"><value>Local</value></data>
+  <data name="Providers_LocalFooter" xml:space="preserve"><value>Ollama and LM Studio need to be running with their server on.</value></data>
+  <data name="Providers_LocalFooterOffline" xml:space="preserve"><value>You're offline: local and LAN models still work.</value></data>
+  <data name="Providers_Matches" xml:space="preserve"><value>Recognized: {0}</value></data>
+  <data name="Providers_ModelCount" xml:space="preserve"><value>{0} models</value></data>
+  <data name="Providers_Models" xml:space="preserve"><value>Models</value></data>
+  <data name="Providers_ModelsPlaceholder" xml:space="preserve"><value>Comma-separated, when the server doesn't list them</value></data>
+  <data name="Providers_Name" xml:space="preserve"><value>Name</value></data>
+  <data name="Providers_None" xml:space="preserve"><value>No providers yet. Add one with your own key, or use a local model.</value></data>
+  <data name="Providers_OnLan" xml:space="preserve"><value>On your local network.</value></data>
+  <data name="Providers_Protocol" xml:space="preserve"><value>Protocol</value></data>
+  <data name="Providers_RemoveMessage" xml:space="preserve"><value>Its key is deleted from this PC. Sessions using it switch to another model.</value></data>
+  <data name="Providers_RemoveNamed" xml:space="preserve"><value>Remove {0}</value></data>
+  <data name="Providers_RemoveTitle" xml:space="preserve"><value>Remove {0}?</value></data>
+  <data name="Providers_Test" xml:space="preserve"><value>Test Connection</value></data>
+  <data name="Providers_Testing" xml:space="preserve"><value>Testing…</value></data>
+  <data name="Providers_ThirdParty" xml:space="preserve"><value>An OpenAI-compatible server.</value></data>
+  <data name="Providers_Unsupported" xml:space="preserve"><value>Update the local agent to manage providers.</value></data>
+  <data name="Providers_UpdateToAdd" xml:space="preserve"><value>Update the local agent to add providers.</value></data>
+  <data name="Providers_UpdateToTest" xml:space="preserve"><value>Update the local agent to test providers.</value></data>
+  <data name="Providers_UseAsDefault" xml:space="preserve"><value>Use for folders without a D1V key</value></data>
+  <data name="Providers_Yours" xml:space="preserve"><value>Your Providers</value></data>
+  <data name="Providers_YoursDetail" xml:space="preserve"><value>Model providers you added with your own key. Keys stay with the local agent.</value></data>
+  <data name="Settings_DefaultModel" xml:space="preserve"><value>Model</value></data>
+  <data name="Settings_DefaultPermissions" xml:space="preserve"><value>Permission mode</value></data>
+  <data name="Settings_Defaults" xml:space="preserve"><value>New Sessions</value></data>
+  <data name="Settings_DefaultsDetail" xml:space="preserve"><value>What a new session starts with. The New Session page remembers your last choice.</value></data>
+  <data name="Settings_Offline" xml:space="preserve"><value>Offline</value></data>
+  <data name="Settings_OfflineDetail" xml:space="preserve"><value>Without an internet connection, cloud models can't answer.</value></data>
+  <data name="Settings_OfflinePrefersLocal" xml:space="preserve"><value>Prefer a local or LAN model when offline</value></data>
+  <data name="Settings_Title" xml:space="preserve"><value>Model Providers</value></data>
+  <data name="SideChat_AskPlaceholder" xml:space="preserve"><value>Ask a side question…</value></data>
+  <data name="SideChat_Asking" xml:space="preserve"><value>Asking…</value></data>
+  <data name="SideChat_CloseHelp" xml:space="preserve"><value>Close and archive this side chat</value></data>
+  <data name="SideChat_CloseTab" xml:space="preserve"><value>Close {0}</value></data>
+  <data name="SideChat_FollowUp" xml:space="preserve"><value>Follow-up</value></data>
+  <data name="SideChat_FollowUpPlaceholder" xml:space="preserve"><value>Ask a follow-up…</value></data>
+  <data name="SideChat_Intro" xml:space="preserve"><value>Type /btw and a question to ask something on the side, without adding it to this session.</value></data>
+  <data name="SideChat_Question" xml:space="preserve"><value>Side question</value></data>
+  <data name="Sidebar_BackgroundTasks" xml:space="preserve"><value>Background Tasks</value></data>
+  <data name="Sidebar_BackgroundTasksRunning" xml:space="preserve"><value>Background tasks running</value></data>
+  <data name="Sidebar_DropFolder" xml:space="preserve"><value>New session in this folder</value></data>
+  <data name="Sidebar_Forks" xml:space="preserve"><value>{0} forks</value></data>
+  <data name="Sidebar_NewSession" xml:space="preserve"><value>New Session</value></data>
+  <data name="Sidebar_NewSessionHelp" xml:space="preserve"><value>New Session (Ctrl+N). Right-click to pick a folder.</value></data>
+  <data name="Sidebar_NewSessionInFolderPick" xml:space="preserve"><value>New Session in Folder…</value></data>
+  <data name="Sidebar_NoMatches" xml:space="preserve"><value>No Matching Sessions</value></data>
+  <data name="Sidebar_NoMatchesDetail" xml:space="preserve"><value>Nothing matches “{0}”.</value></data>
+  <data name="Sidebar_NoSessions" xml:space="preserve"><value>No Sessions Yet</value></data>
+  <data name="Sidebar_NoSessionsDetail" xml:space="preserve"><value>Start one to work on a folder with an agent.</value></data>
+  <data name="Sidebar_Search" xml:space="preserve"><value>Search Sessions</value></data>
+  <data name="Sidebar_SessionTitle" xml:space="preserve"><value>Session title</value></data>
+  <data name="Sidebar_Sessions" xml:space="preserve"><value>Sessions</value></data>
+  <data name="Sidebar_Subtasks" xml:space="preserve"><value>{0} subtasks</value></data>
+  <data name="Sidebar_TasksRunning" xml:space="preserve"><value>{0} background tasks running</value></data>
+  <data name="Size_Bytes" xml:space="preserve"><value>{0} bytes</value></data>
+  <data name="Size_KB" xml:space="preserve"><value>{0} KB</value></data>
+  <data name="Size_MB" xml:space="preserve"><value>{0} MB</value></data>
+  <data name="Tasks_Active" xml:space="preserve"><value>Active</value></data>
+  <data name="Tasks_AllKinds" xml:space="preserve"><value>All Kinds</value></data>
+  <data name="Tasks_AllSessions" xml:space="preserve"><value>All Sessions</value></data>
+  <data name="Tasks_AllStates" xml:space="preserve"><value>All States</value></data>
+  <data name="Tasks_ByKind" xml:space="preserve"><value>By Kind</value></data>
+  <data name="Tasks_BySession" xml:space="preserve"><value>By Session</value></data>
+  <data name="Tasks_EarlierHelp" xml:space="preserve"><value>Tasks that finished more than a day ago</value></data>
+  <data name="Tasks_Empty" xml:space="preserve"><value>No background tasks</value></data>
+  <data name="Tasks_FailedCount" xml:space="preserve"><value>{0} failed</value></data>
+  <data name="Tasks_Finished" xml:space="preserve"><value>Finished</value></data>
+  <data name="Tasks_FinishedCount" xml:space="preserve"><value>{0} finished</value></data>
+  <data name="Tasks_GroupTasks" xml:space="preserve"><value>Group tasks</value></data>
+  <data name="Tasks_HasPorts" xml:space="preserve"><value>Has Ports</value></data>
+  <data name="Tasks_HideEarlier" xml:space="preserve"><value>Hide {0} earlier finished</value></data>
+  <data name="Tasks_NoGroups" xml:space="preserve"><value>No Groups</value></data>
+  <data name="Tasks_NoMatches" xml:space="preserve"><value>No tasks match</value></data>
+  <data name="Tasks_NoOutput" xml:space="preserve"><value>No output yet.</value></data>
+  <data name="Tasks_NoneRecent" xml:space="preserve"><value>No tasks in the last 24 hours</value></data>
+  <data name="Tasks_OpenSession" xml:space="preserve"><value>Open session</value></data>
+  <data name="Tasks_Output" xml:space="preserve"><value>Output</value></data>
+  <data name="Tasks_Pin" xml:space="preserve"><value>Keep running after the session ends</value></data>
+  <data name="Tasks_PinnedHelp" xml:space="preserve"><value>Pinned: keeps running after the session ends</value></data>
+  <data name="Tasks_Restart" xml:space="preserve"><value>Restart</value></data>
+  <data name="Tasks_RunningCount" xml:space="preserve"><value>{0} running</value></data>
+  <data name="Tasks_Search" xml:space="preserve"><value>Search tasks</value></data>
+  <data name="Tasks_ShowEarlier" xml:space="preserve"><value>Show {0} earlier finished</value></data>
+  <data name="Tasks_Stop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Tasks_StopAll" xml:space="preserve"><value>Stop All</value></data>
+  <data name="Providers_OneModel" xml:space="preserve"><value>1 model</value></data>
+  <data name="Providers_ConnectedOneModel" xml:space="preserve"><value>Connected · 1 model</value></data>
+</root>

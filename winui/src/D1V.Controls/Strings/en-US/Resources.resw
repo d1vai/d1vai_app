@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Copy" xml:space="preserve"><value>Copy</value></data>
+  <data name="Copied" xml:space="preserve"><value>Copied</value></data>
+  <data name="CopyCode" xml:space="preserve"><value>Copy code</value></data>
+  <data name="CopyDiff" xml:space="preserve"><value>Copy diff</value></data>
+  <data name="CopyLine" xml:space="preserve"><value>Copy line</value></data>
+  <data name="SelectAll" xml:space="preserve"><value>Select all</value></data>
+  <data name="ForkFromHere" xml:space="preserve"><value>Fork from here</value></data>
+  <data name="ForkDetail" xml:space="preserve"><value>Starts a new session from this point. This one stays as it is.</value></data>
+  <data name="ForkUnavailable" xml:space="preserve"><value>Fork is unavailable while the agent is working</value></data>
+  <data name="Rewind" xml:space="preserve"><value>Rewind</value></data>
+  <data name="RewindDetail" xml:space="preserve"><value>Goes back to before this message and puts it in the message field. Files stay as they are.</value></data>
+  <data name="RewindUnavailable" xml:space="preserve"><value>Rewind is unavailable while the agent is working</value></data>
+  <data name="Edit" xml:space="preserve"><value>Edit</value></data>
+  <data name="EditDetail" xml:space="preserve"><value>Saving sends this as your latest message and restarts from here.</value></data>
+  <data name="EditUnavailable" xml:space="preserve"><value>Edit is unavailable while the agent is working</value></data>
+  <data name="EditMessage" xml:space="preserve"><value>Edit message</value></data>
+  <data name="Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="ReadAloud" xml:space="preserve"><value>Read aloud</value></data>
+  <data name="StopReading" xml:space="preserve"><value>Stop reading</value></data>
+  <data name="AskInSideChat" xml:space="preserve"><value>Ask in side chat</value></data>
+  <data name="SideChatDetail" xml:space="preserve"><value>Asks a quick question on the side. This conversation is not interrupted.</value></data>
+  <data name="FromPhoneOrWeb" xml:space="preserve"><value>From your phone or the web</value></data>
+  <data name="Tool" xml:space="preserve"><value>Tool</value></data>
+  <data name="Thought" xml:space="preserve"><value>Thought</value></data>
+  <data name="Expanded" xml:space="preserve"><value>Expanded</value></data>
+  <data name="Collapsed" xml:space="preserve"><value>Collapsed</value></data>
+  <data name="Output" xml:space="preserve"><value>Output</value></data>
+  <data name="Command" xml:space="preserve"><value>Command</value></data>
+  <data name="NoOutput" xml:space="preserve"><value>No output</value></data>
+  <data name="Running" xml:space="preserve"><value>Running</value></data>
+  <data name="Succeeded" xml:space="preserve"><value>Succeeded</value></data>
+  <data name="Failed" xml:space="preserve"><value>Failed</value></data>
+  <data name="Denied" xml:space="preserve"><value>Denied</value></data>
+  <data name="Steps" xml:space="preserve"><value>Steps</value></data>
+  <data name="StepsDone" xml:space="preserve"><value>{0} of {1} steps done</value></data>
+  <data name="Done" xml:space="preserve"><value>Done</value></data>
+  <data name="InProgress" xml:space="preserve"><value>In progress</value></data>
+  <data name="NotStarted" xml:space="preserve"><value>Not started</value></data>
+  <data name="AllowOnce" xml:space="preserve"><value>Allow Once</value></data>
+  <data name="AlwaysAllow" xml:space="preserve"><value>Always Allow</value></data>
+  <data name="AlwaysAllowDetail" xml:space="preserve"><value>Allows {0} on {1} without asking again</value></data>
+  <data name="Reject" xml:space="preserve"><value>Reject</value></data>
+  <data name="RejectWithNote" xml:space="preserve"><value>Reject with Note</value></data>
+  <data name="RejectWithNoteEllipsis" xml:space="preserve"><value>Reject with Note…</value></data>
+  <data name="RejectDetail" xml:space="preserve"><value>Rejects this call and stops the turn</value></data>
+  <data name="RejectWithNoteDetail" xml:space="preserve"><value>Rejects this call; the agent continues with your note</value></data>
+  <data name="NotePlaceholder" xml:space="preserve"><value>Tell the agent what to do instead…</value></data>
+  <data name="RejectWithoutNoteHint" xml:space="preserve"><value>Rejecting without a note stops the turn.</value></data>
+  <data name="RejectWithNoteHint" xml:space="preserve"><value>The agent will continue with your note. Ctrl+Enter to send.</value></data>
+  <data name="ConfirmOnThisPC" xml:space="preserve"><value>Confirm on this PC</value></data>
+  <data name="Allowed" xml:space="preserve"><value>Allowed</value></data>
+  <data name="AllowedAlways" xml:space="preserve"><value>Always allowed</value></data>
+  <data name="Rejected" xml:space="preserve"><value>Rejected</value></data>
+  <data name="WhereThingsStand" xml:space="preserve"><value>Where things stand</value></data>
+  <data name="EarlierMessagesSummarized" xml:space="preserve"><value>Earlier messages summarized</value></data>
+  <data name="ForkedFrom" xml:space="preserve"><value>Forked from {0}</value></data>
+  <data name="SessionIdle" xml:space="preserve"><value>Session is idle</value></data>
+  <data name="Queued" xml:space="preserve"><value>Queued</value></data>
+  <data name="Sending" xml:space="preserve"><value>Sending…</value></data>
+  <data name="NotSentYet" xml:space="preserve"><value>Not sent yet</value></data>
+  <data name="SendNow" xml:space="preserve"><value>Send now</value></data>
+  <data name="SendNowDetail" xml:space="preserve"><value>The agent reads it before its next step instead of after this turn.</value></data>
+  <data name="CancelAndEdit" xml:space="preserve"><value>Cancel and edit</value></data>
+  <data name="CancelAndEditDetail" xml:space="preserve"><value>Takes the message back and puts it in the message field.</value></data>
+  <data name="MessagePlaceholder" xml:space="preserve"><value>Message the agent, / for commands, @ for files…</value></data>
+  <data name="SteerPlaceholder" xml:space="preserve"><value>Steer the agent, Ctrl+Enter to queue</value></data>
+  <data name="Send" xml:space="preserve"><value>Send</value></data>
+  <data name="SendWhileRunning" xml:space="preserve"><value>Enter sends now, Ctrl+Enter queues until the turn ends</value></data>
+  <data name="Stop" xml:space="preserve"><value>Stop</value></data>
+  <data name="StopDetail" xml:space="preserve"><value>Stops the agent (Esc)</value></data>
+  <data name="AddAttachments" xml:space="preserve"><value>Add attachments</value></data>
+  <data name="AddFilesOrPhotos" xml:space="preserve"><value>Add Files or Photos…</value></data>
+  <data name="PasteFromClipboard" xml:space="preserve"><value>Paste from Clipboard</value></data>
+  <data name="TakeScreenshot" xml:space="preserve"><value>Take Screenshot</value></data>
+  <data name="DropToAttach" xml:space="preserve"><value>Drop to attach</value></data>
+  <data name="Remove" xml:space="preserve"><value>Remove</value></data>
+  <data name="RemoveAttachment" xml:space="preserve"><value>Remove {0}</value></data>
+  <data name="Attachment" xml:space="preserve"><value>Attachment {0}</value></data>
+  <data name="Suggestions" xml:space="preserve"><value>Suggestions</value></data>
+  <data name="SearchingFiles" xml:space="preserve"><value>Searching files…</value></data>
+  <data name="Dismiss" xml:space="preserve"><value>Dismiss</value></data>
+  <data name="Model" xml:space="preserve"><value>Model</value></data>
+  <data name="Permissions" xml:space="preserve"><value>Permissions</value></data>
+  <data name="Open" xml:space="preserve"><value>Open</value></data>
+  <data name="Close" xml:space="preserve"><value>Close</value></data>
+  <data name="CloseTab" xml:space="preserve"><value>Close {0}</value></data>
+  <data name="NewTab" xml:space="preserve"><value>New tab</value></data>
+  <data name="Changes" xml:space="preserve"><value>Changes</value></data>
+  <data name="Files" xml:space="preserve"><value>Files</value></data>
+  <data name="Terminal" xml:space="preserve"><value>Terminal</value></data>
+  <data name="Tasks" xml:space="preserve"><value>Tasks</value></data>
+  <data name="Preview" xml:space="preserve"><value>Preview</value></data>
+  <data name="NoChanges" xml:space="preserve"><value>No changes yet</value></data>
+  <data name="NoChangesDetail" xml:space="preserve"><value>Files the agent edits show up here.</value></data>
+  <data name="FilterFiles" xml:space="preserve"><value>Filter files</value></data>
+  <data name="NoMatchingFiles" xml:space="preserve"><value>No matching files</value></data>
+  <data name="Loading" xml:space="preserve"><value>Loading…</value></data>
+  <data name="BinaryFile" xml:space="preserve"><value>This file can't be previewed.</value></data>
+  <data name="FileTooLarge" xml:space="preserve"><value>This file is too large to preview.</value></data>
+  <data name="NoTasks" xml:space="preserve"><value>No background tasks</value></data>
+  <data name="NoTasksDetail" xml:space="preserve"><value>Dev servers, builds and subagents the agent starts appear here.</value></data>
+  <data name="Restart" xml:space="preserve"><value>Restart</value></data>
+  <data name="ShowOutput" xml:space="preserve"><value>Show output</value></data>
+  <data name="ExitCode" xml:space="preserve"><value>Exit code {0}</value></data>
+  <data name="Cpu" xml:space="preserve"><value>CPU {0}</value></data>
+  <data name="Memory" xml:space="preserve"><value>{0} MB</value></data>
+  <data name="SearchSessions" xml:space="preserve"><value>Search sessions</value></data>
+  <data name="NoSessions" xml:space="preserve"><value>No sessions yet</value></data>
+  <data name="NoSessionsDetail" xml:space="preserve"><value>Start a session to have the agent work in a folder.</value></data>
+  <data name="NoResults" xml:space="preserve"><value>No results</value></data>
+  <data name="NoResultsDetail" xml:space="preserve"><value>No session matches “{0}”.</value></data>
+  <data name="NewSession" xml:space="preserve"><value>New session</value></data>
+  <data name="NeedsYou" xml:space="preserve"><value>Needs you</value></data>
+  <data name="Working" xml:space="preserve"><value>Working</value></data>
+  <data name="Interrupted" xml:space="preserve"><value>Interrupted</value></data>
+  <data name="Forks" xml:space="preserve"><value>{0} forks</value></data>
+  <data name="Subtasks" xml:space="preserve"><value>{0} subtasks</value></data>
+  <data name="More" xml:space="preserve"><value>More</value></data>
+  <data name="AskAgentEmpty" xml:space="preserve"><value>Ask the agent to do something in this folder.</value></data>
+  <data name="Image" xml:space="preserve"><value>Image {0}</value></data>
+  <data name="Mentions" xml:space="preserve"><value>Mentions {0}</value></data>
+  <data name="Lines" xml:space="preserve"><value>{0} lines</value></data>
+  <data name="DiffSummary" xml:space="preserve"><value>{0} additions, {1} deletions</value></data>
+  <data name="Thinking" xml:space="preserve"><value>Thinking</value></data>
+  <data name="LiveStatus" xml:space="preserve"><value>{0}, {1}</value></data>
+  <data name="Agent" xml:space="preserve"><value>Agent</value></data>
+  <data name="You" xml:space="preserve"><value>You</value></data>
+  <data name="Error" xml:space="preserve"><value>Error</value></data>
+  <data name="Retry" xml:space="preserve"><value>Retry</value></data>
+  <data name="Code" xml:space="preserve"><value>Code</value></data>
+  <data name="OpenLink" xml:space="preserve"><value>Open link</value></data>
+  <data name="CopyLink" xml:space="preserve"><value>Copy link</value></data>
+  <data name="Table" xml:space="preserve"><value>Table</value></data>
+  <data name="ScrollLeft" xml:space="preserve"><value>Scroll left</value></data>
+  <data name="ScrollRight" xml:space="preserve"><value>Scroll right</value></data>
+  <data name="Pending" xml:space="preserve"><value>Pending</value></data>
+  <data name="JustNow" xml:space="preserve"><value>just now</value></data>
+  <data name="MinuteAgo" xml:space="preserve"><value>{0} minute ago</value></data>
+  <data name="MinutesAgo" xml:space="preserve"><value>{0} minutes ago</value></data>
+  <data name="HourAgo" xml:space="preserve"><value>{0} hour ago</value></data>
+  <data name="HoursAgo" xml:space="preserve"><value>{0} hours ago</value></data>
+  <data name="DayAgo" xml:space="preserve"><value>{0} day ago</value></data>
+  <data name="DaysAgo" xml:space="preserve"><value>{0} days ago</value></data>
+  <data name="AddAttachmentsDetail" xml:space="preserve"><value>Files, folders and images. You can also paste or drop them here.</value></data>
+  <data name="AddTab" xml:space="preserve"><value>Open a tab</value></data>
+  <data name="Archive" xml:space="preserve"><value>Archive</value></data>
+  <data name="ChangedFileName" xml:space="preserve"><value>{0}, {1} added, {2} removed</value></data>
+  <data name="FileChanged" xml:space="preserve"><value>{0} file changed</value></data>
+  <data name="FilesChanged" xml:space="preserve"><value>{0} files changed</value></data>
+  <data name="Fork" xml:space="preserve"><value>Fork</value></data>
+  <data name="ForkCount" xml:space="preserve"><value>{0} forks</value></data>
+  <data name="HideOutput" xml:space="preserve"><value>Hide output</value></data>
+  <data name="Idle" xml:space="preserve"><value>Idle</value></data>
+  <data name="Message" xml:space="preserve"><value>Message</value></data>
+  <data name="MoreTabs" xml:space="preserve"><value>{0} more tabs</value></data>
+  <data name="NewSessionIn" xml:space="preserve"><value>New session in {0}</value></data>
+  <data name="NoFileSelected" xml:space="preserve"><value>No file selected</value></data>
+  <data name="OpenInBrowser" xml:space="preserve"><value>Open in browser</value></data>
+  <data name="PreviewTruncated" xml:space="preserve"><value>Showing the first 2 MB of this file.</value></data>
+  <data name="Rename" xml:space="preserve"><value>Rename</value></data>
+  <data name="RunningTaskCount" xml:space="preserve"><value>{0} running tasks</value></data>
+  <data name="Selected" xml:space="preserve"><value>Selected</value></data>
+  <data name="SendSteer" xml:space="preserve"><value>Send to the running turn</value></data>
+  <data name="SendSteerDetail" xml:space="preserve"><value>Enter adds it to what the agent is doing now. Ctrl+Enter queues it for after.</value></data>
+  <data name="Starting" xml:space="preserve"><value>Starting</value></data>
+  <data name="StopTask" xml:space="preserve"><value>Stop</value></data>
+  <data name="Stopped" xml:space="preserve"><value>Stopped</value></data>
+  <data name="SubtaskCount" xml:space="preserve"><value>{0} subtasks</value></data>
+  <data name="Tabs" xml:space="preserve"><value>Tabs</value></data>
+  <data name="WaitingForYou" xml:space="preserve"><value>Waiting for you</value></data>
+</root>

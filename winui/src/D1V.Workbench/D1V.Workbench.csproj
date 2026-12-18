@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    D1V.Workbench: the workbench views. They bind D1V.Core's store and models to the D1V.Controls
+    building blocks and reach the system through D1V.Platform. UI is built in C# (no XAML pages).
+    The view models under */Model/ use D1V.Core only, so tests/D1V.Workbench.Tests compiles them
+    into a plain net9.0 test project.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(D1VWindowsTfm)</TargetFramework>
+    <TargetPlatformMinVersion>$(D1VWindowsMinVersion)</TargetPlatformMinVersion>
+    <RootNamespace>D1V.Workbench</RootNamespace>
+    <UseWinUI>true</UseWinUI>
+    <Platforms>x64;ARM64;AnyCPU</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(D1VWindowsAppSdkVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The sidebar, panes, settings and entry strings, read by ViewStrings without MRT (also in tests). -->
+    <EmbeddedResource Include="Strings\en-US\Views.resw" LogicalName="D1V.Workbench.Strings.en-US.Views.resw" />
+    <EmbeddedResource Include="Strings\zh-Hans\Views.resw" LogicalName="D1V.Workbench.Strings.zh-Hans.Views.resw" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\D1V.Core\D1V.Core.csproj" />
+    <ProjectReference Include="..\D1V.Controls\D1V.Controls.csproj" />
+    <ProjectReference Include="..\D1V.Platform\D1V.Platform.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,177 @@
+using System.ComponentModel;
+using D1V.Controls;
+using D1V.Controls.Diff;
+using D1V.Controls.Markdown;
+using D1V.Controls.Theme;
+using D1V.Core.Composer;
+using D1V.Core.Store;
+using D1V.Core.Workbench;
+using D1V.Workbench.Common;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
+
+namespace D1V.Workbench.Inspector;
+
+/// <summary>
+/// The side panel: browser-style tabs per session (remembered per session), the "+" menu (panes
+/// not open, New Side Chat, Background Tasks with the running count), and the selected pane.
+/// Panes are kept while their tab stays open, so a pane's scroll position and state survive
+/// switching tabs. Terminal comes from <see cref="TerminalFactory"/> (the shell's ConPTY view).
+/// Ctrl+Shift+D opens Changes, Ctrl+Shift+F Files, Ctrl+J Terminal.
+/// </summary>
+public sealed partial class InspectorView : UserControl
+{
+    private readonly WorkbenchServices _services;
+    private readonly IWorkbenchNavigator _navigator;
+    private readonly InspectorModel _model;
+    private readonly InspectorTabStrip _strip;
+    private readonly Grid _host;
+    private readonly Dictionary<InspectorPane, FrameworkElement> _panes = [];
+    private readonly FrameCoalescer _refresh;
+    private string? _sessionId;
+
+    public InspectorView(WorkbenchServices services, IWorkbenchNavigator navigator)
+    {
+        _services = services;
+        _navigator = navigator;
+        _model = services.Inspector;
+        _strip = new InspectorTabStrip();
+        _strip.TabSelected += (_, e) => { if (Pane(e.Text) is { } pane && _sessionId is { } id) _model.Select(pane, id); };
+        _strip.TabClosed += (_, e) => { if (Pane(e.Text) is { } pane && _sessionId is { } id) _model.Close(pane, id); };
+        _strip.TabAdded += (_, e) => OnAdd(e.Text);
+        _host = new Grid();
+        Content = Ui.Rows("Auto,*", _strip, _host);
+        _refresh = new FrameCoalescer(Apply);
+        Action<string> changed = id => { if (id == _sessionId) _refresh.Request(); };
+        PropertyChangedEventHandler storeChanged = (_, e) =>
+        {
+            if (e.PropertyName is nameof(LocalAgentStore.ActiveTaskCountBySession) or nameof(LocalAgentStore.Sessions) or nameof(LocalAgentStore.ActiveTaskCount)) _refresh.Request();
+        };
+        // "/tasks", "/btw" and "Ask in side chat" in the composer ask for a pane through ComposerCenter.
+        PropertyChangedEventHandler paneRequested = (_, e) =>
+        {
+            if (e.PropertyName is not (nameof(ComposerCenter.PaneRequest) or null)) return;
+            if (ComposerCenter.Shared.PaneRequest is { } request && request.SessionId == _sessionId) Open(request.Pane);
+        };
+        Loaded += (_, _) =>
+        {
+            _model.Changed += changed;
+            services.Store.PropertyChanged += storeChanged;
+            ComposerCenter.Shared.PropertyChanged += paneRequested;
+            Apply();
+        };
+        Unloaded += (_, _) =>
+        {
+            _model.Changed -= changed;
+            services.Store.PropertyChanged -= storeChanged;
+            ComposerCenter.Shared.PropertyChanged -= paneRequested;
+            _refresh.Cancel();
+        };
+        AddShortcut(VirtualKey.D, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, InspectorPane.Changes);
+        AddShortcut(VirtualKey.F, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, InspectorPane.Files);
+        AddShortcut(VirtualKey.J, VirtualKeyModifiers.Control, InspectorPane.Terminal);
+    }
+
+    /// <summary>Makes the Terminal pane for a session (the shell's ConPTY control); null shows a placeholder.</summary>
+    public Func<string, FrameworkElement?>? TerminalFactory { get; set; }
+
+    public string? SessionId => _sessionId;
+
+    /// <summary>The pane shown now (screenshots, tests).</summary>
+    public FrameworkElement? CurrentPane => _host.Children.FirstOrDefault() as FrameworkElement;
+
+    /// <summary>Shows the side panel of another session: its own tabs and panes.</summary>
+    public void ShowSession(string? sessionId)
+    {
+        if (sessionId == _sessionId) return;
+        _sessionId = sessionId;
+        _panes.Clear();
+        _host.Children.Clear();
+        Apply();
+    }
+
+    /// <summary>Opens (or selects) a pane of the current session.</summary>
+    public void Open(InspectorPane pane)
+    {
+        if (_sessionId is { } id) _model.Open(pane, id);
+        _refresh.Flush();
+    }
+
+    /// <summary>Closes the selected tab (Ctrl+W).</summary>
+    public void CloseSelected()
+    {
+        if (_sessionId is { } id && _model.TabsFor(id).Selected is { } pane) _model.Close(pane, id);
+    }
+
+    /// <summary>Applies pending changes now (screenshots).</summary>
+    public void FlushPending()
+    {
+        _refresh.Cancel();
+        Apply();
+    }
+
+    private void AddShortcut(VirtualKey key, VirtualKeyModifiers modifiers, InspectorPane pane)
+    {
+        var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
+        accelerator.Invoked += (_, e) => { Open(pane); e.Handled = true; };
+        KeyboardAccelerators.Add(accelerator);
+        KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+    }
+
+    private static InspectorPane? Pane(string id) => InspectorPanes.FromRawValue(id);
+
+    private void OnAdd(string id)
+    {
+        if (_sessionId is not { } sessionId) return;
+        switch (id)
+        {
+            case "newSideChat":
+                _model.Open(InspectorPane.SideChat, sessionId);
+                _refresh.Flush();
+                if (_panes.GetValueOrDefault(InspectorPane.SideChat) is SideChatPane side) side.StartNew();
+                break;
+            default:
+                if (Pane(id) is { } pane) _model.Open(pane, sessionId);
+                break;
+        }
+    }
+
+    private void Apply()
+    {
+        if (_sessionId is not { } sessionId || _services.Store.Session(sessionId) is null)
+        {
+            _strip.Tabs = [];
+            _strip.AddableTabs = [];
+            _host.Children.Clear();
+            _host.Children.Add(Ui.EmptyState(Glyph.Chat, ViewStrings.T("Inspector_NoSession"), null, Ui.PaletteOf(this)));
+            return;
+        }
+        var tabs = _model.TabsFor(sessionId);
+        _strip.Tabs = tabs.Tabs.Select(p => new InspectorTab(p.RawValue(), _model.Title(p, sessionId), InspectorPaneFactory.PaneGlyph(p))).ToList();
+        _strip.AddableTabs = _model.AddMenu(sessionId).Select(item => new InspectorTab(
+            item.IsNewSideChat ? "newSideChat" : item.Pane.RawValue(),
+            item.Count > 0 ? $"{item.Title} ({item.Count})" : item.Title,
+            item.IsNewSideChat ? Glyph.Add : InspectorPaneFactory.PaneGlyph(item.Pane), IsClosable: false)).ToList();
+        _strip.SelectedId = tabs.Selected?.RawValue();
+
+        // Drop panes whose tab closed.
+        foreach (var gone in _panes.Keys.Where(p => !tabs.Tabs.Contains(p)).ToList()) _panes.Remove(gone);
+        _host.Children.Clear();
+        if (tabs.Selected is not { } selected)
+        {
+            _host.Children.Add(Ui.EmptyState("", ViewStrings.T("Inspector_NoTabs"), ViewStrings.T("Inspector_NoTabsDetail"), Ui.PaletteOf(this)));
+            return;
+        }
+        if (!_panes.TryGetValue(selected, out var pane))
+        {
+            pane = selected == InspectorPane.Terminal
+                ? TerminalFactory?.Invoke(sessionId) ?? Ui.EmptyState(Glyph.Terminal, ViewStrings.T("Inspector_TerminalShell"), _services.Store.Session(sessionId)?.Cwd, Ui.PaletteOf(this))
+                : InspectorPaneFactory.Create(selected, sessionId, _services, _navigator, () => _model.Close(InspectorPane.SideChat, sessionId))
+                  ?? Ui.EmptyState(Glyph.Warning, selected.Title(), null, Ui.PaletteOf(this));
+            _panes[selected] = pane;
+        }
+        _host.Children.Add(pane);
+    }
+}

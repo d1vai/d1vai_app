@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Windows platform services behind interfaces: daemon lifecycle, ConPTY terminal and VT engine,
+    notifications, taskbar, jump list, shell integration, tray, hotkey, power, connectivity, secrets.
+    No XAML here, so the app stays testable: D1V.Platform.Tests exercises the pure parts.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(D1VWindowsTfm)</TargetFramework>
+    <TargetPlatformMinVersion>$(D1VWindowsMinVersion)</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>$(D1VWindowsMinVersion)</SupportedOSPlatformVersion>
+    <RootNamespace>D1V.Platform</RootNamespace>
+    <Platforms>x64;ARM64;AnyCPU</Platforms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Lets the pure parts (VT engine, models, parsers) build on a non-Windows machine too. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <WindowsPackageType>None</WindowsPackageType>
+    <!-- No resources here: skip MRT PRI generation (also lets the library build off Windows). -->
+    <!-- makepri.exe only exists on Windows; cross-building on macOS/Linux skips the (empty) PRI. -->
+    <AppxGeneratePriEnabled Condition="'$(OS)' != 'Windows_NT'">false</AppxGeneratePriEnabled>
+    <NoWarn>$(NoWarn);CA1416;NU1701</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Foundation only (app lifecycle, app notifications, badges): no WinUI in this library. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="$(D1VWindowsAppSdkVersion)" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\D1V.Core\D1V.Core.csproj" />
+    <InternalsVisibleTo Include="D1V.Platform.Tests" />
+  </ItemGroup>
+</Project>
