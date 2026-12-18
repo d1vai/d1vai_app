@@ -595,7 +595,15 @@ final class VoiceControlCenter {
         let elapsed = Self.milliseconds(since, .now)
         lastReport = Report(transcript: transcript, outcome: outcome, route: route, milliseconds: elapsed)
         log.info("voice: \(route, privacy: .public) \(elapsed) ms: \(outcome, privacy: .public)")
-        hud.show(failed ? .failed : .done, transcript: transcript, message: outcome, hideAfter: failed ? .milliseconds(2_600) : .milliseconds(1_400))
+        // Done is done: the Mac shows the result itself, so the pill just leaves. It stays to say
+        // what went wrong, and in a rehearsal, where nothing happens, to say what would have.
+        if failed {
+            hud.show(.failed, transcript: transcript, message: outcome, hideAfter: .milliseconds(2_600))
+        } else if Self.isRehearsal {
+            hud.show(.done, transcript: transcript, message: outcome, hideAfter: .milliseconds(1_400))
+        } else if !isContinuous {
+            hud.hide()
+        }
     }
 
     private static func milliseconds(_ from: ContinuousClock.Instant, _ to: ContinuousClock.Instant) -> Int {
