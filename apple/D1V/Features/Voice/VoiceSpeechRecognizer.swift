@@ -164,6 +164,8 @@ final class VoiceSpeechRecognizer {
             return request
         }
 
+        let feed = Feed(recording: recording, requests: requests)
+        self.feed = feed
         peakLevel = 0
         errors = []
         if let file {
@@ -181,8 +183,7 @@ final class VoiceSpeechRecognizer {
                       let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 2_048) {
                     do { try audio.read(into: buffer) } catch { break }
                     guard buffer.frameLength > 0 else { break }
-                    for request in requests { request.append(buffer) }
-                    recording.add(buffer)
+                    feed.add(buffer)
                     levels.feed(buffer)
                     try? await Task.sleep(for: .seconds(Double(buffer.frameLength) / format.sampleRate))
                 }
@@ -200,8 +201,7 @@ final class VoiceSpeechRecognizer {
             }
         }
         input.installTap(onBus: 0, bufferSize: 1_024, format: format) { buffer, _ in
-            for request in requests { request.append(buffer) }
-            recording.add(buffer)
+            feed.add(buffer)
             levels.feed(buffer)
         }
         do {
@@ -219,32 +219,63 @@ final class VoiceSpeechRecognizer {
         isListening = true
         startedAt = .now
         for (index, (language, recognizer)) in ready.enumerated() {
-            let request = requests[index]
-            let task = recognizer.recognitionTask(with: request) { [weak self] result, error in
-                let text = result?.bestTranscription.formattedString
-                let segments = result?.bestTranscription.segments ?? []
-                let confidence = segments.isEmpty ? 0 : Double(segments.reduce(Float(0)) { $0 + $1.confidence }) / Double(segments.count)
-                let final = result?.isFinal ?? false
-                let failed = error != nil
-                let problem = error.map { "\(language): \(($0 as NSError).domain) \(($0 as NSError).code) \($0.localizedDescription)" }
-                Task { @MainActor in
-                    guard let self, self.generation == current, index < self.streams.count else { return }
-                    if let problem { self.errors.append(problem) }
-                    if let text, !text.isEmpty || self.streams[index].heard.text.isEmpty {
-                        // A long dictation with pauses: keep what was said before a restart.
-                        self.onRawPartial?(text)
-                        self.streams[index].joiner.feed(text)
-                        self.streams[index].heard.text = self.streams[index].joiner.text
-                        if confidence > 0 { self.streams[index].heard.confidence = confidence }
-                        self.onPartial?(self.heard)
-                    }
-                    if final || failed { self.streams[index].isFinal = true }
-                    self.changed?.resume()
-                    self.changed = nil
-                }
-            }
-            streams.append(Stream(heard: VoiceHeard(language: language, text: "", confidence: 0), request: request, task: task, isFinal: false))
+            open(language: language, recognizer: recognizer, request: requests[index], index: index, generation: current)
         }
+    }
+
+    private func request(for recognizer: SFSpeechRecognizer, partial: Bool) -> SFSpeechAudioBufferRecognitionRequest {
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = partial
+        // A command is a few words without punctuation; dictation is prose.
+        request.taskHint = dictation ? .dictation : .search
+        request.contextualStrings = dictation ? [] : hints
+        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+        request.addsPunctuation = dictation
+        return request
+    }
+
+    private func open(language: String, recognizer: SFSpeechRecognizer, request: SFSpeechAudioBufferRecognitionRequest, index: Int, generation current: Int) {
+        let task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+            let text = result?.bestTranscription.formattedString
+            let segments = result?.bestTranscription.segments ?? []
+            let confidence = segments.isEmpty ? 0 : Double(segments.reduce(Float(0)) { $0 + $1.confidence }) / Double(segments.count)
+            let final = result?.isFinal ?? false
+            let failed = error != nil
+            let problem = error.map { "\(language): \(($0 as NSError).domain) \(($0 as NSError).code) \($0.localizedDescription)" }
+            Task { @MainActor in
+                guard let self, self.generation == current, index < self.streams.count else { return }
+                if let problem { self.errors.append(problem) }
+                if let text, !text.isEmpty || self.streams[index].heard.text.isEmpty {
+                    // A long dictation with pauses: keep what was said before a restart.
+                    self.onRawPartial?(text)
+                    self.streams[index].joiner.feed(text)
+                    self.streams[index].heard.text = self.streams[index].joiner.text
+                    if confidence > 0 { self.streams[index].heard.confidence = confidence }
+                    self.onPartial?(self.heard)
+                }
+                if final || failed { self.streams[index].isFinal = true }
+                self.changed?.resume()
+                self.changed = nil
+            }
+        }
+        streams.append(Stream(heard: VoiceHeard(language: language, text: "", confidence: 0), request: request, task: task, isFinal: false))
+    }
+
+    /// The language listening now.
+    var liveLanguage: String? { streams.first?.heard.language }
+
+    /// Listens in `language` from here on, and hears in it everything said since the key went
+    /// down: the recorded sound is played to the new recognizer, which catches up in a moment.
+    @discardableResult
+    func relisten(in language: String) -> Bool {
+        guard isListening, let feed, let recognizer = recognizer(for: language), recognizer.isAvailable else { return false }
+        let request = request(for: recognizer, partial: true)
+        feed.replace(with: request)
+        streams.forEach { $0.task.cancel() }
+        streams = []
+        generation += 1
+        open(language: language, recognizer: recognizer, request: request, index: 0, generation: generation)
+        return true
     }
 
     /// What each language heard so far.
@@ -365,6 +396,7 @@ final class VoiceSpeechRecognizer {
     }
 
     private var fileFeed: Task<Void, Never>?
+    private var feed: Feed?
 
     /// Returns when the recording given to `start` has been played to its end.
     func waitForFile() async { await fileFeed?.value }
@@ -417,6 +449,31 @@ final class VoiceSpeechRecognizer {
 
 /// Root-mean-square level of the microphone, reported about twelve times a second.
 /// The audio of one hold, kept for a second language. Filled on the audio thread.
+/// Where the microphone's sound goes: the recording, and whichever requests are listening.
+private final class Feed: @unchecked Sendable {
+    private let lock = NSLock()
+    private let recording: Recording
+    private var requests: [SFSpeechAudioBufferRecognitionRequest]
+
+    init(recording: Recording, requests: [SFSpeechAudioBufferRecognitionRequest]) {
+        self.recording = recording
+        self.requests = requests
+    }
+
+    func add(_ buffer: AVAudioPCMBuffer) {
+        lock.lock(); defer { lock.unlock() }
+        for request in requests { request.append(buffer) }
+        recording.add(buffer)
+    }
+
+    /// `request` gets all that was recorded and then the live sound; nothing falls between.
+    func replace(with request: SFSpeechAudioBufferRecognitionRequest) {
+        lock.lock(); defer { lock.unlock() }
+        for buffer in recording.buffers { request.append(buffer) }
+        requests = [request]
+    }
+}
+
 private final class Recording: @unchecked Sendable {
     private let lock = NSLock()
     private var stored: [AVAudioPCMBuffer] = []
