@@ -44,6 +44,11 @@ struct RootView: View {
             // Chosen before: open the local workbench again instead of the sign-in screen.
             if environment.auth.phase == .signedOut, rememberedLocalOnly, LocalWorkbench.isAvailable {
                 environment.isLocalOnly = true
+                // Without an account the cloud screens only say "requires authentication": open
+                // the workbench, which starts the local agent and lists the recent sessions.
+                if !AppRoute.localSidebar.contains(environment.router.selection) {
+                    environment.router.selection = .workbench
+                }
             }
             #endif
         }
