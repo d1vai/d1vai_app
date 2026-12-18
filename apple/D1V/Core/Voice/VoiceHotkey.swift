@@ -123,6 +123,8 @@ public enum VoiceLanguageChoice {
 
     /// Below this a sentence may be another language's words bent into this one.
     public static let doubtful = 0.4
+    /// From here up the words are almost certainly what was said.
+    public static let sure = 0.85
 
     /// Confidence, with "not reported yet" (0) in the middle.
     static func sureness(_ heard: VoiceHeard) -> Double { heard.confidence > 0 ? heard.confidence : 0.5 }
@@ -131,6 +133,8 @@ public enum VoiceLanguageChoice {
     /// command rests on words the recognizer itself doubts.
     public static func needsSecondOpinion(_ heard: [VoiceHeard], isCommand: (String) -> Bool) -> Bool {
         let commands = heard.filter { isCommand($0.text) }
+        // A request for the agent heard clearly is in the right language already.
+        if commands.isEmpty, heard.contains(where: { $0.confidence >= sure && $0.text.split(separator: " ").count >= 3 }) { return false }
         return commands.isEmpty || commands.allSatisfy { $0.confidence > 0 && $0.confidence < doubtful }
     }
 }

@@ -131,6 +131,8 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         XCTAssertTrue(VoiceLanguageChoice.needsSecondOpinion([noise], isCommand: isCommand))
         XCTAssertTrue(VoiceLanguageChoice.needsSecondOpinion([english], isCommand: isCommand))
         XCTAssertFalse(VoiceLanguageChoice.needsSecondOpinion([chinese], isCommand: isCommand))
+        XCTAssertFalse(VoiceLanguageChoice.needsSecondOpinion([VoiceHeard(language: "en-US", text: "What is 2+2 answer in one word", confidence: 0.98)], isCommand: isCommand))
+        XCTAssertTrue(VoiceLanguageChoice.needsSecondOpinion([VoiceHeard(language: "en-US", text: "Coffee", confidence: 0.94)], isCommand: isCommand))
         // A command still being recognized (no confidence yet) is not doubted.
         XCTAssertFalse(VoiceLanguageChoice.needsSecondOpinion([VoiceHeard(language: "en-US", text: "new tab", confidence: 0)], isCommand: isCommand))
         // No command: the clearly more confident one.
