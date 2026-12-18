@@ -26,6 +26,12 @@ public sealed record DaemonOptions
     /// <summary>How often a running daemon is checked.</summary>
     public TimeSpan HealthInterval { get; init; } = TimeSpan.FromSeconds(15);
 
+    /// <summary>
+    /// Test runs only (CI runners are administrators): start the daemon with <c>--allow-elevated</c>
+    /// and skip the app's own refusal to use a daemon while elevated. Never set for a user's run.
+    /// </summary>
+    public bool AllowElevated { get; init; }
+
     public string LogPath => Path.Combine(DataRoot, "logs", "d1vd.log");
 
     public static DaemonOptions Default(Func<string, string?>? environment = null) =>

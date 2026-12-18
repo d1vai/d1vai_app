@@ -57,6 +57,17 @@ public static class HeadlessCommands
             }
             options = options with { DataRoot = Path.GetFullPath(root) };
         }
+        // --allow-elevated is test-only too: a CI runner is an administrator, and the check should still
+        // start the daemon there. A user's elevated run keeps being refused.
+        if (args.Any(a => a.Equals("--allow-elevated", StringComparison.OrdinalIgnoreCase)))
+        {
+            if (!D1V.Platform.Activation.TestMode.IsOn())
+            {
+                Output("--allow-elevated needs D1V_TEST_MODE=1");
+                return 64;
+            }
+            options = options with { AllowElevated = true };
+        }
         var result = SelfCheck.RunAsync(options, TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
         foreach (var line in result.Lines) Output(line);
         AppLog.Write($"self-check exit {result.ExitCode}");
