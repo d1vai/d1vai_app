@@ -155,6 +155,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// A click on the Dock icon with no window showing brings the main window back. The app keeps
+    /// running with its window closed, and SwiftUI does not reopen a `Window` scene by itself.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !Self.hasMainWindowShowing { Self.openMainWindow() }
+        return true
+    }
+
+    /// Launching must end with the main window on screen, also when it was closed at the last
+    /// quit (the closed state is remembered) and the app was not started as a login item.
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            guard NSApp.isActive, !Self.hasMainWindowShowing else { return }
+            Self.openMainWindow()
+        }
+    }
+
+    static var hasMainWindowShowing: Bool {
+        NSApp.windows.contains { $0.isVisible && $0.canBecomeMain && !($0 is NSPanel) }
+    }
+
+    /// Shows the main window: the one that exists, minimized or hidden, or a new one through the
+    /// entry SwiftUI keeps for the `Window` scene in the Window menu.
+    static func openMainWindow() {
+        if let window = NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) && ($0.isVisible || $0.isMiniaturized) }) {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+        guard let item = NSApp.windowsMenu?.items.first(where: { $0.title == "D1V" && $0.action != nil }) else { return }
+        NSApp.sendAction(item.action!, to: item.target, from: item)
+    }
 }
 
 /// Content of the Settings window (⌘,).

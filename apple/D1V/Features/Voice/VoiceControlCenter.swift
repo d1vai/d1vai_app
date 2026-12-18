@@ -55,6 +55,8 @@ final class VoiceControlCenter {
     @ObservationIgnored private var caption = VoiceCaption()
     @ObservationIgnored private var continuousTask: Task<Void, Never>?
     @ObservationIgnored private var askedForAccess = false
+    /// Whether the app has finished launching (true at once in tests, which have no launch).
+    @ObservationIgnored private var hasLaunched = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     private init() {
         monitor.onOutput = { [weak self] output in self?.handle(output) }
@@ -86,12 +88,15 @@ final class VoiceControlCenter {
     func attach(_ environment: AppEnvironment) {
         self.environment = environment
         settingsChanged()
-        // This runs from the app's initializer, before AppKit is up: a monitor for the app's own
-        // events added that early never fires (the one for other apps does), so the key was not
-        // heard while D1V was in front. Install them again once the app has launched.
+        // This runs from the app's initializer, before AppKit is up. Event monitors wait for the
+        // launch to finish: one for the app's own events added that early never fires, and one
+        // for other apps' events added that early kept the main window from coming on screen.
         if launchObserver == nil {
             launchObserver = NotificationCenter.default.addObserver(forName: NSApplication.didFinishLaunchingNotification, object: nil, queue: .main) { [weak self] _ in
-                DispatchQueue.main.async { self?.settingsChanged() }
+                DispatchQueue.main.async {
+                    self?.hasLaunched = true
+                    self?.settingsChanged()
+                }
             }
         }
     }
@@ -105,7 +110,8 @@ final class VoiceControlCenter {
         hud.model.hotkey = hotkey.symbol
         isEnabled = enabled
         if enabled {
-            monitor.start(hotkey: hotkey)
+            // Not before the app has launched: see `attach`.
+            if hasLaunched { monitor.start(hotkey: hotkey) }
             rebuildIndex()
             if VoiceSpeechRecognizer.speechStatus == .authorized { languages.forEach { speech.warmUp(language: $0) } }
         } else {
