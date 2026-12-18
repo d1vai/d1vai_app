@@ -74,6 +74,13 @@ final class VoiceControlCenter {
             guard let self, self.hud.model.isClosable, self.hud.contains(point) else { return }
             self.closePill()
         }
+        monitor.currentHotkey = {
+            VoiceHotkey(rawValue: UserDefaults.standard.string(forKey: SystemIntegrationSettings.voiceHotkey) ?? "fn") ?? .fn
+        }
+        monitor.onHotkeyChanged = { [weak self] fresh in
+            self?.hotkey = fresh
+            self?.hud.model.hotkey = fresh.symbol
+        }
         monitor.onEscape = { [weak self] in
             guard let self, self.isContinuous else { return }
             self.stopContinuous()

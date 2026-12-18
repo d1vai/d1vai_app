@@ -174,6 +174,38 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         XCTAssertFalse(VoiceLanguageChoice.isUnsure(heard("静音", 0.02, "zh-CN")))
     }
 
+    func testATalkKeyChangedFromOutsideIsFollowedAndFnDoesNotEndItsHold() {
+        let (monitor, outputs, _) = monitor(.fn)
+        var announced: VoiceHotkey?
+        monitor.currentHotkey = { .rightOption }
+        monitor.onHotkeyChanged = { announced = $0 }
+        // A router turns the user's fn into right Option: fn goes down, then the routed key.
+        monitor.handle(flags(63, .function, at: 5))
+        XCTAssertEqual(announced, .rightOption)
+        XCTAssertEqual(outputs(), [])
+        monitor.handle(flags(61, .option, at: 5.16))
+        monitor.handle(flags(63, .option, at: 7))
+        monitor.handle(flags(61, [], at: 7.1))
+        XCTAssertEqual(outputs().first, .begin(.dictation))
+        XCTAssertFalse(outputs().contains(.cancel))
+        XCTAssertEqual(outputs().last, .end)
+    }
+
+    func testALongDictationKeepsWhatWasSaidBeforeTheRecognizerStartedOver() {
+        var joiner = VoiceTranscriptJoiner()
+        for partial in ["现在", "现在我按住", "现在我按住说话的时候", "先在我按住说话的时候字幕会闪"] { joiner.feed(partial) }
+        XCTAssertEqual(joiner.text, "先在我按住说话的时候字幕会闪", "a revision replaces")
+        for partial in ["并且", "并且内容多的时候", "并且内容多的时候会被截断"] { joiner.feed(partial) }
+        XCTAssertEqual(joiner.text, "先在我按住说话的时候字幕会闪并且内容多的时候会被截断")
+        var english = VoiceTranscriptJoiner()
+        for partial in ["Hello", "Hello world this is", "Hello world this is a long sentence", "and", "and then more"] { english.feed(partial) }
+        XCTAssertEqual(english.text, "Hello world this is a long sentence and then more")
+        // A short sentence that is corrected is not a restart.
+        var short = VoiceTranscriptJoiner()
+        for partial in ["Coffee", "Copy"] { short.feed(partial) }
+        XCTAssertEqual(short.text, "Copy")
+    }
+
     func testEscapeIsReportedAndAHoldCanBeCancelledFromOutside() {
         let (monitor, outputs, _) = monitor(.fn)
         var escapes = 0

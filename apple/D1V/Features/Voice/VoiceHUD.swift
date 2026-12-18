@@ -33,6 +33,8 @@ final class VoiceHUDModel {
     }
 
     var mode = Mode.control
+    /// The size of the capsule as drawn (its window is larger and does not move).
+    var pillSize = CGSize.zero
     /// Whether the pill can be closed now (it shows ✕): while listening, working or asking.
     var isClosable: Bool { phase == .listening || phase == .working || phase == .confirm }
 }
@@ -46,7 +48,6 @@ final class VoiceHUDController {
     let model = VoiceHUDModel()
     private var panel: NSPanel?
     private var hideTask: Task<Void, Never>?
-    private var resizeObserver: NSObjectProtocol?
 
     func show(_ phase: VoiceHUDModel.Phase, transcript: String? = nil, message: String = "", hideAfter: Duration? = nil) {
         hideTask?.cancel()
@@ -62,12 +63,8 @@ final class VoiceHUDController {
         isInteractive = model.isClosable
         let panel = self.panel ?? makePanel()
         self.panel = panel
-        layout(panel)
-        // Once more when SwiftUI has measured the new words, or a longer line sits off centre.
-        DispatchQueue.main.async { [weak self] in
-            guard let self, let panel = self.panel, panel.isVisible else { return }
-            self.layout(panel)
-        }
+        if !panel.isVisible { place(panel) }
+        trackMouse()
         if !panel.isVisible {
             panel.alphaValue = 0
             panel.orderFrontRegardless()
@@ -90,12 +87,13 @@ final class VoiceHUDController {
         guard model.transcript != transcript || model.draft != draft else { return }
         model.transcript = transcript
         model.draft = draft
-        if let panel, panel.isVisible { layout(panel) }
     }
 
     func hide() {
         hideTask?.cancel()
         hideTask = nil
+        mouseTimer?.invalidate()
+        mouseTimer = nil
         guard let panel, panel.isVisible else { return }
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.15
@@ -110,18 +108,39 @@ final class VoiceHUDController {
     /// Whether a point on the screen is on the pill.
     func contains(_ point: CGPoint) -> Bool {
         guard let frame else { return false }
-        return frame.insetBy(dx: VoiceHUDView.margin - 2, dy: VoiceHUDView.margin - 2).contains(point)
+        return frame.insetBy(dx: -2, dy: -2).contains(point)
     }
 
-    /// Where the pill is on the screen, while it is shown.
+    /// Where the capsule is on the screen, while it is shown: at the bottom centre of its window.
     var frame: CGRect? {
         guard let panel, panel.isVisible else { return nil }
-        return panel.frame
+        let size = model.pillSize == .zero ? CGSize(width: 180, height: 40) : model.pillSize
+        return CGRect(x: panel.frame.midX - size.width / 2, y: panel.frame.minY + VoiceHUDView.margin, width: size.width, height: size.height)
     }
 
     /// Whether the pill takes clicks (to close it) or lets them through to the app underneath.
     private(set) var isInteractive = false {
-        didSet { panel?.ignoresMouseEvents = !isInteractive }
+        didSet { updateMouse() }
+    }
+
+    private var mouseTimer: Timer?
+
+    /// The window is larger than the capsule and mostly empty: it takes the mouse only while
+    /// the pointer is on the capsule, so clicks beside it still reach what is underneath.
+    private func updateMouse() {
+        guard let panel else { return }
+        let takes = isInteractive && contains(NSEvent.mouseLocation)
+        if panel.ignoresMouseEvents == takes { panel.ignoresMouseEvents = !takes }
+    }
+
+    private func trackMouse() {
+        updateMouse()
+        guard mouseTimer == nil else { return }
+        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateMouse() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        mouseTimer = timer
     }
 
     private func makePanel() -> NSPanel {
@@ -130,44 +149,30 @@ final class VoiceHUDController {
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.level = .statusBar
-        panel.ignoresMouseEvents = !isInteractive
+        panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
         // Shown in screenshots and recordings, so the caption can be captured.
         panel.sharingType = .readOnly
         let host = NSHostingView(rootView: VoiceHUDView(model: model))
-        // Only `layout` sizes the window. Left to itself the hosting view resizes it too, and
-        // then the window is neither centred nor where `frame` says it is.
+        // The window keeps one size for as long as it is shown and the capsule grows inside
+        // it. Resizing the window with every word made the capsule jump between two places.
         host.sizingOptions = []
         panel.contentView = host
-        // SwiftUI still grows the window when the words get longer; keep it centred.
-        resizeObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: panel, queue: .main) { [weak self, weak panel] _ in
-            DispatchQueue.main.async {
-                guard let self, let panel else { return }
-                self.centre(panel)
-            }
-        }
         return panel
     }
 
-    /// Moves the window, at the size it has, to the bottom centre of the screen.
-    private func centre(_ panel: NSPanel) {
+    /// Room for the widest, tallest capsule and its shadow.
+    static let windowSize = CGSize(width: 720, height: 150)
+
+    /// Puts the window at the bottom centre of the screen the pointer is on.
+    private func place(_ panel: NSPanel) {
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main ?? NSScreen.screens.first else { return }
         let visible = screen.visibleFrame
-        let origin = CGPoint(x: (visible.midX - panel.frame.width / 2).rounded(), y: (visible.minY + 72).rounded())
-        if panel.frame.origin != origin { panel.setFrameOrigin(origin) }
-    }
-
-    private func layout(_ panel: NSPanel) {
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main ?? NSScreen.screens.first
-        guard let screen else { return }
-        let fitting = panel.contentView?.fittingSize ?? CGSize(width: 320, height: 44)
-        let size = CGSize(width: min(max(fitting.width, 180), 560), height: fitting.height)
-        let visible = screen.visibleFrame
-        let frame = CGRect(x: visible.midX - size.width / 2, y: visible.minY + 72, width: size.width, height: size.height).integral
+        let size = Self.windowSize
+        let frame = CGRect(x: visible.midX - size.width / 2, y: visible.minY + 72 - VoiceHUDView.margin, width: size.width, height: size.height).integral
         if panel.frame != frame { panel.setFrame(frame, display: true) }
     }
 }
@@ -195,14 +200,13 @@ struct VoiceHUDView: View {
         HStack(alignment: .center, spacing: 10) {
             mark
                 .frame(width: 18, height: 18)
-            caption
-                .font(.system(size: 15, weight: .medium))
-                .lineLimit(2)
-                // Long dictation keeps its newest words in sight.
-                .truncationMode(.head)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: 460, alignment: .leading)
-                .fixedSize(horizontal: true, vertical: true)
+            VoiceCaptionBox(maxWidth: 460, lines: 3, lineSpacing: 2) {
+                caption
+                    .font(.system(size: 15, weight: .medium))
+                    .lineSpacing(2)
+                    .multilineTextAlignment(.leading)
+            }
+            .clipped()
             if !hint.isEmpty {
                 Text(verbatim: hint)
                     .font(.system(size: 12))
@@ -225,9 +229,15 @@ struct VoiceHUDView: View {
         .padding(.vertical, 10)
         .frame(minHeight: 40)
         .modifier(VoiceGlass(shape: Self.shape))
+        .background(GeometryReader { proxy in
+            Color.clear.onChange(of: proxy.size, initial: true) { _, size in model.pillSize = size }
+        })
         .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
         .padding(VoiceHUDView.margin)
+        // The window is fixed; the capsule sits at its bottom centre and grows upward.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
+
 
     /// Room around the capsule for its shadow.
     static let margin: CGFloat = 20
@@ -244,6 +254,7 @@ struct VoiceHUDView: View {
             }
         case .working, .confirm, .done, .failed:
             VoiceCaptionText(settled: model.message.isEmpty ? model.transcript : model.message, draft: "")
+                .lineLimit(2)
         }
     }
 
@@ -280,6 +291,30 @@ struct VoiceHUDView: View {
         case .confirm:
             Image(systemName: "questionmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.orange)
         }
+    }
+}
+
+/// Sizes the caption like a subtitle: as wide as its words up to `maxWidth`, then wrapped, and
+/// at most `lines` lines tall. Longer text keeps its lines and shows the last ones, so words
+/// already on screen never move sideways and the box never squeezes the text.
+private struct VoiceCaptionBox: Layout {
+    let maxWidth: CGFloat
+    let lines: Int
+    let lineSpacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let text = subviews.first else { return .zero }
+        let oneLine = text.sizeThatFits(.unspecified)
+        guard oneLine.width > maxWidth else { return oneLine }
+        let wrapped = text.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
+        let limit = oneLine.height * CGFloat(lines) + lineSpacing * CGFloat(lines - 1)
+        return CGSize(width: maxWidth, height: min(wrapped.height, limit))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        // Full height, resting on the bottom: what does not fit leaves through the top.
+        subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
 

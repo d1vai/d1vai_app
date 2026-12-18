@@ -188,6 +188,37 @@ public enum VoiceLanguageChoice {
 ///
 /// A recognizer rewrites the end of its sentence as more sound arrives. What two results in a
 /// row agree on (up to a word boundary) is settled; the rest is a draft.
+/// Keeps a long dictation whole. After a pause the recognizer may start its transcript over
+/// and report only what was said since; what it had before is kept in front of it.
+public struct VoiceTranscriptJoiner: Equatable, Sendable {
+    public private(set) var kept = ""
+    public private(set) var current = ""
+
+    public init() {}
+
+    public var text: String {
+        guard !kept.isEmpty else { return current }
+        guard !current.isEmpty else { return kept }
+        // Scripts written with spaces need one between the two parts.
+        let spaced = { (c: Character?) in c.map { $0.isASCII && ($0.isLetter || $0.isNumber) } ?? false }
+        return spaced(kept.last) && spaced(current.first) ? kept + " " + current : kept + current
+    }
+
+    public mutating func feed(_ fresh: String) {
+        if Self.isRestart(from: current, to: fresh) {
+            kept = text
+        }
+        current = fresh
+    }
+
+    /// A revision keeps the beginning or the length; a restart is short and begins differently.
+    static func isRestart(from old: String, to fresh: String) -> Bool {
+        guard old.count >= 6, !fresh.isEmpty, fresh.count * 2 <= old.count else { return false }
+        let shared = zip(old.lowercased(), fresh.lowercased()).prefix { $0 == $1 }.count
+        return shared < min(2, fresh.count)
+    }
+}
+
 public struct VoiceCaption: Equatable, Sendable {
     public private(set) var settled = ""
     public private(set) var draft = ""

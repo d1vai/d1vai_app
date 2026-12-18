@@ -23,6 +23,9 @@ final class VoiceHotkeyMonitor {
     /// A left click anywhere, in screen coordinates.
     var onMouseDown: ((CGPoint) -> Void)?
     private var hotkey = VoiceHotkey.fn
+    /// The talk key in the settings right now; asked when a candidate key moves.
+    var currentHotkey: (() -> VoiceHotkey)?
+    var onHotkeyChanged: ((VoiceHotkey) -> Void)?
     private var hold = VoiceHoldRecognizer()
     private var escape = VoiceDoubleEscape()
     private var monitors: [Any] = []
@@ -79,6 +82,16 @@ final class VoiceHotkeyMonitor {
         let now = event.timestamp
         switch event.type {
         case .flagsChanged:
+            // The talk key can be changed from outside while this runs (FnRoute gives each voice
+            // app its own key by writing the app's preferences): ask when one of the keys moves.
+            if VoiceHotkey.allCases.contains(where: { $0.keyCode == event.keyCode }),
+               let fresh = currentHotkey?(), fresh != hotkey {
+                hotkey = fresh
+                timer?.cancel()
+                timer = nil
+                hold = VoiceHoldRecognizer()
+                onHotkeyChanged?(fresh)
+            }
             if event.keyCode == hotkey.keyCode {
                 let down = event.modifierFlags.contains(flag(for: hotkey))
                 // Held together with another modifier it is a shortcut, not talking.
@@ -86,7 +99,9 @@ final class VoiceHotkeyMonitor {
                 if down, !others.isEmpty { return }
                 emit(hold.hotkey(down: down, at: now))
                 if down { startTimer() } else { timer?.cancel(); timer = nil }
-            } else if !Self.isSynthetic(event) {
+            } else if event.keyCode != VoiceHotkey.fn.keyCode, !Self.isSynthetic(event) {
+                // fn alone is no shortcut. With another talk key, a router such as FnRoute turns
+                // the user's fn into that key, and fn going up must not end the hold it began.
                 emit(hold.otherKey())
             }
         case .keyDown:
