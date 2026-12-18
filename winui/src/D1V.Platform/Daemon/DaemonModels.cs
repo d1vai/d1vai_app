@@ -46,7 +46,15 @@ public sealed record DaemonState(DaemonStatus Status, DaemonEndpoint? Endpoint =
     public static DaemonState Unknown { get; } = new(DaemonStatus.Unknown);
 }
 
-public enum DaemonLaunchError { NotInstalled, SpawnFailed, Timeout, ExitedEarly }
+public enum DaemonLaunchError
+{
+    NotInstalled,
+    SpawnFailed,
+    Timeout,
+    ExitedEarly,
+    /// <summary>D1V runs as administrator: the daemon refuses to start elevated and refuses elevated clients.</summary>
+    Elevated,
+}
 
 public sealed class DaemonLaunchException(DaemonLaunchError error, string message, Exception? inner = null) : Exception(message, inner)
 {

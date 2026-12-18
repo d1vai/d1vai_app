@@ -53,6 +53,12 @@
             <uap:DisplayName>D1V</uap:DisplayName>
           </uap:Protocol>
         </uap:Extension>
+        <!-- The web sign-in callback (d1vai://login), the same scheme as the macOS app. -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="d1vai">
+            <uap:DisplayName>D1V sign-in</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
 
         <!-- "d1v" on PATH; also what the Explorer verb and the Run key launch. -->
         <uap5:Extension Category="windows.appExecutionAlias">

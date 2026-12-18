@@ -99,7 +99,7 @@ internal static class CoreAdapters
             LocalDecision.AllowAlways => ApprovalDecision.AllowAlways,
             _ => ApprovalDecision.Reject,
         };
-        return new ApprovalData(a.Summary, a.Tool, a.Subject, a.Diff, a.GrantPattern, a.LocalOnly, decision);
+        return new ApprovalData(a.Summary, a.Tool, a.Subject, a.Diff, a.GrantPattern, a.LocalOnly, decision, entry.Feedback, a.Unsandboxed);
     }
 
     public static LocalDecision Decision(ApprovalDecision decision) => decision switch

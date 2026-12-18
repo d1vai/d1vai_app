@@ -9,66 +9,76 @@ public interface IDaemonLocator
     DaemonCommand? Locate();
 }
 
+/// <summary>What a binary's version resource says about it (null fields: no resource, or no such field).</summary>
+public sealed record BinaryVersionInfo(string? OriginalFilename, string? InternalName, string? ProductName)
+{
+    public static BinaryVersionInfo? Read(string path)
+    {
+        try
+        {
+            var info = FileVersionInfo.GetVersionInfo(path);
+            return new BinaryVersionInfo(Blank(info.OriginalFilename), Blank(info.InternalName), Blank(info.ProductName));
+        }
+        catch (Exception e) when (e is FileNotFoundException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+}
+
 /// <summary>
-/// Same order as the Mac's LocalDaemonLauncher.command: the bundled <c>d1vd.exe</c> next to the app
-/// (or in <c>daemon\</c>), then <c>%D1V_DAEMON_BIN%</c>, then a standalone <c>d1vd.exe</c> where the CLI
-/// is installed, then <c>d1v daemon run</c> from the CLI.
+/// Only the <c>d1vd.exe</c> shipped with the app: next to <c>D1V.exe</c> (or in its <c>daemon\</c>
+/// folder). Never a PATH lookup and never the <c>d1v</c> CLI (<c>d1v daemon run</c>): a <c>d1v.exe</c>
+/// found on PATH may be anything, including this app's own MSIX alias, which would start the GUI as
+/// the daemon. The file must be named <c>d1vd.exe</c>, and a version resource, when it has one, must
+/// name it <c>d1vd</c> (so a renamed <c>D1V.exe</c> or another program is refused). In test mode
+/// (<c>D1V_TEST_MODE=1</c>, never set by an activation) <c>%D1V_DAEMON_BIN%</c> may point at a
+/// <c>d1vd.exe</c> elsewhere, for the end-to-end run.
 /// </summary>
 public sealed class DaemonLocator : IDaemonLocator
 {
     public const string DaemonFile = "d1vd.exe";
-    public const string CliFile = "d1v.exe";
+    public const string OverrideVariable = "D1V_DAEMON_BIN";
 
     private readonly string _appDirectory;
     private readonly Func<string, bool> _fileExists;
     private readonly Func<string, string?> _environment;
+    private readonly Func<string, BinaryVersionInfo?> _versionInfo;
 
-    public DaemonLocator(string? appDirectory = null, Func<string, bool>? fileExists = null, Func<string, string?>? environment = null)
+    public DaemonLocator(string? appDirectory = null, Func<string, bool>? fileExists = null, Func<string, string?>? environment = null,
+        Func<string, BinaryVersionInfo?>? versionInfo = null)
     {
         _appDirectory = appDirectory ?? AppContext.BaseDirectory;
         _fileExists = fileExists ?? File.Exists;
         _environment = environment ?? Environment.GetEnvironmentVariable;
+        _versionInfo = versionInfo ?? BinaryVersionInfo.Read;
     }
 
     public DaemonCommand? Locate()
     {
         foreach (var bundled in new[] { Path.Combine(_appDirectory, DaemonFile), Path.Combine(_appDirectory, "daemon", DaemonFile) })
-            if (_fileExists(bundled)) return new(bundled, []);
+            if (_fileExists(bundled) && IsDaemonBinary(bundled)) return new(bundled, []);
 
-        if (_environment("D1V_DAEMON_BIN") is { Length: > 0 } custom)
+        if (Activation.TestMode.IsOn(_environment) && _environment(OverrideVariable) is { Length: > 0 } custom)
         {
-            var expanded = Environment.ExpandEnvironmentVariables(custom.Trim('"'));
-            if (_fileExists(expanded)) return new(expanded, []);
+            var path = custom.Trim().Trim('"');
+            if (Activation.ActivationParser.IsLocalDrivePath(path) && _fileExists(path) && IsDaemonBinary(path)) return new(path, []);
         }
-
-        var cli = LocateCli();
-        var home = _environment("USERPROFILE") ?? "";
-        var local = _environment("LOCALAPPDATA") ?? Path.Combine(home, "AppData", "Local");
-        var directories = new List<string>
-        {
-            Path.Combine(home, ".d1v", "bin"),
-            Path.Combine(local, "Programs", "d1v"),
-            Path.Combine(home, ".cargo", "bin"),
-        };
-        if (cli is not null) directories.Insert(0, Path.GetDirectoryName(cli)!);
-        foreach (var directory in directories)
-        {
-            var daemon = Path.Combine(directory, DaemonFile);
-            if (_fileExists(daemon)) return new(daemon, []);
-        }
-        return cli is not null ? new(cli, ["daemon", "run"]) : null;
+        return null;
     }
 
-    private string? LocateCli()
+    /// <summary>Named <c>d1vd.exe</c>, and not something else's version resource (a renamed <c>D1V.exe</c>, a shell).</summary>
+    public bool IsDaemonBinary(string path) => IsDaemonBinary(path, _versionInfo(path));
+
+    public static bool IsDaemonBinary(string path, BinaryVersionInfo? version)
     {
-        foreach (var dir in (_environment("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var candidate = Path.Combine(dir.Trim().Trim('"'), CliFile);
-            if (_fileExists(candidate)) return candidate;
-        }
-        var home = _environment("USERPROFILE") ?? "";
-        var fallback = Path.Combine(home, ".d1v", "bin", CliFile);
-        return _fileExists(fallback) ? fallback : null;
+        var name = path.Replace('/', '\\');
+        name = name[(name.LastIndexOf('\\') + 1)..];
+        if (!name.Equals(DaemonFile, StringComparison.OrdinalIgnoreCase)) return false;
+        // d1vd built by cargo has no version resource yet; one that has a resource must be d1vd's.
+        if (version is null) return true;
+        static bool IsD1vd(string? text) => text is null
+            || text.Equals("d1vd", StringComparison.OrdinalIgnoreCase) || text.Equals(DaemonFile, StringComparison.OrdinalIgnoreCase);
+        return IsD1vd(version.OriginalFilename) && IsD1vd(version.InternalName);
     }
 }
 

@@ -11,16 +11,25 @@ namespace D1V.Core.Client;
 
 public enum LocalConnectionKind { Idle, Connecting, Connected, Reconnecting, Incompatible, Stopped }
 
-public sealed record LocalConnectionState(LocalConnectionKind Kind, string? DaemonVersion = null, int Attempt = 0, int DaemonProtocol = 0)
+/// <param name="Methods">While connected: the methods the daemon listed in <c>hello</c>, or null when it did not list them (an older daemon).</param>
+public sealed record LocalConnectionState(LocalConnectionKind Kind, string? DaemonVersion = null, int Attempt = 0, int DaemonProtocol = 0,
+    ValueList<string>? Methods = null)
 {
     public static readonly LocalConnectionState Idle = new(LocalConnectionKind.Idle);
     public static readonly LocalConnectionState Connecting = new(LocalConnectionKind.Connecting);
     public static readonly LocalConnectionState Stopped = new(LocalConnectionKind.Stopped);
-    public static LocalConnectionState Connected(string daemonVersion) => new(LocalConnectionKind.Connected, daemonVersion);
+    public static LocalConnectionState Connected(string daemonVersion, ValueList<string>? methods = null) =>
+        new(LocalConnectionKind.Connected, daemonVersion, Methods: methods);
     public static LocalConnectionState Reconnecting(int attempt) => new(LocalConnectionKind.Reconnecting, Attempt: attempt);
     public static LocalConnectionState Incompatible(int daemonProtocol) => new(LocalConnectionKind.Incompatible, DaemonProtocol: daemonProtocol);
 
     public bool IsConnected => Kind == LocalConnectionKind.Connected;
+
+    /// <summary>
+    /// What the daemon's <c>hello</c> list says about <paramref name="method"/>: null when there is no list
+    /// (not connected, or an older daemon), so only a <c>method_not_found</c> answer can tell.
+    /// </summary>
+    public bool? Lists(string method) => Methods is { } methods ? methods.Contains(method, StringComparer.Ordinal) : null;
 }
 
 /// <summary>Something the daemon pushed, or a change of the connection.</summary>
@@ -35,7 +44,9 @@ public abstract record LocalNotification
     public sealed record Unknown(string Method) : LocalNotification;
 }
 
-public enum LocalClientErrorKind { NotConnected, TimedOut, Disconnected, Rpc, VersionMismatch, InvalidReply }
+/// <remarks><see cref="FrameTooLarge"/>: the connection ended because the daemon sent a frame over the transport's limit
+/// (<see cref="LineFramer.MaxLineBytes"/>); every call that was waiting fails with it. The client reconnects.</remarks>
+public enum LocalClientErrorKind { NotConnected, TimedOut, Disconnected, Rpc, VersionMismatch, InvalidReply, FrameTooLarge }
 
 public sealed class LocalClientException : Exception
 {
@@ -59,6 +70,8 @@ public sealed class LocalClientException : Exception
     public static LocalClientException FromRpc(LocalRpcError error) => new(LocalClientErrorKind.Rpc, error.Message, rpc: error);
     public static LocalClientException VersionMismatch(int daemonProtocol) =>
         new(LocalClientErrorKind.VersionMismatch, $"the local agent speaks protocol {daemonProtocol}", daemonProtocol: daemonProtocol);
+    public static LocalClientException FrameTooLarge() =>
+        new(LocalClientErrorKind.FrameTooLarge, "the local agent sent a frame larger than the limit; the connection was reset");
     public static LocalClientException InvalidReply(string method) => new(LocalClientErrorKind.InvalidReply, $"{method} answered in an unexpected shape", method);
 
     /// <summary>True when the daemon does not know the method (an older daemon).</summary>
@@ -105,6 +118,11 @@ public sealed class LocalClient
         Channel.CreateUnbounded<LocalNotification>(new UnboundedChannelOptions { SingleReader = false, SingleWriter = false });
 
     private ILocalTransport? _transport;
+    /// <summary>
+    /// Completes with the current connection once its <c>hello</c> was answered and checked. Calls made
+    /// between connecting and that answer wait on it: the daemon refuses anything before <c>hello</c>.
+    /// </summary>
+    private TaskCompletionSource<ILocalTransport>? _helloDone;
     private CancellationTokenSource? _run;
     private Task? _runTask;
     private long _nextId = 1;
@@ -112,6 +130,8 @@ public sealed class LocalClient
     private LocalProviderHandler? _providerHandler;
     private readonly Dictionary<string, long> _subscriptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, LocalProvidersRegisterParams> _registeredProviders = new(StringComparer.Ordinal);
+    /// <summary>Methods the current connection's daemon answered with <c>method_not_found</c>. Cleared by every <c>hello</c>.</summary>
+    private readonly HashSet<string> _notFound = new(StringComparer.Ordinal);
 
     public LocalClient(Connector connector, string clientName = "app", string clientVersion = "0", TimeSpan? requestTimeout = null,
         LocalBackoff? backoff = null)
@@ -126,6 +146,20 @@ public sealed class LocalClient
     public ChannelReader<LocalNotification> Notifications => _notifications.Reader;
     public LocalConnectionState State { get; private set; } = LocalConnectionState.Idle;
     public LocalHelloResult? Daemon { get; private set; }
+
+    /// <summary>
+    /// Whether the connected daemon offers <paramref name="method"/>. With a <c>methods</c> list in its
+    /// <c>hello</c>, the list answers from the start; without one (an older daemon), every method counts
+    /// as offered until a call answers <c>method_not_found</c>. Both reset when a new connection says hello.
+    /// </summary>
+    public bool Supports(string method)
+    {
+        lock (_lock)
+        {
+            if (_notFound.Contains(method)) return false;
+            return Daemon?.Methods is not { } methods || methods.Contains(method, StringComparer.Ordinal);
+        }
+    }
 
     /// <summary>The per-session cursors restored after a reconnect ("" is the global subscription).</summary>
     public IReadOnlyDictionary<string, long> ActiveSubscriptions
@@ -156,6 +190,8 @@ public sealed class LocalClient
             _runTask = null;
             transport = _transport;
             _transport = null;
+            _helloDone?.TrySetException(LocalClientException.Disconnected());
+            _helloDone = null;
         }
         transport?.Close();
         FailPending(LocalClientException.Disconnected());
@@ -185,24 +221,40 @@ public sealed class LocalClient
             SetState(attempt == 0 ? LocalConnectionState.Connecting : LocalConnectionState.Reconnecting(attempt));
             // This loop's own connection: after Stop() and Start() a newer loop may own _transport.
             ILocalTransport? current = null;
+            TaskCompletionSource<ILocalTransport>? helloDone = null;
             try
             {
                 var transport = await _connector(token).ConfigureAwait(false);
                 current = transport;
                 token.ThrowIfCancellationRequested();
-                lock (_lock) _transport = transport;
+                helloDone = new TaskCompletionSource<ILocalTransport>(TaskCreationOptions.RunContinuationsAsynchronously);
+                lock (_lock)
+                {
+                    _transport = transport;
+                    _helloDone = helloDone;
+                }
                 var reader = Task.Run(() => ReadAsync(transport, token));
                 var hello = await HelloAsync(token).ConfigureAwait(false);
                 if (hello.Protocol != LocalProtocolVersion.Version) throw LocalClientException.VersionMismatch(hello.Protocol);
                 token.ThrowIfCancellationRequested();
-                Daemon = hello;
+                lock (_lock)
+                {
+                    // Possibly another daemon than before: forget what the last one lacked.
+                    Daemon = hello;
+                    _notFound.Clear();
+                }
+                // Calls that waited for the handshake go out now, before the restored subscriptions.
+                helloDone.TrySetResult(transport);
                 attempt = 0;
                 await RestoreAfterConnectAsync().ConfigureAwait(false);
-                if (!token.IsCancellationRequested) SetState(LocalConnectionState.Connected(hello.DaemonVersion));
+                if (!token.IsCancellationRequested) SetState(LocalConnectionState.Connected(hello.DaemonVersion, hello.Methods));
                 await reader.ConfigureAwait(false);
             }
             catch (Exception error)
             {
+                helloDone?.TrySetException(error is LocalClientException { Kind: LocalClientErrorKind.VersionMismatch } mismatch
+                    ? mismatch
+                    : LocalClientException.Disconnected());
                 Drop(current);
                 if (token.IsCancellationRequested) return;
                 int? incompatible = error switch
@@ -228,15 +280,21 @@ public sealed class LocalClient
 
     private async Task ReadAsync(ILocalTransport transport, CancellationToken token)
     {
+        LocalClientException ended = LocalClientException.Disconnected();
         try
         {
             await foreach (var line in transport.ReadLinesAsync(token).ConfigureAwait(false)) Handle(line);
+        }
+        catch (LocalTransportException e) when (e.Error == LocalTransportError.FrameTooLarge)
+        {
+            // Tell the waiting calls why, so a caller that asked for a large page can ask for a smaller one.
+            ended = LocalClientException.FrameTooLarge();
         }
         catch (Exception)
         {
             // The connection failed; it ends below like a clean close.
         }
-        ConnectionEnded(transport);
+        ConnectionEnded(transport, ended);
     }
 
     private void Drop(ILocalTransport? connection)
@@ -247,19 +305,26 @@ public sealed class LocalClient
         lock (_lock)
         {
             owned = ReferenceEquals(_transport, connection);
-            if (owned) _transport = null;
+            if (owned)
+            {
+                _transport = null;
+                _helloDone?.TrySetException(LocalClientException.Disconnected());
+                _helloDone = null;
+            }
         }
         if (owned) FailPending(LocalClientException.Disconnected());
     }
 
-    private void ConnectionEnded(ILocalTransport ended)
+    private void ConnectionEnded(ILocalTransport ended, LocalClientException error)
     {
         lock (_lock)
         {
             if (!ReferenceEquals(_transport, ended)) return;
             _transport = null;
+            _helloDone?.TrySetException(error);
+            _helloDone = null;
         }
-        FailPending(LocalClientException.Disconnected());
+        FailPending(error);
     }
 
     private async Task RestoreAfterConnectAsync()
@@ -447,17 +512,34 @@ public sealed class LocalClient
         CancellationToken cancellationToken = default) where R : IWire<R>
     {
         ILocalTransport? transport;
-        long id;
-        var slot = new TaskCompletionSource<JsonDocument>(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<ILocalTransport>? gate;
         lock (_lock)
         {
             transport = _transport;
             if (transport is null) throw LocalClientException.NotConnected();
+            gate = method == LocalMethod.Hello ? null : _helloDone;
+        }
+        var limit = timeout ?? _requestTimeout;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (gate is not null && !gate.Task.IsCompletedSuccessfully)
+        {
+            // Connected, but the handshake is not answered yet: the daemon would refuse the call.
+            try { transport = await gate.Task.WaitAsync(limit, cancellationToken).ConfigureAwait(false); }
+            catch (TimeoutException) { throw LocalClientException.TimedOut(method); }
+            limit -= System.Diagnostics.Stopwatch.GetElapsedTime(started);
+            if (limit <= TimeSpan.Zero) throw LocalClientException.TimedOut(method);
+        }
+        long id;
+        var slot = new TaskCompletionSource<JsonDocument>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_lock)
+        {
+            // The connection may have ended while the call waited.
+            if (!ReferenceEquals(_transport, transport)) throw _transport is null ? LocalClientException.NotConnected() : LocalClientException.Disconnected();
             id = _nextId++;
             _pending[id] = slot;
         }
         var line = LocalFrameEncoder.Request(id, method, writeParams);
-        using var timer = new CancellationTokenSource(timeout ?? _requestTimeout);
+        using var timer = new CancellationTokenSource(limit);
         using var expire = timer.Token.Register(() => Expire(id, method));
         using var cancel = cancellationToken.Register(() =>
         {
@@ -473,7 +555,19 @@ public sealed class LocalClient
             lock (_lock) _pending.Remove(id);
             throw LocalClientException.Disconnected();
         }
-        using var reply = await slot.Task.ConfigureAwait(false);
+        JsonDocument answered;
+        try
+        {
+            answered = await slot.Task.ConfigureAwait(false);
+        }
+        catch (LocalClientException e) when (e.IsMethodNotFound)
+        {
+            // Only for the connection that answered: a newer one may be another daemon.
+            lock (_lock)
+                if (ReferenceEquals(_transport, transport)) _notFound.Add(method);
+            throw;
+        }
+        using var reply = answered;
         try
         {
             return LocalFrameReader.Result<R>(reply.RootElement);

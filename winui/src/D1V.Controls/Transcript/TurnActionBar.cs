@@ -58,6 +58,7 @@ public sealed class TurnActionBar : D1VControl
     {
         var p = Palette;
         _icons.Clear();
+        _flashes.Reset();
         _buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0 };
         foreach (var action in Actions ?? Array.Empty<TurnAction>())
         {
@@ -93,12 +94,20 @@ public sealed class TurnActionBar : D1VControl
     /// <summary>Shows a check on the action's button for a moment ("Copied").</summary>
     public async void Flash(string id, string doneGlyph = Glyph.Check)
     {
-        if (!_icons.TryGetValue(id, out var icon) || icon is not FontIcon font) return;
-        var original = font.Glyph;
-        font.Glyph = doneGlyph;
-        await Task.Delay(1500);
-        font.Glyph = original;
+        try
+        {
+            if (!_icons.TryGetValue(id, out var icon) || icon is not FontIcon font) return;
+            // Clicked again while it shows the check: the glyph from before the first click comes back.
+            var generation = _flashes.Begin(id, font.Glyph);
+            font.Glyph = doneGlyph;
+            await Task.Delay(1500);
+            // A later flash, or new buttons (a recycled row), own the glyph now.
+            if (_flashes.End(id, generation) is { } original && _icons.TryGetValue(id, out var still) && ReferenceEquals(still, icon)) font.Glyph = original;
+        }
+        catch (Exception error) { AsyncHandler.Report(error); }
     }
+
+    private readonly D1V.Controls.Text.FlashTracker _flashes = new();
 
     /// <summary>
     /// Hooks the pointer events of the row that owns the bar: hover reveals it, a touch or pen

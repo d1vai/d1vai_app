@@ -488,6 +488,38 @@ public sealed class ComposerStateTests : IDisposable
     }
 
     [Fact]
+    public void ShortPasteStaysTextAndLongPasteBecomesACard()
+    {
+        var state = State();
+        // A short paste is refused, so the view inserts it into the field.
+        Assert.False(state.AcceptLongText("hello"));
+        Assert.False(state.AcceptLongText(new string('y', ComposerPaste.LongPasteLimit)));
+        Assert.Empty(state.Attachments);
+        Assert.Null(state.Error);
+
+        // Over the character limit, or over the line limit: a card.
+        Assert.True(state.AcceptLongText(new string('x', ComposerPaste.LongPasteLimit + 1)));
+        Assert.True(state.AcceptLongText(string.Join("\n", Enumerable.Repeat("l", ComposerPaste.LongPasteLineLimit + 1))));
+        Assert.Equal(2, state.Attachments.Count);
+        Assert.All(state.Attachments, a => Assert.Equal("Pasted Text.txt", a.Name));
+    }
+
+    [Fact]
+    public void ShortPasteStillInsertsAtTheAttachmentLimit()
+    {
+        var state = State();
+        var files = Enumerable.Range(0, LocalAttachment.MaxCount).Select(i => WriteFile($"f{i}.txt", "x")).ToList();
+        state.AcceptFiles(files);
+        Assert.False(state.CanAddAttachments);
+        Assert.Null(state.Error);
+
+        // Not a card: no "too many attachments" error, the caller types it.
+        Assert.False(state.AcceptLongText("short"));
+        Assert.Null(state.Error);
+        Assert.Equal(LocalAttachment.MaxCount, state.Attachments.Count);
+    }
+
+    [Fact]
     public async Task SendWaitsForAnImageStillBeingEncoded()
     {
         SynchronizationContext.SetSynchronizationContext(null);

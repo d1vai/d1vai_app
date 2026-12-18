@@ -118,7 +118,7 @@
   <data name="NewSession_SharedFolder" xml:space="preserve"><value>另一个会话正在这个文件夹中工作，双方的编辑可能冲突。</value></data>
   <data name="NewSession_SharedFolderWorktree" xml:space="preserve"><value>另一个会话正在这个文件夹中工作。打开工作树可以让双方的改动互不影响。</value></data>
   <data name="NewSession_Start" xml:space="preserve"><value>开始</value></data>
-  <data name="NewSession_StartHelp" xml:space="preserve"><value>开始会话（Ctrl+Enter）</value></data>
+  <data name="NewSession_StartHelp" xml:space="preserve"><value>开始会话（Enter；Shift+Enter 换行）</value></data>
   <data name="NewSession_Title" xml:space="preserve"><value>新建会话</value></data>
   <data name="NewSession_Worktree" xml:space="preserve"><value>工作树</value></data>
   <data name="NewSession_WorktreeHelp" xml:space="preserve"><value>在单独的 git 工作树和分支上工作，不影响此文件夹中的其他会话。</value></data>
@@ -236,4 +236,16 @@
   <data name="Tasks_StopAll" xml:space="preserve"><value>全部停止</value></data>
   <data name="Providers_OneModel" xml:space="preserve"><value>1 个模型</value></data>
   <data name="Providers_ConnectedOneModel" xml:space="preserve"><value>已连接 · 1 个模型</value></data>
+  <data name="Files_OpenRiskyTitle" xml:space="preserve"><value>打开这个文件？</value></data>
+  <data name="Files_OpenRiskyMessage" xml:space="preserve"><value>{0}
+
+打开这个文件会运行程序或跟随链接。它位于会话的文件夹中，可能是代理写入的。只有在信任它时才打开。</value></data>
+  <data name="Files_OpenAnyway" xml:space="preserve"><value>仍然打开</value></data>
+  <data name="Files_OpenEllipsis" xml:space="preserve"><value>打开…</value></data>
+  <data name="NewSession_FromLinkTitle" xml:space="preserve"><value>从链接打开——请检查文件夹</value></data>
+  <data name="NewSession_FromLinkMessage" xml:space="preserve"><value>这个页面由链接、资源管理器或共享打开，文件夹是：{0}。确认之前不会读取它，会话会以“询问”权限开始。</value></data>
+  <data name="NewSession_FromLinkConfirm" xml:space="preserve"><value>使用这个文件夹</value></data>
+  <data name="NewSession_FromLinkConfirmFirst" xml:space="preserve"><value>先确认上面的文件夹。</value></data>
+  <data name="Sidebar_ShowSubtasks" xml:space="preserve"><value>显示子任务</value></data>
+  <data name="Sidebar_HideSubtasks" xml:space="preserve"><value>隐藏子任务</value></data>
 </root>

@@ -175,4 +175,7 @@
   <data name="SubtaskCount" xml:space="preserve"><value>{0} 个子任务</value></data>
   <data name="Tabs" xml:space="preserve"><value>标签页</value></data>
   <data name="WaitingForYou" xml:space="preserve"><value>等待你的操作</value></data>
+  <data name="RejectedNote" xml:space="preserve"><value>备注：{0}</value></data>
+  <data name="Unsandboxed" xml:space="preserve"><value>在沙盒之外运行——每次都需要批准</value></data>
+  <data name="BlockShortened" xml:space="preserve"><value>……此处还有 {0} 个字符未显示。复制回答可获得全部内容。</value></data>
 </root>

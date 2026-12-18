@@ -76,6 +76,9 @@ internal static partial class Win32
     public static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
 
     [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool TerminateProcess(IntPtr hProcess, uint exitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool GetExitCodeProcess(IntPtr hProcess, out uint exitCode);
 
     [DllImport("kernel32.dll", SetLastError = true)]

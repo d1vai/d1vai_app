@@ -216,17 +216,20 @@ public sealed class LocalAgentStoreTests
     [Fact]
     public Task RenameMakesTheTitleTheUsersAndStopsRegeneration() => StoreTesting.OnUi(async ui =>
     {
-        var (store, _) = MakeStore(ui, titleDelay: 0.3);
+        var (store, daemon) = MakeStore(ui, titleDelay: 0.3);
         await Eventually(() => store.Connection.IsConnected && store.Sessions.Count == 5);
         await store.CreateSessionAsync("/Users/avery/code/new-app");
+        Assert.True(daemon.PendingRetitles > 0, "the daemon did not plan a generated title"); // otherwise the wait below proves nothing
         var id = store.SelectedSessionId ?? throw new Xunit.Sdk.XunitException("no session");
         store.Rename(id, "  My own title  ");
         Assert.Equal("My own title", store.Session(id)?.Title); // shown at once
         Assert.Equal(LocalTitleSource.User, store.Session(id)?.TitleSource);
         store.SetEmoji(id, "🐛");
         Assert.Equal("🐛", store.Session(id)?.Emoji);
-        // Past the generated title's time: the daemon kept the user's title.
-        await Task.Delay(500);
+        // Past the generated title's time (every planned title has had its turn), and read back
+        // from the daemon: it kept the user's title.
+        await Eventually(() => daemon.PendingRetitles == 0, "generated titles still pending");
+        await store.ReloadAsync();
         Assert.Equal("My own title", store.Session(id)?.Title);
         Assert.Equal(LocalTitleSource.User, store.Session(id)?.TitleSource);
         Assert.Equal("🐛", store.Session(id)?.Emoji);
@@ -238,14 +241,18 @@ public sealed class LocalAgentStoreTests
     [Fact]
     public Task FirstMessageRetitlesASessionTheUserHasNotNamed() => StoreTesting.OnUi(async ui =>
     {
-        var (store, _) = MakeStore(ui, titleDelay: 0.2);
+        var (store, daemon) = MakeStore(ui, titleDelay: 0.2);
         await Eventually(() => store.Connection.IsConnected && store.Sessions.Count == 5);
         store.Send("fix the crash on launch please", "ses_emails");
         await Eventually(() => store.Session("ses_emails")?.Title == "Fix the crash on launch", "no generated title");
         Assert.Equal("🐛", store.Session("ses_emails")?.Emoji);
         // A session the user named keeps its title.
         store.Send("Another first message", "ses_docs");
-        await Task.Delay(400);
+        // The daemon has handled the message (a generated title would be planned by now) and every
+        // planned title has had its turn; then the daemon's copy is read back.
+        await Eventually(() => daemon.ReceivedParams<LocalSessionsSendParams>(LocalMethod.SessionsSend).Any(p => p.SessionId == "ses_docs"), "not sent");
+        await Eventually(() => daemon.PendingRetitles == 0, "generated titles still pending");
+        await store.ReloadAsync();
         Assert.Equal("Fix docs links", store.Session("ses_docs")?.Title);
         store.Disconnect();
     });
@@ -290,14 +297,13 @@ public sealed class LocalAgentStoreTests
         store.Apply(new LocalNotification.SessionChanged(echo1));
         Look();
         gate.Answer(0);
-        await Eventually(() => gate.Answered == 1, "first reply not handled");
-        await Task.Delay(50);
+        await Eventually(() => store.SettledUpdates == 1, "first reply not handled");
         Look();
 
         var echo2 = echo1 with { Model = "openai/gpt-5.1", Effort = LocalEffort.Medium, UpdatedAt = echo1.UpdatedAt + 1 };
         store.Apply(new LocalNotification.SessionChanged(echo2));
         gate.Answer(1);
-        await Task.Delay(50);
+        await Eventually(() => store.SettledUpdates == 2, "second reply not handled");
         Look();
         Assert.NotEmpty(shown);
         foreach (var session in shown)
@@ -435,7 +441,8 @@ public sealed class LocalAgentStoreTests
     [Fact]
     public Task PendingRowsDoNotFlashForAnIdleSessionAndLeaveWithTheirMessage() => StoreTesting.OnUi(async ui =>
     {
-        var store = LocalAgentStore.Scripted(() => new ScriptedLocalTransport(), ui);
+        var clock = new ManualTimeProvider();
+        var store = LocalAgentStore.Scripted(() => new ScriptedLocalTransport(), ui, new LocalAgentStoreTiming { Time = clock });
         store.Apply(new LocalNotification.SessionChanged(Session("idle", LocalSessionState.Idle)));
         store.Apply(new LocalNotification.SessionChanged(Session("busy", LocalSessionState.Running)));
         var item = new LocalInboxEntry { Id = "inb_1", Text = "next", CreatedAt = 100 };
@@ -445,10 +452,14 @@ public sealed class LocalAgentStoreTests
         Assert.Empty(store.PendingMessagesFor("idle"));
         store.Apply(new LocalNotification.Event(new LocalEvent("idle", 1, 120, new LocalEventBody.Message(LocalMessageSource.User, "next"))));
         store.Apply(new LocalNotification.InboxChanged(new LocalInboxChanged("idle", [])));
-        await Task.Delay(LocalAgentStoreTiming.Default.PendingRevealDelay + TimeSpan.FromMilliseconds(150));
+        // Past the reveal delay on the test's clock; the delayed check has run, and showed nothing.
+        clock.Advance(LocalAgentStoreTiming.Default.PendingRevealDelay + TimeSpan.FromMilliseconds(150));
+        await Eventually(() => store.RevealChecks == 1, "the delayed check did not run");
         Assert.Empty(store.PendingMessagesFor("idle"));
         // …but one it does not take shows after a moment.
         store.Apply(new LocalNotification.InboxChanged(new LocalInboxChanged("idle", [item])));
+        Assert.Empty(store.PendingMessagesFor("idle")); // not at once
+        clock.Advance(LocalAgentStoreTiming.Default.PendingRevealDelay);
         await Eventually(() => store.PendingMessagesFor("idle").SequenceEqual([item]), "held message not shown");
 
         // While working, at once; the message event removes it before `inbox.changed` does.

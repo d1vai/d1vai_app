@@ -18,13 +18,19 @@ public static class LocalProtocolVersion
 /// <summary>The <c>error</c> member of a JSON-RPC response (<c>RpcError</c>).</summary>
 public sealed record LocalRpcError(LocalErrorCode Code, string Message, JsonValue? Data = null) : IWire<LocalRpcError>
 {
-    public static LocalRpcError Read(JsonElement e) =>
-        new(e.Enum<LocalErrorCode>("code"), e.Str("message"), e.OptJson("data"));
+    /// <summary>The code as the daemon wrote it, when this client does not know it (written back unchanged).</summary>
+    public WireEnumNames? UnknownEnumNames { get; init; }
+
+    public static LocalRpcError Read(JsonElement e)
+    {
+        var names = new WireEnumNames.Builder();
+        return new(e.Enum<LocalErrorCode>("code", names), e.Str("message"), e.OptJson("data")) { UnknownEnumNames = names.Build() };
+    }
 
     public void Write(Utf8JsonWriter w)
     {
         w.WriteStartObject();
-        w.Enum("code", Code);
+        w.Enum("code", Code, UnknownEnumNames);
         w.WriteString("message", Message);
         w.Opt("data", Data);
         w.WriteEndObject();
@@ -191,6 +197,8 @@ public sealed record LocalSessionInfo : IWire<LocalSessionInfo>
     public string? SideOf { get; init; }
     public string? ReportTo { get; init; }
     public long? SeededThrough { get; init; }
+    /// <summary>Enum words this client did not know when it read the session (written back unchanged).</summary>
+    public WireEnumNames? UnknownEnumNames { get; init; }
 
     /// <summary>The seq of the system note a fork, side session or linked subtask starts with; null for other sessions.</summary>
     public long? OriginNoteSeq => SeededThrough is { } s ? s + 1 : ReportTo is not null ? 1 : null;
@@ -201,15 +209,18 @@ public sealed record LocalSessionInfo : IWire<LocalSessionInfo>
     /// <summary>The folder the session is grouped under in the sidebar: the project root, else cwd.</summary>
     public string Folder => ProjectRoot ?? Cwd;
 
-    public static LocalSessionInfo Read(JsonElement e) => new()
+    public static LocalSessionInfo Read(JsonElement e)
+    {
+        var names = new WireEnumNames.Builder();
+        return new()
     {
         Id = e.Str("id"),
         Title = e.Str("title"),
         Cwd = e.Str("cwd"),
         ParentId = e.OptStr("parent_id"),
-        State = e.Enum<LocalSessionState>("state"),
-        Preset = e.Enum<LocalPermissionPreset>("preset"),
-        Engine = e.Enum<LocalEngine>("engine"),
+        State = e.Enum<LocalSessionState>("state", names),
+        Preset = e.Enum<LocalPermissionPreset>("preset", names),
+        Engine = e.Enum<LocalEngine>("engine", names),
         Provider = e.OptStr("provider"),
         Model = e.Str("model"),
         Color = (byte)e.Long("color"),
@@ -218,16 +229,18 @@ public sealed record LocalSessionInfo : IWire<LocalSessionInfo>
         UpdatedAt = e.Long("updated_at"),
         // Added later, all #[serde(default)]: an older daemon leaves them out.
         Emoji = e.OptStr("emoji"),
-        TitleSource = e.EnumOr("title_source", LocalTitleSource.Placeholder),
+        TitleSource = e.EnumOr("title_source", LocalTitleSource.Placeholder, names),
         ProjectRoot = e.OptStr("project_root"),
         Branch = e.OptStr("branch"),
-        Effort = e.OptEnum<LocalEffort>("effort"),
+        Effort = e.OptEnum<LocalEffort>("effort", names),
         Worktree = e.BoolOr("worktree", false),
         ForkedFrom = e.OptStr("forked_from"),
         SideOf = e.OptStr("side_of"),
         ReportTo = e.OptStr("report_to"),
         SeededThrough = e.OptLong("seeded_through"),
+        UnknownEnumNames = names.Build(),
     };
+    }
 
     public void Write(Utf8JsonWriter w)
     {
@@ -236,9 +249,9 @@ public sealed record LocalSessionInfo : IWire<LocalSessionInfo>
         w.WriteString("title", Title);
         w.WriteString("cwd", Cwd);
         w.Opt("parent_id", ParentId);
-        w.Enum("state", State);
-        w.Enum("preset", Preset);
-        w.Enum("engine", Engine);
+        w.Enum("state", State, UnknownEnumNames);
+        w.Enum("preset", Preset, UnknownEnumNames);
+        w.Enum("engine", Engine, UnknownEnumNames);
         w.Opt("provider", Provider);
         w.WriteString("model", Model);
         w.WriteNumber("color", Color);
@@ -246,10 +259,10 @@ public sealed record LocalSessionInfo : IWire<LocalSessionInfo>
         w.WriteNumber("created_at", CreatedAt);
         w.WriteNumber("updated_at", UpdatedAt);
         w.Opt("emoji", Emoji);
-        w.Enum("title_source", TitleSource);
+        w.Enum("title_source", TitleSource, UnknownEnumNames);
         w.Opt("project_root", ProjectRoot);
         w.Opt("branch", Branch);
-        w.OptEnum("effort", Effort);
+        w.OptEnum("effort", Effort, UnknownEnumNames);
         w.WriteBoolean("worktree", Worktree);
         w.Opt("forked_from", ForkedFrom);
         w.Opt("side_of", SideOf);
@@ -415,38 +428,45 @@ public sealed record LocalTaskInfo : IWire<LocalTaskInfo>
     public long CreatedAt { get; init; }
     public long? StartedAt { get; init; }
     public long? EndedAt { get; init; }
+    /// <summary>Enum words this client did not know when it read the task (written back unchanged).</summary>
+    public WireEnumNames? UnknownEnumNames { get; init; }
 
-    public static LocalTaskInfo Read(JsonElement e) => new()
+    public static LocalTaskInfo Read(JsonElement e)
+    {
+        var names = new WireEnumNames.Builder();
+        return new()
     {
         Id = e.Str("id"),
-        Kind = e.Enum<LocalTaskKind>("kind"),
+        Kind = e.Enum<LocalTaskKind>("kind", names),
         Title = e.Str("title"),
         Origin = e.Obj<LocalOrigin>("origin"),
         Command = e.OptStr("command"),
         Cwd = e.OptStr("cwd"),
-        State = e.Enum<LocalTaskState>("state"),
+        State = e.Enum<LocalTaskState>("state", names),
         ExitCode = (int?)e.OptLong("exit_code"),
         Pid = (int?)e.OptLong("pid"),
         Ports = e.ListOr("ports", v => (int)Wire.AsLong(v, "ports")),
         Cpu = e.DoubleOr("cpu", 0),
         Rss = e.LongOr("rss", 0),
         Wake = e.Obj<LocalWake>("wake"),
-        Lifetime = e.Enum<LocalLifetime>("lifetime"),
+        Lifetime = e.Enum<LocalLifetime>("lifetime", names),
         CreatedAt = e.Long("created_at"),
         StartedAt = e.OptLong("started_at"),
         EndedAt = e.OptLong("ended_at"),
+        UnknownEnumNames = names.Build(),
     };
+    }
 
     public void Write(Utf8JsonWriter w)
     {
         w.WriteStartObject();
         w.WriteString("id", Id);
-        w.Enum("kind", Kind);
+        w.Enum("kind", Kind, UnknownEnumNames);
         w.WriteString("title", Title);
         w.Obj("origin", Origin);
         w.Opt("command", Command);
         w.Opt("cwd", Cwd);
-        w.Enum("state", State);
+        w.Enum("state", State, UnknownEnumNames);
         w.Opt("exit_code", ExitCode);
         w.Opt("pid", Pid);
         w.WritePropertyName("ports");
@@ -456,7 +476,7 @@ public sealed record LocalTaskInfo : IWire<LocalTaskInfo>
         w.WriteNumber("cpu", Cpu);
         w.WriteNumber("rss", Rss);
         w.Obj("wake", Wake);
-        w.Enum("lifetime", Lifetime);
+        w.Enum("lifetime", Lifetime, UnknownEnumNames);
         w.WriteNumber("created_at", CreatedAt);
         w.Opt("started_at", StartedAt);
         w.Opt("ended_at", EndedAt);
@@ -482,24 +502,37 @@ public sealed record LocalEnvironmentVariable(string Name, string Value) : IWire
     }
 }
 
-/// <summary><c>TaskSpec</c>: how a task is started.</summary>
+/// <summary>
+/// <c>TaskSpec</c>: how a task is started. Rust's <c>split_stderr</c> is not modelled: no client path sends or
+/// reads a spec today (tasks are started by the daemon), so there is nothing to write back.
+/// </summary>
 public sealed record LocalTaskSpec(LocalTaskKind Kind, string Title, LocalOrigin Origin, string Command, string Cwd,
     ValueList<LocalEnvironmentVariable> Env, LocalWake Wake, LocalLifetime Lifetime) : IWire<LocalTaskSpec>
 {
-    public static LocalTaskSpec Read(JsonElement e) => new(e.Enum<LocalTaskKind>("kind"), e.Str("title"), e.Obj<LocalOrigin>("origin"),
-        e.Str("command"), e.Str("cwd"), e.ListOr("env", LocalEnvironmentVariable.Read), e.Obj<LocalWake>("wake"), e.Enum<LocalLifetime>("lifetime"));
+    /// <summary>Enum words this client did not know when it read the spec (written back unchanged).</summary>
+    public WireEnumNames? UnknownEnumNames { get; init; }
+
+    public static LocalTaskSpec Read(JsonElement e)
+    {
+        var names = new WireEnumNames.Builder();
+        return new(e.Enum<LocalTaskKind>("kind", names), e.Str("title"), e.Obj<LocalOrigin>("origin"),
+            e.Str("command"), e.Str("cwd"), e.ListOr("env", LocalEnvironmentVariable.Read), e.Obj<LocalWake>("wake"), e.Enum<LocalLifetime>("lifetime", names))
+        {
+            UnknownEnumNames = names.Build(),
+        };
+    }
 
     public void Write(Utf8JsonWriter w)
     {
         w.WriteStartObject();
-        w.Enum("kind", Kind);
+        w.Enum("kind", Kind, UnknownEnumNames);
         w.WriteString("title", Title);
         w.Obj("origin", Origin);
         w.WriteString("command", Command);
         w.WriteString("cwd", Cwd);
         w.List("env", Env);
         w.Obj("wake", Wake);
-        w.Enum("lifetime", Lifetime);
+        w.Enum("lifetime", Lifetime, UnknownEnumNames);
         w.WriteEndObject();
     }
 }
@@ -518,8 +551,33 @@ public sealed record LocalEvent(string SessionId, long Seq, long At, ValueList<s
 
     public bool IsFromSubagent => AgentPath.Count > 1;
 
-    public static LocalEvent Read(JsonElement e) =>
-        new(e.Str("session_id"), e.Long("seq"), e.Long("at"), e.Has("agent_path", out _) ? e.Strings("agent_path") : MainPath, LocalEventBody.Read(e));
+    /// <summary>
+    /// Reads an event. Only the envelope (<c>session_id</c>, <c>seq</c>, <c>at</c>, <c>type</c>) must be well formed:
+    /// a body this client cannot decode becomes <see cref="LocalEventBody.Unknown"/> (marked
+    /// <see cref="LocalEventBody.Unknown.Undecodable"/>), so the session's seq still advances past it
+    /// instead of every later event waiting behind the hole.
+    /// </summary>
+    public static LocalEvent Read(JsonElement e)
+    {
+        var sessionId = e.Str("session_id");
+        var seq = e.Long("seq");
+        var at = e.Long("at");
+        var type = e.Str("type");
+        ValueList<string> path;
+        try { path = e.Has("agent_path", out _) ? e.Strings("agent_path") : MainPath; }
+        catch (WireFormatException) { path = MainPath; }
+        LocalEventBody body;
+        try
+        {
+            body = LocalEventBody.Read(e);
+        }
+        catch (Exception error) when (LocalWireErrors.IsDecodeError(error))
+        {
+            LocalProtocolDiagnostics.UndecodableEvent(type, sessionId, seq, error);
+            body = new LocalEventBody.Unknown(type) { Undecodable = true };
+        }
+        return new(sessionId, seq, at, path, body);
+    }
 
     public void Write(Utf8JsonWriter w)
     {
@@ -547,6 +605,9 @@ public sealed record LocalMessageExtras(ValueList<LocalAttachment> Attachments, 
 public abstract record LocalEventBody
 {
     public abstract string Type { get; }
+
+    /// <summary>Enum words this client did not know when it read the body (written back unchanged).</summary>
+    public WireEnumNames? UnknownEnumNames { get; init; }
 
     /// <summary>The turn the body belongs to, for the bodies that carry one.</summary>
     public virtual string? TurnId => null;
@@ -588,6 +649,11 @@ public abstract record LocalEventBody
         internal override void WriteFields(Utf8JsonWriter w) { w.WriteString("turn_id", Turn); w.WriteString("text", Text); }
     }
 
+    /// <remarks>
+    /// The daemon's <c>field</c> and <c>replay</c> (the provider field and opaque blocks it replays to the
+    /// model) are not read: clients are told to ignore them, and this client never writes an event back to
+    /// the daemon, so keeping <c>replay</c> (large thinking blocks) would only cost memory.
+    /// </remarks>
     public sealed record Reasoning(string Turn, string Text) : LocalEventBody
     {
         public override string Type => "reasoning";
@@ -617,7 +683,7 @@ public abstract record LocalEventBody
         {
             w.WriteString("turn_id", Turn);
             w.WriteString("call_id", CallId);
-            w.Enum("status", Status);
+            w.Enum("status", Status, UnknownEnumNames);
             w.WriteString("output", Output);
             w.Opt("detail", Detail);
         }
@@ -639,14 +705,17 @@ public abstract record LocalEventBody
 
     public sealed record ApprovalResolved(string ApprovalId, LocalDecision Decision, LocalMessageSource? By) : LocalEventBody
     {
+        /// <summary>What the person wrote when rejecting; the model receives it as the tool result. Null when none.</summary>
+        public string? Feedback { get; init; }
         public override string Type => "approval_resolved";
         internal override void WriteFields(Utf8JsonWriter w)
         {
             w.WriteString("approval_id", ApprovalId);
-            w.Enum("decision", Decision);
+            w.Enum("decision", Decision, UnknownEnumNames);
             // `by` has no skip_serializing_if: serde writes null for None.
             w.WritePropertyName("by");
             if (By is null) w.WriteNullValue(); else By.Write(w);
+            w.Opt("feedback", Feedback);
         }
     }
 
@@ -685,7 +754,7 @@ public abstract record LocalEventBody
         internal override void WriteFields(Utf8JsonWriter w)
         {
             w.WriteString("turn_id", Turn);
-            w.Enum("outcome", Outcome);
+            w.Enum("outcome", Outcome, UnknownEnumNames);
             w.OptObj("wrap_up", WrapUp);
             w.Obj("usage", Usage);
         }
@@ -697,9 +766,11 @@ public abstract record LocalEventBody
         internal override void WriteFields(Utf8JsonWriter w) => w.WriteString("message", MessageText);
     }
 
-    /// <summary>An event type this client does not know.</summary>
+    /// <summary>An event type this client does not know, or a known type whose body could not be decoded.</summary>
     public sealed record Unknown(string UnknownType) : LocalEventBody
     {
+        /// <summary>True when the type is known but its body was malformed (see <see cref="LocalEvent.Read"/>).</summary>
+        public bool Undecodable { get; init; }
         public override string Type => UnknownType;
         internal override void WriteFields(Utf8JsonWriter w) { }
     }
@@ -707,7 +778,8 @@ public abstract record LocalEventBody
     public static LocalEventBody Read(JsonElement e)
     {
         var type = e.Str("type");
-        return type switch
+        var names = new WireEnumNames.Builder();
+        LocalEventBody body = type switch
         {
             "message" => new Message(e.Obj<LocalMessageSource>("source"), e.Str("text"),
                 new LocalMessageExtras(e.ListOr("attachments", LocalAttachment.Read), e.ListOr("mentions", LocalMention.Read))),
@@ -715,18 +787,22 @@ public abstract record LocalEventBody
             "assistant_text" => new AssistantText(e.Str("turn_id"), e.Str("text")),
             "reasoning" => new Reasoning(e.Str("turn_id"), e.Str("text")),
             "tool_call" => new ToolCall(e.Str("turn_id"), e.Str("call_id"), e.Str("name"), e.OptJson("arguments") ?? JsonValue.Null),
-            "tool_result" => new ToolResult(e.Str("turn_id"), e.Str("call_id"), e.Enum<LocalToolStatus>("status"), e.Str("output"), e.OptJson("detail")),
+            "tool_result" => new ToolResult(e.Str("turn_id"), e.Str("call_id"), e.Enum<LocalToolStatus>("status", names), e.Str("output"), e.OptJson("detail")),
             "tool_started" => new ToolStarted(e.Str("turn_id"), e.Str("call_id")),
             "approval_requested" => new ApprovalRequested(e.Str("turn_id"), e.Obj<LocalApproval>("approval")),
-            "approval_resolved" => new ApprovalResolved(e.Str("approval_id"), e.Enum<LocalDecision>("decision"), e.OptObj<LocalMessageSource>("by")),
+            "approval_resolved" => new ApprovalResolved(e.Str("approval_id"), e.Enum<LocalDecision>("decision", names), e.OptObj<LocalMessageSource>("by"))
+            {
+                Feedback = e.OptStr("feedback"),
+            },
             "todo" => new Todo(e.Str("turn_id"), e.List("items", LocalTodoItem.Read)),
             "compacted" => new Compacted(e.Long("through_seq"), e.Str("summary")),
             "rewound" => new Rewound(e.Long("through_seq")),
             "task_note" => new TaskNote(e.Str("task_id"), e.Str("text")),
-            "turn_finished" => new TurnFinished(e.Str("turn_id"), e.Enum<LocalTurnOutcome>("outcome"), e.OptObj<LocalWrapUp>("wrap_up"), e.Obj<LocalUsage>("usage")),
+            "turn_finished" => new TurnFinished(e.Str("turn_id"), e.Enum<LocalTurnOutcome>("outcome", names), e.OptObj<LocalWrapUp>("wrap_up"), e.Obj<LocalUsage>("usage")),
             "error" => new Error(e.Str("message")),
             _ => new Unknown(type),
         };
+        return names.Build() is { } unknown ? body with { UnknownEnumNames = unknown } : body;
     }
 }
 
@@ -734,8 +810,14 @@ public abstract record LocalEventBody
 public sealed record LocalApproval(string Id, string CallId, string Tool, string Summary, string Subject,
     string? Diff = null, string? GrantPattern = null, bool LocalOnly = false) : IWire<LocalApproval>
 {
+    /// <summary>
+    /// The call runs without a sandbox (shell commands on Windows), so it is approved each time and
+    /// never granted. Additive on the wire: absent when false.
+    /// </summary>
+    public bool Unsandboxed { get; init; }
+
     public static LocalApproval Read(JsonElement e) => new(e.Str("id"), e.Str("call_id"), e.Str("tool"), e.Str("summary"), e.Str("subject"),
-        e.OptStr("diff"), e.OptStr("grant_pattern"), e.BoolOr("local_only", false));
+        e.OptStr("diff"), e.OptStr("grant_pattern"), e.BoolOr("local_only", false)) { Unsandboxed = e.BoolOr("unsandboxed", false) };
 
     public void Write(Utf8JsonWriter w)
     {
@@ -748,19 +830,27 @@ public sealed record LocalApproval(string Id, string CallId, string Tool, string
         w.Opt("diff", Diff);
         w.Opt("grant_pattern", GrantPattern);
         w.WriteBoolean("local_only", LocalOnly);
+        if (Unsandboxed) w.WriteBoolean("unsandboxed", true);
         w.WriteEndObject();
     }
 }
 
 public sealed record LocalTodoItem(string Content, LocalTodoStatus Status) : IWire<LocalTodoItem>
 {
-    public static LocalTodoItem Read(JsonElement e) => new(e.Str("content"), e.Enum<LocalTodoStatus>("status"));
+    /// <summary>Enum words this client did not know when it read the item (written back unchanged).</summary>
+    public WireEnumNames? UnknownEnumNames { get; init; }
+
+    public static LocalTodoItem Read(JsonElement e)
+    {
+        var names = new WireEnumNames.Builder();
+        return new(e.Str("content"), e.Enum<LocalTodoStatus>("status", names)) { UnknownEnumNames = names.Build() };
+    }
 
     public void Write(Utf8JsonWriter w)
     {
         w.WriteStartObject();
         w.WriteString("content", Content);
-        w.Enum("status", Status);
+        w.Enum("status", Status, UnknownEnumNames);
         w.WriteEndObject();
     }
 }
@@ -803,8 +893,18 @@ public sealed record LocalStreamDelta(string SessionId, string TurnId, ValueList
     public LocalStreamDelta(string sessionId, string turnId, string text, LocalStreamChannel channel = LocalStreamChannel.Text)
         : this(sessionId, turnId, LocalEvent.MainPath, channel, text) { }
 
-    public static LocalStreamDelta Read(JsonElement e) => new(e.Str("session_id"), e.Str("turn_id"),
-        e.Has("agent_path", out _) ? e.Strings("agent_path") : LocalEvent.MainPath, e.EnumOr("channel", LocalStreamChannel.Text), e.Str("text"));
+    /// <summary>Enum words this client did not know when it read the delta (written back unchanged).</summary>
+    public WireEnumNames? UnknownEnumNames { get; init; }
+
+    public static LocalStreamDelta Read(JsonElement e)
+    {
+        var names = new WireEnumNames.Builder();
+        return new(e.Str("session_id"), e.Str("turn_id"),
+            e.Has("agent_path", out _) ? e.Strings("agent_path") : LocalEvent.MainPath, e.EnumOr("channel", LocalStreamChannel.Text, names), e.Str("text"))
+        {
+            UnknownEnumNames = names.Build(),
+        };
+    }
 
     public void Write(Utf8JsonWriter w)
     {
@@ -812,7 +912,7 @@ public sealed record LocalStreamDelta(string SessionId, string TurnId, ValueList
         w.WriteString("session_id", SessionId);
         w.WriteString("turn_id", TurnId);
         w.Strings("agent_path", AgentPath);
-        w.Enum("channel", Channel);
+        w.Enum("channel", Channel, UnknownEnumNames);
         w.WriteString("text", Text);
         w.WriteEndObject();
     }
@@ -867,12 +967,17 @@ public static class LocalMethod
     public const string ProvidersRemove = "providers.remove";
     public const string ProvidersTest = "providers.test";
 
-    /// <summary>The methods of method.rs, in its order.</summary>
+    /// <summary>
+    /// Every client → daemon method of d1v-proto's method.rs, in its order (the list a current d1vd sends,
+    /// sorted, as <c>hello.methods</c>). Kept complete so a test can compare it with the daemon's list.
+    /// </summary>
     public static readonly IReadOnlyList<string> All =
     [
         Hello, SessionsList, SessionsCreate, SessionsGet, SessionsSend, SessionsInterrupt, SessionsArchive, SessionsUpdate,
         EventsSubscribe, EventsList, ApprovalsRespond, TasksList, TasksGet, TasksStop, TasksStopSession, TasksRestart, TasksTail,
-        TasksPin, GrantsList, GrantsRevoke, ProvidersRegister,
+        TasksPin, GrantsList, GrantsRevoke, ProvidersRegister, ModelsList, EnvStatus, EnvMerge, AccountSetDefaultEnv,
+        AccountClearDefaultEnv, AccountStatus, ProvidersSave, ProvidersRemove, ProvidersTest, FilesSearch, CommandsList,
+        CommandsExpand, SessionsFork, SessionsSide, SessionsCompact, SessionsRewind, InboxList, InboxCancel, InboxPromote,
     ];
 }
 
@@ -905,9 +1010,28 @@ public sealed record LocalHelloParams(string ClientVersion, int Protocol = Local
     }
 }
 
-public sealed record LocalHelloResult(int Protocol, string DaemonVersion, long Pid) : IWire<LocalHelloResult>
+/// <param name="Methods">
+/// Every method the daemon dispatches, sorted (d1v-proto <c>HelloResult.methods</c>). Null when the daemon
+/// predates the field, or sent something that is not a list of strings: then only <c>method_not_found</c>
+/// tells what is missing.
+/// </param>
+public sealed record LocalHelloResult(int Protocol, string DaemonVersion, long Pid, ValueList<string>? Methods = null) : IWire<LocalHelloResult>
 {
-    public static LocalHelloResult Read(JsonElement e) => new((int)e.Long("protocol"), e.Str("daemon_version"), e.Long("pid"));
+    public static LocalHelloResult Read(JsonElement e) =>
+        new((int)e.Long("protocol"), e.Str("daemon_version"), e.Long("pid"), ReadMethods(e));
+
+    /// <summary>Tolerant: a malformed list never fails the handshake, it reads as absent.</summary>
+    private static ValueList<string>? ReadMethods(JsonElement e)
+    {
+        if (!e.Has("methods", out var v) || v.ValueKind != JsonValueKind.Array) return null;
+        var names = new List<string>(v.GetArrayLength());
+        foreach (var item in v.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String) return null;
+            names.Add(item.GetString()!);
+        }
+        return names.ToValueList();
+    }
 
     public void Write(Utf8JsonWriter w)
     {
@@ -915,6 +1039,13 @@ public sealed record LocalHelloResult(int Protocol, string DaemonVersion, long P
         w.WriteNumber("protocol", Protocol);
         w.WriteString("daemon_version", DaemonVersion);
         w.WriteNumber("pid", Pid);
+        if (Methods is not null)
+        {
+            w.WritePropertyName("methods");
+            w.WriteStartArray();
+            foreach (var name in Methods) w.WriteStringValue(name);
+            w.WriteEndArray();
+        }
         w.WriteEndObject();
     }
 }
@@ -1064,7 +1195,25 @@ public sealed record LocalEventsListParams(string SessionId, long AfterSeq = 0, 
 
 public sealed record LocalEventsListResult(ValueList<LocalEvent> Events, bool HasMore) : IWire<LocalEventsListResult>
 {
-    public static LocalEventsListResult Read(JsonElement e) => new(e.List("events", LocalEvent.Read), e.BoolOr("has_more", false));
+    /// <summary>
+    /// Each event is read on its own: one with a malformed body reads as <see cref="LocalEventBody.Unknown"/>, and
+    /// one whose envelope is unreadable (no seq) is left out, so one bad event never fails the whole page.
+    /// </summary>
+    public static LocalEventsListResult Read(JsonElement e)
+    {
+        var events = e.Member("events");
+        if (events.ValueKind != JsonValueKind.Array) throw new WireFormatException("\"events\" is not an array");
+        var list = new List<LocalEvent>(events.GetArrayLength());
+        foreach (var item in events.EnumerateArray())
+        {
+            try { list.Add(LocalEvent.Read(item)); }
+            catch (Exception error) when (LocalWireErrors.IsDecodeError(error))
+            {
+                LocalProtocolDiagnostics.UndecodableEvent(null, null, null, error);
+            }
+        }
+        return new(list.ToValueList(), e.BoolOr("has_more", false));
+    }
     public void Write(Utf8JsonWriter w) { w.WriteStartObject(); w.List("events", Events); w.WriteBoolean("has_more", HasMore); w.WriteEndObject(); }
 }
 

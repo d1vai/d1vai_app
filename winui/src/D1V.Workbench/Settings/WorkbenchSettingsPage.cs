@@ -31,6 +31,8 @@ public sealed partial class WorkbenchSettingsPage : UserControl
     private readonly StackPanel _grantList;
     private readonly StackPanel _defaults;
     private readonly TextBlock _offlineFooter;
+    /// <summary>Whether D1V's own models are there, and why not (signed out, expired, offline).</summary>
+    private readonly InfoBar _hostedModels;
     private readonly FrameCoalescer _refresh;
     private LocalModelsListResult? _catalog;
 
@@ -47,12 +49,13 @@ public sealed partial class WorkbenchSettingsPage : UserControl
         _grantList = Ui.Column(2);
         _defaults = Ui.Column(10);
         _offlineFooter = Ui.Text("", D1VTypography.Caption, p.SecondaryText, wrap: true);
+        _hostedModels = new InfoBar { IsClosable = false, IsOpen = true, Title = "D1V PAI" };
 
-        var addProvider = Ui.Button(ViewStrings.T("Providers_Add"), async (_, _) => await EditAsync(new ProviderDraft()), glyph: Glyph.Add);
+        var addProvider = Ui.Button(ViewStrings.T("Providers_Add"), (_, _) => AsyncHandler.Run(() => EditAsync(new ProviderDraft())), glyph: Glyph.Add);
         var local = Ui.Row(8,
-            Ui.Button("Ollama", async (_, _) => await EditAsync(ProvidersModel.DraftFor(ProvidersModel.OnThisPc.First(k => k.Id == "ollama")))),
-            Ui.Button("LM Studio", async (_, _) => await EditAsync(ProvidersModel.DraftFor(ProvidersModel.OnThisPc.First(k => k.Id == "lmstudio")))),
-            Ui.Button(ViewStrings.T("Providers_LanServer"), async (_, _) => await EditAsync(ProvidersModel.DraftFor(null)), glyph: ""));
+            Ui.Button("Ollama", (_, _) => AsyncHandler.Run(() => EditAsync(ProvidersModel.DraftFor(ProvidersModel.OnThisPc.First(k => k.Id == "ollama"))))),
+            Ui.Button("LM Studio", (_, _) => AsyncHandler.Run(() => EditAsync(ProvidersModel.DraftFor(ProvidersModel.OnThisPc.First(k => k.Id == "lmstudio"))))),
+            Ui.Button(ViewStrings.T("Providers_LanServer"), (_, _) => AsyncHandler.Run(() => EditAsync(ProvidersModel.DraftFor(null))), glyph: ""));
 
         var offlineToggle = new ToggleSwitch
         {
@@ -64,6 +67,7 @@ public sealed partial class WorkbenchSettingsPage : UserControl
 
         var column = Ui.Column(22,
             Ui.Text(ViewStrings.T("Settings_Title"), D1VTypography.PageTitle, p.Text, D1VTypography.SemiBold),
+            _hostedModels,
             Group(ViewStrings.T("Providers_Yours"), ViewStrings.T("Providers_YoursDetail"), p, _providerList, addProvider),
             Group(ViewStrings.T("Providers_LocalAndLan"), ViewStrings.T("Providers_LocalAndLanDetail"), p, local, _offlineFooter),
             Group(ViewStrings.T("Settings_Defaults"), ViewStrings.T("Settings_DefaultsDetail"), p, _defaults),
@@ -76,19 +80,20 @@ public sealed partial class WorkbenchSettingsPage : UserControl
 
         _refresh = new FrameCoalescer(Update);
         PropertyChangedEventHandler changed = (_, _) => _refresh.Request();
-        PropertyChangedEventHandler storeChanged = async (_, e) =>
+        PropertyChangedEventHandler storeChanged = (_, e) =>
         {
-            if (e.PropertyName is nameof(Core.Store.LocalAgentStore.Connection) && services.Store.Connection.IsConnected && !_providers.IsLoaded) await ReloadAsync();
+            if (e.PropertyName is nameof(Core.Store.LocalAgentStore.Connection) && services.Store.Connection.IsConnected && !_providers.IsLoaded) AsyncHandler.Run(ReloadAsync);
         };
         Action<bool> online = _ => _refresh.Request();
-        Loaded += async (_, _) =>
+        Loaded += (_, _) =>
         {
             _providers.PropertyChanged += changed;
             _grants.PropertyChanged += changed;
             services.Store.PropertyChanged += storeChanged;
             services.Online.Changed += online;
+            services.Entry.PropertyChanged += changed;
             Update();
-            await ReloadAsync();
+            AsyncHandler.Run(ReloadAsync);
         };
         Unloaded += (_, _) =>
         {
@@ -96,6 +101,7 @@ public sealed partial class WorkbenchSettingsPage : UserControl
             _grants.PropertyChanged -= changed;
             services.Store.PropertyChanged -= storeChanged;
             services.Online.Changed -= online;
+            services.Entry.PropertyChanged -= changed;
             _refresh.Cancel();
         };
     }
@@ -131,6 +137,9 @@ public sealed partial class WorkbenchSettingsPage : UserControl
         UpdateDefaults(p);
         UpdateGrants(p);
         _offlineFooter.Text = _services.Online.IsOnline ? ViewStrings.T("Providers_LocalFooter") : ViewStrings.T("Providers_LocalFooterOffline");
+        var models = _services.Entry.HostedModels;
+        _hostedModels.Severity = models == Onboarding.HostedModels.Available ? InfoBarSeverity.Success : InfoBarSeverity.Informational;
+        _hostedModels.Message = models == Onboarding.HostedModels.Available ? Onboarding.AccountStrings.T("Acct_ModelsReady") : _services.Entry.HostedModelsNote ?? "";
     }
 
     private void UpdateProviders(D1VPalette p)
@@ -162,8 +171,8 @@ public sealed partial class WorkbenchSettingsPage : UserControl
             row.IsDefault ? Ui.Chip(ViewStrings.T("Providers_DefaultBadge"), p.Accent, p.AccentSoft) : null,
             row.IsLocal ? Ui.Chip(ViewStrings.T("Providers_LocalBadge"), p.SecondaryText, p.Fill) : null);
         var text = Ui.Column(1, title, Ui.Text(row.Subtitle, D1VTypography.Caption, row.Provider.Available ? p.SecondaryText : p.Waiting, wrap: true));
-        var edit = Ui.IconButton(Glyph.Edit, ViewStrings.TF("Providers_EditNamed", row.Name), p, async (_, _) => await EditAsync(new ProviderDraft(row.Provider)));
-        var remove = Ui.IconButton("\uE74D", ViewStrings.TF("Providers_RemoveNamed", row.Name), p, async (_, _) => await ConfirmRemoveAsync(row));
+        var edit = Ui.IconButton(Glyph.Edit, ViewStrings.TF("Providers_EditNamed", row.Name), p, (_, _) => AsyncHandler.Run(() => EditAsync(new ProviderDraft(row.Provider))));
+        var remove = Ui.IconButton("\uE74D", ViewStrings.TF("Providers_RemoveNamed", row.Name), p, (_, _) => AsyncHandler.Run(() => ConfirmRemoveAsync(row)));
         var grid = Ui.Columns("24,*,Auto,Auto", 8, icon, text, edit, remove);
         grid.Padding = new Thickness(4, 6, 0, 6);
         AutomationProperties.SetName(grid, row.Name);
@@ -208,12 +217,24 @@ public sealed partial class WorkbenchSettingsPage : UserControl
         };
         editor.ValidityChanged += valid => dialog.IsPrimaryButtonEnabled = valid;
         dialog.IsPrimaryButtonEnabled = editor.IsValid;
-        dialog.PrimaryButtonClick += async (_, args) =>
+        dialog.PrimaryButtonClick += (_, args) =>
         {
             var deferral = args.GetDeferral();
-            var error = await editor.SaveAsync();
-            if (error is not null) args.Cancel = true;
-            deferral.Complete();
+            AsyncHandler.Run(async () =>
+            {
+                try
+                {
+                    var error = await editor.SaveAsync();
+                    if (error is not null) args.Cancel = true;
+                }
+                catch (Exception)
+                {
+                    // The dialog stays open; the editor shows what it could.
+                    args.Cancel = true;
+                    throw;
+                }
+                finally { deferral.Complete(); }
+            });
         };
         if (await D1V.Controls.UI.ShowDialogAsync(dialog) == ContentDialogResult.Primary)
         {
@@ -270,36 +291,33 @@ public sealed partial class WorkbenchSettingsPage : UserControl
         var preset = new ComboBox { ItemsSource = presets.Select(ComposerOptions.PresetTitle).ToList(), MinWidth = 180, SelectedIndex = presets.IndexOf(_presets.DefaultPreset) };
         AutomationProperties.SetName(preset, ViewStrings.T("NewSession_Permissions"));
         var updating = false;
-        preset.SelectionChanged += async (_, _) =>
+        preset.SelectionChanged += (_, _) =>
         {
             if (updating || preset.SelectedIndex < 0) return;
             var chosen = presets[preset.SelectedIndex];
-            if (_presets.Choose(chosen, forNewSession: true).NeedsConfirmation)
+            if (!_presets.Choose(chosen, forNewSession: true).NeedsConfirmation) return;
+            AsyncHandler.Run(async () =>
             {
-                if (await ConfirmBypassAsync()) _presets.ConfirmBypass();
-                updating = true;
-                preset.SelectedIndex = presets.IndexOf(_presets.DefaultPreset);
-                updating = false;
-            }
+                try
+                {
+                    if (await ConfirmBypassAsync()) _presets.ConfirmBypass();
+                }
+                finally
+                {
+                    updating = true;
+                    preset.SelectedIndex = presets.IndexOf(_presets.DefaultPreset);
+                    updating = false;
+                }
+            });
         };
         _defaults.Children.Add(Labeled(ViewStrings.T("Settings_DefaultPermissions"), preset, p));
     }
 
-    private async Task<bool> ConfirmBypassAsync()
-    {
-        if (XamlRoot is null) return false;
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = ViewStrings.T("Bypass_Title"),
-            Content = new TextBlock { Text = ViewStrings.T("Bypass_Message"), TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = ViewStrings.T("Bypass_Confirm"),
-            CloseButtonText = ViewStrings.T("Common_Cancel"),
-            DefaultButton = ContentDialogButton.Close,
-            RequestedTheme = ActualTheme,
-        };
-        return await D1V.Controls.UI.ShowDialogAsync(dialog) == ContentDialogResult.Primary;
-    }
+    /// <summary>What Bypass Permissions is confirmed with (Windows Hello, else a dialog), as in the composer.</summary>
+    public Composer.ComposerServices? BypassServices { get; init; }
+
+    private Task<bool> ConfirmBypassAsync() =>
+        Composer.BypassConfirmation.ConfirmAsync(BypassServices ?? new Composer.ComposerServices(), XamlRoot, ActualTheme);
 
     private static FrameworkElement Labeled(string label, UIElement control, D1VPalette p)
     {
@@ -324,7 +342,7 @@ public sealed partial class WorkbenchSettingsPage : UserControl
         {
             var text = Ui.Column(1, Ui.Text(GrantsModel.Describe(row.Grant), D1VTypography.RowTitle, p.Text, mono: true),
                 Ui.Text(row.Scope + " · " + row.Folder, D1VTypography.Caption, p.SecondaryText));
-            var revoke = Ui.Button(ViewStrings.T("Grants_Revoke"), async (_, _) => await _grants.RevokeAsync(row));
+            var revoke = Ui.Button(ViewStrings.T("Grants_Revoke"), (_, _) => AsyncHandler.Run(() => _grants.RevokeAsync(row)));
             AutomationProperties.SetName(revoke, ViewStrings.TF("Grants_RevokeNamed", GrantsModel.Describe(row.Grant)));
             var grid = Ui.Columns("*,Auto", 8, text, revoke);
             grid.Padding = new Thickness(4, 6, 0, 6);
@@ -394,7 +412,7 @@ internal sealed partial class ProviderEditor : UserControl
         };
         _testing = new ProgressRing { IsActive = false, Width = 14, Height = 14, Visibility = Visibility.Collapsed };
         _testResult = Ui.Text("", D1VTypography.Caption, p.SecondaryText, wrap: true);
-        var test = Ui.Button(ViewStrings.T("Providers_Test"), async (_, _) => await TestAsync(), glyph: "");
+        var test = Ui.Button(ViewStrings.T("Providers_Test"), (_, _) => AsyncHandler.Run(TestAsync), glyph: "");
         _error = Ui.Text("", D1VTypography.Caption, p.Failure, wrap: true);
         Content = new ScrollViewer
         {

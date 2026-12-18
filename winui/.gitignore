@@ -38,3 +38,16 @@ e2e-out/
 scratch/
 *.png.error.txt
 *.log
+# Release engineering (scripts\release.ps1, installer\D1V.iss): everything lands in artifacts\,
+# but keep stray outputs of a manual ISCC or cargo run out of the repo too
+installer/Output/
+*.dmp
+*.trx
+*.msi
+*.wixpdb
+daemon-build.json
+update-manifest.json
+SHA256SUMS.txt
+UNSIGNED.txt
+# Artifact Signing metadata may name the account; it is written to %TEMP% only, but never commit one
+metadata.json

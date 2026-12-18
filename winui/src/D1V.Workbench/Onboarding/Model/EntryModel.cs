@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using D1V.Core.Account;
 using D1V.Core.Client;
 using D1V.Core.Store;
 using D1V.Core.Workbench;
@@ -27,10 +28,11 @@ public enum AgentStatus
 
 /// <summary>
 /// The entry of the app (LoginView.swift, RootView.swift, RequiresOnline.swift): the sign-in
-/// screen offers the local workbench without an account, online and offline, and the choice is
-/// remembered so the next launch opens the workbench directly. Signing in to D1V is not part of
-/// this build: the button says it is coming. Cloud availability (online and signed in) gates the
-/// cloud-only controls.
+/// screen offers D1V sign-in and the local workbench without an account, online and offline. The
+/// local-only choice is remembered so the next launch opens the workbench directly; signing in
+/// clears it (as on the Mac), so signing out or an expired session comes back to this screen.
+/// Cloud availability (online and signed in) gates the cloud-only controls; see
+/// <see cref="AccountGates"/> for the whole matrix.
 /// </summary>
 public sealed class EntryModel : INotifyPropertyChanged, IDisposable
 {
@@ -40,25 +42,47 @@ public sealed class EntryModel : INotifyPropertyChanged, IDisposable
     private readonly ISettingsStore _settings;
     private readonly IOnlineState _online;
     private readonly LocalAgentStore _store;
+    private readonly AccountStore? _account;
     private bool _wasConnected;
+    private bool _localOnly;
 
-    public EntryModel(ISettingsStore settings, IOnlineState online, LocalAgentStore store)
+    /// <param name="openBrowser">Opens a web sign-in page in the system browser (D1V.Platform.Auth); needed with an account.</param>
+    public EntryModel(ISettingsStore settings, IOnlineState online, LocalAgentStore store, AccountStore? account = null, Func<Uri, bool>? openBrowser = null)
     {
+        SignIn = account is null ? null : new SignInModel(account, openBrowser ?? (_ => false));
         _settings = settings;
         _online = online;
         _store = store;
-        Phase = RememberedLocalOnly ? EntryPhase.Workbench : EntryPhase.SignIn;
+        _account = account;
+        _localOnly = RememberedLocalOnly;
         _online.Changed += OnOnlineChanged;
         _store.PropertyChanged += OnStoreChanged;
+        if (_account is not null)
+        {
+            _account.PropertyChanged += OnAccountChanged;
+            _account.SignedInEvent += OnSignedIn;
+        }
         _wasConnected = store.Connection.IsConnected;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public EntryPhase Phase { get; private set; }
+    /// <summary>The account, when this build signs in (null: local workbench only, e.g. old tests).</summary>
+    public AccountStore? Account => _account;
 
-    /// <summary>Signed in to D1V. Always false until sign-in ships.</summary>
-    public bool IsSignedIn => false;
+    /// <summary>The sign-in screen's flow (null without an account). Kept for the app's lifetime, so a browser callback finds it.</summary>
+    public SignInModel? SignIn { get; }
+
+    /// <summary>A <c>d1vai://login</c> link reached the app: finish the web sign-in it belongs to (or ignore it).</summary>
+    public Task<bool> HandleSignInCallbackAsync(Uri url) => SignIn?.HandleCallbackAsync(url) ?? Task.FromResult(false);
+
+    /// <summary>Everything the window gates on, for the current account, choice and connection.</summary>
+    public EntryState State => AccountGates.Evaluate(_account?.Phase ?? AccountPhase.SignedOut, _account?.SessionExpired == true, _localOnly, _online.IsOnline);
+
+    public EntryPhase Phase => State.Phase;
+
+    /// <summary>Signed in to D1V.</summary>
+    public bool IsSignedIn => _account?.IsSignedIn == true;
 
     public bool IsOnline => _online.IsOnline;
 
@@ -66,7 +90,13 @@ public sealed class EntryModel : INotifyPropertyChanged, IDisposable
 
     public bool RememberedLocalOnly => _settings.GetBool(LocalOnlyKey);
 
-    public CloudAvailability Cloud => OnlineGates.Availability(_online.IsOnline, IsSignedIn);
+    public CloudAvailability Cloud => State.Cloud;
+
+    /// <summary>Whether D1V's hosted models can be used, and if not, why (the model picker explains it).</summary>
+    public HostedModels HostedModels => State.Models;
+
+    /// <summary>The note under a model picker, or null when D1V models are available.</summary>
+    public string? HostedModelsNote => AccountGates.ModelsNote(HostedModels);
 
     /// <summary>The gate of a control that needs the D1V server.</summary>
     public OnlineGate Gate(bool requiresCloud = true) => OnlineGates.Make(requiresCloud, Cloud);
@@ -75,27 +105,42 @@ public sealed class EntryModel : INotifyPropertyChanged, IDisposable
     public OnlineGate SignInGate => OnlineGates.Make(true, _online.IsOnline ? CloudAvailability.Available : CloudAvailability.Offline);
 
     /// <summary>The offer's text under the button: what local-only means, and when to sign in.</summary>
-    public string OfferDetail => ViewStrings.T(_online.IsOnline ? "Entry_LocalOnlyDetailOnline" : "Entry_LocalOnlyDetailOffline");
+    public string OfferDetail => AccountStrings.T(_online.IsOnline ? "Acct_LocalDetailOnline" : "Acct_LocalDetailOffline");
+
+    /// <summary>The sidebar's account row.</summary>
+    public AccountSummary Summary => AccountSummary.Make(_account?.IsSignedIn == true ? _account.User : null, _account?.Membership, IsSignedIn);
 
     /// <summary>"Use Local Workbench Without an Account": opens the workbench and remembers it.</summary>
     public void ChooseLocalOnly()
     {
         _settings.SetBool(LocalOnlyKey, true);
-        Phase = EntryPhase.Workbench;
+        _localOnly = true;
         _store.Connect(launchDaemon: true);
         Raise();
     }
 
-    /// <summary>"Sign In" in the sidebar's account row: back to the sign-in screen (which says sign-in is coming); the remembered choice is cleared.</summary>
+    /// <summary>"Sign In" in the sidebar's account row: back to the sign-in screen; the remembered choice is cleared.</summary>
     public void LeaveLocalOnly()
     {
         _settings.SetBool(LocalOnlyKey, false);
-        Phase = EntryPhase.SignIn;
+        _localOnly = false;
         Raise();
     }
 
-    /// <summary>The sign-in button's answer in this build.</summary>
-    public string SignInUnavailableMessage => ViewStrings.T("Entry_SignInComing");
+    /// <summary>"Sign Out": ends the session; the sign-in screen (with the local-only offer) comes back.</summary>
+    public void SignOut() => _account?.SignOut();
+
+    private void OnSignedIn()
+    {
+        // As RootView.swift: signing in ends the local-only choice, and the workbench (with the
+        // same daemon and sessions) stays open.
+        _settings.SetBool(LocalOnlyKey, false);
+        _localOnly = false;
+        _store.Connect(launchDaemon: true);
+        Raise();
+    }
+
+    private void OnAccountChanged(object? sender, PropertyChangedEventArgs e) => Raise();
 
     public AgentStatus AgentStatus
     {
@@ -144,14 +189,27 @@ public sealed class EntryModel : INotifyPropertyChanged, IDisposable
     {
         _online.Changed -= OnOnlineChanged;
         _store.PropertyChanged -= OnStoreChanged;
+        if (_account is not null)
+        {
+            _account.PropertyChanged -= OnAccountChanged;
+            _account.SignedInEvent -= OnSignedIn;
+        }
     }
 }
 
-/// <summary>The cloud pages of the macOS app that this build shows as placeholders.</summary>
+/// <summary>The cloud pages of the macOS app; on Windows they hand off to d1v.ai in the browser.</summary>
 public enum CloudPage { Projects, Community, Chat }
 
 public static class CloudPages
 {
+    /// <summary>Where the page lives on the website (the web app's routes: dashboard, community, chat).</summary>
+    public static Uri WebUrl(CloudPage page) => new(page switch
+    {
+        CloudPage.Projects => "https://www.d1v.ai/dashboard",
+        CloudPage.Community => "https://www.d1v.ai/community",
+        _ => "https://www.d1v.ai/chat",
+    });
+
     public static string Title(CloudPage page) => ViewStrings.T(page switch
     {
         CloudPage.Projects => "Cloud_Projects",

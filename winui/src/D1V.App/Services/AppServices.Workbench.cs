@@ -1,4 +1,5 @@
 using D1V.App.Hosting;
+using D1V.Core.Account;
 using D1V.Core.Demo;
 using D1V.Core.Store;
 using D1V.Core.Transport;
@@ -43,15 +44,20 @@ public static partial class AppServices
 
     private static WorkbenchServices LiveWorkbench(IServiceProvider sp, IUiDispatcher ui, LaunchOptions options)
     {
+        // Bypass consent and the permission preset are sealed: a hand edit of the file falls back to Ask.
         ISettingsStore settings = options.ScreenshotPath is not null
             ? new InMemorySettingsStore()
-            : new JsonFileSettingsStore(Path.Combine(AppPaths.AppDataRoot(), "workbench-settings.json"));
+            : new D1V.Workbench.NewSession.SealedPresetSettings(
+                new JsonFileSettingsStore(Path.Combine(AppPaths.AppDataRoot(), "workbench-settings.json")),
+                sp.GetRequiredService<D1V.Workbench.NewSession.SettingsSeal>(),
+                m => Diagnostics.Log(m));
         var daemon = sp.GetRequiredService<IDaemonService>();
         var store = LocalAgentStore.Live(ui,
             resolver: sp.GetRequiredService<IDaemonEndpointResolver>(),
             launcher: new SupervisorLauncher(daemon),
             settings: settings,
             clientVersion: ClientVersion);
+        var (account, openSignInPage) = LiveAccount(ui, settings, options);
         var workbench = new WorkbenchServices
         {
             Store = store,
@@ -61,8 +67,11 @@ public static partial class AppServices
             Launcher = sp.GetRequiredService<IShellLauncher>(),
             Picker = sp.GetRequiredService<IFilePickerService>(),
             Drops = sp.GetRequiredService<IDropService>(),
+            Account = account,
+            OpenSignInPage = openSignInPage,
         };
-        if (workbench.Entry.IsLocalOnly) store.Connect(launchDaemon: true);
+        LinkAccount(workbench, acceptsDefaultEnvironment: true);
+        if (workbench.Entry.Phase == EntryPhase.Workbench) store.Connect(launchDaemon: true);
         return workbench;
     }
 
@@ -80,6 +89,7 @@ public static partial class AppServices
         var settings = new InMemorySettingsStore();
         if (!Environment.GetCommandLineArgs().Contains("--entry", StringComparer.OrdinalIgnoreCase)) settings.SetBool(EntryModel.LocalOnlyKey, true);
         var store = LocalAgentStore.Scripted(() => new DemoWorkbenchTransport(daemon.Connect(), state), ui, settings: settings);
+        var (demoAccount, openDemoSignIn) = DemoAccount(ui, settings);
         var workbench = new WorkbenchServices
         {
             Store = store,
@@ -89,10 +99,31 @@ public static partial class AppServices
             Launcher = new FakeShellLauncher(),
             Picker = new FakeFilePickerService(DemoCodeRoot + @"\bloom-cli"),
             IsDemo = true,
+            Account = demoAccount,
+            OpenSignInPage = openDemoSignIn,
         };
-        if (workbench.Entry.IsLocalOnly) store.Connect(launchDaemon: true);
+        LinkAccount(workbench, acceptsDefaultEnvironment: true);
+        if (workbench.Entry.Phase == EntryPhase.Workbench) store.Connect(launchDaemon: true);
         return workbench;
     }
+
+    /// <summary>
+    /// Restores the stored session (synchronously decides signed in or not, then refreshes in the
+    /// background) and links the account to the workbench: the default D1V project goes to the
+    /// daemon when signed in, and is cleared on sign-out.
+    /// </summary>
+    private static void LinkAccount(WorkbenchServices workbench, bool acceptsDefaultEnvironment)
+    {
+        if (workbench.Account is not { } account) return;
+        _ = account.RestoreAsync();
+        var link = new AccountWorkbenchLink(account, workbench.Store, workbench.IsDemo ? new FixedDeviceIdentity("d3m0d3m0", "Demo PC") : DeviceIdentity(),
+            workbench.Settings, () => workbench.Online.IsOnline, acceptsDefaultEnvironment, AccountLog);
+        workbench.Online.Changed += link.OnlineChanged;
+        _accountLink = link;
+    }
+
+    /// <summary>Kept for the app's lifetime.</summary>
+    private static AccountWorkbenchLink? _accountLink;
 
     /// <summary>Starts the daemon for the store through the platform's supervisor (locate, start detached, wait for the pipe).</summary>
     private sealed class SupervisorLauncher(IDaemonService daemon) : ILocalDaemonLauncher
@@ -102,6 +133,10 @@ public static partial class AppServices
             try
             {
                 await daemon.EnsureRunningAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (DaemonLaunchException e) when (e.Error == DaemonLaunchError.Elevated)
+            {
+                throw new InvalidOperationException(Loc.Get("Daemon_Elevated"), e);
             }
             catch (DaemonLaunchException e) when (e.Error == DaemonLaunchError.NotInstalled)
             {

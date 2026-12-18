@@ -113,7 +113,7 @@ public interface IApprovalData
 }
 
 public sealed record ApprovalData(string Summary, string Tool, string Subject, string? Diff = null, string? GrantPattern = null,
-                                  bool LocalOnly = false, ApprovalDecision? Decision = null) : IApprovalData;
+                                  bool LocalOnly = false, ApprovalDecision? Decision = null, string? Feedback = null, bool Unsandboxed = false) : IApprovalData;
 
 /// <summary>The decision of an approval card; <see cref="Note"/> is the rejection note for the agent, if any.</summary>
 public sealed class ApprovalDecidedEventArgs(ApprovalDecision decision, string? note) : EventArgs

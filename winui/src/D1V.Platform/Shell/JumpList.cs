@@ -24,7 +24,7 @@ public static class JumpListModel
             .Where(s => ActivationParser.IsValidSessionId(s.Id))
             .OrderByDescending(s => s.UpdatedAt)
             .Take(maxRecent)
-            .Select(s => new JumpListEntry(Title(s), $"--session {s.Id}", s.Folder))
+            .Select(s => new JumpListEntry(Title(s), ActivationParser.SessionArguments(s.Id), s.Folder))
             .ToList();
         var tasks = new List<JumpListEntry>
         {

@@ -24,13 +24,14 @@ public sealed class FakeModelServer : IDisposable
     public const string ModelId = "fake-coder";
     private const string TitlePromptStart = "You write the sidebar title";
 
-    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly TcpListener _listener;
     private readonly CancellationTokenSource _stop = new();
     private readonly List<JsonNode> _chats = [];
     private int _keyedRequests;
 
-    public FakeModelServer()
+    public FakeModelServer(int port = 0)
     {
+        _listener = new TcpListener(IPAddress.Loopback, port);
         _listener.Start();
         _ = Task.Run(AcceptLoopAsync);
     }
@@ -135,6 +136,11 @@ public sealed class FakeModelServer : IDisposable
             await ReplyTextAsync(stream, streaming, """{"emoji":"🧪","title":"E2E check"}""", chunks: 1, delay: TimeSpan.Zero);
             return;
         }
+        var lower = userText.ToLowerInvariant();
+        // Tool results since the user's message: the step of a multi-step scenario.
+        var lastUserIndex = messages.ToList().FindLastIndex(m => m?["role"]?.GetValue<string>() == "user");
+        var toolResults = messages.Skip(lastUserIndex + 1).Count(m => m?["role"]?.GetValue<string>() == "tool");
+        if (lower.Contains("plan please") && await PlanStepAsync(stream, toolResults)) return;
         if (lastRole == "tool")
         {
             var tool = messages.Reverse().Select(m => m?["tool_calls"]?.AsArray().FirstOrDefault()?["function"]?["name"]?.ToString())
@@ -142,7 +148,65 @@ public sealed class FakeModelServer : IDisposable
             await ReplyTextAsync(stream, streaming, $"Done: the {tool} tool finished.", chunks: 3, delay: TimeSpan.FromMilliseconds(120));
             return;
         }
-        var lower = userText.ToLowerInvariant();
+        if (userText.StartsWith("call ", StringComparison.Ordinal))
+        {
+            // call <tool> <json arguments>: exactly that tool call (permission checks, refusals).
+            var rest = userText[5..];
+            var space = rest.IndexOf(' ');
+            var arguments = space < 0 ? new JsonObject() : JsonNode.Parse(rest[(space + 1)..])!.AsObject();
+            await ReplyToolAsync(stream, space < 0 ? rest : rest[..space], arguments);
+            return;
+        }
+        if (lower.Contains("markdown please"))
+        {
+            await ReplyTextAsync(stream, streaming, Markdown, chunks: 12, delay: TimeSpan.FromMilliseconds(80));
+            return;
+        }
+        if (lower.Contains("chinese please"))
+        {
+            await ReplyTextAsync(stream, streaming, "你好！这是中文回答。\n\n第二段：输入法测试通过了吗？", chunks: 6, delay: TimeSpan.FromMilliseconds(100));
+            return;
+        }
+        if (lower.Contains("think please"))
+        {
+            await ReplyReasoningAsync(stream, "Let me think about this step by step.\nFirst, the question.\nThen the answer.", "Thought it through: the answer is 42.");
+            return;
+        }
+        if (lower.Contains("shell please"))
+        {
+            await ReplyToolAsync(stream, "shell", new JsonObject { ["command"] = "echo shell-ran" });
+            return;
+        }
+        if (lower.Contains("long please"))
+        {
+            // long please N: N paragraphs at once, for long transcripts.
+            var count = int.TryParse(lower.Split(' ').LastOrDefault(), out var n) ? n : 40;
+            var text = string.Join("\n\n", Enumerable.Range(1, count).Select(i => $"Paragraph {i}: " + string.Concat(Enumerable.Repeat("lorem ipsum dolor sit amet ", 8))));
+            await ReplyTextAsync(stream, streaming, text, chunks: 4, delay: TimeSpan.Zero);
+            return;
+        }
+        if (lower.Contains("stars please"))
+        {
+            // stars please N: one paragraph of N "*a " units (quadratic for a naive inline parser), then a marker.
+            var count = int.TryParse(lower.Split(' ').LastOrDefault(), out var n) ? n : 30000;
+            var text = string.Concat(Enumerable.Repeat("*a [b <c ", count)) + "\n\nstars done";
+            await ReplyTextAsync(stream, streaming, text, chunks: 20, delay: TimeSpan.FromMilliseconds(50));
+            return;
+        }
+        if (lower.Contains("soak please"))
+        {
+            // soak please S: streams small pieces for S seconds (memory and handle checks).
+            var seconds = int.TryParse(lower.Split(' ').LastOrDefault(), out var sec) ? sec : 60;
+            var pieces = seconds * 20;
+            await ReplyTextAsync(stream, streaming, string.Concat(Enumerable.Range(0, pieces).Select(i => i % 40 == 39 ? "word\n\n" : "word ")), chunks: pieces, delay: TimeSpan.FromMilliseconds(50));
+            return;
+        }
+        if (lower.Contains("fail please"))
+        {
+            const string error = "{\"error\":\"fake failure\"}";
+            await WriteAsync(stream, $"HTTP/1.1 500 Internal Server Error\r\ncontent-type: application/json\r\ncontent-length: {error.Length}\r\nconnection: close\r\n\r\n{error}");
+            return;
+        }
         if (lower.Contains("write"))
         {
             await ReplyToolAsync(stream, "write", new JsonObject { ["path"] = "notes.txt", ["content"] = "Notes written by the fake model.\nSecond line.\n" });
@@ -160,6 +224,73 @@ public sealed class FakeModelServer : IDisposable
             return;
         }
         await ReplyTextAsync(stream, streaming, $"Hello from the fake model. You said: {userText.Trim()}", chunks: 6, delay: TimeSpan.FromMilliseconds(150));
+    }
+
+    private const string Markdown = """
+        # A heading
+
+        First paragraph with **bold**, `code` and a [web link](https://example.com/docs), a [mail link](mailto:someone@example.com),
+        a [file link](file:///C:/Windows/win.ini) and a [script link](javascript:alert(1)).
+
+        Second paragraph, so a selection can run across paragraphs.
+
+        - one
+        - two
+
+        ```csharp
+        var answer = 42;
+        Console.WriteLine(answer);
+        ```
+
+        | Name | Value |
+        | --- | --- |
+        | a | 1 |
+        """;
+
+    /// <summary>
+    /// "plan please": a todo list, then ls, read, a todo update, a shell step and a final todo, a second
+    /// or two apart, so the plan card ticks and the steps group. False once the scenario is done.
+    /// </summary>
+    private static async Task<bool> PlanStepAsync(NetworkStream stream, int step)
+    {
+        static JsonObject Todo(params string[] states) => new()
+        {
+            ["todos"] = new JsonArray(states.Select((state, i) => (JsonNode)new JsonObject { ["content"] = $"Step {i + 1}", ["status"] = state }).ToArray()),
+        };
+        await Task.Delay(TimeSpan.FromSeconds(1.5));
+        switch (step)
+        {
+            case 0: await ReplyToolAsync(stream, "todo", Todo("in_progress", "pending", "pending")); return true;
+            case 1: await ReplyToolAsync(stream, "ls", new JsonObject { ["path"] = "." }); return true;
+            case 2: await ReplyToolAsync(stream, "todo", Todo("completed", "in_progress", "pending")); return true;
+            case 3: await ReplyToolAsync(stream, "read", new JsonObject { ["path"] = "README.md" }); return true;
+            case 4: await Task.Delay(TimeSpan.FromSeconds(3)); await ReplyToolAsync(stream, "todo", Todo("completed", "completed", "in_progress")); return true;
+            case 5: await Task.Delay(TimeSpan.FromSeconds(2)); await ReplyToolAsync(stream, "todo", Todo("completed", "completed", "completed")); return true;
+            default: return false;
+        }
+    }
+
+    private static async Task ReplyReasoningAsync(NetworkStream stream, string reasoning, string text)
+    {
+        await WriteAsync(stream, "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncache-control: no-cache\r\nconnection: close\r\n\r\n");
+        foreach (var piece in reasoning.Split(' '))
+        {
+            await SendEventAsync(stream, new JsonObject
+            {
+                ["choices"] = new JsonArray(new JsonObject { ["index"] = 0, ["delta"] = new JsonObject { ["role"] = "assistant", ["reasoning_content"] = piece + " " } }),
+            });
+            await Task.Delay(150);
+        }
+        await SendEventAsync(stream, new JsonObject
+        {
+            ["choices"] = new JsonArray(new JsonObject { ["index"] = 0, ["delta"] = new JsonObject { ["content"] = text } }),
+        });
+        await SendEventAsync(stream, new JsonObject
+        {
+            ["choices"] = new JsonArray(new JsonObject { ["index"] = 0, ["delta"] = new JsonObject(), ["finish_reason"] = "stop" }),
+            ["usage"] = new JsonObject { ["prompt_tokens"] = 10, ["completion_tokens"] = 5 },
+        });
+        await WriteAsync(stream, "data: [DONE]\n\n");
     }
 
     private static string TextOf(JsonNode? content) => content switch

@@ -380,7 +380,14 @@ public class TerminalInputTests
         Assert.Equal("a\rb\rc", TerminalInput.EncodePaste("a\r\nb\nc", bracketed: false));
         Assert.Equal("\x1b[200~x\ry\x1b[201~", TerminalInput.EncodePaste("x\ny", bracketed: true));
         // An embedded end marker cannot close the bracket early.
-        Assert.Equal("\x1b[200~ab\x1b[201~", TerminalInput.EncodePaste("a\x1b[201~b", bracketed: true));
+        Assert.Equal("\x1b[200~a[201~b\x1b[201~", TerminalInput.EncodePaste("a\x1b[201~b", bracketed: true));
+        // Security: no control characters but tab and line breaks get through, bracketed or not.
+        Assert.Equal("ls\t-la\rrm[2J x", TerminalInput.EncodePaste("ls\t-la\n\x03rm\x1b[2J\x7f\x9b\x00 x", bracketed: false));
+        Assert.Equal("\x1b[200~ab\x1b[201~", TerminalInput.EncodePaste("a\u001b\u0008b", bracketed: true));
+        // A multi-line paste without bracketed paste would run each line: confirm first.
+        Assert.True(TerminalInput.PasteNeedsConfirmation("echo a\nrm -rf x\n", bracketed: false));
+        Assert.False(TerminalInput.PasteNeedsConfirmation("echo a\r\n", bracketed: false));
+        Assert.False(TerminalInput.PasteNeedsConfirmation("echo a\nb", bracketed: true));
     }
 
     [Fact]

@@ -119,13 +119,13 @@ public sealed class ToolCallDetail : D1VControl
         copy.VerticalAlignment = VerticalAlignment.Top;
         copy.Margin = new Thickness(0, 4, 4, 0);
         ActionTooltip.Attach(copy, Strings.Get("Copy"));
-        copy.Click += async (_, _) =>
+        copy.Click += (_, _) => AsyncHandler.Run(async () =>
         {
             UI.CopyText(text);
             icon.Glyph = Glyph.Check;
             await Task.Delay(1500);
             icon.Glyph = Glyph.Copy;
-        };
+        });
         var grid = new Grid();
         grid.Children.Add(scroller);
         grid.Children.Add(copy);

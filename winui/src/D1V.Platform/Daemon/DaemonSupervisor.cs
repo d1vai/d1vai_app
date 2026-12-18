@@ -34,11 +34,90 @@ public sealed class NamedPipeProbe : IDaemonProbe
 public static class NamedPipeStreams
 {
     /// <summary>
-    /// A client for the daemon's pipe. CurrentUserOnly: the connection fails unless the pipe's server
-    /// runs as this user, so another account cannot pose as the daemon.
+    /// A client for the daemon's pipe (D1V.Core's <see cref="NamedPipeTransport.CreateClient"/>):
+    /// local pipes only, CurrentUserOnly (the connection fails unless the pipe's server runs as this
+    /// user), and Identification, so the server can never impersonate the app's user.
     /// </summary>
-    public static NamedPipeClientStream Create(DaemonEndpoint endpoint) =>
-        new(endpoint.ServerName, endpoint.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+    public static NamedPipeClientStream Create(DaemonEndpoint endpoint) => NamedPipeTransport.CreateClient(endpoint);
+}
+
+/// <summary>
+/// After connecting, before anything is sent: the process serving the pipe must be the
+/// <c>d1vd.exe</c> the app located (same full path) and run as this Windows user. A process that
+/// grabbed the pipe name first (anything the user, or an agent's command, started) is refused.
+/// </summary>
+public static class DaemonServerVerifier
+{
+    /// <summary>The pure decision: null when the server is acceptable, else why not.</summary>
+    public static string? Evaluate(string? serverImage, bool sameUser, string? expectedImage)
+    {
+        if (expectedImage is null) return "no bundled d1vd.exe to compare with";
+        if (serverImage is null) return "the pipe's server process could not be identified";
+        if (!sameUser) return "the pipe's server runs as another user";
+        static string Normal(string path) => path.Replace('/', '\\').TrimEnd('\\');
+        if (!string.Equals(Normal(serverImage), Normal(expectedImage), StringComparison.OrdinalIgnoreCase))
+            return $"the pipe is served by {Path.GetFileName(serverImage)}, not the app's d1vd.exe";
+        return null;
+    }
+
+    /// <summary>Checks the server of a connected pipe against what <paramref name="locator"/> finds.</summary>
+    public static string? Check(NamedPipeClientStream pipe, IDaemonLocator locator)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        var expected = locator.Locate() is { } command ? FullPath(command.Executable) : null;
+        var (image, sameUser) = ServerProcess(pipe);
+        return Evaluate(image, sameUser, expected);
+    }
+
+    private static string FullPath(string path)
+    {
+        try { return Path.GetFullPath(path); } catch (Exception) { return path; }
+    }
+
+    private static (string? Image, bool SameUser) ServerProcess(NamedPipeClientStream pipe)
+    {
+        if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var pid)) return (null, false);
+        var process = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+        if (process == IntPtr.Zero) return (null, false);
+        try
+        {
+            var buffer = new System.Text.StringBuilder(32_768);
+            var size = buffer.Capacity;
+            var image = QueryFullProcessImageNameW(process, 0, buffer, ref size) ? buffer.ToString(0, size) : null;
+            var sameUser = false;
+            if (OpenProcessToken(process, TokenQuery, out var token))
+            {
+                try
+                {
+                    using var server = new System.Security.Principal.WindowsIdentity(token);
+                    using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+                    sameUser = server.User is { } user && me.User is { } mine && user.Equals(mine);
+                }
+                catch (Exception) { sameUser = false; }
+                finally { Win32.CloseHandle(token); }
+            }
+            return (image, sameUser);
+        }
+        finally
+        {
+            Win32.CloseHandle(process);
+        }
+    }
+
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+    private const uint TokenQuery = 0x0008;
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetNamedPipeServerProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out uint processId);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint access, bool inherit, uint processId);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, System.Text.StringBuilder name, ref int size);
+
+    [System.Runtime.InteropServices.DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
 }
 
 /// <summary>The daemon as the app sees it: start it when needed, connect, watch, restart.</summary>
@@ -74,8 +153,10 @@ public sealed class DaemonSupervisor : IDaemonService, IDisposable
     private DaemonState _state = DaemonState.Unknown;
 
     public DaemonSupervisor(DaemonOptions options, IDaemonLocator locator, IDaemonEndpointResolver resolver, IDaemonProcessLauncher launcher,
-        IDaemonProbe probe, Func<TimeSpan, CancellationToken, Task>? delay = null)
+        IDaemonProbe probe, Func<TimeSpan, CancellationToken, Task>? delay = null, Func<bool>? isElevated = null)
     {
+        // Tests and fakes run unelevated unless they say otherwise; the real supervisor checks the token.
+        _isElevated = isElevated ?? (() => false);
         _options = options;
         _locator = locator;
         _resolver = resolver;
@@ -88,8 +169,16 @@ public sealed class DaemonSupervisor : IDaemonService, IDisposable
     public static DaemonSupervisor CreateDefault(DaemonOptions options)
     {
         var locator = new DaemonLocator();
-        return new DaemonSupervisor(options, locator, new DaemonEndpointResolver(options, locator), new Win32DaemonProcessLauncher(), new NamedPipeProbe());
+        // Every daemon connection of this process (the supervisor's and D1V.Core's store) checks who serves the pipe.
+        NamedPipeTransport.ServerVerifier ??= (pipe, _) => DaemonServerVerifier.Check(pipe, locator);
+        return new DaemonSupervisor(options, locator, new DaemonEndpointResolver(options, locator), new Win32DaemonProcessLauncher(), new NamedPipeProbe(), isElevated: IsProcessElevated)
+        {
+            VerifyServer = pipe => DaemonServerVerifier.Check(pipe, locator),
+        };
     }
+
+    /// <summary>Checks the server of a connected pipe before the stream is handed out (null: no check, tests).</summary>
+    public Func<NamedPipeClientStream, string?>? VerifyServer { get; init; }
 
     public DaemonState State => _state;
     public event Action<DaemonState>? StateChanged;
@@ -100,8 +189,52 @@ public sealed class DaemonSupervisor : IDaemonService, IDisposable
         StateChanged?.Invoke(state);
     }
 
+    private readonly Func<bool> _isElevated;
+
+    /// <summary>True when this process runs with an elevated (administrator) token.</summary>
+    public static bool IsProcessElevated()
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        try
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            return new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>
+    /// The last lines the daemon wrote to its log (its stdout and stderr go there): why it exited, for
+    /// the error the user sees. Read with sharing, since the daemon may still hold the file.
+    /// </summary>
+    public static string? LogTail(string? path, int maxChars = 400)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var length = (int)Math.Min(stream.Length, 4096);
+            stream.Seek(-length, SeekOrigin.End);
+            var buffer = new byte[length];
+            stream.ReadExactly(buffer);
+            var lines = System.Text.Encoding.UTF8.GetString(buffer).Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var tail = string.Join(" ", lines.TakeLast(3));
+            // Control characters out: the text is shown in the UI.
+            tail = new string(tail.Where(c => !char.IsControl(c)).ToArray());
+            return tail.Length == 0 ? null : tail.Length > maxChars ? "…" + tail[^maxChars..] : tail;
+        }
+        catch (Exception) { return null; }
+    }
+
     public async Task<DaemonEndpoint> EnsureRunningAsync(CancellationToken cancellationToken = default)
     {
+        // An elevated D1V cannot use the daemon (it refuses to run elevated and refuses elevated
+        // clients): say so instead of a connection error.
+        if (_isElevated())
+        {
+            SetState(new DaemonState(DaemonStatus.Failed, null, "elevated"));
+            throw new DaemonLaunchException(DaemonLaunchError.Elevated, "D1V is running as administrator.");
+        }
         var endpoint = await _resolver.ResolveAsync(cancellationToken) ?? throw new DaemonLaunchException(DaemonLaunchError.NotInstalled, "No daemon endpoint");
         if (await _probe.IsListeningAsync(endpoint, cancellationToken))
         {
@@ -154,8 +287,10 @@ public sealed class DaemonSupervisor : IDaemonService, IDisposable
             {
                 // A daemon that found another one already serving the pipe exits too.
                 if (await _probe.IsListeningAsync(endpoint, cancellationToken)) return;
+                var reason = LogTail(_options.LogPath);
                 throw new DaemonLaunchException(DaemonLaunchError.ExitedEarly,
-                    $"{Path.GetFileName(command.Executable)} exited with code {process.ExitCode} before it answered. See {_options.LogPath}.");
+                    $"{Path.GetFileName(command.Executable)} exited with code {process.ExitCode} before it answered" +
+                    (reason is null ? $". See {_options.LogPath}." : $": {reason}"));
             }
         }
         throw new DaemonLaunchException(DaemonLaunchError.Timeout, $"The daemon did not answer within {_options.StartTimeout.TotalSeconds:0} s.");
@@ -168,6 +303,8 @@ public sealed class DaemonSupervisor : IDaemonService, IDisposable
         try
         {
             await pipe.ConnectAsync(5000, cancellationToken);
+            if (VerifyServer?.Invoke(pipe) is { } problem)
+                throw new DaemonLaunchException(DaemonLaunchError.SpawnFailed, $"Refusing the daemon pipe {endpoint}: {problem}");
             return pipe;
         }
         catch

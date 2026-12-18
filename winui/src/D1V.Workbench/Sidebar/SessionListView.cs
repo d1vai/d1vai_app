@@ -205,12 +205,16 @@ public sealed partial class SessionListView : UserControl
             DefaultButton = ContentDialogButton.Primary,
             RequestedTheme = ActualTheme,
         };
-        if (await D1V.Controls.UI.ShowDialogAsync(dialog) == ContentDialogResult.Primary)
+        try
         {
-            _model.Archive(sessionId);
-            if (_model.SelectedId is { } next) _navigator.ShowSession(next);
+            if (await D1V.Controls.UI.ShowDialogAsync(dialog) == ContentDialogResult.Primary)
+            {
+                _model.Archive(sessionId);
+                if (_model.SelectedId is { } next) _navigator.ShowSession(next);
+            }
+            Focus(FocusState.Programmatic);
         }
-        Focus(FocusState.Programmatic);
+        catch (Exception error) { AsyncHandler.Report(error); }
     }
 
     // MARK: Keyboard
@@ -336,6 +340,7 @@ public sealed partial class SessionListView : UserControl
             }
             if (folder is not null) _navigator.ShowNewSession(folder);
         }
+        catch (Exception error) { AsyncHandler.Report(error); }
         finally
         {
             deferral.Complete();
@@ -524,6 +529,9 @@ internal sealed partial class SessionRowView : Grid
         _disclosure.Opacity = row.HasChildren ? 1 : 0;
         _disclosure.IsHitTestVisible = row.HasChildren;
         if (_disclosure.Content is FontIcon chevron) chevron.Glyph = row.IsExpanded ? Glyph.ChevronDown : Glyph.ChevronRight;
+        // Only a row with subtasks has a disclosure for screen readers; an invisible one is left out.
+        AutomationProperties.SetAccessibilityView(_disclosure, row.HasChildren ? Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Content : Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        AutomationProperties.SetName(_disclosure, ViewStrings.T(row.IsExpanded ? "Sidebar_HideSubtasks" : "Sidebar_ShowSubtasks"));
         Ui.Help(_disclosure, ChildrenText(row));
         _emoji.Text = row.Emoji;
 

@@ -28,6 +28,7 @@ public static class Strings
         set
         {
             _language = value;
+            D1V.Controls.Text.DurationFormat.Language = value;
             _context = null;
             lock (Cache) Cache.Clear();
         }

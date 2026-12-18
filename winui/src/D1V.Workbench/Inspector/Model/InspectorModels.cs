@@ -58,7 +58,8 @@ public sealed class InspectorModel
         var items = new List<InspectorAddItem>();
         foreach (var pane in new[] { InspectorPane.Changes, InspectorPane.Files, InspectorPane.Terminal })
             if (!tabs.Tabs.Contains(pane)) items.Add(new InspectorAddItem(pane, pane.Title()));
-        items.Add(new InspectorAddItem(InspectorPane.SideChat, ViewStrings.T("Inspector_NewSideChat"), IsNewSideChat: true));
+        if (_store.Supports(LocalMethod.SessionsSide))
+            items.Add(new InspectorAddItem(InspectorPane.SideChat, ViewStrings.T("Inspector_NewSideChat"), IsNewSideChat: true));
         items.Add(new InspectorAddItem(InspectorPane.Tasks, ViewStrings.T("Inspector_BackgroundTasks"),
             Count: _store.ActiveTaskCountBySession.GetValueOrDefault(sessionId)));
         return items;

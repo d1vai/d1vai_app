@@ -36,8 +36,13 @@ public sealed class LineFramer(int maxLineBytes = LineFramer.MaxLineBytes)
     public const int MaxLineBytes = 32 * 1024 * 1024;
     private byte[] _buffer = new byte[4096];
     private int _count;
+    /// <summary>The first <c>_scanned</c> bytes of the buffer hold no newline: a frame that arrives in many chunks is searched once, not again with every chunk.</summary>
+    private int _scanned;
 
     public int PendingByteCount => _count;
+
+    /// <summary>Bytes searched for a newline so far (each received byte once). For tests that check the framer stays linear.</summary>
+    internal long BytesScanned { get; private set; }
 
     public List<string> Append(ReadOnlySpan<byte> data)
     {
@@ -48,8 +53,15 @@ public sealed class LineFramer(int maxLineBytes = LineFramer.MaxLineBytes)
         var start = 0;
         while (true)
         {
-            var newline = Array.IndexOf(_buffer, (byte)'\n', start, _count - start);
-            if (newline < 0) break;
+            var from = Math.Max(start, _scanned);
+            var newline = Array.IndexOf(_buffer, (byte)'\n', from, _count - from);
+            BytesScanned += (newline < 0 ? _count : newline + 1) - from;
+            if (newline < 0)
+            {
+                _scanned = _count;
+                break;
+            }
+            _scanned = newline + 1;
             var end = newline;
             if (end > start && _buffer[end - 1] == (byte)'\r') end--;
             if (end > start) lines.Add(Encoding.UTF8.GetString(_buffer, start, end - start));
@@ -59,10 +71,12 @@ public sealed class LineFramer(int maxLineBytes = LineFramer.MaxLineBytes)
         {
             Buffer.BlockCopy(_buffer, start, _buffer, 0, _count - start);
             _count -= start;
+            _scanned -= start;
         }
         if (_count > maxLineBytes)
         {
             _count = 0;
+            _scanned = 0;
             _buffer = new byte[4096];
             throw new LocalTransportException(LocalTransportError.FrameTooLarge, "a frame is larger than the limit");
         }
@@ -169,14 +183,42 @@ public sealed class StreamTransport : ILocalTransport, IDisposable
 
 /// <summary>
 /// Connects to the daemon's named pipe. <see cref="PipeOptions.CurrentUserOnly"/> makes Windows
-/// refuse a pipe served by another user's process (a squatted pipe name).
+/// refuse a pipe served by another user's process (a squatted pipe name); the client only lets the
+/// server identify it (<see cref="System.Security.Principal.TokenImpersonationLevel.Identification"/>),
+/// never act as it; only local pipes are accepted; and, when <see cref="ServerVerifier"/> is set
+/// (the Windows app sets it), the process serving the pipe is checked before anything is sent.
 /// </summary>
 public static class NamedPipeTransport
 {
+    /// <summary>
+    /// Checks the process at the other end of a connected pipe (the Windows app: it is the
+    /// <c>d1vd.exe</c> the app runs, as this user). Returns null when it is, else why not.
+    /// Null (no check) in tests and on other systems.
+    /// </summary>
+    public static Func<NamedPipeClientStream, DaemonEndpoint, string?>? ServerVerifier { get; set; }
+
+    /// <summary>A client stream for <paramref name="endpoint"/>; throws for an endpoint that is not on this machine.</summary>
+    public static NamedPipeClientStream CreateClient(DaemonEndpoint endpoint)
+    {
+        if (!endpoint.IsLocal)
+            throw new LocalTransportException(LocalTransportError.ConnectFailed, $"refusing a daemon pipe that is not on this machine: {endpoint}");
+        // Identification: the daemon may learn who connected but can never impersonate this user.
+        // (Impersonation levels only exist on Windows; elsewhere the default is used.)
+        var level = OperatingSystem.IsWindows() ? System.Security.Principal.TokenImpersonationLevel.Identification : System.Security.Principal.TokenImpersonationLevel.None;
+        return new NamedPipeClientStream(".", endpoint.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, level);
+    }
+
+    /// <summary>Runs <see cref="ServerVerifier"/>; throws (and closes the pipe) when the server is not the daemon.</summary>
+    public static void VerifyServer(NamedPipeClientStream pipe, DaemonEndpoint endpoint)
+    {
+        if (ServerVerifier?.Invoke(pipe, endpoint) is not { } problem) return;
+        pipe.Dispose();
+        throw new LocalTransportException(LocalTransportError.ConnectFailed, $"refusing {endpoint}: {problem}");
+    }
+
     public static async Task<ILocalTransport> ConnectAsync(DaemonEndpoint endpoint, TimeSpan timeout, CancellationToken cancellationToken = default)
     {
-        var pipe = new NamedPipeClientStream(endpoint.ServerName, endpoint.PipeName, PipeDirection.InOut,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        var pipe = CreateClient(endpoint);
         try
         {
             await pipe.ConnectAsync((int)timeout.TotalMilliseconds, cancellationToken).ConfigureAwait(false);
@@ -186,6 +228,7 @@ public static class NamedPipeTransport
             await pipe.DisposeAsync().ConfigureAwait(false);
             throw new LocalTransportException(LocalTransportError.ConnectFailed, $"cannot connect to {endpoint}: {e.Message}", e);
         }
+        VerifyServer(pipe, endpoint);
         return new StreamTransport(pipe);
     }
 }

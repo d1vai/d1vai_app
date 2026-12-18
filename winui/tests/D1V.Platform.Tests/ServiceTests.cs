@@ -110,7 +110,7 @@ public class RegistryIntegrationTests
         foreach (var root in ExplorerContextMenu.KeyRoots)
         {
             Assert.Equal("Open in D1V", registry.GetValue($@"{root}\D1V.Open", "MUIVerb"));
-            Assert.Equal($"\"{Exe}\" --open-folder \"%V\"", registry.GetValue($@"{root}\D1V.Open\command", null));
+            Assert.Equal($"\"{Exe}\" --open-folder \"%V\\.\"", registry.GetValue($@"{root}\D1V.Open\command", null));
         }
         menu.Uninstall();
         Assert.False(menu.IsInstalled);
@@ -164,9 +164,10 @@ public class DaemonTests
     private static Task NoDelay(TimeSpan _, CancellationToken token) => Task.CompletedTask;
 
     [Fact]
-    public void LocatorPrefersBundledThenEnvThenInstalledThenCli()
+    public void LocatorTakesOnlyTheBundledDaemon()
     {
-        // Built with Path.Combine so the test also runs on a non-Windows machine.
+        // Built with Path.Combine so the test also runs on a non-Windows machine. Installed and PATH
+        // copies (and the d1v CLI) are never used; D1V_DAEMON_BIN only in test mode (see DaemonHardeningTests).
         var bundled = Path.Combine(@"C:\app", "d1vd.exe");
         var custom = @"C:\custom\d1vd.exe";
         var installed = Path.Combine(@"C:\Users\ada", ".d1v", "bin", "d1vd.exe");
@@ -179,17 +180,9 @@ public class DaemonTests
             "PATH" => @"C:\Windows;C:\tools",
             _ => null,
         };
-        Assert.Equal(bundled, new DaemonLocator(@"C:\app", files.Contains, Env).Locate()!.Executable);
+        Assert.Equal(bundled, new DaemonLocator(@"C:\app", files.Contains, Env, _ => null).Locate()!.Executable);
         files.Remove(bundled);
-        Assert.Equal(custom, new DaemonLocator(@"C:\app", files.Contains, Env).Locate()!.Executable);
-        files.Remove(custom);
-        Assert.Equal(installed, new DaemonLocator(@"C:\app", files.Contains, Env).Locate()!.Executable);
-        files.Remove(installed);
-        var cli = new DaemonLocator(@"C:\app", files.Contains, Env).Locate()!;
-        Assert.Equal(cliPath, cli.Executable);
-        Assert.Equal(["daemon", "run"], cli.Arguments);
-        files.Clear();
-        Assert.Null(new DaemonLocator(@"C:\app", files.Contains, Env).Locate());
+        Assert.Null(new DaemonLocator(@"C:\app", files.Contains, Env, _ => null).Locate());
     }
 
     [Fact]
@@ -229,6 +222,31 @@ public class DaemonTests
         var resolver = new DaemonEndpointResolver(Options(), new FixedDaemonLocator(new DaemonCommand(@"C:\tools\d1v.exe", ["daemon", "run"])),
             (_, _, _, _) => throw new InvalidOperationException("must not run"), _ => null);
         Assert.NotNull(resolver.Resolve());
+    }
+
+    [Fact]
+    public async Task ElevatedAppGetsAClearErrorAndStartsNothing()
+    {
+        var launcher = new FakeDaemonLauncher();
+        var supervisor = new DaemonSupervisor(Options(), new FixedDaemonLocator(new DaemonCommand("d1vd.exe", [])),
+            new FixedEndpointResolver(new DaemonEndpoint("p")), launcher, new FakeDaemonProbe { Listening = true }, NoDelay, isElevated: () => true);
+        var error = await Assert.ThrowsAsync<DaemonLaunchException>(() => supervisor.EnsureRunningAsync());
+        Assert.Equal(DaemonLaunchError.Elevated, error.Error);
+        Assert.Empty(launcher.Started);
+    }
+
+    [Fact]
+    public async Task EarlyExitCarriesTheDaemonsReason()
+    {
+        using var temp = new TempDir();
+        var log = Path.Combine(temp.Path, "logs", "d1vd.log");
+        Directory.CreateDirectory(Path.GetDirectoryName(log)!);
+        File.WriteAllText(log, "starting\nerror: d1vd refuses to run elevated (administrator)\n");
+        var supervisor = new DaemonSupervisor(Options(temp.Path), new FixedDaemonLocator(new DaemonCommand("d1vd.exe", [])),
+            new FixedEndpointResolver(new DaemonEndpoint("p")), new FakeDaemonLauncher { ExitImmediately = true }, new FakeDaemonProbe(), NoDelay, isElevated: () => false);
+        var error = await Assert.ThrowsAsync<DaemonLaunchException>(() => supervisor.EnsureRunningAsync());
+        Assert.Equal(DaemonLaunchError.ExitedEarly, error.Error);
+        Assert.Contains("refuses to run elevated", error.Message);
     }
 
     [Fact]
@@ -346,6 +364,49 @@ public class TerminalSessionTests
         pool.KeepOnly(new HashSet<string> { "b" });
         Assert.False(pool.Contains("a"));
         Assert.True(pool.Contains("b"));
+    }
+
+    // Regression: Restart left the old process's handlers attached, so its late exit or output
+    // reached the new shell's session.
+    [Fact]
+    public void RestartLetsGoOfTheOldProcess()
+    {
+        var factory = new RecordingPtyFactory();
+        using var session = new TerminalSession("s", @"C:\a", factory, new DefaultShellLocator(_ => false, _ => null));
+        session.Start();
+        var old = factory.Started[^1];
+        old.Exit(3);
+        Assert.Equal(3, session.ExitCode);
+        session.Restart();
+        Assert.True(old.Disposed);
+        var exits = 0;
+        session.Exited += _ => exits++;
+        old.Exit(9);
+        old.Emit("late");
+        Assert.Equal(0, exits);
+        Assert.Null(session.ExitCode);
+        Assert.DoesNotContain("late", session.Screen.ScreenText());
+        Assert.Equal(2, factory.Started.Count);
+    }
+
+    private sealed class RecordingPtyFactory : IPtyFactory
+    {
+        public List<Pty> Started { get; } = [];
+        public IPtyProcess Start(PtyStartInfo info) { var p = new Pty(); Started.Add(p); return p; }
+
+        public sealed class Pty : IPtyProcess
+        {
+            public event Action<ReadOnlyMemory<byte>>? Output;
+            public event Action<int>? Exited;
+            public int ProcessId => 7;
+            public bool HasExited { get; private set; }
+            public bool Disposed { get; private set; }
+            public void Exit(int code) { HasExited = true; Exited?.Invoke(code); }
+            public void Emit(string text) => Output?.Invoke(System.Text.Encoding.UTF8.GetBytes(text));
+            public void Write(ReadOnlySpan<byte> data) { }
+            public void Resize(int columns, int rows) { }
+            public void Dispose() => Disposed = true;
+        }
     }
 
     [Theory]
@@ -471,6 +532,47 @@ public class WindowsIntegrationTests
         await Task.WhenAny(echoed.Task, Task.Delay(TimeSpan.FromSeconds(15)));
         Assert.True(echoed.Task.IsCompleted);
         Assert.True(session.IsRunning);
+    }
+
+    // Regression: Exited fired before the reader drained the pipe (the last lines were lost), the
+    // process handle was closed while the wait thread still used it, and a resize could race the
+    // pseudo console's close.
+    [Fact]
+    public async Task ConPtyExitComesAfterTheLastOutputAndResizeAfterCloseIsSafe()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var cmd = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
+        for (var round = 0; round < 5; round++)
+        {
+            var process = PseudoConsoleProcess.Start(new PtyStartInfo(cmd, ["/d", "/c", "echo last-line-" + round], Environment.CurrentDirectory,
+                TerminalSession.ShellEnvironment(), 80, 24));
+            var output = new System.Text.StringBuilder();
+            var exited = new TaskCompletionSource<string>();
+            process.Output += data => { lock (output) output.Append(System.Text.Encoding.UTF8.GetString(data.Span)); };
+            process.Exited += _ => { lock (output) exited.TrySetResult(output.ToString()); };
+            var resizing = Task.Run(() => { for (var i = 0; i < 200; i++) process.Resize(80 + i % 20, 24); });
+            var seen = await exited.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            await resizing;
+            Assert.Contains("last-line-" + round, seen);
+            Assert.True(process.HasExited);
+            process.Resize(100, 30); // closed: a no-op, not a use after free
+            process.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task ConPtyDisposeEndsTheShell()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var cmd = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cmd.exe");
+        var process = PseudoConsoleProcess.Start(new PtyStartInfo(cmd, ["/d", "/k"], Environment.CurrentDirectory, TerminalSession.ShellEnvironment(), 80, 24));
+        var exited = new TaskCompletionSource();
+        process.Exited += _ => exited.TrySetResult();
+        await Task.Delay(500);
+        var pid = process.ProcessId;
+        process.Dispose();
+        await exited.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Throws<ArgumentException>(() => System.Diagnostics.Process.GetProcessById(pid));
     }
 
     private sealed class FixedShell(string exe, IReadOnlyList<string> args) : IShellLocator

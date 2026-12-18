@@ -13,6 +13,22 @@
     <Version Condition="'$(Version)' == ''">0.1.0</Version>
   </PropertyGroup>
 
+  <!--
+    Release stamping (scripts\release.ps1 passes these; Directory.Build.targets applies them):
+      Version           x.y.z[-pre]   app, file and installer version
+      D1VBuildNumber    n             fourth part of the file version (CI run number)
+      D1VCommit         git sha       InformationalVersion "+sha" and About
+      D1VChannel        stable|beta   "dev" for developer builds
+      D1VUpdateFeedUrl  https URL     update feed; empty = updates off
+    Deterministic output: no absolute build paths in PDBs or assemblies.
+  -->
+  <PropertyGroup>
+    <D1VBuildNumber Condition="'$(D1VBuildNumber)' == ''">0</D1VBuildNumber>
+    <D1VChannel Condition="'$(D1VChannel)' == ''">dev</D1VChannel>
+    <Deterministic>true</Deterministic>
+    <PathMap Condition="'$(D1VRelease)' == 'true'">$(MSBuildThisFileDirectory)=/_/winui/</PathMap>
+  </PropertyGroup>
+
   <PropertyGroup>
     <D1VWindowsTfm>net9.0-windows10.0.22621.0</D1VWindowsTfm>
     <D1VWindowsMinVersion>10.0.19041.0</D1VWindowsMinVersion>

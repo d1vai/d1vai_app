@@ -25,6 +25,8 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
     private long? _forkingSeq;
     private bool _busy;
     private bool _disposed;
+    private bool _attached;
+    private readonly HashSet<string> _pendingInFlight = new(StringComparer.Ordinal);
     private long _lastSeqSeen;
     private int _pendingCount;
 
@@ -36,15 +38,50 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
         _speaker = speaker;
         _state = store.TranscriptState(sessionId);
         store.Open(sessionId);
+        Attach();
+        // The daemon's method list, so the first rows already leave out what it cannot do.
+        Center.NoteConnection(store.Connection);
+        Refresh();
+        _lastSeqSeen = _state.Transcript.LastSeq;
+        _pendingCount = _store.PendingMessagesFor(sessionId).Count;
+    }
+
+    /// <summary>
+    /// Listens to the session's events, the store, the composer center and the speaker again (the
+    /// view is back on screen) and catches up. A detached model is referenced by nothing long-lived,
+    /// so a page that is never shown again is collected.
+    /// </summary>
+    public void Attach()
+    {
+        if (_disposed || _attached) return;
+        _attached = true;
         _state.EventsChanged += OnEventsChanged;
         _state.LiveChanged += OnLiveChanged;
         _store.PropertyChanged += OnStoreChanged;
         Center.PropertyChanged += OnCenterChanged;
         if (_speaker is not null) _speaker.Changed += OnSpeakerChanged;
-        Refresh();
-        _lastSeqSeen = _state.Transcript.LastSeq;
-        _pendingCount = _store.PendingMessagesFor(sessionId).Count;
+        if (MapCount > 0)
+        {
+            Refresh();
+            _lastSeqSeen = _state.Transcript.LastSeq;
+            _pendingCount = _store.PendingMessagesFor(SessionId).Count;
+        }
     }
+
+    /// <summary>Stops listening (the view left the screen); <see cref="Attach"/> resumes.</summary>
+    public void Detach()
+    {
+        if (!_attached) return;
+        _attached = false;
+        _state.EventsChanged -= OnEventsChanged;
+        _state.LiveChanged -= OnLiveChanged;
+        _store.PropertyChanged -= OnStoreChanged;
+        Center.PropertyChanged -= OnCenterChanged;
+        if (_speaker is not null) _speaker.Changed -= OnSpeakerChanged;
+    }
+
+    /// <summary>Whether the model listens to the store (its view is on screen).</summary>
+    public bool IsAttached => _attached;
 
     public string SessionId { get; }
     public ComposerCenter Center { get; }
@@ -256,8 +293,28 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Sends a wrap-up's suggested reply.</summary>
     public void SendQuickReply(string text) => _store.Send(text, SessionId);
 
-    public void Respond(LocalApprovalEntry entry, LocalDecision decision, string? note) =>
-        _store.Respond(entry.Approval, SessionId, decision, note);
+    private readonly HashSet<string> _responded = [];
+
+    /// <summary>
+    /// Answers an approval, only while the store still has it pending: a card drawn from an older
+    /// state (already decided elsewhere, from a toast, after a rebuild, or a second click) sends
+    /// nothing. False when nothing was sent.
+    /// </summary>
+    public bool Respond(LocalApprovalEntry entry, LocalDecision decision, string? note)
+    {
+        var id = entry.Approval.Id;
+        if (!IsConnected || _responded.Contains(id)) return false;
+        if (!_store.TranscriptState(SessionId).PendingApprovals.Any(a => a.Approval.Id == id)) return false;
+        _responded.Add(id);
+        _ = SendResponseAsync(entry, decision, note);
+        return true;
+    }
+
+    private async Task SendResponseAsync(LocalApprovalEntry entry, LocalDecision decision, string? note)
+    {
+        // Not taken (connection lost, an error): the card may be answered again.
+        if (!await _store.RespondAsync(entry.Approval, SessionId, decision, note)) _responded.Remove(entry.Approval.Id);
+    }
 
     // MARK: User message actions
 
@@ -311,7 +368,15 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
             }
             catch (Exception error)
             {
-                Center.NoteFailure(error, LocalMethod.SessionsRewind);
+                // A daemon without sessions.rewind: the editor closes (Edit is gone from the row
+                // now) and the composer says why, as the Mac app does.
+                if (Center.NoteFailure(error, LocalMethod.SessionsRewind))
+                {
+                    var composer = Center.State(SessionId, _store);
+                    composer.Error = LocalAgentStore.Message(error);
+                    Fail(composer.Error);
+                    return null;
+                }
                 return LocalAgentStore.Message(error);
             }
             Follow.Resume();
@@ -339,6 +404,8 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
     public async Task SendNowAsync(PendingRow row)
     {
         if (!row.SendNowEnabled) return;
+        // A double click sends one request.
+        if (!_pendingInFlight.Add(row.Entry.Id)) return;
         try
         {
             // Taken already: it is on its way anyway, nothing to say.
@@ -350,12 +417,18 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
             var composer = Center.State(SessionId, _store);
             composer.Error = LocalAgentStore.Message(error);
         }
+        finally
+        {
+            _pendingInFlight.Remove(row.Entry.Id);
+        }
     }
 
     /// <summary>"Cancel and edit": takes the message back into the composer (before a draft), or says it is too late.</summary>
     public async Task CancelAndEditAsync(PendingRow row)
     {
         if (!row.CancelEnabled) return;
+        // A double click takes the message back once (the second would say "too late").
+        if (!_pendingInFlight.Add(row.Entry.Id)) return;
         var composer = Center.State(SessionId, _store);
         try
         {
@@ -374,6 +447,10 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
             Center.NoteFailure(error, LocalMethod.InboxCancel);
             composer.Error = LocalAgentStore.Message(error);
         }
+        finally
+        {
+            _pendingInFlight.Remove(row.Entry.Id);
+        }
     }
 
     private void Fail(string? message)
@@ -386,11 +463,7 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        Detach();
         _disposed = true;
-        _state.EventsChanged -= OnEventsChanged;
-        _state.LiveChanged -= OnLiveChanged;
-        _store.PropertyChanged -= OnStoreChanged;
-        Center.PropertyChanged -= OnCenterChanged;
-        if (_speaker is not null) _speaker.Changed -= OnSpeakerChanged;
     }
 }

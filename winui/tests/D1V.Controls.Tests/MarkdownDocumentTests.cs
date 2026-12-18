@@ -166,6 +166,63 @@ public class MarkdownInlineTests
     }
 
     [Fact]
+    public void NestedAndPartialEmphasis()
+    {
+        var runs = MarkdownInline.Parse("*a **b** c* and ***x* y**");
+        Assert.Equal(new InlineRun("a ", InlineStyle.Italic), runs[0]);
+        Assert.Equal(new InlineRun("b", InlineStyle.Italic | InlineStyle.Bold), runs[1]);
+        Assert.Contains(new InlineRun("x", InlineStyle.Italic | InlineStyle.Bold), runs);
+        Assert.Contains(new InlineRun(" y", InlineStyle.Bold), runs);
+        Assert.Equal("a b c and x y", MarkdownInline.PlainText("*a **b** c* and ***x* y**"));
+        Assert.Equal("**open [x] (y) `z <w", MarkdownInline.PlainText("**open [x] (y) `z <w"));
+    }
+
+    /// <summary>
+    /// Security: agent text must not stall the UI thread (and with it approvals). The parser's work
+    /// is counted, not timed: doubling the input must not much more than double the work.
+    /// </summary>
+    [Theory]
+    [InlineData("*a ")]
+    [InlineData("**a ")]
+    [InlineData("_a ")]
+    [InlineData("~~a ")]
+    [InlineData("a* ")]
+    [InlineData("*_")]
+    [InlineData("[")]
+    [InlineData("[a](")]
+    [InlineData("](")]
+    [InlineData("<")]
+    [InlineData("<a")]
+    [InlineData("`")]
+    [InlineData("`a`` ")]
+    [InlineData("``a` ")]
+    [InlineData("http://x.y/))))")]
+    [InlineData("![")]
+    [InlineData("*[a](b)")]
+    public void WorkGrowsLinearly(string unit)
+    {
+        long Work(int length)
+        {
+            var text = string.Concat(Enumerable.Repeat(unit, length / unit.Length));
+            MarkdownInline.Parse(text);
+            return MarkdownInline.LastWork;
+        }
+        var small = Work(10_000);
+        var large = Work(20_000);
+        Assert.True(large <= small * 2.3, $"{unit}: {small} steps for 10k, {large} for 20k");
+        Assert.True(large <= 20_000 * 40, $"{unit}: {large} steps for 20k characters");
+    }
+
+    [Fact]
+    public void HugeBlocksAreShownWithoutParsingPastTheCap()
+    {
+        var text = string.Concat(Enumerable.Repeat("*a ", 100_000));
+        var runs = MarkdownInline.Parse(text);
+        Assert.Equal(text, string.Concat(runs.Select(r => r.Text)));
+        Assert.True(MarkdownInline.LastWork <= MarkdownInline.MaxParsedLength * 40L);
+    }
+
+    [Fact]
     public void CjkTextIsUntouched()
     {
         Assert.Equal("你好，世界 👋", MarkdownInline.PlainText("你好，**世界** 👋"));

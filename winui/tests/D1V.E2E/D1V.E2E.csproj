@@ -14,6 +14,10 @@
     <IsTestProject>false</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The fake account backend (FakeAccountServer) serves D1V.Core's DemoAccountBackend over HTTP. -->
+    <ProjectReference Include="..\..\src\D1V.Core\D1V.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- WPF projects leave System.IO out of the implicit usings. -->
     <Using Include="System.IO" />
   </ItemGroup>

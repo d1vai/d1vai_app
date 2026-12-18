@@ -37,12 +37,16 @@ public sealed class WorkbenchServices
     public required IFilePickerService Picker { get; init; }
     public IDropService? Drops { get; init; }
     public bool IsDemo { get; init; }
+    /// <summary>The D1V account (sign-in, plan); null in builds or tests without one.</summary>
+    public D1V.Core.Account.AccountStore? Account { get; init; }
+    /// <summary>Opens a web sign-in page in the system browser (D1V.Platform.Auth); false when nothing opened.</summary>
+    public Func<Uri, bool>? OpenSignInPage { get; init; }
 
     private EntryModel? _entry;
     private InspectorModel? _inspector;
     private FilesBrowserCache? _filesCache;
 
-    public EntryModel Entry => _entry ??= new EntryModel(Settings, Online, Store);
+    public EntryModel Entry => _entry ??= new EntryModel(Settings, Online, Store, Account, OpenSignInPage);
     public InspectorModel Inspector => _inspector ??= new InspectorModel(Store, Settings);
     public FilesBrowserCache FilesCache => _filesCache ??= new FilesBrowserCache(Files, Store.Dispatcher);
 }

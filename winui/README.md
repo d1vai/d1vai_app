@@ -21,7 +21,8 @@ run, packaging, where the daemon comes from, how it differs from the Mac app, an
 | `tests/D1V.Controls.Tests`, `tests/D1V.Workbench.Tests` | Tests of the controls' and workbench's models (compiled for `net9.0`) | `net9.0` |
 | `tests/D1V.Platform.Tests` | Tests of the Windows services | Windows |
 | `tests/D1V.E2E` | End-to-end driver: fake model server plus UI Automation over the real app and daemon | Windows |
-| `scripts/` | `build.ps1`, `package-msix.ps1`, `new-dev-cert.ps1`, `screenshots.ps1`, `e2e/run-e2e.ps1` | PowerShell |
+| `scripts/` | `build.ps1`, `release.ps1` (with `build-daemon.ps1`, `sign.ps1`, `third-party-notices.ps1`, `verify-install.ps1`, `measure-startup.ps1`), `package-msix.ps1`, `new-dev-cert.ps1`, `screenshots.ps1`, `e2e/run-e2e.ps1` | PowerShell |
+| `installer/` | `D1V.iss`: the per-user Inno Setup installer | Inno Setup |
 
 `Directory.Build.props` holds the shared settings: target frameworks, the one Windows App SDK
 version (2.7.2), Win2D and the test package versions. Every project is in `D1V.sln`.
@@ -111,11 +112,18 @@ Useful arguments: `--session <id>`, `--new-session [--folder <path>]`, `--backgr
 changes|files|terminal|tasks|sidechat`, `--theme light|dark`, `--lang en-US|zh-Hans`,
 `--isolated` (a separate instance that does not take over the running app's activations and leaves
 Windows integration alone: no `d1v://` registration, jump list, tray, startup or Explorer verb).
+One D1V runs per data root: a normal launch is handed to the running app; an isolated launch is
+handed to the isolated instance with the same profile (`D1V_APP_DATA` plus `--data-root` or
+`D1V_LOCAL_HOME`) and never to the normal app (`InstancePolicy`). Screenshot runs are always a
+process of their own.
+
+`--screenshot`, `--keep-open`, `--data-root` and the daemon override are accepted only with
+`D1V_TEST_MODE=1` in the environment (scripts and the end-to-end run set it; a link cannot).
 
 Environment: `D1V_APP_DATA` moves the app's settings and logs (default `%LOCALAPPDATA%\D1V`);
 `D1V_LOCAL_HOME` moves the daemon's home (default `%LOCALAPPDATA%\ai.d1v\local`; the pipe name is
-derived from it); `D1V_DAEMON_BIN` points at a `d1vd.exe` to use; `D1V_DAEMON_ENDPOINT` overrides
-the pipe.
+derived from it); in test mode only, `D1V_DAEMON_BIN` points at a `d1vd.exe` on a local drive;
+`D1V_DAEMON_ENDPOINT` overrides the pipe.
 
 ## Demo mode
 
@@ -136,10 +144,15 @@ dotnet test D1V.sln -c Release -p:Platform=ARM64
 
 | Project | Tests |
 | --- | --- |
-| D1V.Core.Tests | 290 |
-| D1V.Platform.Tests | 147 |
-| D1V.Controls.Tests | 72 |
-| D1V.Workbench.Tests | 42 |
+| D1V.Core.Tests | 373 |
+| D1V.Platform.Tests | 259 |
+| D1V.Controls.Tests | 83 |
+| D1V.Workbench.Tests | 113 |
+
+On a non-Windows machine the Windows-only Platform tests (ConPTY, WIC, registry) return early. The
+tests that read the sources (string tables, resource parity, async handlers, hard-coded text) find
+the tree through the folder the build embedded (`tests/Shared/SourceTree.cs`; `D1V_SOURCE_ROOT`
+overrides it); where the sources are not on the machine they are reported as skipped, not passed.
 
 `LocalPerformanceTests` and `WorkbenchPerformanceTests` print `PERF <name> <value> <unit>` lines
 (50,000-event transcripts, 200 deltas/s of streaming, 2,000 task changes/s). Shorten a run with
@@ -181,22 +194,36 @@ stops the scratch daemon at the end.
 
 ## Packaging
 
+### Release (installer)
+
+```powershell
+scripts\release.ps1 -Version 2.0.0 -Arch both -BuildDaemon      # unsigned; add -Sign with a certificate
+```
+
+Per architecture: the self-contained app with `d1vd.exe`, `D1V-Setup-<arch>.exe` (Inno Setup,
+per-user, no admin rights), symbols, checksums, `build-manifest.json`, an update-feed entry and a
+winget draft, in `artifacts\release\<version>\`. `D1V.exe --version` and `D1V.exe --self-check`
+(starts the daemon, connects, prints both versions, no window) check a build. The checklist,
+signing, updates, diagnostics and CI are in [docs/RELEASE.md](docs/RELEASE.md).
+
 ### Unpackaged
 
 `scripts\build.ps1` output is a self-contained folder: zip it, copy it, run `D1V.exe`. It registers
-`d1v://` under `HKCU\Software\Classes\d1v` at each start and never updates itself.
+`d1v://` under `HKCU\Software\Classes\d1v` at each start. Updates come only through the installer.
 
-### MSIX
+### MSIX (development only)
 
 ```powershell
-scripts\new-dev-cert.ps1                                   # once: CN=D1V Development in scripts\.certs\ (git-ignored)
+scripts\new-dev-cert.ps1                                   # once: CN=D1V Development, key in Cert:\CurrentUser\My
 scripts\package-msix.ps1 -Platform ARM64 -Daemon <d1vd.exe>
 ```
 
-The dev certificate is self-signed: a machine has to trust it before `Add-AppxPackage` accepts the
-package (elevated: `Import-Certificate -FilePath scripts\.certs\d1v-dev.cer -CertStoreLocation
-Cert:\LocalMachine\TrustedPeople`). Never commit `.certs\`, a `.pfx` or the password file. A
-release needs a real code-signing certificate.
+The development certificate is self-signed and only for the developer's own machine: its key is
+not exportable and stays in `Cert:\CurrentUser\My`; `%LOCALAPPDATA%\D1V-dev\certs\` holds only the
+public `.cer` and the thumbprint. Trust it on that machine before `Add-AppxPackage` accepts the
+package (elevated: `Import-Certificate -FilePath "$env:LOCALAPPDATA\D1V-dev\certs\d1v-dev.cer"
+-CertStoreLocation Cert:\LocalMachine\TrustedPeople`). Never hand out packages signed with it.
+Releases use the installer above (docs/RELEASE.md explains why not MSIX).
 
 | | Unpackaged (`D1V.exe`) | MSIX |
 | --- | --- | --- |
@@ -205,26 +232,54 @@ release needs a real code-signing certificate.
 | Explorer "Open in D1V" (opt-in, Settings > Integrations) | `HKCU\Software\Classes\{Directory,Directory\Background,Drive}\shell\D1V.Open`, removed when turned off | Same keys, removed when turned off |
 | Start at sign-in (opt-in) | `HKCU\...\Run` value `D1V` | `StartupTask` `D1VStartup` |
 | Share target | No (needs package identity) | Yes |
-| `d1v` command alias | No | Yes |
-| Updates | None | App Installer file or winget (`AppInstallerUpdateService` asks Windows from Settings > About) |
+| `d1v-app` command alias | No | Yes |
+| Updates | Installed with `D1V-Setup-<arch>.exe`: in-app check of the update feed, off until a feed is configured (docs/RELEASE.md) | App Installer file (`AppInstallerUpdateService` asks Windows from Settings > About) |
 
 ## The daemon
 
 `d1vd.exe` comes from the `d1v-cli` repository (`d1v-daemon` crate); this folder never contains a
-copy. The app looks for it next to `D1V.exe` (or in `daemon\`), then `%D1V_DAEMON_BIN%`, then the
-CLI's install folders (`%USERPROFILE%\.d1v\bin`, `%LOCALAPPDATA%\Programs\d1v`, `%USERPROFILE%\.cargo\bin`),
-then `d1v daemon run`. It asks the binary for its pipe name (`d1vd --print-endpoint` with
+copy. The app starts only the `d1vd.exe` next to `D1V.exe` (or in `daemon\`); never one on PATH,
+in the CLI's install folders, or `d1v daemon run`. In test mode (`D1V_TEST_MODE=1`)
+`%D1V_DAEMON_BIN%` may name a `d1vd.exe` on a local drive. It asks the binary for its pipe name (`d1vd --print-endpoint` with
 `D1V_LOCAL_HOME` set) and falls back to D1V.Core's rule (`\\.\pipe\d1vd-<key>`). It starts the
 daemon detached, waits for the pipe, and brings it back with backoff if it dies. If no daemon is
 found, the account row says "d1vd not found" and the workbench explains where to put it; demo mode
 still works.
 
-The `hello` reply carries the protocol version, daemon version and pid but no list of methods, so
-the app finds out what an older daemon cannot do when a call answers `method_not_found` (the
-composer then says "The local agent on this PC is too old for …").
+The `hello` reply carries the protocol version, daemon version, pid and, from daemons that have it,
+`methods`: every method the daemon answers. `LocalClient.Supports`, `LocalAgentStore.Supports` and
+`ComposerCenter.Supports` answer from that list, so rewind, edit, fork, side chat and pending-message
+actions a daemon lacks are hidden from the first frame. A daemon without the list is learnt lazily: a
+call that answers `method_not_found` hides the feature from then on (the composer then says "The
+local agent on this PC is too old for …"). Both reset when the client reconnects.
+
+## Security notes
+
+- Links: `d1v://` and `d1vai://` are registered per user as `"<path>\D1V.exe" --uri "%1"`. A link's
+  command line is reduced to the link alone (no other switch is honoured), and a link never carries
+  a prompt: it can open a session or a page, not send text to an agent.
+- Approvals from toasts: only low-risk calls (file edits the daemon did not flag) get Approve/Reject
+  buttons, each bound to that approval by a ticket signed with a per-run key (a toast from an earlier
+  run cannot approve); everything else opens the app on the card.
+- No standing shell grants on Windows: shell calls run without a sandbox, so their card says "Runs
+  without a sandbox — approved each time" and offers no Always Allow (nor does any card without a
+  grant pattern).
+- The Files pane previews or reveals risky file types (`.bat`, `.cmd`, `.ps1`, `.lnk`, `.url`, `.exe`,
+  `.msi`, `.js`, `.vbs`, `.reg`, …) instead of opening them; opening one asks first and shows the
+  full path.
+- Terminal paste drops control characters other than tab and newline, and asks before pasting
+  several lines when the program has not turned on bracketed paste.
+- Markdown is parsed in linear time; one block shows at most 20,000 characters, with a line saying
+  how many more there are (Copy copies all of it).
+- Settings that decide what runs are sealed (HMAC with a DPAPI-protected key): Bypass acceptance
+  and the default preset are believed only with a valid seal (otherwise Ask), and the terminal shell
+  must be a system shell or one approved in Settings. An agent editing the settings file changes
+  nothing.
 
 ## Differences from the macOS app
 
+- New Session's first message starts the session with Enter (Shift+Enter adds a line; Enter while
+  an input method composes commits the text), as on the Mac; Ctrl+Enter also starts it.
 - Ctrl replaces ⌘ in every shortcut (Ctrl+N, Ctrl+K, Ctrl+J, Ctrl+Shift+D/F, Ctrl+., Ctrl+Enter to
   queue, Ctrl+W closes a side panel tab, Ctrl+Tab cycles sessions).
 - The Terminal pane is a ConPTY shell (PowerShell 7, Windows PowerShell or cmd) in the session's

@@ -236,14 +236,54 @@ public sealed partial class FilesPane : UserControl
             if (_model.Results is null && _filter.Text.Length > 0) _filter.Text = "";
             return;
         }
-        if (open) _services.Launcher.Open(node.FullPath);
+        // Scripts, installers and shortcuts the agent wrote only preview on a double-click or Enter.
+        if (open && FileOpenPolicy.OnActivate(node.FullPath) == FileOpenAction.Open) _services.Launcher.Open(node.FullPath);
         else _model.Select(node);
+    }
+
+    /// <summary>The Open command: a file that would run (a script, installer, shortcut) asks first, showing its full path.</summary>
+    internal async void OpenFile(FileNode node)
+    {
+        try
+        {
+            if (FileOpenPolicy.OnOpenCommand(node.FullPath) == FileOpenAction.Confirm)
+            {
+                if (XamlRoot is null) return;
+                var dialog = new ContentDialog
+                {
+                    Title = ViewStrings.T("Files_OpenRiskyTitle"),
+                    Content = new TextBlock
+                    {
+                        Text = ViewStrings.TF("Files_OpenRiskyMessage", node.FullPath),
+                        TextWrapping = TextWrapping.Wrap,
+                        IsTextSelectionEnabled = true,
+                    },
+                    PrimaryButtonText = ViewStrings.T("Files_OpenAnyway"),
+                    SecondaryButtonText = ViewStrings.T("Files_Reveal"),
+                    CloseButtonText = ViewStrings.T("Common_Cancel"),
+                    DefaultButton = ContentDialogButton.Close,
+                    XamlRoot = XamlRoot,
+                    RequestedTheme = ActualTheme,
+                };
+                switch (await D1V.Controls.UI.ShowDialogAsync(dialog))
+                {
+                    case ContentDialogResult.Primary: break;
+                    case ContentDialogResult.Secondary: _services.Launcher.RevealInExplorer(node.FullPath); return;
+                    default: return;
+                }
+            }
+            _services.Launcher.Open(node.FullPath);
+        }
+        catch (Exception)
+        {
+            // The dialog could not show (another is open) or the shell refused: nothing was started.
+        }
     }
 
     internal void ShowMenu(FileNode node, UIElement target, Windows.Foundation.Point? at)
     {
         var menu = new MenuFlyout();
-        if (!node.IsDirectory) menu.Items.Add(Ui.MenuItem(ViewStrings.T("Files_Open"), "", () => _services.Launcher.Open(node.FullPath)));
+        if (!node.IsDirectory) menu.Items.Add(Ui.MenuItem(ViewStrings.T(FileOpenPolicy.IsRisky(node.FullPath) ? "Files_OpenEllipsis" : "Files_Open"), "", () => OpenFile(node)));
         menu.Items.Add(Ui.MenuItem(ViewStrings.T("Files_Reveal"), Glyph.FolderOpen, () => _services.Launcher.RevealInExplorer(node.FullPath)));
         menu.Items.Add(Ui.MenuItem(ViewStrings.T("Menu_CopyPath"), Glyph.Copy, () => Ui.CopyText(node.FullPath)));
         if (at is { } point) menu.ShowAt(target, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = point });
@@ -266,7 +306,7 @@ public sealed partial class FilesPane : UserControl
         _shownPath = node.FullPath;
         var p = Ui.PaletteOf(this);
         var name = Ui.Text(node.Name, D1VTypography.RowTitle, p.Text, D1VTypography.SemiBold);
-        var open = Ui.IconButton("", ViewStrings.T("Files_Open"), p, (_, _) => _services.Launcher.Open(node.FullPath));
+        var open = Ui.IconButton("", ViewStrings.T(FileOpenPolicy.IsRisky(node.FullPath) ? "Files_OpenEllipsis" : "Files_Open"), p, (_, _) => OpenFile(node));
         var reveal = Ui.IconButton(Glyph.FolderOpen, ViewStrings.T("Files_Reveal"), p, (_, _) => _services.Launcher.RevealInExplorer(node.FullPath));
         var close = Ui.IconButton(Glyph.Close, ViewStrings.T("Files_ClosePreview"), p, (_, _) => _model.ClearSelection());
         var header = Ui.Columns("*,Auto,Auto,Auto", 2, name, open, reveal, close);
@@ -535,8 +575,8 @@ public sealed partial class SideChatPane : UserControl
             PlaceholderText = ViewStrings.T("SideChat_AskPlaceholder"), AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, MaxHeight = 140,
         };
         AutomationProperties.SetName(input, ViewStrings.T("SideChat_Question"));
-        var send = Ui.IconButton(Glyph.Up, ViewStrings.T("Common_Send"), p, async (_, _) => await AskAsync(), 12);
-        input.KeyDown += async (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; await AskAsync(); } else if (e.Key == VirtualKey.Escape && _model.Sides.Count > 0) _model.CancelNew(); };
+        var send = Ui.IconButton(Glyph.Up, ViewStrings.T("Common_Send"), p, (_, _) => AsyncHandler.Run(AskAsync), 12);
+        input.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; AsyncHandler.Run(AskAsync); } else if (e.Key == VirtualKey.Escape && _model.Sides.Count > 0) _model.CancelNew(); };
         var error = _model.Error is { } message ? Ui.Text(message, D1VTypography.Caption, p.Failure, wrap: true) : null;
         var field = Ui.Columns("*,Auto", 4, input, send);
         field.Margin = new Thickness(10);

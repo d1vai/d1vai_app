@@ -47,6 +47,8 @@ public sealed record LocalModelProvider : IWire<LocalModelProvider>
     public LocalProviderProtocolChoice? RequestedProtocol { get; init; }
     public ValueList<string> PinnedModels { get; init; } = ValueList<string>.Empty;
     public bool IsDefault { get; init; }
+    /// <summary>Enum words this client did not know when it read the value (written back unchanged).</summary>
+    public WireEnumNames? UnknownEnumNames { get; init; }
 
     public string Key => Id ?? "";
     public bool IsPai => Id is null;
@@ -57,20 +59,22 @@ public sealed record LocalModelProvider : IWire<LocalModelProvider>
     public static LocalModelProvider Read(JsonElement e)
     {
         var id = e.OptStr("id");
+        var names = new WireEnumNames.Builder();
         return new()
         {
             Id = id,
             Name = e.OptStr("name") ?? id ?? "D1V PAI",
-            Kind = e.EnumOr("kind", id is null ? LocalProviderKind.Pai : LocalProviderKind.Profile),
+            Kind = e.EnumOr("kind", id is null ? LocalProviderKind.Pai : LocalProviderKind.Profile, names),
             Available = e.BoolOr("available", true),
             Reason = e.OptStr("reason"),
-            Protocol = e.EnumOr("protocol", LocalWireProtocol.Chat),
+            Protocol = e.EnumOr("protocol", LocalWireProtocol.Chat, names),
             Models = e.ListOr("models", LocalModelInfo.Read),
             AccountDefault = Tolerant(() => e.BoolOr("account_default", false), false),
             BaseUrl = Tolerant(() => e.OptStr("base_url"), null),
-            RequestedProtocol = Tolerant(() => e.OptEnum<LocalProviderProtocolChoice>("requested_protocol"), null),
+            RequestedProtocol = Tolerant(() => e.OptEnum<LocalProviderProtocolChoice>("requested_protocol", names), null),
             PinnedModels = Tolerant(() => e.StringsOr("pinned_models"), ValueList<string>.Empty),
             IsDefault = Tolerant(() => e.BoolOr("is_default", false), false),
+            UnknownEnumNames = names.Build(),
         };
     }
 
@@ -84,14 +88,14 @@ public sealed record LocalModelProvider : IWire<LocalModelProvider>
         w.WriteStartObject();
         w.Opt("id", Id);
         w.WriteString("name", Name);
-        w.Enum("kind", Kind);
+        w.Enum("kind", Kind, UnknownEnumNames);
         w.WriteBoolean("available", Available);
         w.Opt("reason", Reason);
-        w.Enum("protocol", Protocol);
+        w.Enum("protocol", Protocol, UnknownEnumNames);
         w.List("models", Models);
         w.WriteBoolean("account_default", AccountDefault);
         w.Opt("base_url", BaseUrl);
-        w.OptEnum("requested_protocol", RequestedProtocol);
+        w.OptEnum("requested_protocol", RequestedProtocol, UnknownEnumNames);
         w.Strings("pinned_models", PinnedModels);
         w.WriteBoolean("is_default", IsDefault);
         w.WriteEndObject();
@@ -242,14 +246,20 @@ public sealed record LocalProvidersRemoveParams(string Id) : IWire<LocalProvider
     public void Write(Utf8JsonWriter w) { w.WriteStartObject(); w.WriteString("id", Id); w.WriteEndObject(); }
 }
 
+/// <param name="Bearer">
+/// <c>bearer</c>: send an Anthropic-protocol key as a bearer token instead of <c>x-api-key</c>. Always written, as
+/// serde does (<c>#[serde(default)] pub bearer: bool</c>). The daemon uses this flag, not the saved profile's
+/// <c>auth</c>, when it tests; nothing in the protocol reports or saves a profile's key header (<c>providers.save</c>
+/// has no such field, <c>models.list</c> does not show it), so like the Mac app this client sends false.
+/// </param>
 public sealed record LocalProvidersTestParams(string BaseUrl, LocalProviderProtocolChoice Protocol = LocalProviderProtocolChoice.Auto,
-    string? ApiKey = null, string? Id = null) : IWire<LocalProvidersTestParams>
+    string? ApiKey = null, string? Id = null, bool Bearer = false) : IWire<LocalProvidersTestParams>
 {
     public override string ToString() =>
         $"LocalProvidersTestParams(base_url: {BaseUrl}, api_key: {(string.IsNullOrEmpty(ApiKey) ? "none" : "<redacted>")})";
 
     public static LocalProvidersTestParams Read(JsonElement e) =>
-        new(e.Str("base_url"), e.EnumOr("protocol", LocalProviderProtocolChoice.Auto), e.OptStr("api_key"), e.OptStr("id"));
+        new(e.Str("base_url"), e.EnumOr("protocol", LocalProviderProtocolChoice.Auto), e.OptStr("api_key"), e.OptStr("id"), e.BoolOr("bearer", false));
 
     public void Write(Utf8JsonWriter w)
     {
@@ -258,6 +268,7 @@ public sealed record LocalProvidersTestParams(string BaseUrl, LocalProviderProto
         w.Enum("protocol", Protocol);
         if (!string.IsNullOrEmpty(ApiKey)) w.WriteString("api_key", ApiKey);
         w.Opt("id", Id);
+        w.WriteBoolean("bearer", Bearer);
         w.WriteEndObject();
     }
 }
@@ -265,15 +276,24 @@ public sealed record LocalProvidersTestParams(string BaseUrl, LocalProviderProto
 public sealed record LocalProvidersTestResult(bool Ok, ValueList<LocalModelInfo> Models, LocalWireProtocol? Protocol = null, string? Error = null)
     : IWire<LocalProvidersTestResult>
 {
-    public static LocalProvidersTestResult Read(JsonElement e) =>
-        new(e.BoolOr("ok", false), e.ListOr("models", LocalModelInfo.Read), e.OptEnum<LocalWireProtocol>("protocol"), e.OptStr("error"));
+    /// <summary>Enum words this client did not know when it read the value (written back unchanged).</summary>
+    public WireEnumNames? UnknownEnumNames { get; init; }
+
+    public static LocalProvidersTestResult Read(JsonElement e)
+    {
+        var names = new WireEnumNames.Builder();
+        return new(e.BoolOr("ok", false), e.ListOr("models", LocalModelInfo.Read), e.OptEnum<LocalWireProtocol>("protocol", names), e.OptStr("error"))
+        {
+            UnknownEnumNames = names.Build(),
+        };
+    }
 
     public void Write(Utf8JsonWriter w)
     {
         w.WriteStartObject();
         w.WriteBoolean("ok", Ok);
         w.List("models", Models);
-        w.OptEnum("protocol", Protocol);
+        w.OptEnum("protocol", Protocol, UnknownEnumNames);
         w.Opt("error", Error);
         w.WriteEndObject();
     }

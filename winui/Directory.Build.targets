@@ -1,0 +1,38 @@
+<Project>
+  <!--
+    Version stamping for every project (see Directory.Build.props). Evaluated after the project
+    files, so a version passed on the command line (-p:Version=1.2.3-beta.1) wins.
+      FileVersion / AssemblyVersion: the numeric x.y.z plus the build number
+      InformationalVersion:          Version+commit
+    D1V.App also carries the commit, channel and update feed as AssemblyMetadata, read at run time
+    by D1V.Platform.Diagnostics.BuildInfo.
+  -->
+  <PropertyGroup>
+    <D1VNumericVersion>$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^\d+\.\d+\.\d+').Value)</D1VNumericVersion>
+    <D1VNumericVersion Condition="'$(D1VNumericVersion)' == ''">0.0.0</D1VNumericVersion>
+    <FileVersion>$(D1VNumericVersion).$(D1VBuildNumber)</FileVersion>
+    <AssemblyVersion>$(D1VNumericVersion).0</AssemblyVersion>
+    <SourceRevisionId Condition="'$(D1VCommit)' != ''">$(D1VCommit)</SourceRevisionId>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'D1V.App'">
+    <AssemblyMetadata Include="D1VChannel" Value="$(D1VChannel)" />
+    <AssemblyMetadata Include="D1VCommit" Value="$(D1VCommit)" Condition="'$(D1VCommit)' != ''" />
+    <AssemblyMetadata Include="D1VUpdateFeed" Value="$(D1VUpdateFeedUrl)" Condition="'$(D1VUpdateFeedUrl)' != ''" />
+  </ItemGroup>
+
+  <!--
+    Experiment switch (scripts\release.ps1 -SlimWindowsAppSdk): reference only the Windows App SDK
+    components D1V uses (WinUI, Foundation, InteractiveExperiences, DWrite, Base, Runtime) instead of the
+    metapackage, which also brings AI/ML (onnxruntime, DirectML), Search and Widgets.
+  -->
+  <ItemGroup Condition="('$(MSBuildProjectName)' == 'D1V.App' or '$(MSBuildProjectName)' == 'D1V.Workbench' or '$(MSBuildProjectName)' == 'D1V.Controls') and '$(D1VSlimWindowsAppSdk)' == 'true'">
+    <PackageReference Remove="Microsoft.WindowsAppSDK" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="$(D1VWindowsAppSdkVersion)" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="$(D1VWindowsAppSdkVersion)" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="$(D1VWindowsAppSdkVersion)" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="$(D1VWindowsAppSdkVersion)" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Base" Version="$(D1VWindowsAppSdkVersion)" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="$(D1VWindowsAppSdkVersion)" />
+  </ItemGroup>
+</Project>

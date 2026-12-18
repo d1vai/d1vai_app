@@ -50,4 +50,36 @@ public static class WorkbenchPaths
         var separator = path.Contains('\\') && !path.Contains('/') ? '\\' : '/';
         return path + separator + component;
     }
+
+    /// <summary>
+    /// True for a Windows path: a drive (<c>C:</c>), a UNC or device path (<c>\\server</c>), or any
+    /// backslash. Such paths compare without regard to case or separator; other (Unix) paths compare exactly.
+    /// </summary>
+    public static bool IsWindowsPath(string path) =>
+        path.Length >= 2 && path[1] == ':' && char.IsAsciiLetter(path[0]) || path.Contains('\\');
+
+    /// <summary>
+    /// The text two spellings of one folder share: for a Windows path, <c>\</c> separators, no trailing
+    /// separator (except a root) and upper case, so <c>C:\Proj</c>, <c>c:/proj\</c> and <c>C:/PROJ</c> are one
+    /// key; a Unix path only loses its trailing separators. For keys and comparisons, never for display.
+    /// </summary>
+    public static string FolderKey(string path)
+    {
+        if (!IsWindowsPath(path)) return TrimTrailingSeparators(path);
+        return TrimTrailingSeparators(path.Replace('/', '\\')).ToUpperInvariant();
+    }
+
+    /// <summary>Compares folders by <see cref="FolderKey"/>: for dictionaries and sets keyed by a folder.</summary>
+    public static readonly StringComparer FolderComparer = new FolderKeyComparer();
+
+    private sealed class FolderKeyComparer : StringComparer
+    {
+        public override int Compare(string? x, string? y) =>
+            x is null || y is null ? string.CompareOrdinal(x, y) : string.CompareOrdinal(FolderKey(x), FolderKey(y));
+
+        public override bool Equals(string? x, string? y) =>
+            ReferenceEquals(x, y) || x is not null && y is not null && string.Equals(FolderKey(x), FolderKey(y), StringComparison.Ordinal);
+
+        public override int GetHashCode(string obj) => StringComparer.Ordinal.GetHashCode(FolderKey(obj));
+    }
 }

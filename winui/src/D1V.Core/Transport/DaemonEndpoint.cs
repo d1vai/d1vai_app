@@ -11,7 +11,16 @@ public sealed record DaemonEndpoint(string PipeName, string ServerName = ".")
 
     public override string ToString() => PipePath;
 
-    /// <summary>Reads <c>\\.\pipe\name</c>, <c>\\server\pipe\name</c> or a bare pipe name.</summary>
+    /// <summary>
+    /// True for a pipe on this machine. The daemon is always local: a pipe on another server would
+    /// send the client's credentials over the network and talk to whoever runs that server.
+    /// </summary>
+    public bool IsLocal => ServerName == "." && PipeName.Length > 0 && PipeName.IndexOfAny(['\\', '/']) < 0;
+
+    /// <summary>
+    /// Reads <c>\\.\pipe\name</c> or a bare pipe name. A pipe on another server
+    /// (<c>\\server\pipe\name</c>) is refused with a <see cref="FormatException"/>.
+    /// </summary>
     public static DaemonEndpoint Parse(string text)
     {
         var trimmed = text.Trim();
@@ -19,10 +28,14 @@ public sealed record DaemonEndpoint(string PipeName, string ServerName = ".")
         {
             var parts = trimmed[2..].Split('\\', 3);
             if (parts.Length == 3 && parts[1].Equals("pipe", StringComparison.OrdinalIgnoreCase) && parts[2].Length > 0)
-                return new(parts[2], parts[0]);
+            {
+                var endpoint = new DaemonEndpoint(parts[2], parts[0]);
+                return endpoint.IsLocal ? endpoint : throw new FormatException($"not a local pipe: {text}");
+            }
             throw new FormatException($"not a pipe path: {text}");
         }
-        return new(trimmed);
+        var bare = new DaemonEndpoint(trimmed);
+        return bare.IsLocal ? bare : throw new FormatException($"not a pipe name: {text}");
     }
 }
 

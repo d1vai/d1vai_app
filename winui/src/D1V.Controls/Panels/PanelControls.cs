@@ -42,7 +42,10 @@ public sealed class FilePreview : D1VControl
 
     /// <summary>The file's path (for the title, language and images).</summary>
     public string? Path { get => (string?)GetValue(PathProperty); set => SetValue(PathProperty, value); }
-    /// <summary>Text to show; when null and <see cref="Path"/> is a text file, it is read from disk.</summary>
+    /// <summary>
+    /// Text to show. The control never reads the file itself: the host reads it off the UI thread
+    /// with sharing that tolerates the agent writing it (the workbench's <c>WorkbenchFileSystem.ReadPrefix</c>).
+    /// </summary>
     public string? ContentText { get => (string?)GetValue(ContentTextProperty); set => SetValue(ContentTextProperty, value); }
 
     public const int MaxBytes = 2 * 1024 * 1024;
@@ -96,18 +99,7 @@ public sealed class FilePreview : D1VControl
     private (string Text, bool Truncated) ReadText(string path)
     {
         if (ContentText is { } given) return given.Length > MaxBytes ? (given[..MaxBytes], true) : (given, false);
-        try
-        {
-            using var stream = File.OpenRead(path);
-            var buffer = new byte[Math.Min(stream.Length, MaxBytes)];
-            var read = stream.Read(buffer, 0, buffer.Length);
-            if (Array.IndexOf(buffer, (byte)0, 0, Math.Min(read, 8000)) >= 0) return (Strings.Get("BinaryFile"), false);
-            return (System.Text.Encoding.UTF8.GetString(buffer, 0, read), stream.Length > MaxBytes);
-        }
-        catch (Exception error)
-        {
-            return (error.Message, false);
-        }
+        return (Strings.Get("NoFileSelected"), false);
     }
 }
 

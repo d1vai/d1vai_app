@@ -90,14 +90,42 @@ public static class TerminalInput
         return alt ? "\x1b" + body : body;
     }
 
-    /// <summary>Pasted text: line breaks as CR, wrapped in bracketed-paste markers when the program asked for them.</summary>
+    /// <summary>
+    /// Pasted text: line breaks as CR, wrapped in bracketed-paste markers when the program asked for
+    /// them. Control characters other than tab and line breaks are dropped (ESC, C1 controls, DEL):
+    /// copied text must not be able to send key sequences, end the bracket early or drive the shell.
+    /// </summary>
     public static string EncodePaste(string text, bool bracketed)
     {
-        var normalized = text.Replace("\r\n", "\r").Replace('\n', '\r');
-        if (!bracketed) return normalized;
-        // A paste must not be able to end the bracket early.
-        normalized = normalized.Replace("\x1b[201~", "");
-        return "\x1b[200~" + normalized + "\x1b[201~";
+        var builder = new System.Text.StringBuilder(text.Length + 12);
+        if (bracketed) builder.Append("\x1b[200~");
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c == '\r')
+            {
+                builder.Append('\r');
+                if (i + 1 < text.Length && text[i + 1] == '\n') i++;
+            }
+            else if (c == '\n') builder.Append('\r');
+            else if (c == '\t' || !IsControl(c)) builder.Append(c);
+        }
+        if (bracketed) builder.Append("\x1b[201~");
+        return builder.ToString();
+    }
+
+    /// <summary>C0 controls, DEL and C1 controls.</summary>
+    private static bool IsControl(char c) => c < 0x20 || c is >= '\x7f' and <= '\x9f';
+
+    /// <summary>
+    /// True when a paste should be confirmed first: it has more than one line and the program did
+    /// not ask for bracketed paste, so each line break would run what came before it.
+    /// </summary>
+    public static bool PasteNeedsConfirmation(string text, bool bracketed)
+    {
+        if (bracketed) return false;
+        var trimmed = text.TrimEnd('\r', '\n');
+        return trimmed.Contains('\n') || trimmed.Contains('\r');
     }
 
     /// <summary>

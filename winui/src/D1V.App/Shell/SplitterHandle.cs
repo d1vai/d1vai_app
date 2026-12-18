@@ -34,7 +34,9 @@ public sealed partial class SplitterHandle : Grid
 
         PointerEntered += (_, _) => _line.Opacity = 1;
         PointerExited += (_, _) => { if (!_dragging) _line.Opacity = 0; };
-        GotFocus += (_, _) => _line.Opacity = 1;
+        // Only keyboard focus shows the line: focus that lands here by pointer or programmatically
+        // (a window activated, a page closed) must not leave a bright bar on the sidebar's edge.
+        GotFocus += (_, _) => _line.Opacity = FocusState == FocusState.Keyboard ? 1 : 0;
         LostFocus += (_, _) => _line.Opacity = 0;
         PointerPressed += OnPressed;
         PointerMoved += OnMoved;

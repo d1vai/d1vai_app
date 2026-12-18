@@ -13,4 +13,12 @@
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\D1V.Core\D1V.Core.csproj" />
   </ItemGroup>
+  <!-- The source folder this was built from, for the tests that read the sources (tests/Shared/SourceTree.cs). -->
+  <ItemGroup>
+    <Compile Include="..\Shared\SourceTree.cs" Link="Shared\SourceTree.cs" />
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>D1VSourceRoot</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../..'))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
 </Project>

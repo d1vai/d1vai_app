@@ -16,6 +16,7 @@ public static class ConversationStrings
     public static readonly IReadOnlyDictionary<string, string> English = new Dictionary<string, string>
     {
         ["OriginForked"] = "Forked from {0}",
+        ["PasteFailed"] = "Could not paste: {0}",
         ["OriginSubtask"] = "Subtask of {0}",
         ["SessionIdle"] = "{0} is idle",
         ["SessionArchived"] = "{0} was archived",

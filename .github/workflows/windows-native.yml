@@ -1,0 +1,190 @@
+name: Windows native app (winui)
+
+# The WinUI 3 app in winui/ (not the legacy Flutter build in windows-release.yml).
+# Pull requests and pushes: restore, build, build d1vd from d1v-cli at a pinned commit, run every
+# unit test and the headless self-check, for x64 and ARM64. No secrets are used or needed.
+# Manual runs can also build the unsigned release (installer, symbols, manifests) and upload it as
+# a workflow artifact. Nothing here signs, publishes, tags or creates a release.
+
+on:
+  pull_request:
+    paths:
+      - "winui/**"
+      - ".github/workflows/windows-native.yml"
+  push:
+    branches: [main]
+    paths:
+      - "winui/**"
+      - ".github/workflows/windows-native.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to stamp (x.y.z or x.y.z-pre); the release folder is only built on manual runs"
+        required: true
+        default: "0.0.0-ci"
+      release:
+        description: "Build the unsigned installer, symbols and manifests and upload them"
+        type: boolean
+        default: true
+      ui_e2e:
+        description: "Also try the UI Automation end-to-end run (needs an interactive desktop; may not work on hosted runners)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-native-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # d1v-cli commit the bundled daemon is built from. Bump it deliberately, like a dependency.
+  D1V_CLI_REF: 3abb831b9c9bf4913ed7e7cba5277c2018753959
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  NUGET_PACKAGES: ${{ github.workspace }}\.nuget\packages
+
+jobs:
+  build:
+    name: ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            platform: x64
+            runner: windows-latest
+            triple: x86_64-pc-windows-msvc
+          # Standard Arm64 Windows runners are free for public repositories.
+          - arch: arm64
+            platform: ARM64
+            runner: windows-11-arm
+            triple: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Check out d1vai_app
+        uses: actions/checkout@v6
+        with:
+          path: d1vai_app
+          persist-credentials: false
+
+      - name: Check out d1v-cli (pinned)
+        uses: actions/checkout@v6
+        with:
+          repository: d1vai/d1v-cli
+          ref: ${{ env.D1V_CLI_REF }}
+          path: d1v-cli
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: d1vai_app/winui/global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ matrix.arch }}-${{ hashFiles('d1vai_app/winui/**/*.csproj', 'd1vai_app/winui/Directory.Build.props', 'd1vai_app/winui/global.json') }}
+          restore-keys: nuget-${{ matrix.arch }}-
+
+      - name: Set up Rust (toolchain from d1v-cli/rust-toolchain.toml)
+        working-directory: d1v-cli
+        run: |
+          rustup toolchain install   # reads rust-toolchain.toml (rustup 1.28+ no longer installs on first use)
+          rustup target add ${{ matrix.triple }}
+          rustup show active-toolchain
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: d1v-cli -> target
+          key: ${{ matrix.triple }}
+
+      - name: clang-cl for ARM64 crypto crates
+        if: matrix.arch == 'arm64'
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -property installationPath
+          $clang = Get-ChildItem "$vs\VC\Tools\Llvm" -Recurse -Filter clang-cl.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $clang) { $clang = Get-Command clang-cl.exe -ErrorAction SilentlyContinue }
+          if (-not $clang) {
+            # Official LLVM release for Windows on Arm, pinned.
+            $url = 'https://github.com/llvm/llvm-project/releases/download/llvmorg-19.1.7/LLVM-19.1.7-woa64.exe'
+            Invoke-WebRequest $url -OutFile "$env:RUNNER_TEMP\llvm.exe"
+            Start-Process "$env:RUNNER_TEMP\llvm.exe" -ArgumentList '/S' -Wait
+            $clang = Get-Item "$env:ProgramFiles\LLVM\bin\clang-cl.exe"
+          }
+          "CC_aarch64_pc_windows_msvc=$($clang.FullName ?? $clang.Source)" >> $env:GITHUB_ENV
+
+      - name: Build d1vd
+        run: d1vai_app/winui/scripts/build-daemon.ps1 -CliRepo d1v-cli -Arch ${{ matrix.arch }} -OutDir "$env:RUNNER_TEMP/daemon/${{ matrix.arch }}"
+
+      - name: Unit tests
+        working-directory: d1vai_app/winui
+        run: >
+          dotnet test D1V.sln -c Release -p:Platform=${{ matrix.platform }}
+          --logger "trx;LogFilePrefix=${{ matrix.arch }}" --results-directory "$env:RUNNER_TEMP/test-results"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.arch }}
+          path: ${{ runner.temp }}/test-results
+          retention-days: 14
+
+      - name: Build the app with d1vd and run the headless self-check
+        working-directory: d1vai_app/winui
+        run: |
+          $daemon = "$env:RUNNER_TEMP/daemon/${{ matrix.arch }}/d1vd.exe"
+          dotnet build src/D1V.App/D1V.App.csproj -c Release -p:Platform=${{ matrix.platform }} "-p:D1VDaemonPath=$daemon" --artifacts-path "$env:RUNNER_TEMP/app" -nologo
+          if ($LASTEXITCODE) { throw 'build failed' }
+          $exe = Get-ChildItem "$env:RUNNER_TEMP/app/bin/D1V.App" -Recurse -Filter D1V.exe | Select-Object -First 1
+          $env:D1V_LOCAL_HOME = "$env:RUNNER_TEMP/selfcheck/local"
+          $env:D1V_APP_DATA = "$env:RUNNER_TEMP/selfcheck/app"
+          $p = Start-Process $exe.FullName -ArgumentList '--self-check' -Wait -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP/self-check.txt"
+          Get-Content "$env:RUNNER_TEMP/self-check.txt"
+          if ($p.ExitCode -ne 0) { throw "self-check failed ($($p.ExitCode))" }
+
+      - name: UI end-to-end run (opt-in)
+        if: github.event_name == 'workflow_dispatch' && inputs.ui_e2e
+        continue-on-error: true
+        working-directory: d1vai_app/winui
+        run: scripts/e2e/run-e2e.ps1 -Daemon "$env:RUNNER_TEMP/daemon/${{ matrix.arch }}/d1vd.exe" -Root "$env:RUNNER_TEMP/e2e" -Platform ${{ matrix.platform }}
+
+      - name: Inno Setup
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        run: |
+          $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { choco install innosetup --no-progress -y; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          "ISCC=$iscc" >> $env:GITHUB_ENV
+          (Get-Item $iscc).VersionInfo.ProductVersion
+
+      - name: Unsigned release build
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        working-directory: d1vai_app/winui
+        run: >
+          scripts/release.ps1 -Version '${{ inputs.version }}' -Arch ${{ matrix.arch }}
+          -Daemon "$env:RUNNER_TEMP/daemon/${{ matrix.arch }}/d1vd.exe" -CliRepo "$env:GITHUB_WORKSPACE/d1v-cli"
+          -BuildNumber ${{ github.run_number }} -SkipTests
+
+      - name: Upload the unsigned release
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        uses: actions/upload-artifact@v4
+        with:
+          name: d1v-windows-${{ inputs.version }}-${{ matrix.arch }}-unsigned
+          path: d1vai_app/winui/artifacts/release/${{ inputs.version }}
+          retention-days: 14
+          if-no-files-found: error
+
+      # Signing is deliberately not wired up. When the owner has a certificate, add a separate job
+      # that needs `build`, runs in a protected environment, downloads the artifact, signs with
+      # scripts/sign.ps1 (Artifact Signing via azure/login OIDC and the D1V_SIGN_ARTIFACT_* variables,
+      # or a self-hosted runner with the HSM) and re-runs the installer step. See winui/docs/RELEASE.md.

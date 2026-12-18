@@ -168,6 +168,18 @@ public interface IWorkbenchHost
     /// <summary>"Sign In" in the account menu: back to the entry screen.</summary>
     void ShowEntry();
 
+    /// <summary>The sidebar's account row: name and plan, or "Not signed in".</summary>
+    D1V.Workbench.Onboarding.AccountSummary Account { get; }
+
+    /// <summary>The account changed (signed in or out, user or plan loaded), on the UI thread.</summary>
+    event Action? AccountChanged;
+
+    /// <summary>Ends the D1V session (the caller asked first). The local workbench keeps its sessions.</summary>
+    void SignOut();
+
+    /// <summary>A <c>d1vai://login</c> callback reached the app: finishes the web sign-in waiting for it.</summary>
+    Task HandleSignInCallbackAsync(Uri url);
+
     /// <summary>Marks the session the main window shows (the sidebar highlights it); null for a page.</summary>
     void SelectSession(string? sessionId);
 

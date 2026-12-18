@@ -59,20 +59,43 @@ public sealed class DemoLocalDaemon : IDisposable
     private readonly Dictionary<string, List<LocalInboxEntry>> _inbox = new(StringComparer.Ordinal);
     /// <summary>False plays a daemon that predates the inbox methods: they answer <c>method_not_found</c> and every message is answered at once, as before.</summary>
     private readonly bool _supportsInbox;
+    /// <summary>Methods this daemon plays without: they answer <c>method_not_found</c> and are left out of <c>hello</c>'s list.</summary>
+    private readonly HashSet<string> _without = new(StringComparer.Ordinal);
+    /// <summary>Whether <c>hello</c> lists the methods (d1vd does since the field was added).</summary>
+    private readonly bool _listsMethods;
+
+    /// <summary>Every method the demo daemon answers, sorted, as a real daemon lists them in <c>hello</c>.</summary>
+    public static readonly IReadOnlyList<string> HandledMethods = new[]
+    {
+        LocalMethod.Hello, LocalMethod.SessionsList, LocalMethod.SessionsGet, LocalMethod.SessionsCreate, LocalMethod.SessionsSend,
+        LocalMethod.InboxList, LocalMethod.InboxCancel, LocalMethod.InboxPromote, LocalMethod.SessionsInterrupt, LocalMethod.SessionsArchive,
+        LocalMethod.SessionsUpdate, LocalMethod.EventsSubscribe, LocalMethod.EventsList, LocalMethod.ApprovalsRespond, LocalMethod.TasksList,
+        LocalMethod.TasksGet, LocalMethod.TasksStop, LocalMethod.TasksStopSession, LocalMethod.TasksRestart, LocalMethod.TasksTail,
+        LocalMethod.TasksPin, LocalMethod.GrantsList, LocalMethod.GrantsRevoke, LocalMethod.ProvidersRegister, LocalMethod.ModelsList,
+        LocalMethod.EnvStatus, LocalMethod.EnvMerge, LocalMethod.AccountStatus, LocalMethod.AccountSetDefaultEnv,
+        LocalMethod.AccountClearDefaultEnv, LocalMethod.FilesSearch, LocalMethod.CommandsList, LocalMethod.CommandsExpand,
+        LocalMethod.SessionsFork, LocalMethod.SessionsSide, LocalMethod.SessionsRewind, LocalMethod.SessionsCompact,
+    }.Order(StringComparer.Ordinal).ToArray();
 
     /// <summary>
     /// <paramref name="stepDelay"/> paces the scripted agent (default 0.35 s); <paramref name="tickInterval"/>
     /// null turns resource ticks off (tests); <paramref name="titleDelay"/> is how long a generated title takes (default 1.5 s).
     /// </summary>
     /// <param name="codeRoot">The folder the demo projects live in: <c>/Users/avery/code</c> by default (tests), <c>C:\Users\avery\code</c> in the Windows app's demo mode.</param>
+    /// <param name="listsMethods">Whether <c>hello</c> carries <c>methods</c>; by default only a daemon with the inbox methods does (one without them predates the list too).</param>
+    /// <param name="withoutMethods">Methods to play without, besides the inbox ones when <paramref name="supportsInbox"/> is false.</param>
     public DemoLocalDaemon(TimeSpan? stepDelay = null, TimeSpan? tickInterval = null, TimeSpan? titleDelay = null, bool supportsInbox = true,
-        string? codeRoot = null)
+        string? codeRoot = null, bool? listsMethods = null, IEnumerable<string>? withoutMethods = null)
     {
         _codeRoot = codeRoot ?? DefaultCodeRoot;
         _stepDelay = stepDelay ?? TimeSpan.FromSeconds(0.35);
         _tickInterval = tickInterval;
         _titleDelay = titleDelay ?? TimeSpan.FromSeconds(1.5);
         _supportsInbox = supportsInbox;
+        _listsMethods = listsMethods ?? supportsInbox;
+        if (!supportsInbox) _without.UnionWith([LocalMethod.InboxList, LocalMethod.InboxCancel, LocalMethod.InboxPromote]);
+        if (withoutMethods is not null) _without.UnionWith(withoutMethods);
+        _without.Remove(LocalMethod.Hello);
         Seed(Now());
         _ = Task.Run(RunQueueAsync);
     }
@@ -436,10 +459,12 @@ public sealed class DemoLocalDaemon : IDisposable
         }
         var now = Now();
 
+        if (_without.Contains(method)) return Fail(LocalErrorCode.MethodNotFound, method);
         switch (method)
         {
             case LocalMethod.Hello:
-                return Reply(new LocalHelloResult(LocalProtocolVersion.Version, "0.1.0-demo", 4242));
+                return Reply(new LocalHelloResult(LocalProtocolVersion.Version, "0.1.0-demo", 4242,
+                    _listsMethods ? HandledMethods.Where(m => !_without.Contains(m)).ToValueList() : null));
             case LocalMethod.SessionsList:
             {
                 var includeArchived = Params<LocalSessionsListParams>()?.IncludeArchived ?? false;
@@ -479,18 +504,18 @@ public sealed class DemoLocalDaemon : IDisposable
                 }
                 return Reply(new LocalSessionsSendResult(inboxId));
             }
-            case LocalMethod.InboxList when _supportsInbox:
+            case LocalMethod.InboxList:
             {
                 if (Params<LocalSessionRef>() is not { } r || Find(r.SessionId) is null) return Fail(LocalErrorCode.NotFound, "no such session");
                 return Reply(new LocalInboxListResult((_inbox.GetValueOrDefault(r.SessionId) ?? []).ToValueList()));
             }
-            case LocalMethod.InboxCancel when _supportsInbox:
+            case LocalMethod.InboxCancel:
             {
                 if (Params<LocalInboxItemRef>() is not { } r || TakeInbox(r) is not { } item) return Fail(LocalErrorCode.NotFound, "pending message is gone");
                 BroadcastInbox(r.SessionId);
                 return Reply(item);
             }
-            case LocalMethod.InboxPromote when _supportsInbox:
+            case LocalMethod.InboxPromote:
             {
                 if (Params<LocalInboxItemRef>() is not { } r || TakeInbox(r) is not { } taken) return Fail(LocalErrorCode.NotFound, "pending message is gone");
                 var item = taken with { Delivery = LocalDelivery.Steer };
@@ -875,15 +900,31 @@ public sealed class DemoLocalDaemon : IDisposable
     }
 
     /// <summary>Replaces a title the user has not written, <paramref name="delay"/> from now, like the daemon's title generator.</summary>
-    private void Retitle(string sessionId, int generation, TimeSpan delay, string title, string? emoji) => After(delay, () =>
+    private void Retitle(string sessionId, int generation, TimeSpan delay, string title, string? emoji)
     {
-        if (_titleGenerations.GetValueOrDefault(sessionId) != generation || IndexOf(sessionId) is not { } index
-            || _sessions[index].TitleSource == LocalTitleSource.User) return;
-        var s = _sessions[index] with { Title = title, TitleSource = LocalTitleSource.Auto };
-        if (emoji is not null) s = s with { Emoji = emoji };
-        _sessions[index] = s with { UpdatedAt = Math.Max(s.UpdatedAt, Now()) };
-        Broadcast(LocalNotificationMethod.SessionChanged, _sessions[index]);
-    });
+        Interlocked.Increment(ref _pendingRetitles);
+        After(delay, () =>
+        {
+            try
+            {
+                if (_titleGenerations.GetValueOrDefault(sessionId) != generation || IndexOf(sessionId) is not { } index
+                    || _sessions[index].TitleSource == LocalTitleSource.User) return;
+                var s = _sessions[index] with { Title = title, TitleSource = LocalTitleSource.Auto };
+                if (emoji is not null) s = s with { Emoji = emoji };
+                _sessions[index] = s with { UpdatedAt = Math.Max(s.UpdatedAt, Now()) };
+                Broadcast(LocalNotificationMethod.SessionChanged, _sessions[index]);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _pendingRetitles);
+            }
+        });
+    }
+
+    private int _pendingRetitles;
+
+    /// <summary>Generated titles still waiting for their time (tests wait for none, instead of sleeping past the delay).</summary>
+    public int PendingRetitles => Volatile.Read(ref _pendingRetitles);
 
     private int NextTitleGeneration(string sessionId) => _titleGenerations[sessionId] = _titleGenerations.GetValueOrDefault(sessionId) + 1;
 
@@ -1052,7 +1093,7 @@ public sealed class DemoLocalDaemon : IDisposable
         var turnId = CurrentTurn(sessionId);
         if (answer.ApprovalId != "ap_1" || sessionId != CheckoutSession)
         {
-            Emit(sessionId, new LocalEventBody.ApprovalResolved(answer.ApprovalId, answer.Decision, LocalMessageSource.User));
+            Emit(sessionId, new LocalEventBody.ApprovalResolved(answer.ApprovalId, answer.Decision, LocalMessageSource.User) { Feedback = answer.Feedback });
             return;
         }
         var allowed = answer.Decision.Allows();
@@ -1065,7 +1106,7 @@ public sealed class DemoLocalDaemon : IDisposable
                 : "Understood, I left `PayButtons.svelte` unchanged. Apple Pay needs that button, so tell me where you would rather put it.";
         var steps = new List<Action>
         {
-            () => { Emit(sessionId, new LocalEventBody.ApprovalResolved(answer.ApprovalId, answer.Decision, LocalMessageSource.User)); SetState(sessionId, LocalSessionState.Running); },
+            () => { Emit(sessionId, new LocalEventBody.ApprovalResolved(answer.ApprovalId, answer.Decision, LocalMessageSource.User) { Feedback = answer.Feedback }); SetState(sessionId, LocalSessionState.Running); },
             () => Emit(sessionId, new LocalEventBody.ToolResult(turnId, "c5", allowed ? LocalToolStatus.Ok : LocalToolStatus.Denied,
                 allowed ? "Edited src/lib/components/PayButtons.svelte" : "The user rejected this edit.",
                 allowed ? Obj(("path", "src/lib/components/PayButtons.svelte"), ("diff", diff ?? "")) : null)),

@@ -24,14 +24,15 @@ public sealed class ComposerCenter : INotifyPropertyChanged
     private readonly Dictionary<string, ComposerSessionState> _states = new(StringComparer.Ordinal);
     private readonly Dictionary<IComposerHost, ComposerSessionState> _draftStates = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<string> _unsupported = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, ValueList<LocalCustomCommand>> _commands = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ValueList<LocalCustomCommand>> _commands = new(WorkbenchPaths.FolderComparer);
     private readonly Dictionary<string, string> _sideSelection = new(StringComparer.Ordinal);
     private readonly HashSet<string> _openingSide = new(StringComparer.Ordinal);
     private readonly HashSet<string> _composingSide = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<string>> _sent = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<string, string>> _typedCommands = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Task<bool>> _loadingCommands = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Task<bool>> _loadingCommands = new(WorkbenchPaths.FolderComparer);
     private string? _daemonVersion;
+    private ValueList<string>? _methods;
     private int _paneNonce;
     private WorkbenchPaneRequest? _paneRequest;
 
@@ -122,16 +123,29 @@ public sealed class ComposerCenter : INotifyPropertyChanged
     /// <summary>Methods the connected daemon answered with <c>method_not_found</c>.</summary>
     public IReadOnlySet<string> Unsupported => _unsupported;
 
+    /// <summary>The methods the connected daemon listed in <c>hello</c>; null for a daemon that does not list them.</summary>
+    public ValueList<string>? Methods => _methods;
+
+    /// <summary>
+    /// Takes the daemon's version and method list from a connection. Another daemon (a different version
+    /// or list) starts afresh; raises <see cref="Unsupported"/>'s change so views re-ask <see cref="Supports"/>.
+    /// </summary>
     public void NoteConnection(LocalConnectionState state)
     {
-        if (!state.IsConnected || state.DaemonVersion == _daemonVersion) return;
+        if (!state.IsConnected || (state.DaemonVersion == _daemonVersion && state.Methods == _methods)) return;
         _daemonVersion = state.DaemonVersion;
+        _methods = state.Methods;
         _unsupported.Clear();
         _commands.Clear();
         OnPropertyChanged(nameof(Unsupported));
     }
 
-    public bool Supports(string method) => !_unsupported.Contains(method);
+    /// <summary>
+    /// Whether the daemon offers <paramref name="method"/>: from its <c>hello</c> list when it sent one,
+    /// else true until a call answered <c>method_not_found</c>.
+    /// </summary>
+    public bool Supports(string method) =>
+        !_unsupported.Contains(method) && (_methods is not { } methods || methods.Contains(method, StringComparer.Ordinal));
 
     /// <summary>Records a failed call: true when it failed because the daemon does not know the method.</summary>
     public bool NoteFailure(Exception error, string method)

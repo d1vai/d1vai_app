@@ -96,6 +96,9 @@ public sealed partial class ShellWindow : Window, IShellContext
         _host.SessionSelected += selected;
         Action<ConnectionStatus> connection = _ => DispatcherQueue.TryEnqueue(UpdateDaemonStatus);
         _host.Catalog.ConnectionChanged += connection;
+        // The account row: name and plan, or "Not signed in"; its menu follows.
+        Action account = () => DispatcherQueue.TryEnqueue(BuildAccountMenu);
+        _host.AccountChanged += account;
         // The host and catalog outlive session windows: let go of them when the window closes.
         Closed += (_, _) =>
         {
@@ -104,6 +107,9 @@ public sealed partial class ShellWindow : Window, IShellContext
             _host.EntryChanged -= UpdateEntry;
             _host.SessionSelected -= selected;
             _host.Catalog.ConnectionChanged -= connection;
+            _host.AccountChanged -= account;
+            ReleaseConversation();
+            _inspector.ShowSession(null);
         };
         UpdateEntry();
 
@@ -398,12 +404,42 @@ public sealed partial class ShellWindow : Window, IShellContext
 
     private void BuildAccountMenu()
     {
+        var account = _host.Account;
+        AccountName.Text = account.PlanBadge is { } plan ? $"{account.Title} · {plan}" : account.Title;
+        AccountPicture.Initials = account.IsSignedIn ? account.Initials : "";
+        AccountPicture.ProfilePicture = account.PictureUrl is { } picture ? new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(picture)) : null;
+        ToolTipService.SetToolTip(AccountButton, account.IsSignedIn && account.Subtitle.Length > 0 ? $"{account.AccessibleText}\n{account.Subtitle}" : account.AccessibleText);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(AccountButton, account.AccessibleText);
         AccountMenu.Items.Clear();
         AccountMenu.Items.Add(MenuItem("Menu_Settings", "", () => App.Current?.ShowSettings()));
-        // Sign-in is the entry screen; it also offers the local workbench without an account.
-        AccountMenu.Items.Add(MenuItem("Menu_SignIn", "\uE77B", _host.ShowEntry));
+        if (account.IsSignedIn)
+        {
+            AccountMenu.Items.Add(MenuItem("Menu_Account", "\uE77B", () => App.Current?.ShowSettings("account")));
+            AccountMenu.Items.Add(MenuItem("Menu_SignOut", "\uF3B1", () => _ = ConfirmSignOutAsync()));
+        }
+        else
+        {
+            // Sign-in is the entry screen; it also offers the local workbench without an account.
+            AccountMenu.Items.Add(MenuItem("Menu_SignIn", "\uE77B", _host.ShowEntry));
+        }
         AccountMenu.Items.Add(new MenuFlyoutSeparator());
         AccountMenu.Items.Add(MenuItem("Menu_Quit", "", () => App.Current?.Exit()));
+    }
+
+    /// <summary>Sign Out from the account menu, asked first (as on the Mac). Local sessions stay.</summary>
+    private async Task ConfirmSignOutAsync()
+    {
+        if (Content?.XamlRoot is not { } root) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root,
+            Title = Loc.Get("SignOut_Title"),
+            Content = Loc.Get("SignOut_Detail"),
+            PrimaryButtonText = Loc.Get("Menu_SignOut"),
+            CloseButtonText = Loc.Get("SignOut_Cancel"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary) _host.SignOut();
     }
 
     // MARK: - Pages
@@ -426,12 +462,15 @@ public sealed partial class ShellWindow : Window, IShellContext
         }
         _session = session;
         SessionId = session.Id;
+        // Removing the focused page moves focus to the next tab stop (the sidebar's splitter) with a
+        // keyboard focus visual: keep it in the content instead. Asked before the page goes, or the
+        // answer is about where focus fell.
+        var refocus = ContentHasFocus();
         _page = ShellPage.Session;
         PageHost.Visibility = Visibility.Collapsed;
         PageHost.Content = null;
-        // Removing the focused page moves focus to the first tab stop (the hamburger) with a focus rectangle: keep it in the content instead.
-        var refocus = ContentHasFocus();
         var parts = _host.CreateConversation(session, this);
+        ReleaseConversation();
         TranscriptHost.Content = parts.Transcript;
         ComposerHost.Content = parts.Composer;
         TranscriptHost.Visibility = ComposerHost.Visibility = Visibility.Visible;
@@ -485,6 +524,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         if (Kind == ShellWindowKind.Main) SessionId = null;
         PageHost.Content = content;
         PageHost.Visibility = Visibility.Visible;
+        ReleaseConversation();
         TranscriptHost.Content = ComposerHost.Content = null;
         TranscriptHost.Visibility = ComposerHost.Visibility = Visibility.Collapsed;
         // Pages have no side panel; the toggle comes back with a session.
@@ -504,12 +544,48 @@ public sealed partial class ShellWindow : Window, IShellContext
         if (refocus) DispatcherQueue.TryEnqueue(FocusContent);
     }
 
+    /// <summary>The daemon kept an archived session's worktree because it has changes (WorktreeKeptAlert on the Mac).</summary>
+    public async void ShowWorktreeKept(string? path, string? reason)
+    {
+        try
+        {
+            if (Root.XamlRoot is null) return;
+            var message = string.IsNullOrEmpty(reason) ? Loc.Get("WorktreeKept_Message") : Loc.Format("WorktreeKept_Reason", reason);
+            if (!string.IsNullOrEmpty(path)) message += "\n\n" + path;
+            var dialog = new ContentDialog
+            {
+                Title = Loc.Get("WorktreeKept_Title"),
+                Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
+                CloseButtonText = Loc.Get("Common_OK"),
+                PrimaryButtonText = string.IsNullOrEmpty(path) ? "" : Loc.Get("Menu_RevealInExplorer"),
+                DefaultButton = ContentDialogButton.Close,
+                XamlRoot = Root.XamlRoot,
+                RequestedTheme = Root.ActualTheme,
+            };
+            if (await D1V.Controls.UI.ShowDialogAsync(dialog) == ContentDialogResult.Primary && path is not null)
+                AppServices.Get<IShellLauncher>().RevealInExplorer(path, select: false);
+        }
+        catch (Exception e)
+        {
+            Diagnostics.Log($"worktree kept notice: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Lets go of the shown conversation: its model stops listening to the store, so a session that
+    /// was visited once does not keep mapping rows for the rest of the run.
+    /// </summary>
+    private void ReleaseConversation()
+    {
+        if (TranscriptHost.Content is D1V.Workbench.Conversation.ConversationTranscriptView transcript) transcript.Model.Dispose();
+    }
+
     /// <summary>True when focus is in the content column, nowhere, or on the hamburger (where the system puts it at launch).</summary>
     private bool ContentHasFocus()
     {
         if (Root.XamlRoot is not { } xamlRoot) return true;
         var focused = FocusManager.GetFocusedElement(xamlRoot) as DependencyObject;
-        if (focused is null || ReferenceEquals(focused, SidebarToggleButton)) return true;
+        if (focused is null || ReferenceEquals(focused, SidebarToggleButton) || focused is SplitterHandle) return true;
         for (var node = focused; node is not null; node = VisualTreeHelper.GetParent(node))
             if (ReferenceEquals(node, ContentLayer)) return true;
         return false;
@@ -587,10 +663,59 @@ public sealed partial class ShellWindow : Window, IShellContext
 
     public void ShowBanner(string title, string message, InfoBarSeverity severity)
     {
+        Banner.ActionButton = null;
         Banner.Title = title;
         Banner.Message = message;
         Banner.Severity = severity;
         Banner.IsOpen = true;
+    }
+
+    /// <summary>
+    /// Something threw that nothing handled: the app keeps running, but what the window shows may be
+    /// half-updated. A bar says so (not a dialog: work goes on) and offers to load the session again,
+    /// which rebuilds its page from the store.
+    /// </summary>
+    public void ShowFailure(bool rebuildState = false)
+    {
+        // The page is rebuilt from the store right away, so no half-updated approval card stays
+        // clickable (nothing is ever answered for the user). Once per half minute: a view that
+        // fails while it is built would otherwise rebuild forever; then the bar's button does it.
+        // When the failure came from the store or the reducer, the session's state itself is read
+        // again from the daemon first (events.list).
+        var now = Environment.TickCount64;
+        if (_page == ShellPage.Session && _session is { } current && (rebuildState || now - _lastFailureReload > 30_000))
+        {
+            _lastFailureReload = now;
+            if (rebuildState) _ = AppServices.Get<D1V.Workbench.Common.WorkbenchServices>().Store.RebuildTranscriptAsync(current.Id);
+            ReloadSession(current.Id);
+        }
+        Banner.Title = Loc.Get("Failure_Title");
+        Banner.Message = Loc.Get("Failure_Message");
+        Banner.Severity = InfoBarSeverity.Error;
+        if (_session is { } session)
+        {
+            var reload = new Button { Content = Loc.Get("Failure_Reload") };
+            var id = session.Id;
+            reload.Click += (_, _) =>
+            {
+                Banner.IsOpen = false;
+                // Reload reads the session again from the daemon: whatever went wrong, it comes back whole.
+                _ = AppServices.Get<D1V.Workbench.Common.WorkbenchServices>().Store.RebuildTranscriptAsync(id);
+                ReloadSession(id);
+            };
+            Banner.ActionButton = reload;
+        }
+        else Banner.ActionButton = null;
+        Banner.IsOpen = true;
+    }
+
+    private long _lastFailureReload = -60_000;
+
+    /// <summary>Builds the session's page again from the store (after an unexpected error).</summary>
+    public void ReloadSession(string sessionId)
+    {
+        if (_page != ShellPage.Session || SessionId != sessionId) return;
+        ShowSession(sessionId, bringToFront: false);
     }
 
     // MARK: - Side panel

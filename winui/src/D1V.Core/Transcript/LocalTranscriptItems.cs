@@ -105,6 +105,9 @@ public abstract record LocalSessionBusCall
 /// <summary>An approval card, pending until <c>Decision</c> is set.</summary>
 public sealed record LocalApprovalEntry(string TurnId, LocalApproval Approval, LocalDecision? Decision = null, LocalMessageSource? DecidedBy = null)
 {
+    /// <summary>The note the person wrote with a rejection (<c>approval_resolved.feedback</c>), for the card to show; null when none.</summary>
+    public string? Feedback { get; init; }
+
     public bool IsPending => Decision is null;
 }
 

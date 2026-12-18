@@ -15,28 +15,40 @@ namespace D1V.App;
 /// </summary>
 public static class Program
 {
-    public const string InstanceKey = "D1V.Main";
+    public const string InstanceKey = InstancePolicy.MainKey;
 
     [STAThread]
     private static int Main(string[] args)
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
-        var (request, options) = ActivationParser.ParseCommandLine(args);
-        // Screenshot runs and --isolated instances never redirect (scripts start them next to a running app).
-        var isolated = !options.TouchesSystem;
+        // A link activation ("exe" --uri "<link>", or a d1v:/d1vai: argument) is only ever that link:
+        // it is read from the raw command line, every other argument is dropped, and it can never
+        // reach the headless commands or the test switches.
+        var isLink = ActivationParser.LinkFromRawCommandLine(Environment.CommandLine, skipProgram: true) is not null;
+
+        // --version, --self-check, --integrations: no window, no single-instance redirect.
+        if (!isLink && HeadlessCommands.TryRun(args, out var headlessExit)) return headlessExit;
+
+        // --screenshot, --keep-open and --data-root need D1V_TEST_MODE=1 in the environment.
+        var (request, options) = ActivationParser.ParseProcessCommandLine(Environment.CommandLine, args, TestMode.IsOn());
+        // One D1V per data root (InstancePolicy): a normal launch goes to the running app; an --isolated
+        // one to the isolated instance of the same profile, never to the normal app; a screenshot run
+        // is always its own process.
+        var instanceKey = InstancePolicy.KeyFor(options);
 
         // Unpackaged builds set an explicit AppUserModelID so taskbar, jump list and toasts group under one app.
         if (!D1V.Platform.Shell.AppIdentity.DetectPackaged())
             SetCurrentProcessExplicitAppUserModelID(D1V.Platform.Shell.AppIdentity.UnpackagedAppUserModelId);
 
-        if (!isolated)
+        if (instanceKey is not null)
         {
             // Toast registration must precede reading the activation arguments (Windows App SDK rule).
-            AppServices.Notifications.Register();
+            // Isolated instances leave Windows integration alone, toasts included.
+            if (options.TouchesSystem) AppServices.Notifications.Register();
 
             var activation = AppInstance.GetCurrent().GetActivatedEventArgs();
-            var main = AppInstance.FindOrRegisterForKey(InstanceKey);
+            var main = AppInstance.FindOrRegisterForKey(instanceKey);
             if (!main.IsCurrent)
             {
                 RedirectAndWait(main, activation);
@@ -102,7 +114,8 @@ public static class ActivationTranslator
                 return new ShareActivation(share.ShareOperation);
             case ExtendedActivationKind.Launch when activation.Data is Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs launch
                                                     && !string.IsNullOrWhiteSpace(launch.Arguments):
-                return ActivationParser.ParseCommandLine(SplitCommandLine(launch.Arguments)).Request;
+                // Another process's command line: the same link rule, never test mode.
+                return ActivationParser.ParseRedirectedArguments(launch.Arguments, SplitCommandLine(launch.Arguments));
             default:
                 return fromCommandLine;
         }

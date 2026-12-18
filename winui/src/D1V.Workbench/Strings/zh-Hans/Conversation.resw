@@ -44,4 +44,6 @@
   <data name="ShowTask" xml:space="preserve"><value>查看任务</value></data>
   <data name="CopyAnswer" xml:space="preserve"><value>拷贝回答</value></data>
   <data name="CodeSaved" xml:space="preserve"><value>已保存 {0}</value></data>
+  <data name="PasteFailed" xml:space="preserve"><value>无法粘贴：{0}</value></data>
+  <data name="TextFileType" xml:space="preserve"><value>文本文件</value></data>
 </root>

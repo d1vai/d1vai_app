@@ -21,6 +21,9 @@
     <Compile Include="..\..\src\D1V.Workbench\Onboarding\Model\*.cs" Link="Onboarding\Model\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\D1V.Workbench\Strings\en-US\Views.resw" LogicalName="D1V.Workbench.Strings.en-US.Views.resw" />
     <EmbeddedResource Include="..\..\src\D1V.Workbench\Strings\zh-Hans\Views.resw" LogicalName="D1V.Workbench.Strings.zh-Hans.Views.resw" />
+    <!-- Sign-in and account strings (AccountStrings). -->
+    <EmbeddedResource Include="..\..\src\D1V.Workbench\Strings\en-US\Account.resw" LogicalName="D1V.Workbench.Strings.en-US.Account.resw" />
+    <EmbeddedResource Include="..\..\src\D1V.Workbench\Strings\zh-Hans\Account.resw" LogicalName="D1V.Workbench.Strings.zh-Hans.Account.resw" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="$(D1VTestSdkVersion)" />
@@ -30,5 +33,13 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\D1V.Core\D1V.Core.csproj" />
+  </ItemGroup>
+  <!-- The source folder this was built from, for the tests that read the sources (tests/Shared/SourceTree.cs). -->
+  <ItemGroup>
+    <Compile Include="..\Shared\SourceTree.cs" Link="Shared\SourceTree.cs" />
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>D1VSourceRoot</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../..'))</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
 </Project>

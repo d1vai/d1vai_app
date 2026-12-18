@@ -41,7 +41,7 @@ $rid = if ($Platform -eq 'ARM64') { 'win-arm64' } else { 'win-x64' }
 $app = Join-Path $out "bin\D1V.App\$($Configuration.ToLowerInvariant())_$rid\D1V.exe"
 $driver = Join-Path $out "bin\D1V.E2E\$($Configuration.ToLowerInvariant())\D1V.E2E.exe"
 if (-not (Test-Path $app)) { throw "D1V.exe not found at $app" }
-if (-not (Test-Path (Join-Path (Split-Path $app) 'd1vd.exe'))) { Write-Warning 'd1vd.exe was not copied next to D1V.exe; the run uses -Daemon through D1V_DAEMON_BIN' }
+if (-not (Test-Path (Join-Path (Split-Path $app) 'd1vd.exe'))) { Write-Warning 'd1vd.exe was not copied next to D1V.exe; the run uses -Daemon through D1V_DAEMON_BIN (honoured because the driver sets D1V_TEST_MODE=1)' }
 
 & $driver --app $app --daemon $Daemon --root $Root --shots $Shots
 exit $LASTEXITCODE

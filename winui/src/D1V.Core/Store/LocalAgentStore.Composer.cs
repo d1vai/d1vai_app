@@ -1,3 +1,4 @@
+using D1V.Core.Workbench;
 using D1V.Core.Client;
 using D1V.Core.Composer;
 using D1V.Core.Json;
@@ -11,8 +12,8 @@ namespace D1V.Core.Store;
 // NewSessionCenter.swift: the composer's calls on the store, session options and environments.
 public sealed partial class LocalAgentStore : IComposerHost
 {
-    private readonly Dictionary<string, LocalModelsListResult> _catalogs = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _loadingCatalogs = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LocalModelsListResult> _catalogs = new(WorkbenchPaths.FolderComparer);
+    private readonly HashSet<string> _loadingCatalogs = new(WorkbenchPaths.FolderComparer);
     private bool? _supportsOptions;
 
     // MARK: Composer
