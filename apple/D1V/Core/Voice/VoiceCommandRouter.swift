@@ -393,6 +393,9 @@ public enum VoiceCommandRouter {
             "scroll to bottom", "go to bottom", "bottom", "bottom of page", "scroll to the bottom")
         add(chord("pagedown", "Page Down"), "下一页", "下翻一页", "向下翻页", "翻页", "往下翻页", "page down", "next page")
         add(chord("pagedown", "Page Down"), "向爷爷", "下一夜", "夏邑", "下一业")
+        add(chord("cmd+b", "Bold"), "加粗", "粗体", "bold", "make it bold")
+        add(chord("cmd+i", "Italic"), "斜体", "italic", "italics")
+        add(chord("cmd+u", "Underline"), "下划线", "underline")
         add(chord("pageup", "Page Up"), "上一页", "上翻一页", "向上翻页", "往上翻页", "page up", "previous page")
         // The Mac.
         add(chord("ctrl+cmd+q", "Lock Screen"), "锁屏", "锁定屏幕", "锁定电脑", "锁电脑", "锁上电脑", "lock screen", "lock", "lock the mac", "lock my mac", "lock computer")
@@ -503,8 +506,8 @@ public enum VoiceCommandRouter {
 
     static func brightness(_ phrase: String) -> VoiceStep? {
         let named = ["亮度", "屏幕亮", "brightness", "screen bright"].contains { phrase.contains($0) }
-        if ["亮", "调亮", "屏幕亮", "太暗了", "brighter"].contains(phrase) { return .brightness(.up) }
-        if ["暗", "调暗", "屏幕暗", "太亮了", "dimmer", "darker"].contains(phrase) { return .brightness(.down) }
+        if ["亮", "调亮", "屏幕亮", "太暗了", "brighter", "调亮屏幕", "屏幕调亮", "屏幕亮一点", "亮一点"].contains(phrase) { return .brightness(.up) }
+        if ["暗", "调暗", "屏幕暗", "太亮了", "dimmer", "darker", "调暗屏幕", "屏幕调暗", "屏幕暗一点", "暗一点"].contains(phrase) { return .brightness(.down) }
         guard named, phrase.count <= 20 else { return nil }
         if ["高", "亮点", "调亮", "增", "加", "大", "up", "brighter", "raise", "increase", "higher"].contains(where: { phrase.contains($0) }) { return .brightness(.up) }
         if ["低", "暗", "减", "降", "小", "down", "dimmer", "lower", "decrease", "darker"].contains(where: { phrase.contains($0) }) { return .brightness(.down) }
@@ -524,7 +527,9 @@ public enum VoiceCommandRouter {
         return nil
     }
 
-    private static let typeVerbs = ["输入文字", "输入", "打字", "键入", "打出", "写下", "type in ", "type ", "enter text ", "write "]
+    private static let typeVerbs = ["输入文字", "输入", "打字", "键入", "打出", "写下", "type in ", "type ", "enter text "]
+    // "write" is not here: "write an email to my boss about the delay" asks for the email, not
+    // for those words to be typed.
     private static let searchVerbs: [(verbs: [String], site: String)] = [
         (["百度一下", "百度搜索", "百度搜", "用百度搜索", "百度", "baidu "], "baidu"),
         (["谷歌搜索", "谷歌搜", "用谷歌搜索", "谷歌一下", "谷歌", "google搜索", "google for ", "google "], "google"),

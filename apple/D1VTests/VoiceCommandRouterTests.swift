@@ -567,6 +567,9 @@ final class VoiceCommandRouterTests: XCTestCase {
             ["volume up", "音量调高"],
             ["mute", "静音"],
             ["go back", "返回"],
+            ["brightness up", "调亮屏幕", "屏幕亮一点"],
+            ["brightness down", "调暗屏幕"],
+            ["bold", "加粗"],
         ]
         var checked = 0
         for group in groups {
@@ -585,7 +588,8 @@ final class VoiceCommandRouterTests: XCTestCase {
         }
         XCTAssertGreaterThan(checked, 30)
         // And what is not a command goes to an agent, never to a near command.
-        for sentence in ["summarize this page for me", "帮我总结一下这个页面", "what is on my calendar tomorrow", "order a coffee for me"] {
+        for sentence in ["summarize this page for me", "帮我总结一下这个页面", "what is on my calendar tomorrow", "order a coffee for me",
+                         "write an email to my boss about the delay"] {
             guard case .agent = VoiceCommandRouter.route(sentence, context: context()) else {
                 XCTFail("“\(sentence)” ran a command")
                 continue
