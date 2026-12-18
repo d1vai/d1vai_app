@@ -286,5 +286,14 @@ final class VoiceHotkeyMonitorTests: XCTestCase {
         XCTAssertEqual(lines.first, "1970-01-01T00:00:00Z\tmic\theard\tline 3\t两行 文字")
         XCTAssertEqual(lines.last?.split(separator: "\t").count, 5)
     }
+
+    func testPiecesOfADictationAreJoinedWithASpaceOnlyWhereTheScriptHasSpaces() {
+        guard #available(macOS 26.0, *) else { return }
+        XCTAssertEqual(VoiceAnalyzerStream.join("", " Please take a look"), "Please take a look")
+        XCTAssertEqual(VoiceAnalyzerStream.join("Please take a look", " at the page "), "Please take a look at the page")
+        XCTAssertEqual(VoiceAnalyzerStream.join("帮我看看这个页面，", "然后提交"), "帮我看看这个页面，然后提交")
+        XCTAssertEqual(VoiceAnalyzerStream.join("部署到", "Vercel"), "部署到Vercel")
+        XCTAssertEqual(VoiceAnalyzerStream.join("First part.", ""), "First part.")
+    }
 }
 #endif

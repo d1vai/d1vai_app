@@ -181,6 +181,7 @@ final class VoiceControlCenter {
         didRehearse = true
         Task {
             guard await VoiceSpeechRecognizer.requestAccess() else { return }
+            await speech.prepare(languages: languages)
             let file = URL(fileURLWithPath: path)
             var partials: [String] = []
             var raw: [String] = []
@@ -422,6 +423,8 @@ final class VoiceControlCenter {
                 // Also when the language was right: hearing the start again in the language
                 // that is listening ends its live sentence, so it is taken up afresh.
                 let changes = spoken != self.speech.liveLanguage
+                // The newer model is not disturbed by the check; it goes on when it was right.
+                if !changes, self.speech.settlesItself { return }
                 if self.speech.relisten(in: spoken), changes {
                     self.caption.reset()
                     if let index = self.languages.firstIndex(of: spoken), index > 0 { self.languages.swapAt(0, index) }
@@ -477,7 +480,7 @@ final class VoiceControlCenter {
             return
         }
         do {
-            try await executor.paste(text)
+            try await executor.paste(text, waitsForClipboard: false)
             report(text, outcome: String(localized: "Pasted"), route: "Dictation", since: released)
         } catch let failure as VoiceActionExecutor.Failure {
             report(text, outcome: failure.message, route: "Dictation", since: released, failed: true)

@@ -195,7 +195,10 @@ final class VoiceActionExecutor {
     /// Pastes `text` where the cursor is: the text goes to the clipboard, ⌘V is pressed, and what
     /// the clipboard held before comes back. One step for the app, whatever the input method,
     /// and a single undo.
-    func paste(_ text: String) async throws {
+    ///
+    /// With `waitsForClipboard` off it returns as soon as the key is pressed and puts the old
+    /// clipboard back a moment later on its own: a dictation is done when the words are in.
+    func paste(_ text: String, waitsForClipboard: Bool = true) async throws {
         try requireAccessibility()
         let system = AXUIElementCreateSystemWide()
         var focusedValue: CFTypeRef?
@@ -215,15 +218,18 @@ final class VoiceActionExecutor {
         post(chord)
         // The app reads the clipboard when it handles the key; then the old contents return,
         // unless something else has been copied meanwhile.
-        try? await Task.sleep(for: .milliseconds(450))
-        guard pasteboard.changeCount == mine else { return }
-        pasteboard.clearContents()
-        let items = saved.map { entries -> NSPasteboardItem in
-            let item = NSPasteboardItem()
-            for (type, data) in entries { item.setData(data, forType: type) }
-            return item
+        let restore = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard pasteboard.changeCount == mine else { return }
+            pasteboard.clearContents()
+            let items = saved.map { entries -> NSPasteboardItem in
+                let item = NSPasteboardItem()
+                for (type, data) in entries { item.setData(data, forType: type) }
+                return item
+            }
+            if !items.isEmpty { pasteboard.writeObjects(items) }
         }
-        if !items.isEmpty { pasteboard.writeObjects(items) }
+        if waitsForClipboard { await restore.value }
     }
 
     private func type(_ text: String) async throws {
