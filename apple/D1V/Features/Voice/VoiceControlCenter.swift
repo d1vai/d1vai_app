@@ -58,6 +58,11 @@ final class VoiceControlCenter {
     /// Whether the app has finished launching (true at once in tests, which have no launch).
     @ObservationIgnored private var hasLaunched = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
+    /// Launched with `-local.voice.rehearsal YES`, commands are heard and routed but nothing is
+    /// done: for measuring recognition on a Mac in use, where a real "close tab" would land in
+    /// whatever is in front.
+    private static let isRehearsal = UserDefaults.standard.bool(forKey: "local.voice.rehearsal")
+
     private init() {
         monitor.onOutput = { [weak self] output in self?.handle(output) }
         monitor.onDoubleEscape = { [weak self] in self?.stopAgent(announce: true) }
@@ -448,6 +453,10 @@ final class VoiceControlCenter {
     // MARK: Local commands
 
     private func run(_ steps: [VoiceStep], transcript: String, released: ContinuousClock.Instant, heard: ContinuousClock.Instant? = nil, confirmed: Bool = false) async {
+        if Self.isRehearsal {
+            report(transcript, outcome: "Would run: \(steps.map { String(describing: $0) }.joined(separator: ", "))", route: "Rehearsal", since: released)
+            return
+        }
         var last = ""
         for (offset, step) in steps.enumerated() {
             if let subject = VoiceSafety.confirmation(for: step), !(confirmed && offset == 0) {
@@ -549,6 +558,10 @@ final class VoiceControlCenter {
     /// Hands a sentence to the voice session (one session, reused while the talk goes on, so
     /// "再大一点" has something to refer to).
     private func ask(_ request: String, released: ContinuousClock.Instant) async {
+        if Self.isRehearsal {
+            report(request, outcome: "Would ask an agent", route: "Rehearsal", since: released)
+            return
+        }
         guard SystemIntegrationSettings.bool(SystemIntegrationSettings.voiceAgent), let store = environment?.localAgent else {
             report(request, outcome: String(localized: "Not a command I know"), route: "On this Mac", since: released, failed: true)
             return
