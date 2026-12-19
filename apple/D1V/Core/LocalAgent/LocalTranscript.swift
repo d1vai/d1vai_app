@@ -495,6 +495,52 @@ public struct LocalTranscript: Equatable, Sendable {
         self.sessionId = sessionId
     }
 
+    /// The log is only held from `firstHeldSeq` on: older events exist and are loaded when asked for.
+    public private(set) var hasEarlier = false
+    /// Seq of the first event held, when the log does not start at 1.
+    public private(set) var firstHeldSeq: UInt64?
+    /// The events applied since `begin`, so an earlier page can be put in front (only while some are not loaded).
+    private var heldLog: [LocalEvent] = []
+
+    /// Starts an empty transcript at `fromSeq` (the first event of a tail page) instead of at 1.
+    public mutating func begin(from fromSeq: UInt64, hasEarlier: Bool) {
+        guard items.isEmpty, lastSeq == 0, fromSeq > 1 else { return }
+        lastSeq = fromSeq - 1
+        firstHeldSeq = fromSeq
+        self.hasEarlier = hasEarlier
+        // Events that arrived before the page and now follow on from it.
+        buffered = buffered.filter { $0.key > lastSeq }
+        drainBuffered()
+    }
+
+    /// Nothing older is left to load.
+    public mutating func endEarlier() {
+        hasEarlier = false
+        heldLog.removeAll()
+    }
+
+    /// This transcript with `page` (oldest first, ending right before the first event held) in
+    /// front, rebuilt from the page and the events held; nil when the page does not join up.
+    /// Text still streaming carries over.
+    public func prepending(_ page: [LocalEvent], hasEarlier: Bool) -> LocalTranscript? {
+        guard self.hasEarlier, let first = page.first, let held = firstHeldSeq, page.last!.seq + 1 == held else { return nil }
+        var rebuilt = LocalTranscript(sessionId: sessionId)
+        rebuilt.begin(from: first.seq, hasEarlier: hasEarlier)
+        rebuilt.apply(page)
+        rebuilt.apply(heldLog)
+        guard rebuilt.lastSeq == lastSeq else { return nil }
+        rebuilt.live = live
+        return rebuilt
+    }
+
+    private mutating func drainBuffered() {
+        while let next = buffered.removeValue(forKey: lastSeq + 1) {
+            if hasEarlier { heldLog.append(next) }
+            reduce(next)
+            lastSeq = next.seq
+        }
+    }
+
     /// True when the rows end with a step group of the running turn: that group shows the
     /// turn's progress itself.
     public var endsWithLiveStepGroup: Bool {
@@ -567,13 +613,11 @@ public struct LocalTranscript: Equatable, Sendable {
             if buffered.count < Self.maxBuffered { buffered[event.seq] = event }
             return false
         }
+        if hasEarlier { heldLog.append(event) }
         reduce(event)
         lastSeq = event.seq
         if !buffered.isEmpty {
-            while let next = buffered.removeValue(forKey: lastSeq + 1) {
-                reduce(next)
-                lastSeq = next.seq
-            }
+            drainBuffered()
             buffered = buffered.filter { $0.key > lastSeq }
         }
         return true

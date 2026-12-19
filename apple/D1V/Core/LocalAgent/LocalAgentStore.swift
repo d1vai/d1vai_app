@@ -32,6 +32,47 @@ public final class LocalTranscriptState {
         storage = LocalTranscript(sessionId: sessionId)
     }
 
+    /// The first read of the session's log has finished (or failed): until then the rows are not
+    /// the session's yet, and a view shows nothing instead of an empty or half-built transcript.
+    public private(set) var isLoaded = false
+
+    func markLoaded() {
+        guard !isLoaded else { return }
+        isLoaded = true
+        eventsVersion &+= 1
+    }
+
+    var loaded: Bool {
+        _ = eventsVersion
+        return isLoaded
+    }
+
+    /// Older events exist than those loaded.
+    public var hasEarlier: Bool {
+        _ = eventsVersion
+        return storage.hasEarlier
+    }
+
+    /// Where a tail page began (see `LocalTranscript.begin`).
+    func begin(from fromSeq: UInt64, hasEarlier: Bool) {
+        storage.begin(from: fromSeq, hasEarlier: hasEarlier)
+        eventsVersion &+= 1
+    }
+
+    func endEarlier() {
+        storage.endEarlier()
+        eventsVersion &+= 1
+    }
+
+    /// Puts an earlier page of the log (oldest first, ending just before what is loaded) in front.
+    func prepend(_ page: [LocalEvent], hasEarlier: Bool) {
+        guard let rebuilt = storage.prepending(page, hasEarlier: hasEarlier) else { return }
+        storage = rebuilt
+        eventsVersion &+= 1
+        liveVersion &+= 1
+        refreshDerived()
+    }
+
     /// The whole transcript; changes with every event and every delta.
     public var transcript: LocalTranscript {
         _ = eventsVersion
@@ -416,14 +457,54 @@ public final class LocalAgentStore {
         }
     }
 
+    /// Events read when a session is opened for the first time, and for each earlier page.
+    static let openPageSize: UInt32 = 200
+
+    /// Loads the page of events before the ones held (the reader scrolled to the top). Does
+    /// nothing while a page is on its way or when there is nothing older.
+    public func loadEarlier(_ sessionId: LocalSessionID) {
+        let state = transcriptState(for: sessionId)
+        guard state.hasEarlier, !loadingEarlier.contains(sessionId),
+              let first = state.transcript.firstHeldSeq else { return }
+        loadingEarlier.insert(sessionId)
+        Task {
+            defer { loadingEarlier.remove(sessionId) }
+            guard let page = try? await client.listEvents(LocalEventsListParams(sessionId: sessionId, beforeSeq: first, limit: Self.openPageSize)) else { return }
+            let more = page.hasMore && (page.events.first?.seq ?? 1) > 1
+            guard !page.events.isEmpty else { state.endEarlier(); return }
+            state.prepend(page.events, hasEarlier: more)
+        }
+    }
+
+    /// False from selecting a session until its latest events are in.
+    public func isLoaded(_ sessionId: LocalSessionID) -> Bool {
+        transcriptStates[sessionId]?.loaded ?? false
+    }
+
+    /// Sessions whose earlier page is being read.
+    private var loadingEarlier: Set<LocalSessionID> = []
+
     /// Subscribes to a session's events (replaying what this client has not seen) once. Used by
     /// windows that show a session other than the selected one.
     public func open(_ sessionId: LocalSessionID) {
         guard !openedSessions.contains(sessionId) else { return }
         openedSessions.insert(sessionId)
-        let afterSeq = transcript(for: sessionId).lastSeq
         Task {
+            defer { transcriptState(for: sessionId).markLoaded() }
             do {
+                var afterSeq = transcript(for: sessionId).lastSeq
+                if afterSeq == 0 {
+                    // A session not seen yet: its latest turns first, so it opens at the end
+                    // instead of building up from the first message. An older daemon ignores
+                    // `before_seq` and answers from the start; that is the whole log, as before.
+                    if let page = try? await client.listEvents(LocalEventsListParams(sessionId: sessionId, beforeSeq: 0, limit: Self.openPageSize)),
+                       let first = page.events.first {
+                        let state = transcriptState(for: sessionId)
+                        state.begin(from: first.seq, hasEarlier: page.hasMore && first.seq > 1)
+                        state.apply(page.events)
+                        afterSeq = state.transcript.lastSeq
+                    }
+                }
                 try await client.subscribe(sessionId: sessionId, afterSeq: afterSeq)
                 await refreshLiveText(sessionId)
                 await refreshPending(sessionId)

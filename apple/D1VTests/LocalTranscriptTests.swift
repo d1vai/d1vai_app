@@ -254,5 +254,64 @@ final class LocalTranscriptTests: XCTestCase {
         board.replaceAll([])
         XCTAssertEqual(board.all.count, 0)
     }
+
+    /// Two finished turns (1-3, 4-6) and a running one (7-8), as a log.
+    private func longLog() -> [LocalEvent] {
+        [
+            ev(1, .message(source: .user, text: "one")), ev(2, .turnStarted(turnId: "t1")),
+            ev(3, .turnFinished(turnId: "t1", outcome: .completed, wrapUp: nil, usage: LocalUsage())),
+            ev(4, .message(source: .user, text: "two")), ev(5, .turnStarted(turnId: "t2")),
+            ev(6, .turnFinished(turnId: "t2", outcome: .completed, wrapUp: nil, usage: LocalUsage())),
+            ev(7, .message(source: .user, text: "three")), ev(8, .turnStarted(turnId: "t3")),
+        ]
+    }
+
+    /// A session opened at its latest turns shows those rows alone; the page before, put in
+    /// front, gives exactly the transcript of the whole log; events that arrive in between are kept.
+    func testAnEarlierPageJoinsTheTailToTheWholeLog() throws {
+        let log = longLog()
+        let whole = { () -> LocalTranscript in
+            var t = LocalTranscript(sessionId: sid)
+            t.apply(log)
+            return t
+        }()
+        var tail = LocalTranscript(sessionId: sid)
+        // An event of the log arrives before the page is read: it waits for the page to reach it.
+        tail.apply(log[7])
+        tail.begin(from: 7, hasEarlier: true)
+        XCTAssertEqual(tail.lastSeq, 6)
+        tail.apply(log[6])
+        XCTAssertEqual(tail.lastSeq, 8)
+        XCTAssertEqual(tail.items.map(\.seq), [7])
+        XCTAssertTrue(tail.hasEarlier)
+        XCTAssertEqual(tail.runningTurnId, "t3")
+
+        // A live event after the page joins up, a page that does not join up is refused.
+        tail.apply(ev(9, .assistantText(turnId: "t3", text: "working")))
+        XCTAssertNil(tail.prepending(Array(log[0..<3]), hasEarlier: false))
+        let middle = try XCTUnwrap(tail.prepending(Array(log[3..<6]), hasEarlier: true))
+        XCTAssertEqual(middle.items.map(\.seq), [4, 6, 7, 9])
+        XCTAssertTrue(middle.hasEarlier)
+        XCTAssertEqual(middle.firstHeldSeq, 4)
+
+        let full = try XCTUnwrap(middle.prepending(Array(log[0..<3]), hasEarlier: false))
+        XCTAssertFalse(full.hasEarlier)
+        var expected = whole
+        expected.apply(ev(9, .assistantText(turnId: "t3", text: "working")))
+        XCTAssertEqual(full.items.map(\.seq), expected.items.map(\.seq))
+        XCTAssertEqual(full.runningTurnId, expected.runningTurnId)
+        XCTAssertEqual(full.lastSeq, 9)
+    }
+
+    /// Streaming text survives the rebuild an earlier page causes.
+    func testStreamingTextSurvivesAnEarlierPage() throws {
+        let log = longLog()
+        var tail = LocalTranscript(sessionId: sid)
+        tail.begin(from: 7, hasEarlier: true)
+        tail.apply(Array(log[6...]))
+        tail.apply(LocalStreamDelta(sessionId: sid, turnId: "t3", agentPath: ["main"], channel: .text, text: "partial"))
+        let joined = try XCTUnwrap(tail.prepending(Array(log[0..<6]), hasEarlier: false))
+        XCTAssertEqual(joined.live.map(\.text), ["partial"])
+    }
 }
 #endif

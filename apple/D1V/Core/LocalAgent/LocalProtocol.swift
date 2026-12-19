@@ -1413,17 +1413,21 @@ public struct LocalEventsSubscribeParams: Codable, Equatable, Sendable {
 public struct LocalEventsListParams: Codable, Equatable, Sendable {
     public var sessionId: LocalSessionID
     public var afterSeq: UInt64
+    /// Instead of `afterSeq`: the latest events before this seq, from the start of a turn.
+    public var beforeSeq: UInt64?
     /// Capped by the daemon at 500.
     public var limit: UInt32
 
-    public init(sessionId: LocalSessionID, afterSeq: UInt64 = 0, limit: UInt32 = 500) {
+    public init(sessionId: LocalSessionID, afterSeq: UInt64 = 0, beforeSeq: UInt64? = nil, limit: UInt32 = 500) {
         self.sessionId = sessionId
         self.afterSeq = afterSeq
+        self.beforeSeq = beforeSeq
         self.limit = limit
     }
 
     enum CodingKeys: String, CodingKey {
         case limit
+        case beforeSeq = "before_seq"
         case sessionId = "session_id"
         case afterSeq = "after_seq"
     }
