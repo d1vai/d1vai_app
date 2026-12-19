@@ -76,6 +76,13 @@ public final class LocalTranscriptState {
         if storage.runningTurnId != runningTurnId { runningTurnId = storage.runningTurnId }
     }
 
+    /// See `LocalTranscript.closeApproval`.
+    func closeApproval(_ approvalId: String) {
+        guard storage.closeApproval(approvalId) else { return }
+        eventsVersion &+= 1
+        refreshDerived()
+    }
+
     func setLiveSnapshot(_ text: String) {
         storage.setLiveSnapshot(text)
         liveVersion &+= 1
@@ -591,7 +598,26 @@ public final class LocalAgentStore {
     public func respond(to approval: LocalApproval, in sessionId: LocalSessionID, with decision: LocalDecision, feedback: String? = nil) {
         let params = LocalApprovalsRespondParams(sessionId: sessionId, approvalId: approval.id, decision: decision,
                                                  feedback: decision == .reject ? feedback : nil)
-        perform { try await $0.respond(params) }
+        Task { [client] in
+            do {
+                let status = try await client.respond(params)
+                if status != .answered { await staleApproval(approval.id, in: sessionId) }
+            } catch let LocalClientError.rpc(rpc) where rpc.code == .notFound {
+                // The daemon never heard of it (it restarted and lost the log of this approval).
+                await staleApproval(approval.id, in: sessionId)
+            } catch {
+                report(error)
+            }
+        }
+    }
+
+    /// An approval card whose answer the daemon could not use. Closes it, reads what the session
+    /// really did since (the turn may have gone on or ended) and says so in one line.
+    private func staleApproval(_ approvalId: String, in sessionId: LocalSessionID) async {
+        transcriptState(for: sessionId).closeApproval(approvalId)
+        backfill(sessionId)
+        await refreshLiveText(sessionId)
+        lastError = String(localized: "That request was already answered or has expired.")
     }
 
     // MARK: Task actions

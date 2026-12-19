@@ -239,42 +239,12 @@ private struct SideChatTranscript: View {
         }
     }
 
-    @ViewBuilder
     private func row(_ item: LocalTranscriptItem) -> some View {
-        switch item.kind {
-        case let .message(source, text) where source == .user || source == .remoteUser:
-            Text(verbatim: text)
-                .font(WorkbenchTheme.Fonts.caption)
-                .foregroundStyle(WorkbenchTheme.text)
-                .textSelection(.enabled)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(WorkbenchTheme.fill))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.leading, 24)
-        case let .assistant(_, text):
-            MarkdownView(text: text)
-                .textSelection(.enabled)
-        case .tool(let call):
-            Label {
-                Text(verbatim: [call.name, call.subject].compactMap { $0 }.joined(separator: " "))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            } icon: {
-                Image(systemName: call.isRunning ? "ellipsis" : "wrench.and.screwdriver")
-            }
-            .font(WorkbenchTheme.Fonts.chip)
-            .foregroundStyle(WorkbenchTheme.tertiaryText)
-        case .approval(let entry):
-            ApprovalCard(entry: entry) { decision, feedback in
-                Task { _ = await store.respondAuthenticated(to: entry.approval, in: side.id, with: decision, feedback: feedback) }
-            }
-        case let .error(message):
-            InlineBanner(verbatim: message)
-        default:
-            EmptyView()
-        }
+        TranscriptItemContent(store: store, sessionId: side.id, item: item, runningTurnId: transcriptRunning)
+            .font(WorkbenchTheme.Fonts.caption)
     }
+
+    private var transcriptRunning: LocalTurnID? { store.runningTurnId(for: side.id) }
 }
 
 /// The note a fork or a linked subtask starts with, shown as a divider that links to its origin.

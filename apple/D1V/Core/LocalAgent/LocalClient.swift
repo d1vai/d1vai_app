@@ -397,8 +397,9 @@ public actor LocalClient {
         try await call(LocalMethod.eventsList, params)
     }
 
-    public func respond(_ params: LocalApprovalsRespondParams) async throws {
-        _ = try await call(LocalMethod.approvalsRespond, params, as: LocalEmpty.self)
+    @discardableResult
+    public func respond(_ params: LocalApprovalsRespondParams) async throws -> LocalApprovalReply {
+        try await call(LocalMethod.approvalsRespond, params, as: LocalApprovalsRespondResult.self).status
     }
 
     public func listTasks(_ params: LocalTasksListParams = LocalTasksListParams(includeFinished: true)) async throws -> [LocalTaskInfo] {

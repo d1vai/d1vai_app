@@ -472,5 +472,28 @@ final class LocalProtocolTests: XCTestCase {
         XCTAssertEqual(LocalClient.decodeNotification(method: "inbox.changed", line: line),
                        .inboxChanged(LocalInboxChanged(sessionId: "s1", items: [])))
     }
+
+    func testAStaleApprovalCardClosesAndTheReplyStatusIsLenient() throws {
+        var transcript = LocalTranscript(sessionId: "s1")
+        let requested = try JSONDecoder().decode(LocalEvent.self, from: Data(event("""
+        "type":"approval_requested","turn_id":"t1","approval":{"id":"a1","call_id":"c1","tool":"run","summary":"Run","subject":"ls","local_only":false}
+        """).utf8))
+        transcript.apply([requested])
+        XCTAssertEqual(transcript.pendingApprovals.map(\.approval.id), ["a1"])
+        XCTAssertFalse(transcript.closeApproval("nope"))
+        XCTAssertTrue(transcript.closeApproval("a1"))
+        XCTAssertTrue(transcript.pendingApprovals.isEmpty)
+        // Closing twice changes nothing.
+        XCTAssertFalse(transcript.closeApproval("a1"))
+
+        func status(_ json: String) throws -> LocalApprovalReply {
+            try JSONDecoder().decode(LocalApprovalsRespondResult.self, from: Data(json.utf8)).status
+        }
+        XCTAssertEqual(try status(#"{"status":"expired"}"#), .expired)
+        XCTAssertEqual(try status(#"{"status":"already_answered"}"#), .alreadyAnswered)
+        // A daemon from before the status, and a status from the future.
+        XCTAssertEqual(try status("{}"), .answered)
+        XCTAssertEqual(try status(#"{"status":"later"}"#), .unknown)
+    }
 }
 #endif

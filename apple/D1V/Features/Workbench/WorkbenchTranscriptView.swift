@@ -169,6 +169,25 @@ private struct TranscriptRow: View {
 
     @ViewBuilder
     private var content: some View {
+        TranscriptItemContent(store: store, sessionId: sessionId, item: item, isLatestTurnEnd: isLatestTurnEnd,
+                              runningTurnId: runningTurnId, hover: hover)
+    }
+}
+
+/// What one transcript row shows, for the main conversation and the Side Chat pane alike. The
+/// switch over `Kind` has no `default`: a new kind fails to compile here until it is drawn, so
+/// no screen can silently drop it. `hover == nil` is the compact form (Side Chat): no turn
+/// action bar and no rewind or fork on user messages.
+struct TranscriptItemContent: View {
+    @Environment(AppRouter.self) private var router
+    let store: LocalAgentStore
+    let sessionId: LocalSessionID
+    let item: LocalTranscriptItem
+    var isLatestTurnEnd = false
+    var runningTurnId: LocalTurnID?
+    var hover: TurnHoverState?
+
+    var body: some View {
         switch item.kind {
         case let .message(source, text):
             if let result = LocalBackgroundResult.parse(text) {
@@ -190,7 +209,7 @@ private struct TranscriptRow: View {
             } else {
                 let bubble = MessageBubble(source: source, text: text, sessions: store, extras: item.extras,
                                            typedCommand: ComposerCenter.shared.typedCommand(for: text, in: sessionId))
-                if source == .user || source == .remoteUser {
+                if hover != nil, source == .user || source == .remoteUser {
                     UserMessageRow(store: store, sessionId: sessionId, item: item, text: text) { bubble }
                 } else {
                     bubble
@@ -218,9 +237,9 @@ private struct TranscriptRow: View {
                     // A turn that did not finish says so all the time, not only under the pointer.
                     MarkerRow(systemImage: "exclamationmark.circle", text: LocalAgentStyle.outcomeTitle(outcome), detail: nil)
                 }
-                if !item.isFromSubagent {
+                if !item.isFromSubagent, let hover {
                     TurnActionBar(store: store, sessionId: sessionId, endSeq: item.seq, detail: detail, hover: hover)
-                } else if wrapUp == nil, outcome == .completed {
+                } else if wrapUp == nil, outcome == .completed, item.isFromSubagent {
                     MarkerRow(systemImage: "checkmark.circle", text: LocalAgentStyle.outcomeTitle(outcome), detail: detail)
                 }
             }
