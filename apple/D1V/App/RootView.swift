@@ -180,39 +180,47 @@ struct SidebarRootView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: selection) {
-                // With the local workbench the sidebar belongs to the sessions; the cloud screens
-                // are in the account menu at the bottom.
-                if !SidebarRootView.routesLiveInAccountMenu {
-                    ForEach(AppRoute.sidebar) { route in
-                        let gate = OnlineGate.make(requiresCloud: route.requiresCloud, availability: cloudAvailability)
-                        Label(route.title, systemImage: route.systemImage)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .requiresOnline(route.requiresCloud)
-                            .selectionDisabled(gate.isBlocked)
-                            .tag(SidebarItem.route(route))
+            // The account row sits under the list, not in a safe area inset: an inset lets the
+            // list scroll under it, and the row has no background of its own, so the session
+            // names showed through it. As a sibling the list ends above the row, and the
+            // sidebar's own material fills the space below the separator.
+            VStack(spacing: 0) {
+                List(selection: selection) {
+                    // With the local workbench the sidebar belongs to the sessions; the cloud screens
+                    // are in the account menu at the bottom.
+                    if !SidebarRootView.routesLiveInAccountMenu {
+                        ForEach(AppRoute.sidebar) { route in
+                            let gate = OnlineGate.make(requiresCloud: route.requiresCloud, availability: cloudAvailability)
+                            Label(route.title, systemImage: route.systemImage)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .requiresOnline(route.requiresCloud)
+                                .selectionDisabled(gate.isBlocked)
+                                .tag(SidebarItem.route(route))
+                        }
                     }
+                    #if os(macOS)
+                    if LocalWorkbench.isAvailable {
+                        // New Session, Search, Background Tasks, then the sessions by project folder.
+                        LocalSessionsSidebarSections(store: environment.localAgent, ui: localSidebar)
+                    } else {
+                        Section("On This Mac") {
+                            Button {
+                                router.shellSheet = .openFolder
+                            } label: {
+                                Label("Open Folder…", systemImage: "folder")
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    #endif
                 }
                 #if os(macOS)
-                if LocalWorkbench.isAvailable {
-                    // New Session, Search, Background Tasks, then the sessions by project folder.
-                    LocalSessionsSidebarSections(store: environment.localAgent, ui: localSidebar)
-                } else {
-                    Section("On This Mac") {
-                        Button {
-                            router.shellSheet = .openFolder
-                        } label: {
-                            Label("Open Folder…", systemImage: "folder")
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                .modifier(LocalSessionsSidebarBehavior(ui: localSidebar))
                 #endif
+                .navigationTitle(Text(verbatim: "D1V"))
+                Divider()
+                accountFooter
             }
-            #if os(macOS)
-            .modifier(LocalSessionsSidebarBehavior(ui: localSidebar))
-            #endif
-            .navigationTitle(Text(verbatim: "D1V"))
             #if os(macOS)
             .navigationSplitViewColumnWidth(
                 min: LocalWorkbench.isAvailable ? 230 : 200,
@@ -220,7 +228,6 @@ struct SidebarRootView: View {
                 max: LocalWorkbench.isAvailable ? 420 : 320
             )
             #endif
-            .safeAreaInset(edge: .bottom, spacing: 0) { accountFooter }
         } detail: {
             RouteStack(route: router.selection)
                 .id(router.selection)
