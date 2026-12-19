@@ -119,6 +119,7 @@ private struct TranscriptItemRows: View {
     let sessionId: LocalSessionID
 
     @State private var hover = TurnHoverState()
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
         let items = store.transcriptItems(for: sessionId)
@@ -138,12 +139,17 @@ private struct TranscriptItemRows: View {
                 if segment.isStepGroup {
                     // The trailing group of the running turn is still growing.
                     let isLive = segment.range.upperBound == items.count && runningTurnId != nil
-                        && (first.stepKind == .message || items[segment.range.upperBound - 1].stepTurnId == runningTurnId)
+                        && (first.stepKind == .message || items[segment.range].lastStepTurnId == runningTurnId)
                     StepGroupRow(items: items[segment.range],
                                  previousAt: segment.range.lowerBound > 0 ? items[segment.range.lowerBound - 1].at : nil,
                                  isLive: isLive, sessionId: sessionId,
                                  sessionTitle: { store.session($0)?.title },
-                                 openSession: { store.selectedSessionId = $0 })
+                                 openSession: { store.selectedSessionId = $0 },
+                                 task: { store.board[$0] },
+                                 openTask: { id in
+                                     store.selectedTaskId = id
+                                     router.selection = .tasks
+                                 })
                 } else {
                     TranscriptRow(store: store, sessionId: sessionId, item: first, isLatestTurnEnd: first.seq == latestTurnEndSeq,
                                   runningTurnId: runningTurnId, hover: hover)
@@ -1060,35 +1066,9 @@ private struct CompactionMarker: View {
     }
 }
 
-/// The daemon's note that a background task ended, split for one compact row:
-/// `Background task "Build" (task_…) succeeded with exit code 0 after 0.1s.` then its output.
-struct TaskNoteSummary: Equatable {
-    /// The task's title, when the note quotes one.
-    let title: String?
-    /// How it ended: "succeeded with exit code 0 after 0.1s".
-    let status: String
-    /// The rest of the note: the last output, or "(no output)".
-    let detail: String
-
-    init(_ text: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let firstLine = trimmed.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
-        let head = firstLine.first.map(String.init) ?? ""
-        detail = firstLine.count > 1 ? String(firstLine[1]).trimmingCharacters(in: .whitespacesAndNewlines) : ""
-        if head.hasPrefix("Background task \""),
-           let close = head.range(of: "\" (task_", range: head.index(head.startIndex, offsetBy: 17)..<head.endIndex)
-            ?? head.range(of: "\" (", range: head.index(head.startIndex, offsetBy: 17)..<head.endIndex),
-           let paren = head.range(of: ") ", range: close.upperBound..<head.endIndex) {
-            title = String(head[head.index(head.startIndex, offsetBy: 17)..<close.lowerBound])
-            var rest = String(head[paren.upperBound...])
-            if rest.hasSuffix(".") { rest.removeLast() }
-            status = rest
-        } else {
-            title = nil
-            status = head
-        }
-    }
-}
+/// The daemon's note that a background task ended, split for one compact row (see `LocalTaskNote`).
+typealias TaskNoteSummary = LocalTaskNote
+extension LocalTaskNote { init(_ text: String) { self = LocalTaskNote.parse(text) } }
 
 /// A background task ended: one line with its state, title and how it ended; the output folds
 /// out on click. The session's tasks live in the side panel's Background Tasks tab.

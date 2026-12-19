@@ -17,6 +17,9 @@ struct StepGroupRow: View {
     let sessionTitle: (LocalSessionID) -> String?
     /// Opens another session: the sender of a message step.
     var openSession: (LocalSessionID) -> Void = { _ in }
+    /// The task a `task` step reports on, if the board still has it.
+    var task: (LocalTaskID) -> LocalTaskInfo? = { _ in nil }
+    var openTask: (LocalTaskID) -> Void = { _ in }
     @State private var expanded = false
 
     var body: some View {
@@ -32,10 +35,10 @@ struct StepGroupRow: View {
             }
             summaryButton(group, running: running)
             if expanded {
-                StepCard(steps: group.steps, sessionTitle: sessionTitle, openSession: openSession)
+                StepCard(steps: group.steps, sessionTitle: sessionTitle, openSession: openSession, task: task, openTask: openTask)
                     .transition(.opacity)
             } else if !failed.isEmpty {
-                StepCard(steps: failed, sessionTitle: sessionTitle, openSession: openSession)
+                StepCard(steps: failed, sessionTitle: sessionTitle, openSession: openSession, task: task, openTask: openTask)
             }
         }
     }
@@ -121,6 +124,8 @@ private struct StepCard: View {
     let steps: [LocalStepGroup.Step]
     let sessionTitle: (LocalSessionID) -> String?
     let openSession: (LocalSessionID) -> Void
+    let task: (LocalTaskID) -> LocalTaskInfo?
+    let openTask: (LocalTaskID) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -128,7 +133,7 @@ private struct StepCard: View {
                 if index > 0 {
                     Rectangle().fill(WorkbenchTheme.divider).frame(height: 1)
                 }
-                StepRow(step: step, sessionTitle: sessionTitle, openSession: openSession)
+                StepRow(step: step, sessionTitle: sessionTitle, openSession: openSession, task: task, openTask: openTask)
             }
         }
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(WorkbenchTheme.surface))
@@ -142,6 +147,8 @@ private struct StepRow: View {
     let step: LocalStepGroup.Step
     let sessionTitle: (LocalSessionID) -> String?
     let openSession: (LocalSessionID) -> Void
+    let task: (LocalTaskID) -> LocalTaskInfo?
+    let openTask: (LocalTaskID) -> Void
     @State private var expanded = false
 
     private var title: String {
@@ -215,6 +222,25 @@ private struct StepRow: View {
                     .buttonStyle(.ghost)
                     .font(WorkbenchTheme.Fonts.caption)
             }
+        } else if case .taskNote(let taskId, let text) = step.item.kind {
+            let note = LocalTaskNote.parse(text)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: note.status)
+                    .font(WorkbenchTheme.Fonts.caption)
+                    .foregroundStyle(step.hasFailed ? WorkbenchTheme.Status.failure : WorkbenchTheme.secondaryText)
+                if !note.detail.isEmpty {
+                    Text(verbatim: note.detail)
+                        .font(WorkbenchTheme.Fonts.mono)
+                        .foregroundStyle(WorkbenchTheme.secondaryText)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if task(taskId) != nil {
+                    Button("Show Task") { openTask(taskId) }
+                        .buttonStyle(.ghost)
+                        .font(WorkbenchTheme.Fonts.caption)
+                }
+            }
         } else if case .reasoning(_, let text) = step.item.kind {
             Text(verbatim: text)
                 .font(WorkbenchTheme.Fonts.caption)
@@ -245,6 +271,7 @@ private struct StepRow: View {
         case .read: return "doc.text"
         case .search: return "magnifyingglass"
         case .command: return "terminal"
+        case .task: return "checkmark.circle"
         case .browse: return "globe"
         case .computer: return "macwindow.on.rectangle"
         case .todo: return "checklist"

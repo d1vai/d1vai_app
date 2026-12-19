@@ -11,6 +11,8 @@ public enum LocalStepKind: Int, CaseIterable, Comparable, Sendable {
     case read
     case search
     case command
+    /// A background task ended (its note to the session): kept with the commands around it.
+    case task
     case browse
     /// Operating another app on the Mac (`computer_*`).
     case computer
@@ -76,6 +78,7 @@ extension LocalTranscriptItem {
         case .reasoning: return .thought
         case .tool(let call): return call.stepKind
         case .message(.session, let text): return LocalBackgroundResult.parse(text) == nil ? .message : nil
+        case .taskNote: return .task
         default: return nil
         }
     }
@@ -96,6 +99,13 @@ extension LocalTranscriptItem {
     }
 }
 
+extension Collection where Element == LocalTranscriptItem {
+    /// The turn of the last row that has one: a background task's note has none.
+    var lastStepTurnId: LocalTurnID? {
+        reversed().lazy.compactMap(\.stepTurnId).first
+    }
+}
+
 /// A run of transcript rows shown as one: either a single row, or consecutive quiet steps of one
 /// agent's turn collapsed into a summary.
 public struct LocalTranscriptSegment: Identifiable, Equatable, Sendable {
@@ -113,10 +123,17 @@ public struct LocalTranscriptSegment: Identifiable, Equatable, Sendable {
         // The trailing group's last row is a step; only its agent and turn need comparing.
         // A message from another session opens the turn that answers it: the main agent's steps
         // right after it join its group, "Received a message, ran 2 commands".
-        let previousIsMessage = index > 0 && items[index - 1].stepKind == .message
-        let joins = previousIsMessage
-            ? !item.isFromSubagent
-            : index > 0 && items[index - 1].agentPath == item.agentPath && items[index - 1].stepTurnId == item.stepTurnId
+        // A background task's note belongs to no turn: it joins the steps before and after it.
+        let previousKind = index > 0 ? items[index - 1].stepKind : nil
+        let opensTurn = previousKind == .message || previousKind == .task
+        let joins: Bool
+        if opensTurn {
+            joins = !item.isFromSubagent
+        } else if item.stepKind == .task {
+            joins = index > 0 && previousKind != nil && !items[index - 1].isFromSubagent && !item.isFromSubagent
+        } else {
+            joins = index > 0 && items[index - 1].agentPath == item.agentPath && items[index - 1].stepTurnId == item.stepTurnId
+        }
         if isStep, let last = segments.last, last.isStepGroup, last.range.upperBound == index, joins {
             segments[segments.count - 1].range = last.range.lowerBound..<(index + 1)
         } else {
@@ -148,7 +165,16 @@ public struct LocalStepGroup: Equatable, Sendable {
         }
 
         public var isRunning: Bool { call?.isRunning ?? false }
-        public var hasFailed: Bool { call?.hasFailed ?? false }
+        public var hasFailed: Bool {
+            if kind == .task, case .taskNote(_, let text) = item.kind { return LocalTaskNote.failed(text) }
+            return call?.hasFailed ?? false
+        }
+
+        /// The task a `task` step reports on.
+        public var taskId: LocalTaskID? {
+            if case .taskNote(let id, _) = item.kind { return id }
+            return nil
+        }
     }
 
     public var steps: [Step]
@@ -239,6 +265,7 @@ public struct LocalStepGroup: Equatable, Sendable {
         case .command:
             if count == 1, let command = single?.shortCommand { return String(localized: "ran \(command)") }
             return count == 1 ? String(localized: "ran a command") : String(localized: "ran \(count) commands")
+        case .task: return count == 1 ? String(localized: "a background task ended") : String(localized: "\(count) background tasks ended")
         case .browse: return count == 1 ? String(localized: "used the browser") : String(localized: "used the browser \(count) times")
         case .computer: return count == 1 ? String(localized: "used an app") : String(localized: "took \(count) steps in apps")
         case .todo: return String(localized: "updated the steps")
@@ -269,6 +296,10 @@ extension LocalStepGroup.Step {
     public func title(running: Bool = false) -> String {
         guard let call else {
             if kind == .message { return String(localized: "Received a message") }
+            if kind == .task, case .taskNote(_, let text) = item.kind {
+                let note = LocalTaskNote.parse(text)
+                return note.title ?? note.status
+            }
             if let seconds = thoughtSeconds { return String(localized: "Thought for \(seconds)s") }
             return String(localized: "Thought")
         }
@@ -289,7 +320,7 @@ extension LocalStepGroup.Step {
             return Self.computerTitle(call, running: running)
         case .todo:
             return running ? String(localized: "Updating the steps…") : String(localized: "Updated the steps")
-        case .other, .thought, .message:
+        case .other, .thought, .message, .task:
             let name = call.name ?? ""
             return running ? String(localized: "Running \(name)…") : String(localized: "Used \(name)")
         }
@@ -328,6 +359,43 @@ extension LocalStepGroup.Step {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let newline = trimmed.firstIndex(of: "\n") else { return trimmed }
         return String(trimmed[..<newline]) + more
+    }
+}
+
+/// What a background task's note to the session says: the title, how it ended, the output.
+public struct LocalTaskNote: Equatable, Sendable {
+    /// The task's title, when the note quotes one.
+    public let title: String?
+    /// How it ended: "succeeded with exit code 0 after 0.1s".
+    public let status: String
+    /// The rest of the note: the last output, or "(no output)".
+    public let detail: String
+
+    public static func parse(_ text: String) -> LocalTaskNote {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lines = trimmed.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+        let head = lines.first.map(String.init) ?? ""
+        let detail = lines.count > 1 ? String(lines[1]).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        if head.hasPrefix("Background task \""),
+           let close = head.range(of: "\" (task_", range: head.index(head.startIndex, offsetBy: 17)..<head.endIndex)
+            ?? head.range(of: "\" (", range: head.index(head.startIndex, offsetBy: 17)..<head.endIndex),
+           let paren = head.range(of: ") ", range: close.upperBound..<head.endIndex) {
+            var rest = String(head[paren.upperBound...])
+            if rest.hasSuffix(".") { rest.removeLast() }
+            return LocalTaskNote(title: String(head[head.index(head.startIndex, offsetBy: 17)..<close.lowerBound]), status: rest, detail: detail)
+        }
+        return LocalTaskNote(title: nil, status: head, detail: detail)
+    }
+
+    /// The task did not end well: it failed, timed out, was lost or stopped with a non-zero exit code.
+    public static func failed(_ text: String) -> Bool {
+        let status = parse(text).status.lowercased()
+        if status.contains("fail") || status.contains("timed out") || status.contains("lost") || status.contains("killed") { return true }
+        if let range = status.range(of: "exit code ") {
+            let code = status[range.upperBound...].prefix { $0.isNumber || $0 == "-" }
+            return !code.isEmpty && code != "0"
+        }
+        return false
     }
 }
 
