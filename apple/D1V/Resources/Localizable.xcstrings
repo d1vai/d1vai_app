@@ -894,6 +894,16 @@
         }
       }
     },
+    "%lld sessions" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个会话"
+          }
+        }
+      }
+    },
     "%lld tokens" : {
       "localizations" : {
         "en" : {
@@ -3175,6 +3185,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "将 %@ 移到最前面"
+          }
+        }
+      }
+    },
+    "Bring conversations from other coding agents into D1V, to read them here and continue them." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把其他编程助手里的对话带进 D1V，在这里查看并接着聊。"
           }
         }
       }
@@ -8957,6 +8977,16 @@
         }
       }
     },
+    "Import Sessions" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入会话"
+          }
+        }
+      }
+    },
     "Import Variables" : {
       "localizations" : {
         "en" : {
@@ -8985,6 +9015,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "导入为新项目"
+          }
+        }
+      }
+    },
+    "Import sessions from Claude Code or Codex" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从 Claude Code 或 Codex 导入会话"
+          }
+        }
+      }
+    },
+    "Importing is coming in a later version." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入功能将在后续版本提供。"
           }
         }
       }
@@ -11842,6 +11892,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无"
+          }
+        }
+      }
+    },
+    "None found" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有找到"
           }
         }
       }
@@ -22959,6 +23019,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这个项目是做什么的"
+          }
+        }
+      }
+    },
+    "What you asked by voice, in one session" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你用语音交给助手的请求，都在这一个会话里"
           }
         }
       }

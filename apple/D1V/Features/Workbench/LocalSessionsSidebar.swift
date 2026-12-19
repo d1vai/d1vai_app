@@ -68,7 +68,8 @@ struct LocalSessionsSidebarSections: View {
 
     var body: some View {
         let searching = ui.isFiltering
-        let groups = SessionSidebarModel.groups(sessions: store.sessions, query: ui.query)
+        let groups = SessionSidebarModel.groups(sessions: VoiceSession.listed(store.sessions), query: ui.query)
+        let voice = VoiceSession.current(in: store.sessions)
         let context = SessionRowContext(store: store, ui: ui, counts: store.activeTaskCountBySession, searching: searching,
                                         collapseStorage: $collapseStorage)
         Section("On This Mac") {
@@ -85,8 +86,26 @@ struct LocalSessionsSidebarSections: View {
             Label(AppRoute.tasks.title, systemImage: AppRoute.tasks.systemImage)
                 .badge(store.activeTaskCount)
                 .tag(SidebarItem.route(.tasks))
+            // Everything said to the agent by voice, in one session.
+            if let voice {
+                Label("Voice Control", systemImage: "mic")
+                    .help(Text("What you asked by voice, in one session"))
+                    .tag(SidebarItem.session(voice.id))
+            } else if SystemIntegrationSettings.bool(SystemIntegrationSettings.voiceControl) {
+                Button {
+                    Task {
+                        if let id = await VoiceControlCenter.shared.openVoiceSession(store: store) {
+                            LocalSessionActions.select(id, store: store, router: router)
+                        }
+                    }
+                } label: {
+                    Label("Voice Control", systemImage: "mic")
+                }
+                .buttonStyle(.plain)
+                .help(Text("What you asked by voice, in one session"))
+            }
         }
-        Section("Sessions") {
+        Section {
             if groups.isEmpty {
                 Group {
                     if searching {
@@ -122,6 +141,12 @@ struct LocalSessionsSidebarSections: View {
                         Button("Copy Path") { LocalSessionActions.copyPath(group.folder) }
                     }
                 }
+            }
+        } header: {
+            HStack {
+                Text("Sessions")
+                Spacer()
+                SessionImportButton()
             }
         }
         .onChange(of: store.selectedSessionId) { _, id in
@@ -522,7 +547,7 @@ private struct LocalSessionShortcuts: View {
 
     /// Sessions in on-screen order.
     private var order: [LocalSessionID] {
-        let groups = SessionSidebarModel.groups(sessions: store.sessions, query: ui.query)
+        let groups = SessionSidebarModel.groups(sessions: VoiceSession.listed(store.sessions), query: ui.query)
         return SessionSidebarModel.visibleOrder(groups, collapse: SidebarCollapseState(storage: collapseStorage), expandAll: ui.isFiltering)
     }
 
