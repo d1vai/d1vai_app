@@ -146,6 +146,18 @@ final class NewSessionOptionsTests: XCTestCase {
         UserDefaults().removePersistentDomain(forName: suiteName + ".2")
     }
 
+    func testOnlyDefaultPAIModelReadsAsADegradedCatalogue() {
+        let degraded = LocalModelsListResult(providers: [
+            LocalModelProvider(id: nil, name: "PAI", kind: .pai, models: [LocalModelInfo(id: "kimi-k2.6")]),
+        ], default: nil)
+        XCTAssertTrue(degraded.isPAIDefaultOnly)
+        XCTAssertFalse(catalog.isPAIDefaultOnly)
+        let unavailable = LocalModelsListResult(providers: [
+            LocalModelProvider(id: nil, name: "PAI", kind: .pai, available: false, models: [LocalModelInfo(id: "kimi-k2.6")]),
+        ], default: nil)
+        XCTAssertFalse(unavailable.isPAIDefaultOnly, "not signed in: nothing to retry until the account sets PAI up")
+    }
+
     // MARK: Folders
 
     private func session(_ id: String, folder: String, updated: LocalMillis, branch: String? = "main") -> LocalSessionInfo {

@@ -174,6 +174,14 @@ public struct LocalModelsListResult: Codable, Equatable, Sendable {
     }
 
     public func provider(_ id: String?) -> LocalModelProvider? { providers.first { $0.id == id } }
+
+    /// PAI is usable but its catalogue holds at most the default model: the daemon could not
+    /// read PAI's model list (offline at launch, an endpoint that did not answer in time). The
+    /// daemon does not cache a failed read, so asking again soon recovers the full list.
+    public var isPAIDefaultOnly: Bool {
+        guard let pai = providers.first(where: { $0.kind == .pai }), pai.available else { return false }
+        return pai.models.count <= 1
+    }
 }
 
 /// `EnvStatusParams`.

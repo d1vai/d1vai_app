@@ -247,8 +247,17 @@ struct SessionOptionControls: View {
             center.draft.refreshDefaultPreset()
             store.setPreset(.fullAccess, for: session.id)
         }
-        .task(id: "\(session.cwd)|\(store.connection.isConnected)") {
+        .task(id: "\(session.cwd)|\(store.connection.isConnected)|\(center.catalogRevision)") {
             await center.loadCatalog(cwd: session.cwd, store: store)
+            // PAI is usable but only its default model came back: the daemon could not read
+            // PAI's model list. Ask again until the full list arrives, instead of keeping the
+            // one-model catalogue for the rest of the session.
+            while !Task.isCancelled, store.connection.isConnected,
+                  center.catalog(for: session.cwd, store: store)?.isPAIDefaultOnly == true {
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled, store.connection.isConnected else { return }
+                await center.loadCatalog(cwd: session.cwd, store: store, force: true)
+            }
         }
     }
 }

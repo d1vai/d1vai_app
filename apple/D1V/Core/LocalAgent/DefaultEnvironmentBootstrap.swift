@@ -192,6 +192,10 @@ final class DefaultEnvironmentBootstrap {
             notBefore = nil
             retryTask?.cancel()
             retryTask = nil
+            // Also when the daemon already had the environment: signing in or reconnecting
+            // may be the moment a stale model catalogue (read while signed out or offline)
+            // becomes usable.
+            onChange?()
         case .skipped, .unsupported, .deferred, .cancelled, .offline:
             break
         }
@@ -245,7 +249,6 @@ final class DefaultEnvironmentBootstrap {
                 unsupportedVersion = context.daemonVersion
                 return .unsupported
             }
-            onChange?()
             return .applied(projectId: found.project.id)
         } catch {
             return isCurrent(generation) ? .failed : .cancelled
