@@ -3387,6 +3387,22 @@
         }
       }
     },
+    "Collapse" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collapse"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收起"
+          }
+        }
+      }
+    },
     "CPU and memory of the task's processes" : {
       "localizations" : {
         "en" : {
@@ -7843,6 +7859,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "每个付费套餐每月都包含用于 AI 用量的钱包额度，以及更多项目数和云工作区时长。"
+          }
+        }
+      }
+    },
+    "Expand" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expand"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "展开"
           }
         }
       }

@@ -121,31 +121,13 @@ struct LocalSessionsSidebarSections: View {
                 .selectionDisabled()
             }
             ForEach(groups) { group in
-                DisclosureGroup(isExpanded: context.folderExpanded(group.folder)) {
-                    ForEach(group.nodes) { node in
-                        SessionNodeRows(node: node, context: context)
-                    }
-                } label: {
-                    Label {
-                        Text(verbatim: group.title)
-                    } icon: {
-                        Image(systemName: "folder")
-                    }
-                    .help(Text(verbatim: group.folder))
-                    // The whole header folds and unfolds, not just the small triangle.
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        let binding = context.folderExpanded(group.folder)
-                        withAnimation(.snappy(duration: 0.15)) { binding.wrappedValue.toggle() }
-                    }
-                    .contextMenu {
-                        Button("New Session in This Folder") {
-                            LocalSessionActions.start(in: URL(fileURLWithPath: group.folder, isDirectory: true), store: store, router: router)
-                        }
-                        Divider()
-                        Button("Reveal in Finder") { LocalSessionActions.revealInFinder(group.folder) }
-                        Button("Copy Path") { LocalSessionActions.copyPath(group.folder) }
+                // Flat rows, not nested disclosures: the system's triangle is faint on the dark
+                // sidebar and cannot be restyled, and a flat row keeps its own selection and tag.
+                let expanded = context.folderExpanded(group.folder)
+                SidebarFolderRow(group: group, isExpanded: expanded, store: store, router: router)
+                if expanded.wrappedValue {
+                    ForEach(SessionRowsFlattener.rows(group.nodes, expanded: context.isSessionExpanded)) { row in
+                        SessionNodeRow(row: row, context: context)
                     }
                 }
             }
@@ -186,6 +168,10 @@ struct SessionRowContext {
                 })
     }
 
+    func isSessionExpanded(_ sessionId: LocalSessionID) -> Bool {
+        searching || SidebarCollapseState(storage: collapseStorage.wrappedValue).isExpanded(session: sessionId)
+    }
+
     func sessionExpanded(_ sessionId: LocalSessionID) -> Binding<Bool> {
         Binding(get: { searching || SidebarCollapseState(storage: collapseStorage.wrappedValue).isExpanded(session: sessionId) },
                 set: { expanded in
@@ -197,29 +183,109 @@ struct SessionRowContext {
     }
 }
 
-/// A session, and below it, in its own disclosure, the sessions it started.
-struct SessionNodeRows: View {
+/// One visible session row of a folder: the session, how deep it is nested and whether it has
+/// sessions of its own below it.
+struct SessionFlatRow: Identifiable, Equatable {
     let node: SessionSidebarNode
-    let context: SessionRowContext
+    let depth: Int
+    var id: LocalSessionID { node.id }
+    var hasChildren: Bool { !node.children.isEmpty }
+}
+
+enum SessionRowsFlattener {
+    /// The rows to draw, parents before the sessions they started; a collapsed parent hides them.
+    static func rows(_ nodes: [SessionSidebarNode], depth: Int = 0, expanded: (LocalSessionID) -> Bool) -> [SessionFlatRow] {
+        nodes.flatMap { node -> [SessionFlatRow] in
+            var rows = [SessionFlatRow(node: node, depth: depth)]
+            if !node.children.isEmpty, expanded(node.id) {
+                rows += Self.rows(node.children, depth: depth + 1, expanded: expanded)
+            }
+            return rows
+        }
+    }
+}
+
+/// The fold / unfold control of folders and parent sessions: a bold chevron on a real button
+/// area, bright enough to find on the dark sidebar and on the selected row.
+struct SidebarChevron: View {
+    let isExpanded: Bool
+    let toggle: () -> Void
+    @Environment(\.backgroundProminence) private var prominence
+    @State private var hovering = false
 
     var body: some View {
-        if node.children.isEmpty {
-            row
-        } else {
-            DisclosureGroup(isExpanded: context.sessionExpanded(node.id)) {
-                ForEach(node.children) { child in
-                    // Type-erased: the view contains itself.
-                    AnyView(SessionNodeRows(node: child, context: context))
-                }
-            } label: {
-                row
+        Button(action: toggle) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(prominence == .increased ? Color.white : (hovering ? WorkbenchTheme.text : WorkbenchTheme.secondaryText))
+                .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                .frame(width: 22, height: 24)
+                .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill((prominence == .increased ? Color.white : Color.primary).opacity(hovering ? 0.12 : 0)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel(Text(isExpanded ? "Collapse" : "Expand"))
+    }
+}
+
+/// A project folder: chevron, icon and name. The whole row folds and unfolds.
+struct SidebarFolderRow: View {
+    let group: SessionSidebarGroup
+    let isExpanded: Binding<Bool>
+    let store: LocalAgentStore
+    let router: AppRouter
+
+    var body: some View {
+        HStack(spacing: 2) {
+            SidebarChevron(isExpanded: isExpanded.wrappedValue) { toggle() }
+            Label {
+                Text(verbatim: group.title)
+            } icon: {
+                Image(systemName: "folder")
             }
+            .help(Text(verbatim: group.folder))
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { toggle() }
+        .selectionDisabled()
+        .contextMenu {
+            Button("New Session in This Folder") {
+                LocalSessionActions.start(in: URL(fileURLWithPath: group.folder, isDirectory: true), store: store, router: router)
+            }
+            Divider()
+            Button("Reveal in Finder") { LocalSessionActions.revealInFinder(group.folder) }
+            Button("Copy Path") { LocalSessionActions.copyPath(group.folder) }
         }
     }
 
-    private var row: some View {
-        SessionSidebarRow(session: node.session, runningTasks: context.counts[node.id] ?? 0, store: context.store, ui: context.ui)
-            .tag(SidebarItem.session(node.id))
+    private func toggle() {
+        withAnimation(.snappy(duration: 0.15)) { isExpanded.wrappedValue.toggle() }
+    }
+}
+
+/// A session row of a folder, indented by its depth, with a chevron when it has sessions below.
+struct SessionNodeRow: View {
+    let row: SessionFlatRow
+    let context: SessionRowContext
+
+    var body: some View {
+        HStack(spacing: 2) {
+            if row.hasChildren {
+                let binding = context.sessionExpanded(row.id)
+                SidebarChevron(isExpanded: binding.wrappedValue) {
+                    withAnimation(.snappy(duration: 0.15)) { binding.wrappedValue.toggle() }
+                }
+            } else {
+                Color.clear.frame(width: 22, height: 24)
+            }
+            SessionSidebarRow(session: row.node.session, runningTasks: context.counts[row.id] ?? 0, store: context.store, ui: context.ui)
+        }
+        .padding(.leading, CGFloat(row.depth) * 14 + 10)
+        .tag(SidebarItem.session(row.id))
     }
 }
 

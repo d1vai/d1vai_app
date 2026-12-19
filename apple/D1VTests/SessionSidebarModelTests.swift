@@ -41,6 +41,18 @@ final class SessionSidebarModelTests: XCTestCase {
         XCTAssertFalse(groups.contains { $0.folder == "/w/other" })
     }
 
+    func testFlatRowsListParentsBeforeTheirChildrenAndHideCollapsedOnes() {
+        let nodes = SessionSidebarModel.groups(sessions: sessions)[0].nodes
+        let all = SessionRowsFlattener.rows(nodes, expanded: { _ in true })
+        XCTAssertEqual(all.map { $0.id }, ["a", "a1", "a2", "b"])
+        XCTAssertEqual(all.map(\.depth), [0, 1, 2, 0])
+        XCTAssertEqual(all.map(\.hasChildren), [true, true, false, false])
+        let collapsedA1 = SessionRowsFlattener.rows(nodes, expanded: { $0 != "a1" })
+        XCTAssertEqual(collapsedA1.map { $0.id }, ["a", "a1", "b"])
+        let collapsedA = SessionRowsFlattener.rows(nodes, expanded: { $0 != "a" })
+        XCTAssertEqual(collapsedA.map { $0.id }, ["a", "b"])
+    }
+
     func testChildWithoutItsParentStandsAlone() {
         let orphan = [session("x", parent: "gone", updated: 5), session("y", cwd: "/w/docs", updated: 6)]
         let groups = SessionSidebarModel.groups(sessions: orphan)
