@@ -598,5 +598,13 @@ final class NewSessionEnvironmentDemoTests: XCTestCase {
         model.choose(.withoutEnvironment)
         XCTAssertEqual(model.sendBlocker(isConnected: true), .noEnvironment, "nothing provides a key")
     }
+
+    /// PAI marks free models in its list; older daemons and other providers send nothing.
+    func testModelListCarriesTheFreeFlag() throws {
+        let models = try JSONDecoder().decode([LocalModelInfo].self, from: Data(#"""
+        [{"id":"a","free":true},{"id":"b","supports_effort":true},{"id":"c","free":false}]
+        """#.utf8))
+        XCTAssertEqual(models.map(\.free), [true, false, false])
+    }
 }
 #endif

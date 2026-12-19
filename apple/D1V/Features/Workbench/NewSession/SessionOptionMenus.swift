@@ -103,10 +103,12 @@ struct ModelEffortMenu: View {
                             Button {
                                 onPick(memory.pick(model, of: provider, current: choice?.effort))
                             } label: {
+                                // A native menu row is plain text: the tag follows the name.
+                                let title = model.free ? "\(model.displayName) · \(String(localized: "Free"))" : model.displayName
                                 if isChosen(model, of: provider) {
-                                    Label(model.displayName, systemImage: "checkmark")
+                                    Label(title, systemImage: "checkmark")
                                 } else {
-                                    Text(verbatim: model.displayName)
+                                    Text(verbatim: title)
                                 }
                             }
                             .disabled(!provider.available || offline)

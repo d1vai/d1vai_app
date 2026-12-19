@@ -23,6 +23,8 @@ struct ComposerMenuItem: Identifiable, Equatable {
     var systemImage: String
     var isCurrent = false
     var isEnabled = true
+    /// A model PAI offers free of charge: drawn with a "Free" tag.
+    var isFree = false
     var action: Action
 }
 
@@ -593,7 +595,7 @@ final class ComposerSessionState {
                     items.append(ComposerMenuItem(id: "model:\(provider.id ?? "")/\(model.id)", section: provider.name, title: model.displayName,
                                                   detail: provider.available ? nil : provider.reason, systemImage: "cpu",
                                                   isCurrent: current?.provider == provider.id && current?.model == model.id,
-                                                  isEnabled: provider.available, action: .model(choice)))
+                                                  isEnabled: provider.available, isFree: model.free, action: .model(choice)))
                 }
             }
             if items.isEmpty {
