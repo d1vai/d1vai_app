@@ -641,4 +641,44 @@ private struct LocalSessionShortcuts: View {
         LocalSessionActions.select(sessionId, store: store, router: router)
     }
 }
+
+// MARK: - Calm selection
+
+/// Keeps the sidebar's table from taking keyboard focus when a row is clicked. The system draws
+/// the selected row in the accent colour only while its table is the first responder, so a click
+/// lit the row blue for as long as the list held focus and grey again once the composer took it
+/// back. Without focus the row stays the one calm grey. Clicks still select; the arrow keys no
+/// longer move the selection, as the list never has focus to receive them.
+struct SidebarSelectionCalm: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Probe() }
+    func updateNSView(_ view: NSView, context: Context) { (view as? Probe)?.apply() }
+
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            apply()
+        }
+
+        func apply() {
+            // The list is a sibling of this background view, so search from the nearest
+            // ancestor that holds it, on this and the next run loop turns (the table may not exist yet).
+            for delay in [0.0, 0.3, 1.0] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    guard let self, let root = self.superview?.superview ?? self.superview else { return }
+                    Self.tables(in: root).forEach { table in
+                        table.refusesFirstResponder = true
+                        if table.window?.firstResponder === table { table.window?.makeFirstResponder(nil) }
+                    }
+                }
+            }
+        }
+
+        private static func tables(in view: NSView) -> [NSTableView] {
+            var found: [NSTableView] = []
+            if let table = view as? NSTableView { found.append(table) }
+            for sub in view.subviews { found += tables(in: sub) }
+            return found
+        }
+    }
+}
 #endif

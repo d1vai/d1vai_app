@@ -216,10 +216,10 @@ struct SidebarRootView: View {
                 }
                 #if os(macOS)
                 .modifier(LocalSessionsSidebarBehavior(ui: localSidebar))
-                #endif
-                // The selected row keeps one calm grey. The accent blue flashed on every click,
-                // while the list held focus, and turned grey once the composer took it.
+                // The selected row keeps one calm grey: no focus for the list to turn it accent blue.
                 .tint(Color.gray)
+                .background(SidebarSelectionCalm())
+                #endif
                 .navigationTitle(Text(verbatim: "D1V"))
                 Divider()
                 accountFooter
