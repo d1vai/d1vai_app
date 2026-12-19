@@ -61,6 +61,9 @@ struct NewSessionPage: View {
             return true
         } isTargeted: { dropTargeted = $0 }
         .navigationTitle(Text("New Session"))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { SessionImportButton(showsTitle: true) }
+        }
         .bypassPermissionsConfirmation(isPresented: $confirmingBypass) { draft.confirmBypass() }
         .sheet(item: $draft.pendingMerge) { pending in
             EnvMergeSheet(pending: pending) { mode in

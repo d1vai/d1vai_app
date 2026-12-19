@@ -757,12 +757,8 @@ final class VoiceControlCenter {
             report(request, outcome: String(localized: "The local agent is not running"), route: "Agent", since: released, failed: true)
             return
         }
-        var sessionId = agentSessionId
-        if let id = sessionId {
-            let state = store.session(id)?.state
-            let fresh = agentUsedAt.map { ContinuousClock.now - $0 < .seconds(1_800) } ?? false
-            if state == nil || state == .archived || !fresh { sessionId = nil }
-        }
+        // Every request goes to the one voice session (see `VoiceSession`).
+        var sessionId = VoiceSession.current(in: store.sessions)?.id
         if sessionId == nil {
             let folder = Self.agentFolder(sessions: store.sessions, home: FileManager.default.homeDirectoryForCurrentUser)
             sessionId = await store.createQuietSession(in: folder, title: String(localized: "Voice Control"))
@@ -772,12 +768,26 @@ final class VoiceControlCenter {
             return
         }
         agentSessionId = sessionId
+        VoiceSession.storedId = sessionId
         agentUsedAt = .now
         let after = store.transcript(for: sessionId).items.last?.seq ?? 0
         store.send(Self.prompt(request), to: sessionId, delivery: .steer)
         lastReport = Report(transcript: request, outcome: String(localized: "Handed to the agent"), route: "Agent", milliseconds: Self.milliseconds(released, .now))
         log.info("voice: handed to the agent in \(Self.milliseconds(released, .now)) ms")
         watch(sessionId, request: request, after: after)
+    }
+
+    /// Shows the voice session, starting it when there is none yet.
+    func openVoiceSession(store: LocalAgentStore) async -> LocalSessionID? {
+        if let session = VoiceSession.current(in: store.sessions) {
+            VoiceSession.storedId = session.id
+            return session.id
+        }
+        guard await store.waitUntilConnected(launchDaemon: true, timeout: .seconds(10)) else { return nil }
+        let folder = Self.agentFolder(sessions: store.sessions, home: FileManager.default.homeDirectoryForCurrentUser)
+        let id = await store.createQuietSession(in: folder, title: String(localized: "Voice Control"))
+        if let id { VoiceSession.storedId = id }
+        return id
     }
 
     /// Where the voice session runs. The model comes from the folder (its environment or
@@ -834,8 +844,10 @@ final class VoiceControlCenter {
                     self.log.info("voice: agent failed: \(problem, privacy: .public)")
                     self.lastReport = Report(transcript: request, outcome: line, route: "Agent", milliseconds: Self.milliseconds(begun, .now))
                     self.hud.show(.failed, transcript: request, message: line, hideAfter: .seconds(5))
-                    // Start over elsewhere next time.
+                    // Without a model the session cannot answer: next time a new voice
+                    // session starts in a folder that has one.
                     self.agentSessionId = nil
+                    if noModel { VoiceSession.storedId = "" }
                     return
                 }
                 if recent.contains(where: { if case .turnFinished = $0.kind { return true } else { return false } }) { started = true }
