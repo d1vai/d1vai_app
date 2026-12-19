@@ -67,9 +67,6 @@ final class SessionImportModel {
     var selected: Set<String> = []
     var query = ""
     var phase: Phase = .loading
-    /// Sources scanned so far.
-    private var scanned: Set<LocalImportSource> = []
-
     /// Conversations per call: progress moves while a long list imports.
     static let batch = 5
 
@@ -99,32 +96,40 @@ final class SessionImportModel {
 
     var everythingNewCount: Int { everythingNew.reduce(0) { $0 + $1.ids.count } }
 
+    /// One agent's answer to the scan.
+    private struct Scan: Sendable {
+        let agent: LocalImportSource
+        let found: [LocalImportCandidate]?
+        let error: String?
+        /// The daemon does not know this agent (an older one): nothing to list, nothing wrong.
+        let unsupported: Bool
+    }
+
+    private static func scan(_ agent: LocalImportSource, client: LocalClient) async -> Scan {
+        do {
+            return Scan(agent: agent, found: try await client.scanImports(agent), error: nil, unsupported: false)
+        } catch {
+            var unsupported = false
+            if case LocalClientError.rpc(let rpc) = error, rpc.code == .invalidParams || rpc.code == .notFound { unsupported = true }
+            return Scan(agent: agent, found: nil, error: LocalAgentStore.message(for: error), unsupported: unsupported)
+        }
+    }
+
     func load(store: LocalAgentStore) async {
         phase = .loading
+        let client = store.client
         // Every agent at once: only the ones that are installed answer with conversations.
-        await withTaskGroup(of: (LocalImportSource, Result<[LocalImportCandidate], Error>).self) { group in
-            for source in LocalImportSource.allCases {
-                group.addTask {
-                    do { return (source, .success(try await store.client.scanImports(source))) }
-                    catch { return (source, .failure(error)) }
-                }
+        let scans = await withTaskGroup(of: Scan.self, returning: [Scan].self) { group in
+            for agent in LocalImportSource.allCases {
+                group.addTask { await Self.scan(agent, client: client) }
             }
-            for await (source, result) in group {
-                switch result {
-                case .success(let found):
-                    candidates[source] = found
-                    failures[source] = nil
-                case .failure(let error):
-                    // A daemon too old to know this agent is not a failure of this Mac.
-                    if case LocalClientError.rpc(let rpc) = error, rpc.code == .invalidParams || rpc.code == .notFound {
-                        candidates[source] = []
-                    } else {
-                        failures[source] = LocalAgentStore.message(for: error)
-                        candidates[source] = []
-                    }
-                }
-                scanned.insert(source)
-            }
+            var all: [Scan] = []
+            for await scan in group { all.append(scan) }
+            return all
+        }
+        for scan in scans {
+            candidates[scan.agent] = scan.found ?? []
+            failures[scan.agent] = scan.found == nil && !scan.unsupported ? scan.error : nil
         }
         if (candidates[source] ?? []).isEmpty, let first = detected.first { source = first }
         // Conversations with something new are picked from the start.
