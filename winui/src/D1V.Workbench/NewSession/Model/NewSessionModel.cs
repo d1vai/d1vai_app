@@ -144,7 +144,17 @@ public sealed class NewSessionModel : INotifyPropertyChanged
     public OnlineGate NewEnvironmentGate => OnlineGates.Make(true, CloudAvailable ? CloudAvailability.Available : IsOnline ? CloudAvailability.SignedOut : CloudAvailability.Offline);
 
     /// <summary>The folder has no environment of its own and starts without one: D1V models need an environment, so the user is told to pick a provider profile or a local model.</summary>
-    public bool ShowsNoEnvironmentHint => EnvironmentChoice == NewSession.EnvironmentChoice.WithoutEnvironment && !HasOwnEnvironment;
+    public bool ShowsNoEnvironmentHint => NeedsEnvironmentHint(EnvironmentChoice, HasOwnEnvironment, Provider);
+
+    /// <summary>
+    /// True when "D1V models need an environment" applies: the session starts without an environment
+    /// (none of the folder's own) and the chosen model is a D1V-hosted one (the PAI provider) that
+    /// has no account default to stand in. Another provider (a profile, a custom OpenAI-compatible
+    /// endpoint, a local model) needs no D1V environment, and with no model chosen there is nothing to say.
+    /// </summary>
+    public static bool NeedsEnvironmentHint(EnvironmentChoice? choice, bool hasOwnEnvironment, LocalModelProvider? provider) =>
+        choice == NewSession.EnvironmentChoice.WithoutEnvironment && !hasOwnEnvironment
+        && provider is { IsPai: true, AccountDefault: false };
 
     /// <summary>Why Start is disabled; null when the session can start.</summary>
     public NewSessionBlocker? Blocker

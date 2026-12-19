@@ -197,7 +197,7 @@ internal static partial class Win32
     public static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")]
     public static extern bool ShowWindow(IntPtr hWnd, int cmd);
-    public const int SW_RESTORE = 9, SW_SHOW = 5;
+    public const int SW_RESTORE = 9, SW_SHOW = 5, SW_SHOWMINNOACTIVE = 7;
     [DllImport("user32.dll")]
     public static extern bool IsIconic(IntPtr hWnd);
     [DllImport("user32.dll")]

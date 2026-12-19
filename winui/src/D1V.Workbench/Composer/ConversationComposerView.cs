@@ -142,9 +142,10 @@ public sealed class ConversationComposerView : UserControl
         DragLeave += (_, _) => _state.DropTargeted = false;
         Drop += OnDrop;
 
-        _state.PropertyChanged += OnStateChanged;
-        _store.PropertyChanged += OnStoreChanged;
-        var subscribed = true;
+        // Listens only while on screen. A composer replaced before it was ever shown (the window
+        // shows a session twice in one go when the sidebar selects it) gets no Unloaded: anything it
+        // subscribed to here would keep it, and its page, in memory for good.
+        var subscribed = false;
         ActualThemeChanged += (_, _) => ApplyAll();
         Loaded += (_, _) =>
         {
@@ -175,7 +176,6 @@ public sealed class ConversationComposerView : UserControl
         // A first message that could not be sent when the session started waits for this composer.
         TakeReturnedDraft();
         Action<string> waiting = id => { if (id == _state.SessionId) DispatcherQueue.TryEnqueue(TakeReturnedDraft); };
-        NewSessionDrafts.Waiting += waiting;
         Unloaded += (_, _) => NewSessionDrafts.Waiting -= waiting;
         Loaded += (_, _) => { NewSessionDrafts.Waiting -= waiting; NewSessionDrafts.Waiting += waiting; TakeReturnedDraft(); };
         ApplyText(force: true);

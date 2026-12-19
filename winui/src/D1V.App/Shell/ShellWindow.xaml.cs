@@ -75,12 +75,23 @@ public sealed partial class ShellWindow : Window, IShellContext
         Activated += OnActivated;
         AppWindow.Closing += OnClosing;
         AppWindow.Changed += OnAppWindowChanged;
-        Root.Loaded += (_, _) => { UpdateTitleBarRegions(); Guarded("loaded", UpdateAdaptiveLayout); };
-        TitleBar.SizeChanged += (_, _) => UpdateTitleBarRegions();
+        foreach (var item in TitleItems) _titleWanted[item.Element] = item.Element.Visibility == Visibility.Visible;
+        Root.Loaded += (_, _) =>
+        {
+            Guarded("loaded", UpdateAdaptiveLayout);
+            RequestTitleBarUpdate();
+            // The client area's size and the monitor's scale (DPI) both arrive here, also after a restore.
+            if (Root.XamlRoot is { } xamlRoot)
+                xamlRoot.Changed += (_, _) => { Guarded("xaml root changed", UpdateAdaptiveLayout); RequestTitleBarUpdate(); };
+        };
+        TitleBar.SizeChanged += (_, _) => RequestTitleBarUpdate();
+        // What the title bar shows changed width (a chip appeared, the title grew): fit it again.
+        TitleSessionArea.SizeChanged += (_, _) => RequestTitleBarUpdate();
+        TitleAccessories.SizeChanged += (_, _) => RequestTitleBarUpdate();
         Root.SizeChanged += (_, _) => Guarded("size changed", UpdateAdaptiveLayout);
         Root.ActualThemeChanged += (_, _) => Guarded("theme changed", OnThemeChanged);
         AppServices.Get<D1V.Platform.SystemServices.ConnectivityMonitor>().Changed += online =>
-            DispatcherQueue.TryEnqueue(() => OfflineChip.Visibility = online ? Visibility.Collapsed : Visibility.Visible);
+            DispatcherQueue.TryEnqueue(() => SetTitleItem(OfflineChip, !online));
         _host.Catalog.Sessions.CollectionChanged += OnSessionsChanged;
         foreach (var session in _host.Catalog.Sessions) session.PropertyChanged += OnSessionPropertyChanged;
         _host.EntryChanged += UpdateEntry;
@@ -109,6 +120,7 @@ public sealed partial class ShellWindow : Window, IShellContext
             _host.AccountChanged -= account;
             ReleaseConversation();
             _inspector.ShowSession(null);
+            _titleBarRecheck?.Stop();
         };
         UpdateEntry();
 
@@ -189,22 +201,99 @@ public sealed partial class ShellWindow : Window, IShellContext
         AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }
         || D1V.Platform.Native.Win32Public.IsMinimized(WindowHandle);
 
+    // Title bar items that give way when the window is too narrow, lowest priority first. The caption
+    // buttons' inset always stays clear: nothing may slide under minimise, maximise or close.
+    private (FrameworkElement Element, int Priority, bool InAccessories)[] TitleItems =>
+    [
+        (BranchChip, 1, true),
+        (AppTitleText, 2, false),
+        (OfflineChip, 3, true),
+        (StateChip, 4, true),
+        (FolderButton, 5, true),
+        (TitleSessionArea, 6, false),
+        (InterruptButton, 8, true),
+        (PanelToggleButton, 9, true),
+    ];
+
+    private const double TitleBoxMinWidth = 160, TitleBoxMaxWidth = 360, TitleBoxShrunkWidth = 96, AccessorySpacing = 8;
+
+    // Which title bar items the window wants shown; FitTitleBar hides some of them when there is no room.
+    private readonly Dictionary<FrameworkElement, bool> _titleWanted = new();
+    private readonly HashSet<FrameworkElement> _titleHidden = new();
+    private readonly TitleBarUpdateGate _titleBarGate = new();
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _titleBarRecheck;
+    private int _titleBarRechecks;
+    private bool _titleBarQueued, _updatingTitleBar;
+
+    /// <summary>Shows or hides a title bar item; it shows only if the title bar has room for it.</summary>
+    private void SetTitleItem(FrameworkElement element, bool wanted)
+    {
+        _titleWanted[element] = wanted;
+        element.Visibility = wanted && !_titleHidden.Contains(element) ? Visibility.Visible : Visibility.Collapsed;
+        RequestTitleBarUpdate();
+    }
+
+    /// <summary>
+    /// Updates the title bar now and once more after the current layout pass (coalesced), so a change
+    /// made before layout (a restore, a DPI change, a new chip) is measured with its final sizes.
+    /// </summary>
+    private void RequestTitleBarUpdate()
+    {
+        UpdateTitleBarRegions();
+        if (_titleBarQueued) return;
+        _titleBarQueued = true;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            _titleBarQueued = false;
+            UpdateTitleBarRegions();
+        });
+    }
+
+    /// <summary>
+    /// After an update that was skipped (minimised, no size), the system may report the caption
+    /// buttons' inset late: look again a few times over the next half second.
+    /// </summary>
+    private void ScheduleTitleBarRecheck()
+    {
+        _titleBarRechecks = 3;
+        if (_titleBarRecheck is null)
+        {
+            _titleBarRecheck = DispatcherQueue.CreateTimer();
+            _titleBarRecheck.Interval = TimeSpan.FromMilliseconds(150);
+            _titleBarRecheck.IsRepeating = true;
+            _titleBarRecheck.Tick += (timer, _) =>
+            {
+                if (--_titleBarRechecks <= 0) timer.Stop();
+                UpdateTitleBarRegions();
+            };
+        }
+        _titleBarRecheck.Start();
+    }
+
     /// <summary>
     /// The title bar is one drag region; its buttons and the title box must take clicks, so they are
     /// passthrough regions. The caption buttons' width comes from the system (Left/RightInset).
-    /// Skipped while the window is minimised or has no size: its insets and scale mean nothing then,
-    /// and every length goes through <see cref="WindowGeometry"/> so none can be negative, NaN or infinite.
+    /// Skipped while the window is minimised or has no size (its insets and scale mean nothing then),
+    /// but <see cref="TitleBarUpdateGate"/> remembers the skip, so the first request once the window
+    /// can be measured again (restore, activation, size or DPI change) always updates and rechecks.
+    /// Every length goes through <see cref="WindowGeometry"/> so none can be negative, NaN or infinite.
     /// </summary>
     private void UpdateTitleBarRegions()
     {
+        if (_updatingTitleBar) return;
+        _updatingTitleBar = true;
         try
         {
-            if (Root.XamlRoot is not { } xamlRoot || AppWindow is not { } appWindow) return;
-            if (!WindowGeometry.CanMeasure(IsMinimized, appWindow.Size.Width, appWindow.Size.Height)) return;
+            if (Root.XamlRoot is not { } xamlRoot || AppWindow is not { } appWindow) { _titleBarGate.Request(canMeasure: false); return; }
+            var action = _titleBarGate.Request(WindowGeometry.CanMeasure(IsMinimized, appWindow.Size.Width, appWindow.Size.Height));
+            if (action == TitleBarUpdate.Skip) return;
+            if (action == TitleBarUpdate.UpdateAndRecheck) ScheduleTitleBarRecheck();
             var scale = WindowGeometry.SafeScale(xamlRoot.RasterizationScale);
             var (left, right) = WindowGeometry.CaptionInsets(appWindow.TitleBar.LeftInset, appWindow.TitleBar.RightInset, scale);
             TitleRightInset.Width = new GridLength(right);
             TitleLeftInset.Width = new GridLength(left);
+            FitTitleBar(ClientWidth(), left, right);
+            TitleBar.UpdateLayout();
             var rects = new List<RectInt32>();
             foreach (var element in new FrameworkElement[] { SidebarToggleButton, EmojiButton, SessionTitleBox, TitleAccessories })
             {
@@ -219,9 +308,74 @@ public sealed partial class ShellWindow : Window, IShellContext
         }
         catch (Exception e)
         {
-            // The title bar keeps its last regions; the next size change tries again.
+            // The title bar keeps its last regions; the next request tries again (and rechecks).
+            _titleBarGate.Invalidate();
             Diagnostics.Log($"title bar regions: {e.Message}");
         }
+        finally
+        {
+            _updatingTitleBar = false;
+        }
+    }
+
+    /// <summary>
+    /// Hides (or shrinks) title bar items so that the title bar's content always ends before the
+    /// caption buttons' inset.
+    /// </summary>
+    private void FitTitleBar(double clientWidth, double leftInset, double rightInset)
+    {
+        if (!double.IsFinite(clientWidth) || clientWidth <= 0) return;
+        var accessoriesShown = TitleAccessories.Visibility == Visibility.Visible;
+        var infinite = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        // Measure everything the window wants at its natural width.
+        SessionTitleBox.MinWidth = TitleBoxMinWidth;
+        SessionTitleBox.MaxWidth = TitleBoxMaxWidth;
+        var candidates = new List<(FrameworkElement Element, TitleBarItem Item)>();
+        foreach (var (element, priority, inAccessories) in TitleItems)
+        {
+            var wanted = _titleWanted.TryGetValue(element, out var w) && w && (!inAccessories || accessoriesShown);
+            if (!wanted) continue;
+            if (element.Visibility != Visibility.Visible) element.Visibility = Visibility.Visible;
+            element.Measure(infinite);
+            var width = element.DesiredSize.Width + (inAccessories ? AccessorySpacing : 0);
+            var min = width;
+            if (ReferenceEquals(element, TitleSessionArea))
+            {
+                SessionTitleBox.Measure(infinite);
+                min = Math.Max(0, width - SessionTitleBox.DesiredSize.Width + TitleBoxShrunkWidth);
+            }
+            candidates.Add((element, new TitleBarItem(element.Name, width, priority, Math.Min(min, width))));
+        }
+        TitleAppArea.Measure(infinite);
+        var appFixed = TitleAppArea.DesiredSize.Width - (_titleWanted.GetValueOrDefault(AppTitleText) ? AppTitleText.DesiredSize.Width : 0);
+        var available = clientWidth - leftInset - rightInset - appFixed - (accessoriesShown ? AccessorySpacing : 0);
+        var fit = WindowLayout.FitTitleBar(available, candidates.Select(c => c.Item).ToList());
+
+        _titleHidden.Clear();
+        foreach (var (element, _, _) in TitleItems)
+        {
+            var wanted = _titleWanted.GetValueOrDefault(element);
+            var hidden = fit.Hidden.Contains(element.Name);
+            if (wanted && hidden) _titleHidden.Add(element);
+            var visibility = wanted && !hidden ? Visibility.Visible : Visibility.Collapsed;
+            if (element.Visibility != visibility) element.Visibility = visibility;
+        }
+        // The session title gives up width before anything else of equal or higher priority goes.
+        if (candidates.FirstOrDefault(c => ReferenceEquals(c.Element, TitleSessionArea)) is { Element: not null } session
+            && fit.Widths.TryGetValue(session.Item.Key, out var given) && given < session.Item.Width)
+        {
+            var box = Math.Max(TitleBoxShrunkWidth, SessionTitleBox.DesiredSize.Width - (session.Item.Width - given));
+            SessionTitleBox.MinWidth = Math.Min(TitleBoxMinWidth, box);
+            SessionTitleBox.MaxWidth = box;
+        }
+    }
+
+    /// <summary>The window's client width in DIPs (the XAML island's size), never the root grid's.</summary>
+    private double ClientWidth()
+    {
+        if (Root.XamlRoot is { } xamlRoot && double.IsFinite(xamlRoot.Size.Width) && xamlRoot.Size.Width > 0) return xamlRoot.Size.Width;
+        var scale = WindowGeometry.SafeScale(D1V.Platform.Native.Win32Public.DpiForWindow(WindowHandle) / 96.0);
+        return AppWindow.ClientSize.Width / scale;
     }
 
     /// <summary>
@@ -254,6 +408,9 @@ public sealed partial class ShellWindow : Window, IShellContext
             IsForeground = foreground;
             ForegroundChanged?.Invoke(this);
         }
+        // Coming back from minimised (taskbar, Alt+Tab, tray) activates the window: the caption
+        // buttons' inset is known again, so the title bar's regions are recomputed.
+        if (foreground) RequestTitleBarUpdate();
     }
 
     public void BringToFront()
@@ -262,6 +419,15 @@ public sealed partial class ShellWindow : Window, IShellContext
         AppWindow.Show(true);
         Activate();
         D1V.Platform.Native.Win32Public.ForceForeground(WindowHandle);
+    }
+
+    /// <summary>
+    /// Shows the window minimised without activating it or taking the foreground (a start at sign-in
+    /// with the tray off). XAML content loads as usual; the title bar is measured on the first restore.
+    /// </summary>
+    public void ShowMinimizedWithoutActivating()
+    {
+        Guarded("show minimized", () => D1V.Platform.Native.Win32Public.ShowMinimizedWithoutActivating(WindowHandle));
     }
 
     public void Minimize()
@@ -280,9 +446,9 @@ public sealed partial class ShellWindow : Window, IShellContext
             : SessionId is not null && settings.SessionWindows.TryGetValue(SessionId, out var p) ? p : null;
         WindowChrome.Restore(AppWindow, placement, Kind == ShellWindowKind.Main ? new SizeInt32(1360, 860) : new SizeInt32(1000, 760), dpi);
         _normalBounds = new RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
-        ApplySidebarLayout();
-        SetPanelVisible(settings.SidePanelVisible, save: false);
-        PanelColumn.Width = new GridLength(settings.SidePanelVisible ? WindowGeometry.ClampColumn(settings.SidePanelWidth, MinPanel, MaxPanel, DefaultPanelWidth) : 0);
+        _sidebarWidth = WindowGeometry.ClampColumn(settings.SidebarWidth, MinSidebar, MaxSidebar, DefaultSidebarWidth);
+        _panelWidth = WindowGeometry.ClampColumn(settings.SidePanelWidth, MinPanel, MaxPanel, DefaultPanelWidth);
+        ApplyLayout();
     }
 
     private void SaveLayout()
@@ -305,7 +471,14 @@ public sealed partial class ShellWindow : Window, IShellContext
                 && !D1V.Platform.Native.Win32Public.IsMinimized(WindowHandle) && sender.Size.Width > 0 && sender.Size.Height > 0)
                 _normalBounds = new RectInt32(sender.Position.X, sender.Position.Y, sender.Size.Width, sender.Size.Height);
             if (args.DidSizeChange || args.DidPresenterChange || args.DidPositionChange) UpdateMinimumSize();
-            if (args.DidSizeChange || args.DidPresenterChange) UpdateTitleBarRegions();
+            // Restore, maximise, a move to another monitor (DPI) or showing a hidden window: the
+            // insets and the client width may have changed. A request while still minimised is
+            // remembered by the gate and answered by the next one (activation, size, recheck).
+            if (args.DidSizeChange || args.DidPresenterChange || args.DidPositionChange || args.DidVisibilityChange)
+            {
+                Guarded("adaptive layout", UpdateAdaptiveLayout);
+                RequestTitleBarUpdate();
+            }
         }
         catch (Exception e)
         {
@@ -336,15 +509,22 @@ public sealed partial class ShellWindow : Window, IShellContext
 
     private void SetUpSplitters()
     {
+        // Drags change the live widths; ApplyLayout keeps them within what the window has room for.
         SidebarSplitter.Dragged += delta =>
-            SidebarColumn.Width = new GridLength(WindowGeometry.ClampColumn(SidebarColumn.ActualWidth + delta, MinSidebar, MaxSidebar, DefaultSidebarWidth));
-        SidebarSplitter.DragCompleted += () => _settings.Update(s => s.SidebarWidth = SidebarColumn.ActualWidth);
-        SidebarSplitter.Reset += () => { SidebarColumn.Width = new GridLength(DefaultSidebarWidth); _settings.Update(s => s.SidebarWidth = DefaultSidebarWidth); };
+        {
+            _sidebarWidth = WindowGeometry.ClampColumn(SidebarColumn.ActualWidth + delta, MinSidebar, MaxSidebar, DefaultSidebarWidth);
+            ApplyLayout();
+        };
+        SidebarSplitter.DragCompleted += () => { _sidebarWidth = WindowGeometry.ClampColumn(SidebarColumn.ActualWidth, MinSidebar, MaxSidebar, DefaultSidebarWidth); _settings.Update(s => s.SidebarWidth = _sidebarWidth); };
+        SidebarSplitter.Reset += () => { _sidebarWidth = DefaultSidebarWidth; _settings.Update(s => s.SidebarWidth = DefaultSidebarWidth); ApplyLayout(); };
         // The panel grows when its splitter moves towards the start.
         PanelSplitter.Dragged += delta =>
-            PanelColumn.Width = new GridLength(WindowGeometry.ClampColumn(PanelColumn.ActualWidth - delta, MinPanel, MaxPanel, DefaultPanelWidth));
-        PanelSplitter.DragCompleted += () => _settings.Update(s => s.SidePanelWidth = PanelColumn.ActualWidth);
-        PanelSplitter.Reset += () => { PanelColumn.Width = new GridLength(DefaultPanelWidth); _settings.Update(s => s.SidePanelWidth = DefaultPanelWidth); };
+        {
+            _panelWidth = WindowGeometry.ClampColumn(PanelColumn.ActualWidth - delta, MinPanel, MaxPanel, DefaultPanelWidth);
+            ApplyLayout();
+        };
+        PanelSplitter.DragCompleted += () => { _panelWidth = WindowGeometry.ClampColumn(PanelColumn.ActualWidth, MinPanel, MaxPanel, DefaultPanelWidth); _settings.Update(s => s.SidePanelWidth = _panelWidth); };
+        PanelSplitter.Reset += () => { _panelWidth = DefaultPanelWidth; _settings.Update(s => s.SidePanelWidth = DefaultPanelWidth); ApplyLayout(); };
     }
 
     private void OnToggleSidebar(object sender, RoutedEventArgs e)
@@ -354,40 +534,63 @@ public sealed partial class ShellWindow : Window, IShellContext
         if (_compact) { SetOverlayOpen(!_overlayOpen); return; }
         var show = !_settings.Current.SidebarVisible;
         _settings.Update(s => s.SidebarVisible = show);
-        ApplySidebarLayout();
+        ApplyLayout();
     }
 
     // MARK: - Adaptive layout
 
     private bool _compact, _overlayOpen, _coveredByEntry, _searchClearedByEscape;
+    // The last measured client width (DIPs; 0 until the window has one) and the live column widths.
+    private double _clientWidth, _sidebarWidth = DefaultSidebarWidth, _panelWidth = DefaultPanelWidth;
 
     /// <summary>
-    /// Below <see cref="WindowGeometry.CompactWidth"/> the sidebar stops taking a column (the
-    /// conversation keeps the width) and the hamburger opens it as an overlay instead.
+    /// Follows the window's client width (not the root grid's: its columns could hold it open):
+    /// below <see cref="WindowGeometry.CompactWidth"/> the sidebar stops taking a column (the
+    /// conversation keeps the width) and the hamburger opens it as an overlay instead; before that
+    /// the side panel gives way (<see cref="WindowLayout.DecideColumns"/>). A minimised window keeps
+    /// its layout: its size means nothing.
     /// </summary>
     private void UpdateAdaptiveLayout()
     {
-        if (Kind != ShellWindowKind.Main) return;
-        var width = Root.ActualWidth;
+        if (IsMinimized) return;
+        var width = ClientWidth();
         if (!double.IsFinite(width) || width <= 0) return;
-        var compact = WindowGeometry.IsCompact(width);
+        _clientWidth = width;
+        var compact = Kind == ShellWindowKind.Main && WindowGeometry.IsCompact(width);
         if (compact != _compact)
         {
             _compact = compact;
             _overlayOpen = false;
         }
-        ApplySidebarLayout();
+        ApplyLayout();
     }
 
-    /// <summary>The one place that decides where the sidebar is and whether it shows.</summary>
-    private void ApplySidebarLayout()
+    private ShellColumns DecideColumns() => WindowLayout.DecideColumns(_clientWidth, Kind == ShellWindowKind.Main,
+        _settings.Current.SidebarVisible, _sidebarWidth, MinSidebar,
+        _page == ShellPage.Session && _settings.Current.SidePanelVisible, _panelWidth, MinPanel);
+
+    /// <summary>The one place that decides the columns: where the sidebar is and whether it and the side panel show.</summary>
+    private void ApplyLayout()
+    {
+        var columns = DecideColumns();
+        ApplySidebarLayout(columns);
+        // The side panel: only beside a session, and only when it fits beside the conversation.
+        SidePanel.Visibility = columns.Panel > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PanelSplitter.Visibility = SidePanel.Visibility;
+        PanelColumn.Width = new GridLength(columns.Panel);
+        var sessionPage = _page == ShellPage.Session;
+        PanelToggleButton.IsEnabled = sessionPage && columns.PanelFits;
+        PanelToggleButton.IsChecked = sessionPage && columns.PanelFits && _settings.Current.SidePanelVisible;
+        ToolTipService.SetToolTip(PanelToggleButton, Loc.Get(sessionPage && !columns.PanelFits ? "PanelToggle_NoRoom" : "PanelToggle_ToolTip"));
+    }
+
+    private void ApplySidebarLayout(ShellColumns columns)
     {
         if (Kind != ShellWindowKind.Main) return;
         if (_compact)
         {
             var open = _overlayOpen && !_coveredByEntry;
-            var width = double.IsFinite(Root.ActualWidth) && Root.ActualWidth > 0
-                ? Math.Clamp(Root.ActualWidth - 48, MinSidebar, DefaultSidebarWidth) : DefaultSidebarWidth;
+            var width = _clientWidth > 0 ? Math.Clamp(_clientWidth - 48, MinSidebar, DefaultSidebarWidth) : DefaultSidebarWidth;
             SidebarColumn.Width = new GridLength(0);
             SidebarSplitter.Visibility = Visibility.Collapsed;
             Grid.SetColumnSpan(Sidebar, 2);
@@ -407,9 +610,8 @@ public sealed partial class ShellWindow : Window, IShellContext
             Sidebar.Width = double.NaN;
             Sidebar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             SidebarSplitter.Visibility = Sidebar.Visibility;
-            // The column keeps its width under the entry screen, so nothing jumps when it goes.
-            var keepsColumn = _settings.Current.SidebarVisible;
-            SidebarColumn.Width = new GridLength(keepsColumn ? WindowGeometry.ClampColumn(_settings.Current.SidebarWidth, MinSidebar, MaxSidebar, DefaultSidebarWidth) : 0);
+            // The column keeps its width under the entry screen (SidebarVisible, not show), so nothing jumps when it goes.
+            SidebarColumn.Width = new GridLength(columns.Sidebar);
             SidebarOverlayFill.Visibility = SidebarScrim.Visibility = Visibility.Collapsed;
         }
     }
@@ -420,7 +622,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         if (_overlayOpen == open) return;
         var focusInside = !open && FocusIsWithin(Sidebar);
         _overlayOpen = open;
-        ApplySidebarLayout();
+        ApplyLayout();
         if (open) DispatcherQueue.TryEnqueue(() => NewSessionButton.Focus(FocusState.Programmatic));
         else if (focusInside) SidebarToggleButton.Focus(FocusState.Programmatic);
     }
@@ -453,18 +655,15 @@ public sealed partial class ShellWindow : Window, IShellContext
             AutomationProperties.SetAccessibilityView(splitter, covered ? Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw : Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Content);
         }
         if (covered) _overlayOpen = false;
-        ApplySidebarLayout();
+        ApplyLayout();
     }
 
     private void OnTogglePanel(object sender, RoutedEventArgs e) => SetPanelVisible(PanelToggleButton.IsChecked == true, save: true);
 
     private void SetPanelVisible(bool visible, bool save)
     {
-        PanelToggleButton.IsChecked = visible;
-        SidePanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        PanelSplitter.Visibility = SidePanel.Visibility;
-        PanelColumn.Width = new GridLength(visible ? WindowGeometry.ClampColumn(_settings.Current.SidePanelWidth, MinPanel, MaxPanel, DefaultPanelWidth) : 0);
         if (save) _settings.Update(s => s.SidePanelVisible = visible);
+        ApplyLayout();
     }
 
     // MARK: - Sidebar
@@ -643,8 +842,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         TranscriptHost.Content = parts.Transcript;
         ComposerHost.Content = parts.Composer;
         TranscriptHost.Visibility = ComposerHost.Visibility = Visibility.Visible;
-        PanelToggleButton.IsEnabled = true;
-        SetPanelVisible(_settings.Current.SidePanelVisible, save: false);
+        ApplyLayout();
         _inspector.ShowSession(session.Id);
         if (_pendingPane is { } pane) { _pendingPane = null; OpenSidePane(pane); }
         if (refocus) DispatcherQueue.TryEnqueue(FocusContent);
@@ -698,17 +896,14 @@ public sealed partial class ShellWindow : Window, IShellContext
         TranscriptHost.Content = ComposerHost.Content = null;
         TranscriptHost.Visibility = ComposerHost.Visibility = Visibility.Collapsed;
         // Pages have no side panel; the toggle comes back with a session.
-        SidePanel.Visibility = Visibility.Collapsed;
-        PanelColumn.Width = new GridLength(0);
-        PanelSplitter.Visibility = Visibility.Collapsed;
-        PanelToggleButton.IsEnabled = false;
+        ApplyLayout();
         _inspector.ShowSession(null);
         if (Kind == ShellWindowKind.Main) _host.SelectSession(null);
-        TitleSessionArea.Visibility = Visibility.Collapsed;
+        SetTitleItem(TitleSessionArea, false);
         // While the entry screen covers the window the title stays "D1V"; UpdateEntry restores this one.
         AppTitleText.Text = EntryLayer.Visibility == Visibility.Visible ? "D1V" : title;
         Title = $"{title} – D1V";
-        foreach (var chip in new UIElement[] { StateChip, BranchChip, FolderButton, InterruptButton }) chip.Visibility = Visibility.Collapsed;
+        foreach (var chip in new FrameworkElement[] { StateChip, BranchChip, FolderButton, InterruptButton }) SetTitleItem(chip, false);
         SessionShown?.Invoke(this);
         DispatcherQueue.TryEnqueue(UpdateTitleBarRegions);
         if (refocus) DispatcherQueue.TryEnqueue(FocusContent);
@@ -764,28 +959,28 @@ public sealed partial class ShellWindow : Window, IShellContext
     private void UpdateTitleArea()
     {
         if (_session is not { } session) return;
-        TitleSessionArea.Visibility = Visibility.Visible;
+        SetTitleItem(TitleSessionArea, true);
         AppTitleText.Text = Kind == ShellWindowKind.Main ? "D1V" : session.FolderName;
         EmojiText.Text = string.IsNullOrEmpty(session.Emoji) ? "💬" : session.Emoji;
         if (SessionTitleBox.FocusState == FocusState.Unfocused) SessionTitleBox.Text = session.Title;
         Title = $"{session.Title} – D1V";
 
-        StateChip.Visibility = Visibility.Visible;
+        SetTitleItem(StateChip, true);
         var brush = SessionStatus.BrushFor(session, Root);
         StateDot.Fill = brush;
         StateText.Text = session.NeedsYou ? Loc.Get("State_NeedsYou") : SessionStatus.StateTitle(session);
         StateText.Foreground = brush;
         StateChip.Background = new SolidColorBrush(((SolidColorBrush)brush).Color) { Opacity = 0.14 };
 
-        BranchChip.Visibility = session.Branch is null ? Visibility.Collapsed : Visibility.Visible;
+        SetTitleItem(BranchChip, session.Branch is not null);
         BranchText.Text = session.Branch ?? "";
         BranchGlyph.Glyph = session.IsWorktree ? "" : "";
         ToolTipService.SetToolTip(BranchChip, Loc.Get(session.IsWorktree ? "Branch_Worktree" : "Branch_Plain"));
 
-        FolderButton.Visibility = Visibility.Visible;
+        SetTitleItem(FolderButton, true);
         ToolTipService.SetToolTip(FolderButton, session.Folder);
         BuildFolderMenu(session);
-        InterruptButton.Visibility = session.IsActive ? Visibility.Visible : Visibility.Collapsed;
+        SetTitleItem(InterruptButton, session.IsActive);
         DispatcherQueue.TryEnqueue(UpdateTitleBarRegions);
     }
 
@@ -897,7 +1092,8 @@ public sealed partial class ShellWindow : Window, IShellContext
             if (_pendingSessionId is not null) _pendingPane = pane;
             return;
         }
-        if (PanelToggleButton.IsChecked != true) SetPanelVisible(true, save: true);
+        // In a window too narrow for the panel the pane is still selected; it shows once there is room.
+        if (!_settings.Current.SidePanelVisible) SetPanelVisible(true, save: true);
         _inspector.Open(pane);
     }
 
@@ -936,7 +1132,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         SidebarToggleButton.Visibility = covered || Kind != ShellWindowKind.Main ? Visibility.Collapsed : Visibility.Visible;
         if (covered)
         {
-            TitleSessionArea.Visibility = Visibility.Collapsed;
+            SetTitleItem(TitleSessionArea, false);
             AppTitleText.Text = "D1V";
         }
         else if (_session is not null) UpdateTitleArea();

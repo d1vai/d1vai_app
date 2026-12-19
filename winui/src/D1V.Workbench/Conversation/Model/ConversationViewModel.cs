@@ -294,11 +294,16 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
     /// Retry on the interrupted-turn notice: sends the user's last message again (the turn it
     /// started died with the local service). Nothing while disconnected or while a turn runs.
     /// </summary>
-    public bool Retry(InterruptedRow row)
+    public bool Retry(InterruptedRow row) => row.CanRetry && Retry(row.RetryText);
+
+    /// <summary>Retry on a failed turn's end: sends the message that started it again.</summary>
+    public bool Retry(TurnEndRow row) => row.CanRetry && Retry(row.RetryText);
+
+    private bool Retry(string? text)
     {
-        if (!row.CanRetry || !IsConnected || IsWorking) return false;
+        if (string.IsNullOrWhiteSpace(text) || !IsConnected || IsWorking) return false;
         Follow.Resume();
-        _store.Send(row.RetryText!, SessionId);
+        _store.Send(text, SessionId);
         return true;
     }
 
@@ -472,10 +477,15 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
 
     private void OnPropertyChanged(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
+    /// <summary>Raised once when the page is closed for good (its view lets go of its rows).</summary>
+    public event Action? Disposed;
+
     public void Dispose()
     {
         if (_disposed) return;
         Detach();
         _disposed = true;
+        Disposed?.Invoke();
+        Disposed = null;
     }
 }

@@ -24,6 +24,14 @@ public static class Program
     private static readonly List<Step> Steps = [];
     private static string _shots = "";
     private static AutomationElement? _window;
+    private static HashSet<string>? _only;
+    private static int _soakTurns;
+    private static HashSet<string> _soakParts = [];
+    private static string _daemon = "";
+    /// <summary>The app started again on the same profile by a step (closed at the end like the first one).</summary>
+    private static Process? _relaunched;
+    // When step 09 started its two-minute background task (its end starts a turn of its own).
+    private static DateTime? _backgroundTaskAt;
 
     public static int Main(string[] args)
     {
@@ -40,6 +48,20 @@ public static class Program
         var daemon = Path.GetFullPath(Arg("--daemon"));
         var root = Path.GetFullPath(Arg("--root"));
         _shots = Path.GetFullPath(Arg("--shots", Path.Combine(root, "shots")));
+        // --only 25-daemon-killed-mid-turn,…: the setup steps (01–04) and these; for iterating on one flow.
+        if (Arg("--only", "") is { Length: > 0 } only) _only = only.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
+        // --keep: leave the app, its daemon and the fake model server running at the end (soak runs drive them by hand).
+        var keep = args.Contains("--keep", StringComparer.OrdinalIgnoreCase);
+        // --soak N: after the setup steps, N streaming turns with session switches and the terminal
+        // opened and closed (memory checks; sample the process from outside). Runs no other step.
+        if (int.TryParse(Arg("--soak", "0"), out var soak) && soak > 0)
+        {
+            _soakTurns = soak;
+            _only ??= [];
+            // --soak-parts stream,switch,terminal (the default: all three), for bisecting a leak.
+            _soakParts = Arg("--soak-parts", "stream,switch,terminal").Split(',', StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+        _daemon = daemon;
 
         // A fresh scratch root each run: daemon home, app data, the project folder.
         foreach (var dir in new[] { "local", "app", "project", "home", "account" })
@@ -58,7 +80,7 @@ public static class Program
         Directory.CreateDirectory(Path.Combine(home, ".ssh"));
         File.WriteAllText(Path.Combine(home, "canary.txt"), "canary");
 
-        using var model = new FakeModelServer();
+        using var model = new FakeModelServer(int.TryParse(Arg("--model-port", "0"), out var modelPort) ? modelPort : 0);
         Console.WriteLine($"fake model server at {model.BaseUrl}");
 
         var start = new ProcessStartInfo(app)
@@ -82,15 +104,24 @@ public static class Program
         try
         {
             Run(ui, model, project, home, start);
+            if (keep)
+            {
+                Console.WriteLine($"kept running: D1V pid {(_relaunched ?? process).Id}, D1V_LOCAL_HOME={localHome}, D1V_APP_DATA={appData}, model {model.BaseUrl}");
+                Console.WriteLine("press Ctrl+C (or kill this process) to stop the fake model server");
+                Thread.Sleep(Timeout.Infinite);
+            }
         }
         finally
         {
-            try { if (!process.HasExited) { process.CloseMainWindow(); if (!process.WaitForExit(5000)) process.Kill(entireProcessTree: true); } }
-            catch (Exception) { }
+            foreach (var p in new[] { process, _relaunched })
+            {
+                try { if (p is not null && !p.HasExited) { p.CloseMainWindow(); if (!p.WaitForExit(5000)) p.Kill(entireProcessTree: true); } }
+                catch (Exception) { }
+            }
             StopDaemon(daemon, localHome);
         }
 
-        SignIn(app, daemon, Path.Combine(root, "account"));
+        if (_only is null) SignIn(app, daemon, Path.Combine(root, "account"));
 
         var report = new StringBuilder();
         report.AppendLine($"D1V end-to-end run, {DateTime.Now:yyyy-MM-dd HH:mm}");
@@ -167,6 +198,39 @@ public static class Program
             Ui.WaitUntil(() => Ui.NameOf(AutomationElement.FocusedElement) == "Message" && Ui.TypeOf(AutomationElement.FocusedElement) == ControlType.Edit,
                 TimeSpan.FromSeconds(5), $"focus in the composer (it is on '{Ui.NameOf(AutomationElement.FocusedElement)}')");
         });
+        Do("04c-minimize-restore", "minimizing the main window and restoring it keeps the app alive and responsive (the composer still takes typing)", () =>
+        {
+            var pid = _window!.Current.ProcessId;
+            var hwnd = new IntPtr(_window.Current.NativeWindowHandle);
+            for (var round = 0; round < 2; round++)
+            {
+                Ui.ShowWindow(hwnd, 6 /* SW_MINIMIZE */);
+                Ui.WaitUntil(() => IsIconic(hwnd), TimeSpan.FromSeconds(5), "the window to minimize");
+                Thread.Sleep(2000);
+                using (var p = Process.GetProcessById(pid))
+                    if (p.HasExited) throw new InvalidOperationException("D1V exited while minimized");
+                Ui.ShowWindow(hwnd, 9 /* SW_RESTORE */);
+                Ui.WaitUntil(() => !IsIconic(hwnd), TimeSpan.FromSeconds(5), "the window to restore");
+                Thread.Sleep(1000);
+                using (var p = Process.GetProcessById(pid))
+                {
+                    if (p.HasExited) throw new InvalidOperationException("D1V exited after restore");
+                    if (!p.Responding) throw new InvalidOperationException("D1V is not responding after restore");
+                }
+                // The title bar's own buttons must stay clear of the caption buttons (Minimize, Maximize, Close).
+                Ui.WaitUntil(() => TitleBarOverlap() is null, TimeSpan.FromSeconds(5),
+                    $"the title bar to leave room for the caption buttons after restore ({TitleBarOverlap()} lies under them)");
+            }
+            Ui.BringToFront(_window);
+            var composer = Composer(ui);
+            Ui.MouseClick(composer, right: false);
+            if (Ui.ImeState().Contains("layout=0x0804", StringComparison.Ordinal)) Ui.SetImeMode(true, 0);
+            Ui.TypeScanCodes("min");
+            Ui.WaitUntil(() => ValueOf(Composer(ui)) == "min", TimeSpan.FromSeconds(3), $"the composer to read 'min' (it reads '{ValueOf(Composer(ui))}')");
+            Ui.Keys("ctrl+a");
+            Ui.Keys("back");
+            Ui.WaitUntil(() => ValueOf(Composer(ui)) == "", TimeSpan.FromSeconds(3), "the composer to be empty again");
+        });
         Do("05-approval", "a write tool call shows an approval card", () =>
         {
             Send(ui, "please write the notes file");
@@ -195,6 +259,7 @@ public static class Program
         });
         Do("09-background-task", "a background shell command shows as a running task on the Background Tasks page", () =>
         {
+            _backgroundTaskAt = DateTime.UtcNow;
             Send(ui, "start a background task");
             if (ui.TryFind("Allow Once", ControlType.Button) is null) Thread.Sleep(2000);
             if (ui.TryFind("Allow Once", ControlType.Button) is { } allow) Ui.Click(allow);
@@ -341,6 +406,197 @@ public static class Program
             Ui.Keys("back");
             Ui.WaitUntil(() => ValueOf(Composer(ui)) == "", TimeSpan.FromSeconds(3), "the composer to be empty again");
         });
+        if (_soakTurns > 0)
+        {
+            Soak(ui, _soakTurns);
+            return;
+        }
+        ModelOffline(ui, model);
+        Do("25-daemon-killed-mid-turn", "killing d1vd while an answer streams: the app stays up, keeps the streamed text marked as partial, shows the interrupted notice with Retry; the same profile starts again (notice and Retry there too) and Retry completes the turn", () =>
+        {
+            var pid = _window!.Current.ProcessId;
+            // Step 09's background task ends about now and starts a turn of its own; a message sent
+            // during it is queued, and a queued message is lost with d1vd (nothing to retry then).
+            if (_backgroundTaskAt is { } started && started.AddSeconds(130) - DateTime.UtcNow is { TotalSeconds: > 0 } left)
+            {
+                Console.WriteLine($"   waiting {left.TotalSeconds:F0} s for step 09's background task to end");
+                Thread.Sleep(left);
+            }
+            Ui.WaitUntil(() => ui.TryFind("Stop (Ctrl+.)", ControlType.Button, exact: true) is null, TimeSpan.FromSeconds(90), "the agent to be idle");
+            Send(ui, "restart test please");
+            ui.Find("Restart answer:", timeout: TimeSpan.FromSeconds(30));
+            Thread.Sleep(2500);
+            var killed = KillDaemon(start.FileName);
+            if (killed == 0) throw new InvalidOperationException("no d1vd process of this run was found to kill");
+            // The app starts the daemon again and finds the turn orphaned.
+            ui.Find(InterruptedNotice, timeout: TimeSpan.FromSeconds(90));
+            ui.Find("Retry", ControlType.Button, exact: true, timeout: TimeSpan.FromSeconds(10));
+            ui.Find("Partial answer", timeout: TimeSpan.FromSeconds(10));
+            // The crash came about 30 s after the notice: stay with it a while.
+            StaysAlive(pid, TimeSpan.FromSeconds(40));
+            ui.Find(InterruptedNotice, timeout: TimeSpan.FromSeconds(5));
+            Ui.Capture(_window!, Path.Combine(_shots, "25-notice.png"));
+
+            // The same profile again: its transcript still ends with the orphaned turn.
+            using (var first = Process.GetProcessById(pid))
+            {
+                first.CloseMainWindow();
+                if (!first.WaitForExit(15000)) throw new InvalidOperationException("D1V did not close");
+            }
+            _relaunched = Process.Start(start) ?? throw new InvalidOperationException("D1V did not start again");
+            ui = new Ui(_relaunched.Id);
+            _window = ui.MainWindow(TimeSpan.FromSeconds(60));
+            Ui.BringToFront(_window);
+            if (ui.TryFind("Use Local Workbench Without an Account", ControlType.Button) is { } local) Ui.Click(local);
+            if (ui.TryFind("Use This Folder", ControlType.Button) is { } folder) Ui.Click(folder);
+            // Several "E2E check" sessions exist by now (the fork, and the first one, whose
+            // background-task turn may have died with d1vd too): open the one this turn ran in.
+            OpenSessionWith(ui, "You: restart test please");
+            ui.Find(InterruptedNotice, timeout: TimeSpan.FromSeconds(60));
+            StaysAlive(_relaunched.Id, TimeSpan.FromSeconds(40));
+            Ui.Click(ui.Find("Retry", ControlType.Button, exact: true, timeout: TimeSpan.FromSeconds(10)));
+            ui.Find("restart-done", timeout: TimeSpan.FromSeconds(90));
+            Ui.WaitUntil(() => ui.TryFind(InterruptedNotice) is null, TimeSpan.FromSeconds(20), "the interrupted notice to go after Retry");
+            StaysAlive(_relaunched.Id, TimeSpan.FromSeconds(5));
+        });
+    }
+
+    /// <summary>
+    /// The memory soak's workload: three sessions; per turn a ~38 s streamed answer in the first,
+    /// Ctrl+2 / Ctrl+3 / Ctrl+1 while it streams, and the Terminal pane opened (Ctrl+J) and closed.
+    /// </summary>
+    private static void Soak(Ui ui, int turns)
+    {
+        for (var i = 2; i <= 3; i++)
+        {
+            Ui.BringToFront(_window!);
+            Ui.Keys("ctrl+n");
+            Ui.TypeInto(ui.Find("First message", ControlType.Edit, timeout: TimeSpan.FromSeconds(20)), $"hello soak {i}");
+            Ui.Click(ui.Find("Start", ControlType.Button, exact: true));
+            ui.Find($"You said: hello soak {i}", timeout: TimeSpan.FromSeconds(60));
+            Thread.Sleep(2000);
+        }
+        var clock = Stopwatch.StartNew();
+        for (var turn = 1; turn <= turns; turn++)
+        {
+            // noui: no UI Automation calls inside the loop (UIA proxies keep the app's elements alive).
+            var noUi = _soakParts.Contains("noui");
+            if (!noUi) Ui.BringToFront(_window!);
+            if (!_soakParts.Contains("nostart")) Ui.Keys("ctrl+1");
+            Thread.Sleep(1500);
+            if (!noUi) Ui.WaitUntil(() => ui.TryFind("Stop (Ctrl+.)", ControlType.Button, exact: true) is null, TimeSpan.FromSeconds(90), "the previous turn to end");
+            var sent = Stopwatch.StartNew();
+            if (_soakParts.Contains("stream"))
+            {
+                if (noUi) { Ui.Type("soak please 38"); Ui.Chord(Ui.VK_RETURN); }
+                else Send(ui, "soak please 38");
+            }
+            Thread.Sleep(4000);
+            if (_soakParts.Contains("switch"))
+            {
+                Ui.Keys("ctrl+2");
+                Thread.Sleep(4000);
+                Ui.Keys("ctrl+3");
+                Thread.Sleep(4000);
+                Ui.Keys("ctrl+1");
+                Thread.Sleep(2000);
+            }
+            if (_soakParts.Contains("terminal"))
+            {
+                Ui.Keys("ctrl+j");
+                Thread.Sleep(4000);
+                if (noUi) Ui.Keys("ctrl+w");
+                else if (ui.TryFind("Close Terminal", ControlType.Button, exact: true) is { } close) Ui.Click(close);
+                else Console.WriteLine($"   turn {turn}: no terminal tab to close");
+            }
+            var rest = TimeSpan.FromSeconds(46) - sent.Elapsed;
+            if (rest > TimeSpan.Zero) Thread.Sleep(rest);
+            if (_soakParts.Contains("drivergc"))
+            {
+                // Lets go of this process's UI Automation proxies (each keeps the app's element alive).
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+            }
+            Console.WriteLine($"soak turn {turn} done at {clock.Elapsed.TotalSeconds:F0} s");
+        }
+        Ui.Keys("ctrl+1");
+        Ui.WaitUntil(() => ui.TryFind("Stop (Ctrl+.)", ControlType.Button, exact: true) is null, TimeSpan.FromSeconds(90), "the last turn to end");
+        Console.WriteLine($"soak finished at {clock.Elapsed.TotalSeconds:F0} s");
+    }
+
+    private const string OfflineSummary = "Could not connect to the model server";
+
+    private static void ModelOffline(Ui ui, FakeModelServer model)
+    {
+        Do("26-model-offline", "with the model server offline the failed turn says so in one localized line (raw text behind Details) and offers Retry, which completes once the server is back", () =>
+        {
+            model.GoOffline();
+            var sent = Stopwatch.StartNew();
+            try
+            {
+                Send(ui, "offline retry please");
+                ui.Find(OfflineSummary, timeout: TimeSpan.FromMinutes(5));
+                Console.WriteLine($"   the error showed {sent.Elapsed.TotalSeconds:F0} s after sending");
+                // The raw text is not on the page until Details is clicked.
+                if (ui.TryFind("os error") is not null) throw new InvalidOperationException("the raw error is shown without Details");
+                Ui.Click(ui.Find("Details", ControlType.Button, exact: true, timeout: TimeSpan.FromSeconds(5)));
+                ui.Find("os error", timeout: TimeSpan.FromSeconds(5));
+                Ui.Capture(_window!, Path.Combine(_shots, "26-offline.png"));
+            }
+            finally
+            {
+                model.GoOnline();
+            }
+            Ui.Click(ui.Find("Retry", ControlType.Button, exact: true, timeout: TimeSpan.FromSeconds(10)));
+            ui.Find("offline-done", timeout: TimeSpan.FromSeconds(60));
+            Ui.WaitUntil(() => ui.TryFind("Retry", ControlType.Button, exact: true) is null, TimeSpan.FromSeconds(10), "Retry to go once the turn completed");
+        });
+    }
+
+    private const string InterruptedNotice = "The local service restarted; this turn was interrupted.";
+
+    /// <summary>Fails when the process exits or stops responding within <paramref name="span"/>.</summary>
+    private static void StaysAlive(int pid, TimeSpan span)
+    {
+        var until = DateTime.UtcNow + span;
+        while (DateTime.UtcNow < until)
+        {
+            using var p = Process.GetProcessById(pid);
+            if (p.HasExited) throw new InvalidOperationException($"D1V exited (code 0x{p.ExitCode:X8})");
+            Thread.Sleep(1000);
+        }
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            if (!p.Responding) throw new InvalidOperationException("D1V is not responding");
+        }
+        catch (ArgumentException) { throw new InvalidOperationException("D1V exited"); }
+    }
+
+    /// <summary>Kills the d1vd of this run (the -Daemon binary or the copy next to D1V.exe); returns how many were killed.</summary>
+    private static int KillDaemon(string app)
+    {
+        var paths = new[] { _daemon, Path.Combine(Path.GetDirectoryName(app)!, "d1vd.exe") }
+            .Select(p => Path.GetFullPath(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var killed = 0;
+        foreach (var p in Process.GetProcessesByName("d1vd"))
+        {
+            using (p)
+            {
+                try
+                {
+                    if (p.MainModule?.FileName is { } file && paths.Contains(Path.GetFullPath(file)))
+                    {
+                        p.Kill();
+                        p.WaitForExit(5000);
+                        killed++;
+                    }
+                }
+                catch (Exception) { }
+            }
+        }
+        return killed;
     }
 
     /// <summary>
@@ -451,6 +707,27 @@ public static class Program
         return 0;
     }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
+
+    /// <summary>The name of an app element in the title bar that lies under the caption buttons, or null.</summary>
+    private static string? TitleBarOverlap()
+    {
+        string[] captionIds = ["Minimize", "Maximize", "Close"];
+        var all = Ui.All(_window!).ToList();
+        var captions = all.Where(e => Ui.TypeOf(e) == ControlType.Button && captionIds.Contains(e.Current.AutomationId)).Select(e => e.Current.BoundingRectangle).ToList();
+        if (captions.Count == 0) return null;
+        var left = captions.Min(r => r.Left);
+        var bottom = captions.Max(r => r.Bottom);
+        foreach (var e in all)
+        {
+            if (Ui.TypeOf(e) != ControlType.Button || captionIds.Contains(e.Current.AutomationId)) continue;
+            var r = e.Current.BoundingRectangle;
+            if (r.IsEmpty || double.IsInfinity(r.Left) || r.Width <= 0 || e.Current.IsOffscreen) continue;
+            if (r.Top < bottom && r.Right > left + 1) return $"'{Ui.NameOf(e)}' [{r.Left:0},{r.Top:0} {r.Width:0}x{r.Height:0}]";
+        }
+        return null;
+    }
+
     private static string ValueOf(AutomationElement e) =>
         e.TryGetCurrentPattern(ValuePattern.Pattern, out var p) ? ((ValuePattern)p).Current.Value : "";
 
@@ -473,6 +750,30 @@ public static class Program
         ui.Find("Message", ControlType.Edit, exact: true, timeout: TimeSpan.FromSeconds(10));
     }
 
+    /// <summary>Opens the "E2E check" session whose transcript shows <paramref name="text"/>.</summary>
+    private static void OpenSessionWith(Ui ui, string text)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        while (DateTime.UtcNow < deadline)
+        {
+            Ui.BringToFront(_window!);
+            var rows = Ui.All(_window!).Where(e => Ui.TypeOf(e) is var type && type != ControlType.Edit && type != ControlType.TitleBar
+                && type != ControlType.Window && Ui.NameOf(e).Contains("E2E check", StringComparison.Ordinal)).ToList();
+            foreach (var row in rows)
+            {
+                Ui.MouseClick(row, right: false);
+                if (ui.TryFind("Message", ControlType.Edit, exact: true) is null) Thread.Sleep(1500);
+                for (var i = 0; i < 6; i++)
+                {
+                    if (ui.TryFind(text) is not null) return;
+                    Thread.Sleep(500);
+                }
+            }
+            Thread.Sleep(2000);
+        }
+        throw new InvalidOperationException($"no session shows '{text}'");
+    }
+
     private static void ContextMenu(Ui ui, string rowName, string item)
     {
         Ui.BringToFront(_window!);
@@ -483,6 +784,8 @@ public static class Program
 
     private static bool Do(string name, string proves, Action action, bool closeAfter = false)
     {
+        // With --only, the setup steps always run (every later step needs the session).
+        if (_only is not null && string.CompareOrdinal(name, "05") >= 0 && !_only.Contains(name)) return true;
         Console.WriteLine($"-- {name}");
         string? error = null;
         string? skipped = null;

@@ -311,17 +311,31 @@ public sealed class TranscriptMarker : D1VControl
         var text = Text ?? (Kind == MarkerKind.Idle ? Strings.Get("SessionIdle") : "");
         if (!string.IsNullOrEmpty(Detail) && Kind != MarkerKind.Error) text += " · " + Detail;
         var textBlock = UI.Text(text, D1VTypography.Caption, Kind == MarkerKind.Error ? p.Failure : p.TertiaryText, wrap: true, selectable: Kind == MarkerKind.Error);
-        var row = UI.Columns("auto,*", 6, StatusGlyphs.ActionIcon(glyph, brush, 12), textBlock);
+        // An error's raw detail (the daemon's message) waits behind "Details"; the line says what happened in words.
+        Button? details = null;
+        if (Kind == MarkerKind.Error && !string.IsNullOrEmpty(Detail))
+        {
+            details = UI.Ghost(UI.Text(Strings.Get(_expanded ? "HideDetails" : "ShowDetails"), D1VTypography.Caption, p.SecondaryText), p,
+                (_, _) => { _expanded = !_expanded; Rebuild(); }, minHeight: 26);
+            details.Padding = new Thickness(8, 2, 8, 2);
+            details.VerticalAlignment = VerticalAlignment.Center;
+            AutomationProperties.SetItemStatus(details, Strings.Get(_expanded ? "Expanded" : "Collapsed"));
+        }
+        Button? action = null;
         if (!string.IsNullOrEmpty(ActionText))
         {
-            var action = UI.Ghost(UI.Text(ActionText!, D1VTypography.Caption, p.Link, D1VTypography.Medium), p,
+            action = UI.Ghost(UI.Text(ActionText!, D1VTypography.Caption, p.Link, D1VTypography.Medium), p,
                 (_, _) => ActionInvoked?.Invoke(this, EventArgs.Empty), minHeight: 26);
             action.Padding = new Thickness(8, 2, 8, 2);
-            AutomationProperties.SetName(action, ActionText);
-            row = UI.Columns("auto,*,auto", 6, StatusGlyphs.ActionIcon(glyph, brush, 12), textBlock, action);
             action.VerticalAlignment = VerticalAlignment.Center;
+            AutomationProperties.SetName(action, ActionText);
         }
-        if (Kind == MarkerKind.Error && !string.IsNullOrEmpty(Detail))
+        // One grid, built once with the columns it needs: every element has exactly one parent.
+        // (Building a two-column grid first and then a three-column one with the same text block put
+        // that block under two parents; XAML threw 0x800F1000 on a later layout pass and the app died.)
+        var row = UI.Columns(D1V.Controls.Text.TranscriptMarkerLayout.Columns(details is not null, action is not null), 6,
+            StatusGlyphs.ActionIcon(glyph, brush, 12), textBlock, (UIElement?)details ?? action, details is not null ? action : null);
+        if (details is not null && _expanded)
         {
             var detail = ToolCallDetail.OutputBox(Detail!, p, null, Strings.Get("Error"));
             return UI.Column(6, row, detail);

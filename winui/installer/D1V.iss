@@ -13,7 +13,9 @@
 ; - installs for the current user only, without administrator rights, into
 ;   %LOCALAPPDATA%\Programs\D1V Desktop (not "...\d1v", where the d1v CLI may live);
 ; - Start menu shortcut with D1V's AppUserModelID, optional desktop shortcut;
-; - registers d1v:// and d1vai:// ("D1V.exe" --uri "%1") at install, optionally "Open in D1V" in Explorer; both go at uninstall;
+; - registers d1v:// and d1vai:// ("D1V.exe" --uri "%1") at install, optionally "Open in D1V" in Explorer; both go at uninstall,
+;   with the toast registration (AppUserModelId keys and activator CLSID) the app made;
+; - wizard in English or Simplified Chinese (the Windows display language decides);
 ; - before replacing files: asks a running D1V to quit (event Local\D1V.App.Quit, waits for the
 ;   mutex Local\D1V.App.Running), then stops the local daemon with "d1vd --stop"; Restart Manager
 ;   is the fallback for anything still holding a file;
@@ -92,6 +94,7 @@ RestartApplications=no
 SetupMutex=D1VSetup-5DFC10AD
 ChangesAssociations=yes
 UsedUserAreasWarning=no
+ShowLanguageDialog=auto
 TimeStampsInUTC=yes
 #ifdef Signed
 SignTool=d1vsign
@@ -99,10 +102,17 @@ SignedUninstaller=yes
 #endif
 
 [Languages]
+; Simplified Chinese: Inno Setup 7 ships it (Languages\ChineseSimplified.isl); Inno Setup 6 does not
+; (it is an unofficial translation there), so a copy of the official repository's file is kept in
+; Languages\ (from jrsoftware/issrc tag is-6_7_4, Files\Languages\Unofficial\ChineseSimplified.isl,
+; unchanged; Inno Setup licence in Languages\InnoSetup-License.txt). The wizard follows the Windows
+; display language; the language dialog shows only when it matches neither.
 Name: "english"; MessagesFile: "compiler:Default.isl"
+#define HasChinese
 #ifexist "compiler:Languages\ChineseSimplified.isl"
-  #define HasChinese
 Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+#else
+Name: "chinesesimplified"; MessagesFile: "Languages\ChineseSimplified.isl"
 #endif
 
 [CustomMessages]
@@ -327,6 +337,43 @@ begin
   end;
 end;
 
+{ The AppUserModelID Windows derives for this exe when none is set: its path with dots for backslashes. }
+function PathDerivedAppUserModelId: String;
+begin
+  Result := ExpandConstant('{app}\{#AppExe}');
+  StringChangeEx(Result, '\', '.', True);
+end;
+
+{ Removes HKCU\Software\Classes\AppUserModelId\<Aumid> and the toast activator CLSID it names,
+  the CLSID only when its LocalServer32 starts this install's exe. D1V's fixed id is kept when its
+  icon or activator belong to another copy of D1V; the path-derived id (Derived) is always ours. }
+procedure RemoveToastRegistration(const Aumid: String; Derived: Boolean);
+var
+  Key, Clsid, Command, Icon, App: String;
+  ActivatorOurs, Elsewhere: Boolean;
+begin
+  Key := 'Software\Classes\AppUserModelId\' + Aumid;
+  if not RegKeyExists(HKCU, Key) then Exit;
+  App := Lowercase(ExpandConstant('{app}'));
+  ActivatorOurs := False;
+  Elsewhere := False;
+  if RegQueryStringValue(HKCU, Key, 'CustomActivator', Clsid) and (Length(Clsid) = 38) and (Copy(Clsid, 1, 1) = '{') then
+  begin
+    if RegQueryStringValue(HKCU, 'Software\Classes\CLSID\' + Clsid + '\LocalServer32', '', Command) then
+    begin
+      ActivatorOurs := Pos(Lowercase(ExpandConstant('{app}\{#AppExe}')), Lowercase(Command)) > 0;
+      Elsewhere := not ActivatorOurs;
+    end;
+  end else
+    Clsid := '';
+  if RegQueryStringValue(HKCU, Key, 'IconUri', Icon) and (Pos(App + '\', Lowercase(Icon)) = 0) then
+    Elsewhere := True;
+  if Elsewhere and not Derived then Exit;
+  if ActivatorOurs then RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\CLSID\' + Clsid);
+  RegDeleteKeyIncludingSubkeys(HKCU, Key);
+  Log('Removed toast registration ' + Aumid);
+end;
+
 { True when File can be deleted: it opens for writing. A mapped executable image refuses that
   (renaming would not tell: a loaded DLL can still be renamed). }
 function FileUnlocked(const FileName: String): Boolean;
@@ -374,7 +421,8 @@ begin
     QuitRunningApp(20000);
     StopDaemon(ExpandConstant('{app}\d1vd.exe'));
     { Removes the protocol handlers, the Explorer verb, the start-at-sign-in value and the
-      notification registration, where they point at this install. }
+      notification registration (AppNotificationManager.UnregisterAll under D1V's AppUserModelID,
+      then the AppUserModelId keys and the toast activator CLSID), where they belong to this install. }
     Exec(ExpandConstant('{app}\{#AppExe}'), '--integrations remove', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     Log(Format('D1V.exe --integrations remove: exit %d', [ResultCode]));
     WaitForProgramFiles(30000);
@@ -390,5 +438,9 @@ begin
       RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Drive\shell\D1V.Open');
     end;
     RemoveIfOurs('Software\Microsoft\Windows\CurrentVersion\Run', 'D1V', False);
+    { Toast registration (InstallerIntegration.RemoveNotificationRegistrations does the same):
+      D1V's own AppUserModelID, and the one Windows derives from this exe's path. }
+    RemoveToastRegistration('{#AppUserModelId}', False);
+    RemoveToastRegistration(PathDerivedAppUserModelId, True);
   end;
 end;

@@ -64,8 +64,7 @@ internal abstract class RowElement : UserControl
         Unbind();
         Slot = slot;
         slot.Changed += OnSlotChanged;
-        ApplyCommon(slot.Row);
-        Apply(slot.Row, null);
+        ApplySafely(slot.Row, null);
     }
 
     public virtual void Unbind()
@@ -75,10 +74,44 @@ internal abstract class RowElement : UserControl
         Slot = null;
     }
 
-    private void OnSlotChanged(RowSlot slot, ConversationRow old)
+    private void OnSlotChanged(RowSlot slot, ConversationRow old) => ApplySafely(slot.Row, old);
+
+    private TextBlock? _fallback;
+
+    /// <summary>
+    /// Applies a row at the boundary where the list materializes it: the list calls in from native
+    /// code (ItemsRepeater realization, the store's flush), where an exception is not routed to the
+    /// app's handler and ends the process. A row that cannot be shown is reported (logged, the
+    /// window's "something went wrong" bar) and shows a plain line; the next change of the row tries again.
+    /// </summary>
+    private void ApplySafely(ConversationRow row, ConversationRow? old)
     {
-        ApplyCommon(slot.Row);
-        Apply(slot.Row, old);
+        try
+        {
+            ApplyCommon(row);
+            Apply(row, old);
+            if (_fallback is not null)
+            {
+                _root.Children.Remove(_fallback);
+                _fallback = null;
+                if (_body is not null) _body.Visibility = Visibility.Visible;
+            }
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            Owner.NoteRowFailure(row, error);
+            try
+            {
+                if (_body is not null) _body.Visibility = Visibility.Collapsed;
+                if (_fallback is null)
+                {
+                    _fallback = new TextBlock { Text = CStrings.Get("RenderFailed"), TextWrapping = TextWrapping.Wrap, FontSize = D1VTypography.Caption, Foreground = Palette.TertiaryText };
+                    Grid.SetRow(_fallback, 1);
+                    _root.Children.Add(_fallback);
+                }
+            }
+            catch (Exception) { }
+        }
     }
 
     private void ApplyCommon(ConversationRow row)
@@ -241,18 +274,28 @@ internal sealed class UserRowElement : RowElement
 internal sealed class AssistantRowElement : RowElement
 {
     private readonly MarkdownView _markdown = new();
+    private readonly StackPanel _partial;
 
-    public AssistantRowElement(ConversationTranscriptView owner) : base(owner) => SetBody(_markdown);
+    public AssistantRowElement(ConversationTranscriptView owner) : base(owner)
+    {
+        var p = Palette;
+        // Under an answer the turn did not finish: says the text stops where the turn stopped.
+        _partial = UI.Row(6, UI.Icon(Glyph.Warning, 12, p.Waiting), UI.Text(CStrings.Get("PartialAnswer"), D1VTypography.Caption, p.SecondaryText, wrap: true));
+        _partial.Visibility = Visibility.Collapsed;
+        SetBody(UI.Column(6, _markdown, _partial));
+    }
 
     // The whole answer, also from one part of a long one.
     public override string? CopyText => (Row as AssistantRow)?.FullText;
 
-    protected override string SpokenName(ConversationRow row) => CStrings.Get("Agent") + ": " + Shorten(((AssistantRow)row).Markdown);
+    protected override string SpokenName(ConversationRow row) =>
+        CStrings.Get("Agent") + ": " + Shorten(((AssistantRow)row).Markdown) + (((AssistantRow)row).ShowsPartialNote ? " (" + CStrings.Get("PartialAnswer") + ")" : "");
 
     protected override void Apply(ConversationRow row, ConversationRow? old)
     {
-        var text = ((AssistantRow)row).Markdown;
-        if (_markdown.Text != text) _markdown.Text = text;
+        var answer = (AssistantRow)row;
+        if (_markdown.Text != answer.Markdown) _markdown.Text = answer.Markdown;
+        _partial.Visibility = answer.ShowsPartialNote ? Visibility.Visible : Visibility.Collapsed;
     }
 }
 
@@ -350,6 +393,10 @@ internal sealed class TurnEndRowElement : RowElement
         _bar.TrackHover(this);
         _bar.ActionInvoked += OnAction;
         _wrapUp.ActionInvoked += (_, e) => Model.SendQuickReply(e.Text);
+        _marker.ActionInvoked += (_, _) =>
+        {
+            if (End is { } end && Model.Retry(end)) Owner.FocusComposer();
+        };
         SetBody(_column);
     }
 
@@ -379,12 +426,14 @@ internal sealed class TurnEndRowElement : RowElement
             // A turn that did not finish says so all the time, not only under the pointer.
             _marker.Text = outcome;
             _marker.Detail = end.Actions is null ? end.Detail : null;
+            _marker.ActionText = end.CanRetry ? L.T("Retry") : null;
             _marker.Visibility = Visibility.Visible;
         }
         else if (end.ShowsSubagentDone)
         {
             _marker.Text = LocalAgentStyle.OutcomeTitle(end.Outcome);
             _marker.Detail = end.Detail;
+            _marker.ActionText = null;
             _marker.Visibility = Visibility.Visible;
         }
         else _marker.Visibility = Visibility.Collapsed;

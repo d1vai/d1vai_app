@@ -82,9 +82,41 @@ public sealed partial class SettingsWindow : Window
             catch (Exception e) { Diagnostics.Log($"settings theme: {e.Message}"); }
         };
 
-        var scale = Platform.Native.Win32Public.DpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
-        AppWindow.Resize(new SizeInt32((int)(960 * scale), (int)(700 * scale)));
+        FitToWorkArea();
         Navigate(null);
+    }
+
+    // The Settings window's size in DIPs: what it opens at (when the screen has room) and the least it may be dragged to.
+    private const double DefaultWidth = 960, DefaultHeight = 700, SmallestWidth = 640, SmallestHeight = 480;
+
+    /// <summary>
+    /// Sizes the window for the monitor it opens on (the main window's, else its own): the default
+    /// size scaled for that monitor's DPI, but never taller or wider than the work area (the screen
+    /// without the taskbar), centred in it, with a minimum size that also fits.
+    /// </summary>
+    private void FitToWorkArea()
+    {
+        try
+        {
+            var anchor = App.Current?.MainWindow?.AppWindow.Id ?? AppWindow.Id;
+            var display = DisplayArea.GetFromWindowId(anchor, DisplayAreaFallback.Nearest);
+            var area = display.WorkArea;
+            var workArea = new PixelRect(area.X, area.Y, area.Width, area.Height);
+            var hwnd = App.Current?.MainWindow?.WindowHandle ?? WinRT.Interop.WindowNative.GetWindowHandle(this);
+            var scale = Platform.Native.Win32Public.DpiForWindow(hwnd) / 96.0;
+            var frame = WindowGeometry.FitToWorkArea(DefaultWidth, DefaultHeight, SmallestWidth, SmallestHeight, scale, workArea);
+            AppWindow.MoveAndResize(new RectInt32(frame.X, frame.Y, frame.Width, frame.Height));
+            if (AppWindow.Presenter is OverlappedPresenter presenter)
+            {
+                var (minWidth, minHeight) = WindowGeometry.MinimumSize(SmallestWidth, SmallestHeight, scale, workArea);
+                presenter.PreferredMinimumWidth = minWidth;
+                presenter.PreferredMinimumHeight = minHeight;
+            }
+        }
+        catch (Exception e)
+        {
+            Diagnostics.Log($"settings window size: {e.Message}");
+        }
     }
 
     public FrameworkElement RootElement => _root;
@@ -262,21 +294,27 @@ public sealed partial class SettingsWindow : Window
         var status = new InfoBar { IsClosable = false, Margin = new Thickness(0, 0, 0, 12) };
         var openSystem = new Button { Content = Loc.Get("Notifications_OpenSystem") };
         openSystem.Click += (_, _) => AppServices.Get<IShellLauncher>().Open("ms-settings:notifications");
+        var touchesSystem = AppServices.Get<D1V.Platform.Activation.LaunchOptions>().TouchesSystem;
         void UpdateStatus()
         {
-            var permission = notifications.IsRegistered ? notifications.Permission : NotificationPermission.Unavailable;
-            if (notifications.IsRegistered && permission == NotificationPermission.Allowed) { status.IsOpen = false; return; }
-            status.Title = Loc.Get("Notifications_OffTitle");
-            status.Message = !notifications.IsRegistered ? Loc.Get("Notifications_NotRegistered") : permission switch
+            // Read whether or not this run registered, so "turned off" shows as soon as the page opens.
+            var state = NotificationStatus.Decide(touchesSystem, notifications.IsRegistered, notifications.Permission);
+            if (!state.IsShown) { status.IsOpen = false; return; }
+            status.Title = Loc.Get(state.Kind == NotificationStatusKind.IsolatedRun ? "Notifications_IsolatedTitle" : "Notifications_OffTitle");
+            status.Message = state.Kind switch
             {
-                NotificationPermission.DisabledForApp => Loc.Get("Notifications_OffForApp"),
-                NotificationPermission.DisabledForUser => Loc.Get("Notifications_OffForUser"),
-                NotificationPermission.DisabledByPolicy => Loc.Get("Notifications_OffByPolicy"),
+                NotificationStatusKind.IsolatedRun => Loc.Get("Notifications_Isolated"),
+                NotificationStatusKind.NotRegistered => Loc.Get("Notifications_NotRegistered"),
+                NotificationStatusKind.TurnedOff => state.Permission switch
+                {
+                    NotificationPermission.DisabledForApp => Loc.Get("Notifications_OffForApp"),
+                    NotificationPermission.DisabledForUser => Loc.Get("Notifications_OffForUser"),
+                    _ => Loc.Get("Notifications_OffByPolicy"),
+                },
                 _ => Loc.Get("Notifications_Unavailable"),
             };
-            status.Severity = InfoBarSeverity.Warning;
-            status.ActionButton = !notifications.IsRegistered || NotificationPermissions.UserCanEnable(permission) || permission == NotificationPermission.Unavailable
-                ? openSystem : null;
+            status.Severity = state.Kind == NotificationStatusKind.IsolatedRun ? InfoBarSeverity.Informational : InfoBarSeverity.Warning;
+            status.ActionButton = state.OffersSystemSettings ? openSystem : null;
             status.IsOpen = true;
         }
         UpdateStatus();
@@ -327,8 +365,13 @@ public sealed partial class SettingsWindow : Window
             if (gesture is not null) { hotkey.Text = gesture.ToString(); _settings.Update(s => s.GlobalHotkey = gesture.ToString()); }
         };
         var hotkeyRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        // Card names the row; the box and the switch inside it need names of their own (the switch
+        // would otherwise be read as its "On"/"Off" text).
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(hotkey, Loc.Get("Hotkey_InputName"));
         hotkeyRow.Children.Add(hotkey);
-        hotkeyRow.Children.Add(Toggle(s => s.GlobalHotkeyEnabled, (s, v) => s.GlobalHotkeyEnabled = v));
+        var hotkeyToggle = Toggle(s => s.GlobalHotkeyEnabled, (s, v) => s.GlobalHotkeyEnabled = v);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(hotkeyToggle, Loc.Get("Hotkey_EnabledName"));
+        hotkeyRow.Children.Add(hotkeyToggle);
 
         var identity = AppServices.Get<IAppIdentity>();
         var hello = LinkButton("Bypass_Try", async () =>

@@ -103,7 +103,7 @@
   <data name="Notifications_OffForUser" xml:space="preserve"><value>Windows 已关闭通知（或开启了勿扰模式），D1V 无法显示通知。</value></data>
   <data name="Notifications_OffByPolicy" xml:space="preserve"><value>你所在组织的策略关闭了通知。</value></data>
   <data name="Notifications_Unavailable" xml:space="preserve"><value>Windows 未告知 D1V 是否可以显示通知。</value></data>
-  <data name="Notifications_NotRegistered" xml:space="preserve"><value>本次运行的 D1V 无法使用通知（隔离或测试运行，或注册失败；请查看日志）。</value></data>
+  <data name="Notifications_NotRegistered" xml:space="preserve"><value>本次运行的 D1V 未能向 Windows 注册通知，因此无法显示通知。请查看日志，或重新启动 D1V。</value></data>
   <data name="Notifications_OffTitle" xml:space="preserve"><value>通知已关闭</value></data>
   <data name="Notifications_OpenSystem" xml:space="preserve"><value>打开通知设置</value></data>
   <data name="Notifications_TestSent" xml:space="preserve"><value>已发送测试通知。如果没有出现，请检查 Windows 通知设置和勿扰模式。</value></data>
@@ -237,4 +237,10 @@
   <data name="Terminal_PasteConfirm" xml:space="preserve"><value>粘贴</value></data>
   <data name="Terminal_PasteCancel" xml:space="preserve"><value>取消</value></data>
   <data name="Daemon_Elevated" xml:space="preserve"><value>D1V 不应以管理员身份运行。请关闭后正常打开（不要用“以管理员身份运行”）：本地代理会拒绝提升权限的应用，以免误改 Windows 的受保护部分。</value></data>
+  <data name="Hotkey_InputName" xml:space="preserve"><value>全局快捷键组合</value></data>
+  <data name="Hotkey_EnabledName" xml:space="preserve"><value>使用全局快捷键</value></data>
+  <data name="Notifications_IsolatedTitle" xml:space="preserve"><value>本次运行不使用通知</value></data>
+  <data name="Notifications_Isolated" xml:space="preserve"><value>这是 D1V 的隔离或测试运行，不向 Windows 注册，因此不会显示通知。正常启动的 D1V 会显示。</value></data>
+  <data name="PanelToggle_ToolTip" xml:space="preserve"><value>侧边面板</value></data>
+  <data name="PanelToggle_NoRoom" xml:space="preserve"><value>侧边面板（加宽窗口后显示）</value></data>
 </root>

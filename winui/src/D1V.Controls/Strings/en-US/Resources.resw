@@ -134,6 +134,10 @@
   <data name="You" xml:space="preserve"><value>You</value></data>
   <data name="Error" xml:space="preserve"><value>Error</value></data>
   <data name="Retry" xml:space="preserve"><value>Retry</value></data>
+  <data name="ShowDetails" xml:space="preserve"><value>Details</value></data>
+  <data name="RenderFailed" xml:space="preserve"><value>This part of the conversation could not be shown.</value></data>
+  <data name="HideDetails" xml:space="preserve"><value>Hide details</value></data>
+  <data name="PartialAnswer" xml:space="preserve"><value>Partial answer: the turn stopped before it finished</value></data>
   <data name="Code" xml:space="preserve"><value>Code</value></data>
   <data name="OpenLink" xml:space="preserve"><value>Open link</value></data>
   <data name="CopyLink" xml:space="preserve"><value>Copy link</value></data>

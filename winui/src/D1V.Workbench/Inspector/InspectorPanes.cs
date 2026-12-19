@@ -52,7 +52,14 @@ public sealed partial class ChangesPane : UserControl
         services.Store.Open(sessionId);
         _model = new ChangesModel(services.Store, sessionId);
         _state = services.Store.TranscriptState(sessionId);
-        _list = new VirtualList(r => r is ChangedFileRow ? "file" : "empty", Create, Bind, r => r is ChangedFileRow f ? f.Key : "empty", spacing: 2);
+        // The list's repeater holds its factory, and so these delegates, strongly and out of the
+        // collector's sight: they and the rows reach this pane only weakly, or the pane (with its
+        // diffs) would stay in memory after every session switch.
+        var self = new WeakReference<ChangesPane>(this);
+        _list = new VirtualList(r => r is ChangedFileRow ? "file" : "empty",
+            kind => self.TryGetTarget(out var pane) ? pane.Create(kind) : new Border(),
+            (element, row) => { if (self.TryGetTarget(out var pane)) pane.Bind(element, row); },
+            r => r is ChangedFileRow f ? f.Key : "empty", spacing: 2);
         _list.Margin = new Thickness(6, 6, 6, 0);
         _refresh = new FrameCoalescer(Apply);
         Content = _list;
@@ -77,7 +84,7 @@ public sealed partial class ChangesPane : UserControl
     {
         var p = Ui.PaletteOf(this);
         if (kind == "empty") return new ContentControl { Content = Ui.EmptyState("", ViewStrings.T("Changes_Empty"), null, p), HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false };
-        return new ChangeRowView(this);
+        return new ChangeRowView(this, new WeakReference<ChangesPane>(this));
     }
 
     private void Bind(FrameworkElement element, object row)
@@ -93,17 +100,17 @@ public sealed partial class ChangesPane : UserControl
 
     private sealed partial class ChangeRowView : StackPanel
     {
-        private readonly ChangesPane _owner;
+        private readonly WeakReference<ChangesPane> _owner;
         private readonly FontIcon _chevron;
         private readonly TextBlock _name, _added, _removed;
         private readonly Button _header;
         private DiffView? _diff;
         private ChangedFileRow? _row;
 
-        public ChangeRowView(ChangesPane owner)
+        public ChangeRowView(ChangesPane pane, WeakReference<ChangesPane> owner)
         {
             _owner = owner;
-            var p = Ui.PaletteOf(owner);
+            var p = Ui.PaletteOf(pane);
             _chevron = Ui.Icon(Glyph.ChevronRight, D1VTypography.Chevron, p.TertiaryText);
             _name = Ui.Text("", D1VTypography.RowTitle, p.Text);
             _added = Ui.Text("", D1VTypography.Chip + 1, p.Success, D1VTypography.Medium);
@@ -114,7 +121,7 @@ public sealed partial class ChangesPane : UserControl
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Background = p.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(6, 5, 8, 5),
             };
-            _header.Click += (_, _) => { if (_row is { } r) _owner.Toggle(r.Path); };
+            _header.Click += (_, _) => { if (_row is { } r && _owner.TryGetTarget(out var pane)) pane.Toggle(r.Path); };
             Children.Add(_header);
             Spacing = 4;
         }
@@ -167,7 +174,12 @@ public sealed partial class FilesPane : UserControl
         var refresh = Ui.IconButton(Glyph.Refresh, ViewStrings.T("Common_Refresh"), p, (_, _) => _model.Refresh());
         var bar = Ui.Columns("*,Auto", 4, _filter, refresh);
         bar.Padding = new Thickness(8, 8, 6, 6);
-        _list = new VirtualList(r => r is FileRow ? "file" : "empty", Create, Bind, r => r is FileRow f ? f.Node.RelativePath : (string)r);
+        // As in ChangesPane: the list's factory reaches this pane only weakly.
+        var self = new WeakReference<FilesPane>(this);
+        _list = new VirtualList(r => r is FileRow ? "file" : "empty",
+            kind => self.TryGetTarget(out var pane) ? pane.Create(kind) : new Border(),
+            (element, row) => { if (self.TryGetTarget(out var pane)) pane.Bind(element, row); },
+            r => r is FileRow f ? f.Node.RelativePath : (string)r);
         _previewHost = new Grid();
         var split = Ui.Rows("*,Auto", _list, _previewHost);
         Content = Ui.Rows("Auto,*", bar, split);
@@ -206,7 +218,7 @@ public sealed partial class FilesPane : UserControl
     }
 
     private FrameworkElement Create(string kind) => kind == "file"
-        ? new FileRowView(this)
+        ? new FileRowView(this, new WeakReference<FilesPane>(this))
         : new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false };
 
     private void Bind(FrameworkElement element, object row)
@@ -377,16 +389,17 @@ public sealed partial class FilesPane : UserControl
 
     private sealed partial class FileRowView : Grid
     {
-        private readonly FilesPane _owner;
+        private readonly WeakReference<FilesPane> _ownerRef;
+        private FilesPane? Owner => _ownerRef.TryGetTarget(out var pane) ? pane : null;
         private readonly Border _indent;
         private readonly FontIcon _chevron, _icon;
         private readonly TextBlock _name, _detail;
         private FileRow? _row;
 
-        public FileRowView(FilesPane owner)
+        public FileRowView(FilesPane pane, WeakReference<FilesPane> owner)
         {
-            _owner = owner;
-            var p = Ui.PaletteOf(owner);
+            _ownerRef = owner;
+            var p = Ui.PaletteOf(pane);
             Height = 26;
             CornerRadius = new CornerRadius(4);
             Background = p.Transparent;
@@ -400,15 +413,15 @@ public sealed partial class FilesPane : UserControl
             Children.Add(columns);
             PointerEntered += (_, _) => { if (_row?.IsSelected != true) Background = Ui.PaletteOf(this).Hover; };
             PointerExited += (_, _) => { if (_row?.IsSelected != true) Background = Ui.PaletteOf(this).Transparent; };
-            Tapped += (_, _) => { if (_row is { } r) _owner.Activate(r.Node, open: false); };
-            DoubleTapped += (_, e) => { if (_row is { Node.IsDirectory: false } r) { _owner.Activate(r.Node, open: true); e.Handled = true; } };
+            Tapped += (_, _) => { if (_row is { } r) Owner?.Activate(r.Node, open: false); };
+            DoubleTapped += (_, e) => { if (_row is { Node.IsDirectory: false } r) { Owner?.Activate(r.Node, open: true); e.Handled = true; } };
             ContextRequested += (_, e) =>
             {
                 if (_row is not { } r) return;
                 e.Handled = true;
-                _owner.ShowMenu(r.Node, this, e.TryGetPosition(this, out var point) ? point : null);
+                Owner?.ShowMenu(r.Node, this, e.TryGetPosition(this, out var point) ? point : null);
             };
-            KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter && _row is { } r) { _owner.Activate(r.Node, open: !r.Node.IsDirectory); e.Handled = true; } };
+            KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter && _row is { } r) { Owner?.Activate(r.Node, open: !r.Node.IsDirectory); e.Handled = true; } };
             IsTabStop = true;
         }
 

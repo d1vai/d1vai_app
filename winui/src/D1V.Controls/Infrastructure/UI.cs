@@ -62,7 +62,7 @@ public static class UI
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = spacing };
         foreach (var child in children)
-            if (child is not null) panel.Children.Add(child);
+            if (child is not null) Adopt(panel, child);
         return panel;
     }
 
@@ -70,7 +70,7 @@ public static class UI
     {
         var panel = new StackPanel { Orientation = Orientation.Vertical, Spacing = spacing };
         foreach (var child in children)
-            if (child is not null) panel.Children.Add(child);
+            if (child is not null) Adopt(panel, child);
         return panel;
     }
 
@@ -86,9 +86,21 @@ public static class UI
         {
             if (children[i] is not { } child) continue;
             Grid.SetColumn((FrameworkElement)child, i);
-            grid.Children.Add(child);
+            Adopt(grid, child);
         }
         return grid;
+    }
+
+    /// <summary>
+    /// Adds <paramref name="child"/> to <paramref name="panel"/>, refusing an element that already has a
+    /// parent with an exception that names both. XAML's own error for that (0x800F1000) surfaces later,
+    /// in native code, and ends the process; an element is shown in one place, so build one per place.
+    /// </summary>
+    public static void Adopt(Panel panel, UIElement child)
+    {
+        if (child is FrameworkElement { Parent: { } parent } element && !ReferenceEquals(parent, panel))
+            throw new InvalidOperationException($"{element.GetType().Name} '{AutomationProperties.GetName(element)}' is already a child of {parent.GetType().Name}; it cannot be added to a {panel.GetType().Name} too.");
+        panel.Children.Add(child);
     }
 
     /// <summary>"auto"/"Auto", "*", "2*" or pixels (invariant culture).</summary>

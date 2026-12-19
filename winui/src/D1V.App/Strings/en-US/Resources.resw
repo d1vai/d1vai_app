@@ -103,7 +103,7 @@
   <data name="Notifications_OffForUser" xml:space="preserve"><value>Notifications are turned off in Windows (or Do Not Disturb is on), so D1V cannot show any.</value></data>
   <data name="Notifications_OffByPolicy" xml:space="preserve"><value>Notifications are turned off by your organization's policy.</value></data>
   <data name="Notifications_Unavailable" xml:space="preserve"><value>Windows did not say whether D1V may show notifications.</value></data>
-  <data name="Notifications_NotRegistered" xml:space="preserve"><value>Notifications are not available in this run of D1V (an isolated or test run, or registration failed; see the log).</value></data>
+  <data name="Notifications_NotRegistered" xml:space="preserve"><value>Notifications could not be registered with Windows in this run of D1V, so it cannot show any. See the log, or restart D1V.</value></data>
   <data name="Notifications_OffTitle" xml:space="preserve"><value>Notifications are off</value></data>
   <data name="Notifications_OpenSystem" xml:space="preserve"><value>Open notification settings</value></data>
   <data name="Notifications_TestSent" xml:space="preserve"><value>Test notification sent. If none appeared, check Windows notification settings and Do Not Disturb.</value></data>
@@ -237,4 +237,10 @@
   <data name="Terminal_PasteConfirm" xml:space="preserve"><value>Paste</value></data>
   <data name="Terminal_PasteCancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="Daemon_Elevated" xml:space="preserve"><value>D1V should not run as administrator. Close it and open it again normally (not with “Run as administrator”): the local agent refuses elevated apps, so it cannot change protected parts of Windows by mistake.</value></data>
+  <data name="Hotkey_InputName" xml:space="preserve"><value>Global shortcut keys</value></data>
+  <data name="Hotkey_EnabledName" xml:space="preserve"><value>Use the global shortcut</value></data>
+  <data name="Notifications_IsolatedTitle" xml:space="preserve"><value>Notifications are not used in this run</value></data>
+  <data name="Notifications_Isolated" xml:space="preserve"><value>This is an isolated or test run of D1V. It does not register with Windows, so it shows no notifications. A normal start of D1V does.</value></data>
+  <data name="PanelToggle_ToolTip" xml:space="preserve"><value>Side panel</value></data>
+  <data name="PanelToggle_NoRoom" xml:space="preserve"><value>Side panel (widen the window to show it)</value></data>
 </root>

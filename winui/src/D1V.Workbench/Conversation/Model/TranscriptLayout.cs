@@ -39,8 +39,45 @@ public static class TranscriptLayout
         public double Bottom => Top + Height;
     }
 
-    /// <summary>The row the reader is looking at and where it is: kept in place when the layout changes.</summary>
-    public readonly record struct Anchor(string Key, double Top, double ViewportWidth);
+    /// <summary>
+    /// The row the reader is looking at and where it is: kept in place when the layout changes.
+    /// <see cref="Height"/> is the row's height then; <see cref="Inner"/> the block inside the row
+    /// (a paragraph of a long answer) at the viewport's top edge, when one was found.
+    /// </summary>
+    public readonly record struct Anchor(string Key, double Top, double ViewportWidth)
+    {
+        public double Height { get; init; }
+        public InnerAnchor? Inner { get; init; }
+    }
+
+    /// <summary>
+    /// A block inside the anchor row: its path from the row (child indexes, "0/2/5") and its top from
+    /// the viewport's top edge. A tall row reflows on resize, so keeping only the row's top in place
+    /// let the paragraph being read drift by the height its earlier paragraphs gained or lost.
+    /// </summary>
+    public readonly record struct InnerAnchor(string Path, double Top);
+
+    /// <summary>A block inside a row as the viewport sees it: its child-index path and its extent.</summary>
+    public readonly record struct VisibleBlock(string Path, double Top, double Height)
+    {
+        public double Bottom => Top + Height;
+    }
+
+    /// <summary>
+    /// The block to anchor on among a row's blocks at one level: the one the viewport's top edge
+    /// crosses, else the first that starts below it. Null when none reaches into the viewport.
+    /// </summary>
+    public static VisibleBlock? PickBlock(IEnumerable<VisibleBlock> blocks, double viewportHeight)
+    {
+        VisibleBlock? below = null;
+        foreach (var block in blocks)
+        {
+            if (block.Height <= 0.5 || block.Bottom <= 0.5 || block.Top >= viewportHeight) continue;
+            if (block.Top <= 0) return block;
+            if (below is null || block.Top < below.Value.Top) below = block;
+        }
+        return below;
+    }
 
     /// <summary>
     /// The anchor among the realized rows: the first one that reaches into the viewport (its bottom
@@ -54,13 +91,36 @@ public static class TranscriptLayout
             if (row.Bottom <= 0.5 || row.Top >= viewportHeight) continue;
             if (best is null || row.Top < best.Value.Top) best = row;
         }
-        return best is { } b ? new Anchor(b.Key, b.Top, viewportWidth) : null;
+        return best is { } b ? new Anchor(b.Key, b.Top, viewportWidth) { Height = b.Height } : null;
     }
 
     /// <summary>The offset that puts the anchor back where it was, given where it is now; null when it did not move.</summary>
-    public static double? Restore(Anchor anchor, double anchorTopNow, double offsetNow, double scrollableHeight)
+    public static double? Restore(Anchor anchor, double anchorTopNow, double offsetNow, double scrollableHeight) =>
+        Restore(anchor, anchorTopNow, 0, null, offsetNow, scrollableHeight);
+
+    /// <summary>
+    /// The offset that puts back what the reader was reading: the inner block at the same distance
+    /// from the viewport's top when it is still there (<paramref name="innerTopNow"/>); else the same
+    /// point of the row, as a fraction of its height (<paramref name="rowHeightNow"/>), at the top edge;
+    /// else the row's top where it was. Null when nothing moved.
+    /// </summary>
+    public static double? Restore(Anchor anchor, double rowTopNow, double rowHeightNow, double? innerTopNow, double offsetNow, double scrollableHeight)
     {
-        var delta = anchorTopNow - anchor.Top;
+        double delta;
+        if (anchor.Inner is { } inner && innerTopNow is { } innerTop)
+        {
+            delta = innerTop - inner.Top;
+        }
+        else if (anchor.Top < 0 && anchor.Height > 0 && rowHeightNow > 0)
+        {
+            // The point of the row at the top edge: the same share of its (new) height.
+            var fraction = Math.Clamp(-anchor.Top / anchor.Height, 0, 1);
+            delta = rowTopNow + fraction * rowHeightNow;
+        }
+        else
+        {
+            delta = rowTopNow - anchor.Top;
+        }
         if (Math.Abs(delta) < 0.5) return null;
         return Math.Clamp(offsetNow + delta, 0, Math.Max(0, scrollableHeight));
     }

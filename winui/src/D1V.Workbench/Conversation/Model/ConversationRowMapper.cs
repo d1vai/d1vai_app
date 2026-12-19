@@ -34,6 +34,7 @@ public static class ConversationRowMapper
 {
     public const string StatusKey = "status";
     public const string InterruptedKey = "interrupted:";
+    public const string PartialKey = "p";
 
     /// <summary>How much of a live thought the preview reads (its last few lines are shown).</summary>
     public const int ReasoningTail = 4000;
@@ -205,6 +206,9 @@ public static class ConversationRowMapper
                 return new MarkerRow(key, item, ConversationMarkerKind.System, text);
             case LocalTranscriptKind.Assistant(_, var text):
                 return text.Length == 0 ? null : new AssistantRow(key, item, text);
+            case LocalTranscriptKind.PartialAnswer partial:
+                // Its own key: it shares its seq with the error or turn end that stopped it.
+                return partial.Text.Length == 0 ? null : new AssistantRow(PartialKey + item.Seq, item, partial.Text);
             case LocalTranscriptKind.Reasoning:
                 // Reasoning is always part of a step group; a lone one has nothing to add.
                 return null;
@@ -223,20 +227,31 @@ public static class ConversationRowMapper
                     actions = new AnswerActions(model.ShowsFork, model.ForkEnabled && !context.Busy, model.ShowsSideChat, context.SpeechAvailable,
                         model.Speaking, detail);
                 }
-                return new TurnEndRow(key, item, outcome, wrapUp, item.Seq == latestTurnEnd, detail, actions);
+                var isLatest = item.Seq == latestTurnEnd;
+                // The latest turn of the main agent that failed offers Retry: the user's message that started it, sent again.
+                var retry = isLatest && !item.IsFromSubagent && outcome == LocalTurnOutcome.Failed && runningTurnId is null
+                    ? LastUserMessageBefore(items, index) : null;
+                return new TurnEndRow(key, item, outcome, wrapUp, isLatest, detail, actions) { RetryText = retry };
             }
             case LocalTranscriptKind.Plan(var list):
                 return new PlanRow(key, item, list, list.EndedAt is null && list.TurnId == runningTurnId);
             case LocalTranscriptKind.Compacted(_, var summary):
                 return new MarkerRow(key, item, ConversationMarkerKind.Compaction, L.T("Earlier messages summarized"), summary);
             case LocalTranscriptKind.TaskNote(var taskId, var text):
-                return new MarkerRow(key, item, ConversationMarkerKind.TaskNote, text, null, taskId);
+                return new MarkerRow(key, item, ConversationMarkerKind.TaskNote, TaskBoardModel.ReadableNote(text), null, taskId);
             case LocalTranscriptKind.Error(var message):
-                return new MarkerRow(key, item, ConversationMarkerKind.Error, message);
+            {
+                // A connection failure reads as one line in the app's language; the raw text is behind "Details".
+                var (text, detail) = LocalErrorText.Describe(message);
+                return new MarkerRow(key, item, ConversationMarkerKind.Error, text, detail);
+            }
             default:
                 return null;
         }
     }
+
+    /// <summary>The user message that started the turn ending at row <paramref name="index"/> (<see cref="LocalTranscript.RetryMessage"/>).</summary>
+    public static string? LastUserMessageBefore(IReadOnlyList<LocalTranscriptItem> items, int index) => LocalTranscript.RetryMessage(items, index);
 
     /// <summary>
     /// The availability matrix of a user message's actions (UserMessageActionsModel): fork, rewind and

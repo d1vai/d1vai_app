@@ -39,8 +39,35 @@ public abstract class D1VControl : UserControl
         _pending = false;
         _builtTheme = ActualTheme;
         _builtContrast = SystemTheme.IsHighContrast;
-        Content = Build();
+        // Rebuilds run from dispatcher callbacks and list realization: an exception thrown there is
+        // not routed to Application.UnhandledException, XAML fails fast (0xc000027b) and the app dies.
+        // A control that cannot draw itself is reported (logged, the window's "something went wrong"
+        // bar) and shows a plain line instead; the cause is still a bug to fix, not a state to keep.
+        try
+        {
+            Content = Build();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            RenderFailures++;
+            AsyncHandler.Report(error, "Build " + GetType().Name);
+            try { Content = Fallback(); }
+            catch (Exception) { Content = null; }
+        }
     }
+
+    /// <summary>How many times a control's <see cref="Build"/> failed and the fallback was shown (diagnostics, tests).</summary>
+    public static int RenderFailures { get; private set; }
+
+    /// <summary>What a control shows when its <see cref="Build"/> failed: one quiet line, never the half-built tree.</summary>
+    private TextBlock Fallback() => new()
+    {
+        Text = Strings.Get("RenderFailed"),
+        FontSize = D1VTypography.Caption,
+        FontFamily = D1VTypography.Text,
+        Foreground = Palette.TertiaryText,
+        TextWrapping = TextWrapping.Wrap,
+    };
 
     /// <summary>Rebuilds once on the next dispatcher turn, however many properties change before it.</summary>
     protected void Invalidate()

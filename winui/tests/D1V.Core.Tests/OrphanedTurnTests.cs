@@ -36,6 +36,26 @@ public class OrphanedTurnTests
     }
 
     [Fact]
+    public void ATurnWhoseMessageNeverReachedTheHistoryOffersNoRetryOfAnOlderMessage()
+    {
+        // e2e: the message was queued behind a notification's turn when d1vd was killed; after the
+        // restart the history ends with an answered message and a turn without a user message.
+        var transcript = Reduce([Ev(1, Msg("queued follow-up")), Ev(2, Start("t1")), Ev(3, Text("t1", "answered")), Ev(4, Finish("t1")),
+            Ev(5, Start("t2"))]);
+        Assert.True(transcript.EndOrphanedTurn());
+        Assert.Equal(new LocalInterruptedTurn("t2", 5, null), transcript.InterruptedTurn);
+        Assert.Null(LocalTranscript.RetryMessage(transcript.Items, transcript.Items.Count));
+    }
+
+    [Fact]
+    public void RetryMessageIsTheMessageThatStartedTheRunningTurn()
+    {
+        var items = Reduce([Ev(1, Msg("Refactor the parser")), Ev(2, Start("t1"))]).Items.ToList();
+        Assert.Equal("Refactor the parser", LocalTranscript.RetryMessage(items, items.Count));
+        Assert.Null(LocalTranscript.RetryMessage(items, 0));
+    }
+
+    [Fact]
     public void AnIdleTranscriptIsLeftAlone()
     {
         var transcript = Reduce([Ev(1, Msg("hi")), Ev(2, Start("t1")), Ev(3, Text("t1", "hello")), Ev(4, Finish("t1"))]);

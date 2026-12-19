@@ -126,5 +126,61 @@ public static class NotificationPermissions
     /// <summary>True when the user can fix it in Settings (so the app offers to open the page).</summary>
     public static bool UserCanEnable(NotificationPermission permission) =>
         permission is NotificationPermission.DisabledForApp or NotificationPermission.DisabledForUser;
+
+    /// <summary>
+    /// Combines AppNotificationManager.Setting with the switches Windows Settings writes to the
+    /// registry (HKCU\...\Notifications\Settings\&lt;AUMID&gt; "Enabled" for this app, and
+    /// HKCU\...\PushNotifications "ToastEnabled" for the whole user; null when absent). A switch
+    /// that is off wins over a setting that reads as allowed or unknown, so the page can warn
+    /// before (or without) the app being registered and before any toast was tried.
+    /// </summary>
+    public static NotificationPermission Combine(NotificationPermission fromSetting, int? appEnabled, int? userToastsEnabled)
+    {
+        if (fromSetting is NotificationPermission.DisabledByPolicy or NotificationPermission.DisabledForApp or NotificationPermission.DisabledForUser)
+            return fromSetting;
+        if (appEnabled == 0) return NotificationPermission.DisabledForApp;
+        if (userToastsEnabled == 0) return NotificationPermission.DisabledForUser;
+        return fromSetting;
+    }
+}
+
+/// <summary>How the Settings > Notifications page reports whether D1V can show toasts.</summary>
+public enum NotificationStatusKind
+{
+    /// <summary>Nothing to say: registered and allowed.</summary>
+    Hidden,
+    /// <summary>Windows (the user or a policy) turned them off; see <see cref="NotificationStatus.Permission"/>.</summary>
+    TurnedOff,
+    /// <summary>An isolated or test run: it never registers with Windows, so it shows no toasts (not a problem to fix).</summary>
+    IsolatedRun,
+    /// <summary>A normal run whose registration failed.</summary>
+    NotRegistered,
+    /// <summary>Registered, but Windows did not say whether toasts are allowed.</summary>
+    Unknown,
+}
+
+/// <summary>The notifications page's banner: what it says and whether it offers Windows' notification settings.</summary>
+public readonly record struct NotificationStatus(NotificationStatusKind Kind, NotificationPermission Permission, bool OffersSystemSettings)
+{
+    public bool IsShown => Kind != NotificationStatusKind.Hidden;
+
+    /// <summary>
+    /// Decides the banner. The permission is read whether or not the app registered (Windows answers
+    /// for the process's AppUserModelID either way), so "turned off" shows as soon as the page opens,
+    /// not only after a test toast. An isolated run is told apart from a failed registration.
+    /// </summary>
+    /// <param name="touchesSystem">A normal run (not isolated, not a screenshot run): it registers with Windows.</param>
+    /// <param name="registered">The toast activator registered in this process.</param>
+    /// <param name="permission">What Windows allows (<see cref="NotificationPermissions.Combine"/>).</param>
+    public static NotificationStatus Decide(bool touchesSystem, bool registered, NotificationPermission permission)
+    {
+        // Turned off is what the user can act on, so it is said first, registered or not.
+        if (permission is NotificationPermission.DisabledForApp or NotificationPermission.DisabledForUser or NotificationPermission.DisabledByPolicy)
+            return new(NotificationStatusKind.TurnedOff, permission, NotificationPermissions.UserCanEnable(permission));
+        if (!touchesSystem) return new(NotificationStatusKind.IsolatedRun, permission, false);
+        if (!registered) return new(NotificationStatusKind.NotRegistered, permission, true);
+        if (permission == NotificationPermission.Allowed) return new(NotificationStatusKind.Hidden, permission, false);
+        return new(NotificationStatusKind.Unknown, permission, true);
+    }
 }
 }

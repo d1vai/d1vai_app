@@ -184,6 +184,12 @@ public static class ComposerTranscriptExport
                     lines.Add(assistant.Text);
                     lines.Add("");
                     break;
+                case LocalTranscriptKind.PartialAnswer partial:
+                    lines.Add("## " + L.T("Agent") + " (" + L.T("Interrupted") + ")");
+                    lines.Add("");
+                    lines.Add(partial.Text);
+                    lines.Add("");
+                    break;
                 case LocalTranscriptKind.Tool tool:
                 {
                     var subject = tool.Call.Subject is { } s ? " `" + s.Replace('`', '\'') + "`" : "";
