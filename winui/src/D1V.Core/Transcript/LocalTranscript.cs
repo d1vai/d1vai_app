@@ -116,6 +116,8 @@ public sealed class LocalTranscript
     {
         if (!LooksBusy) return false;
         var turnId = RunningTurnId ?? _live.Select(l => l.Key.TurnId).FirstOrDefault(t => t.Length > 0) ?? "";
+        // What had streamed stays, marked as interrupted, before the notice.
+        KeepPartialAnswer(turnId, LastSeq, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), LocalTurnOutcome.Interrupted);
         // Not logged for rewinds: a rewind is refused while a turn runs, and nothing after this
         // point is the turn's.
         _live.Clear();
@@ -126,13 +128,28 @@ public sealed class LocalTranscript
     }
 
     /// <summary>The text of the main agent's last user message (what Retry sends again), null when there is none.</summary>
-    private string? LastUserMessage()
+    private string? LastUserMessage() => RetryMessage(_items, _items.Count);
+
+    /// <summary>
+    /// The user's message that started the turn ending before <paramref name="end"/>: the main
+    /// agent's last user message, unless a main-agent turn finished after it. That message was
+    /// answered already; the turn that died was started by something else (a background task's
+    /// notification), or its message never reached the daemon's history (a message queued behind
+    /// another turn when d1vd was killed). Sending the older one again would repeat the wrong
+    /// message, so there is nothing to retry.
+    /// </summary>
+    public static string? RetryMessage(IReadOnlyList<LocalTranscriptItem> items, int end)
     {
-        for (var i = _items.Count - 1; i >= 0; i--)
+        for (var i = Math.Min(end, items.Count) - 1; i >= 0; i--)
         {
-            if (_items[i].IsFromSubagent) continue;
-            if (_items[i].Kind is LocalTranscriptKind.Message { Source.Kind: LocalMessageSourceKind.User or LocalMessageSourceKind.RemoteUser } m)
-                return m.Text;
+            if (items[i].IsFromSubagent) continue;
+            switch (items[i].Kind)
+            {
+                case LocalTranscriptKind.Message { Source.Kind: LocalMessageSourceKind.User or LocalMessageSourceKind.RemoteUser } m:
+                    return string.IsNullOrWhiteSpace(m.Text) ? null : m.Text;
+                case LocalTranscriptKind.TurnFinished:
+                    return null;
+            }
         }
         return null;
     }
@@ -518,6 +535,9 @@ public sealed class LocalTranscript
                 break;
             case LocalEventBody.TurnFinished finished:
             {
+                // A turn that stopped mid-answer: the streamed part stays, marked, above the turn's end.
+                if (isMain && finished.Outcome != LocalTurnOutcome.Completed)
+                    KeepPartialAnswer(finished.Turn, e.Seq, e.At, finished.Outcome);
                 _live.RemoveAll(l => l.Key.TurnId == finished.Turn && l.Key.AgentPath == e.AgentPath);
                 if (isMain && (RunningTurnId == finished.Turn || RunningTurnId is null) && (RunningTurnId is not null || RunningTurnStartedAt is not null))
                     SetRunning(null, null, e.Seq);
@@ -534,6 +554,8 @@ public sealed class LocalTranscript
                 break;
             }
             case LocalEventBody.Error error:
+                // The error ends the turn: what had streamed stays above it.
+                if (isMain && RunningTurnId is { } failing) KeepPartialAnswer(failing, e.Seq, e.At, LocalTurnOutcome.Failed);
                 Append(e, new LocalTranscriptKind.Error(error.MessageText));
                 break;
             case LocalEventBody.Unknown:
@@ -551,6 +573,24 @@ public sealed class LocalTranscript
         LocalEventBody.TurnFinished finished => finished.Turn == interrupted.TurnId,
         _ => false,
     };
+
+    /// <summary>
+    /// Turns the main agent's live answer text of <paramref name="turnId"/> (or the turn-less snapshot
+    /// read after a reconnect) into a <see cref="LocalTranscriptKind.PartialAnswer"/> row at
+    /// <paramref name="seq"/>, and ends that stream. Nothing when no text streamed.
+    /// </summary>
+    private void KeepPartialAnswer(string turnId, long seq, long at, LocalTurnOutcome outcome)
+    {
+        var index = _live.FindIndex(l => l.Key.Channel == LocalStreamChannel.Text && l.Key.AgentPath.Count <= 1 &&
+                                         (l.Key.TurnId == turnId || l.Key.TurnId.Length == 0));
+        if (index < 0) return;
+        var stream = _live[index];
+        _live.RemoveAt(index);
+        if (string.IsNullOrWhiteSpace(stream.Text)) return;
+        var path = stream.Key.AgentPath.Count > 0 ? stream.Key.AgentPath : LocalEvent.MainPath;
+        _items.Add(new LocalTranscriptItem(seq, at, path, new LocalTranscriptKind.PartialAnswer(turnId, stream.Text, outcome)));
+        LocalTranscriptSegment.Append(_items.Count - 1, _items, _segments);
+    }
 
     private void EndLive(string turnId, ValueList<string> agentPath, LocalStreamChannel channel)
     {

@@ -14,7 +14,7 @@ namespace D1V.E2E;
 /// <list type="bullet">
 /// <item>"write" asks for the <c>write</c> tool (notes.txt), "background" for <c>shell</c> with
 /// <c>run_in_background</c>; after a tool result it answers "Done: …".</item>
-/// <item>"slow" streams for about 20 seconds (queueing, Send now, interrupt).</item>
+/// <item>"slow" streams for about 20 seconds (queueing, Send now, interrupt); "restart test please" for about 14 (the daemon killed mid-answer).</item>
 /// <item>Anything else streams "Hello from the fake model. You said: …" in a few chunks.</item>
 /// </list>
 /// Title requests get a JSON title. Every chat request body is kept for checks.
@@ -24,7 +24,7 @@ public sealed class FakeModelServer : IDisposable
     public const string ModelId = "fake-coder";
     private const string TitlePromptStart = "You write the sidebar title";
 
-    private readonly TcpListener _listener;
+    private TcpListener _listener;
     private readonly CancellationTokenSource _stop = new();
     private readonly List<JsonNode> _chats = [];
     private int _keyedRequests;
@@ -33,10 +33,24 @@ public sealed class FakeModelServer : IDisposable
     {
         _listener = new TcpListener(IPAddress.Loopback, port);
         _listener.Start();
+        Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
         _ = Task.Run(AcceptLoopAsync);
     }
 
-    public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+    /// <summary>Stops listening: connections to the port are refused (the model server is offline).</summary>
+    public void GoOffline() => _listener.Stop();
+
+    /// <summary>Listens on the same port again.</summary>
+    public void GoOnline()
+    {
+        // A fresh listener: a stopped one does not reliably listen again.
+        _listener = new TcpListener(IPAddress.Loopback, Port);
+        _listener.Start();
+        Console.WriteLine($"   model server listening again on {_listener.LocalEndpoint}");
+        _ = Task.Run(AcceptLoopAsync);
+    }
+
+    public int Port { get; }
     public string BaseUrl => $"http://127.0.0.1:{Port}/v1";
     public int KeyedRequests => _keyedRequests;
 
@@ -50,7 +64,8 @@ public sealed class FakeModelServer : IDisposable
         while (!_stop.IsCancellationRequested)
         {
             TcpClient client;
-            try { client = await _listener.AcceptTcpClientAsync(_stop.Token); }
+            var listener = _listener;
+            try { client = await listener.AcceptTcpClientAsync(_stop.Token); }
             catch (Exception) { return; }
             _ = Task.Run(() => ServeAsync(client));
         }
@@ -249,6 +264,18 @@ public sealed class FakeModelServer : IDisposable
         if (lower.Contains("background"))
         {
             await ReplyToolAsync(stream, "shell", new JsonObject { ["command"] = "sleep 120", ["run_in_background"] = true });
+            return;
+        }
+        if (lower.Contains("offline retry please"))
+        {
+            await ReplyTextAsync(stream, streaming, "Back online: offline-done", chunks: 2, delay: TimeSpan.FromMilliseconds(100));
+            return;
+        }
+        if (lower.Contains("restart test please"))
+        {
+            // Streams for about 14 seconds and ends with "restart-done" (the daemon is killed mid-answer, then Retry).
+            var words = Enumerable.Range(1, 20).Select(i => $"part{i} ");
+            await ReplyTextAsync(stream, streaming, "Restart answer: " + string.Concat(words) + "restart-done", chunks: 22, delay: TimeSpan.FromMilliseconds(650));
             return;
         }
         if (lower.Contains("slow"))

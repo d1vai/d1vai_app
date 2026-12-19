@@ -298,6 +298,42 @@ public static class TaskBoardModel
             ? "0x" + ((uint)code).ToString("X8", System.Globalization.CultureInfo.InvariantCulture)
             : code.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    /// <summary>What a Windows status code a process commonly ends with means, in the app's language; null for others and for ordinary codes.</summary>
+    public static string? ExitCodeName(int code) => unchecked((uint)code) switch
+    {
+        0xC000013A => L.T("Stopped by Ctrl+C or closed"),        // STATUS_CONTROL_C_EXIT
+        0x40010004 => L.T("Ended by another process"),           // DBG_TERMINATE_PROCESS
+        0xC0000005 => L.T("Crashed (access violation)"),         // STATUS_ACCESS_VIOLATION
+        0xC00000FD => L.T("Crashed (stack overflow)"),           // STATUS_STACK_OVERFLOW
+        0xC0000409 => L.T("Crashed (fail-fast)"),                // STATUS_STACK_BUFFER_OVERRUN, __fastfail
+        0xC0000135 => L.T("A required DLL was not found"),       // STATUS_DLL_NOT_FOUND
+        0xC0000142 => L.T("A DLL failed to start"),              // STATUS_DLL_INIT_FAILED
+        0xC0000017 => L.T("Out of memory"),                      // STATUS_NO_MEMORY
+        0xC000001D => L.T("Crashed (illegal instruction)"),      // STATUS_ILLEGAL_INSTRUCTION
+        0xC0000094 => L.T("Crashed (divide by zero)"),           // STATUS_INTEGER_DIVIDE_BY_ZERO
+        0xC0000374 => L.T("Crashed (heap corruption)"),          // STATUS_HEAP_CORRUPTION
+        0xC0000022 => L.T("Access denied"),                      // STATUS_ACCESS_DENIED
+        _ => null,
+    };
+
+    /// <summary>"0xC000013A (Stopped by Ctrl+C or closed)", "0xC0000123", or "1".</summary>
+    public static string ExitCodeDescription(int code) =>
+        ExitCodeName(code) is { } name ? ExitCodeText(code) + " (" + name + ")" : ExitCodeText(code);
+
+    private static readonly System.Text.RegularExpressions.Regex ExitCodeInText = new(
+        @"(?<=\bexit code )(-?\d{1,11})\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// A task note as the daemon wrote it ("Background task "x" (t_1) stopped with exit code -1073741510
+    /// after 3s.") with the exit code made readable: status codes in hex with their name where known.
+    /// </summary>
+    public static string ReadableNote(string text) =>
+        string.IsNullOrEmpty(text) || !text.Contains("exit code ", StringComparison.Ordinal) ? text :
+        ExitCodeInText.Replace(text, m => long.TryParse(m.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) &&
+                                          value is >= int.MinValue and <= uint.MaxValue
+            ? ExitCodeDescription(unchecked((int)value))
+            : m.Value);
+
     /// <summary>The runtime, or for a finished task its outcome with the exit code.</summary>
     public static string StatusText(LocalTaskInfo task, DateTimeOffset now)
     {
@@ -383,12 +419,12 @@ public static class TaskTimeline
                 task.Pid is { } pid ? L.T("Running as process {0}", pid) : TaskBoardModel.StateTitle(LocalTaskState.Running)));
         foreach (var note in notes)
             if (note.Kind is LocalTranscriptKind.TaskNote taskNote)
-                entries.Add(new("note-" + note.Seq.ToString(CultureInfo.InvariantCulture), TaskTimelineEntryKind.Note, note.At, taskNote.Text));
+                entries.Add(new("note-" + note.Seq.ToString(CultureInfo.InvariantCulture), TaskTimelineEntryKind.Note, note.At, TaskBoardModel.ReadableNote(taskNote.Text)));
         if (task.State.IsTerminal())
         {
             var ended = task.EndedAt ?? task.StartedAt ?? task.CreatedAt;
             var text = TaskBoardModel.StateTitle(task.State);
-            if (task.ExitCode is { } code) text += " · " + L.T("exit {0}", TaskBoardModel.ExitCodeText(code));
+            if (task.ExitCode is { } code) text += " · " + L.T("exit {0}", TaskBoardModel.ExitCodeDescription(code));
             entries.Add(new("ended", TaskTimelineEntryKind.Ended, ended, text));
             switch (task.Wake.Kind)
             {

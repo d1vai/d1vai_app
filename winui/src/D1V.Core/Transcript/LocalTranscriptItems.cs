@@ -127,6 +127,13 @@ public abstract record LocalTranscriptKind
     public sealed record Compacted(long ThroughSeq, string Summary) : LocalTranscriptKind;
     public sealed record TaskNote(string TaskId, string Text) : LocalTranscriptKind;
     public sealed record Error(string MessageText) : LocalTranscriptKind;
+    /// <summary>
+    /// What the main agent had streamed of an answer when its turn stopped before the answer was
+    /// written (interrupted, failed, or the local service died mid-turn). The daemon logs an answer
+    /// only once it is complete, so without this row the text the reader was reading vanished.
+    /// Kept by the client only: a transcript read again from the daemon does not have it.
+    /// </summary>
+    public sealed record PartialAnswer(string TurnId, string Text, LocalTurnOutcome Outcome) : LocalTranscriptKind;
 }
 
 /// <summary>One row of a session's transcript. <c>Id</c> is the seq of the event that created it.</summary>

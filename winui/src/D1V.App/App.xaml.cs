@@ -135,22 +135,29 @@ public partial class App : Application
         var coordinator = AppServices.Get<ShellCoordinator>();
         coordinator.Start();
 
-        if (_initialRequest is ActivationRequest.Notification { Action.IsBackground: true } background)
+        var plan = StartupPlan.For(_initialRequest, coordinator.KeepsRunning);
+        if (plan.AnswerNotificationInBackground && _initialRequest is ActivationRequest.Notification background)
         {
             // A toast button started the app: answer and leave, unless something keeps it running.
             _ = coordinator.HandleNotificationAsync(background.Action).ContinueWith(_ =>
                 _dispatcher.TryEnqueue(() => { if (_windows.Count == 0 && !coordinator.KeepsRunning) Exit(); }));
             return;
         }
-        if (_initialRequest is ActivationRequest.Background && coordinator.KeepsRunning)
-        {
-            // Started at sign-in with the tray on: stay out of sight.
-            return;
-        }
+        // Started at sign-in with the tray on: stay out of sight.
+        if (plan.Window == StartupWindow.None) return;
 
-        var main = OpenMainWindow(activate: _initialRequest is not ActivationRequest.Background);
-        if (_initialRequest is ActivationRequest.Background) main.Minimize();
-        Route(_initialRequest);
+        ShellWindow main;
+        if (plan.Window == StartupWindow.MinimizedWithoutActivation)
+        {
+            // Started at sign-in with the tray off: on the taskbar, minimised, never activated. The
+            // request is not routed (its default branch would bring the window to the front).
+            main = OpenMainWindow(activate: false, minimized: true);
+        }
+        else
+        {
+            main = OpenMainWindow();
+            if (plan.RouteRequest) Route(_initialRequest);
+        }
 
         ApplyDevelopmentArguments(main);
 
@@ -263,7 +270,9 @@ public partial class App : Application
         (MainWindow ?? OpenMainWindow()).ShowNewSession(WorkbenchHost.MarkExternal(new NewSessionRequest(folder, text, attachments)), bringToFront: true);
     }
 
-    public ShellWindow OpenMainWindow(bool activate = true)
+    /// <param name="activate">Show and activate it (bring an existing one to the front).</param>
+    /// <param name="minimized">With <paramref name="activate"/> false: show a new window minimised, without activating it.</param>
+    public ShellWindow OpenMainWindow(bool activate = true, bool minimized = false)
     {
         if (MainWindow is { } existing)
         {
@@ -273,6 +282,7 @@ public partial class App : Application
         var window = new ShellWindow(ShellWindowKind.Main, null);
         Track(window);
         if (activate) window.Activate();
+        else if (minimized) window.ShowMinimizedWithoutActivating();
         else window.AppWindow.Show(false);
         return window;
     }

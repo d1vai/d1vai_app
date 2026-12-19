@@ -164,13 +164,20 @@ internal sealed record DiffRowMetrics(double FontSize, double RowHeight, double 
 }
 
 /// <summary>Creates and recycles diff rows for the repeater.</summary>
+/// <remarks>
+/// The repeater holds this factory strongly through its COM wrapper, out of the collector's sight:
+/// anything the factory reaches strongly (the view, rows whose menus copy the view's text) would
+/// close a cycle back to the repeater and keep the whole diff in memory for good. The view is
+/// reached through a weak reference only.
+/// </remarks>
 internal sealed class DiffRowFactory(DiffRowMetrics metrics, D1VPalette palette, DiffView owner) : IElementFactory
 {
     private readonly Stack<DiffRow> _pool = new();
+    private readonly WeakReference<DiffView> _owner = new(owner);
 
     public UIElement GetElement(ElementFactoryGetArgs args)
     {
-        var row = _pool.Count > 0 ? _pool.Pop() : new DiffRow(metrics, palette, owner);
+        var row = _pool.Count > 0 ? _pool.Pop() : new DiffRow(metrics, palette, _owner);
         row.Show((DiffLine)args.Data);
         return row;
     }
@@ -192,7 +199,7 @@ internal sealed class DiffRow : Grid
     private readonly TextBlock _text;
     private DiffLine? _line;
 
-    public DiffRow(DiffRowMetrics metrics, D1VPalette palette, DiffView owner)
+    public DiffRow(DiffRowMetrics metrics, D1VPalette palette, WeakReference<DiffView> owner)
     {
         _metrics = metrics;
         _p = palette;
@@ -232,7 +239,7 @@ internal sealed class DiffRow : Grid
         var copyLine = new MenuFlyoutItem { Text = Strings.Get("CopyLine"), Icon = new SymbolIcon(Symbol.Copy) };
         copyLine.Click += (_, _) => { if (_line is not null) UI.CopyText(_line.Text); };
         var copyAll = new MenuFlyoutItem { Text = Strings.Get("CopyDiff") };
-        copyAll.Click += (_, _) => UI.CopyText(owner.DiffText ?? "");
+        copyAll.Click += (_, _) => { if (owner.TryGetTarget(out var view)) UI.CopyText(view.DiffText ?? ""); };
         menu.Items.Add(copyLine);
         menu.Items.Add(copyAll);
         ContextFlyout = menu;

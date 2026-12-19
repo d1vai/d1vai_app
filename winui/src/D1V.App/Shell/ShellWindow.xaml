@@ -12,7 +12,10 @@
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="SidebarColumn" Width="280" MinWidth="0" />
-            <ColumnDefinition Width="*" MinWidth="380" />
+            <!-- No MinWidth: the window code (WindowLayout.DecideColumns) keeps the conversation at
+                 least MinContentWidth wide by narrowing the sidebar, hiding the side panel and finally
+                 making the sidebar an overlay, so the columns never hold the grid wider than the window. -->
+            <ColumnDefinition Width="*" MinWidth="0" />
             <ColumnDefinition x:Name="PanelColumn" Width="340" MinWidth="0" />
         </Grid.ColumnDefinitions>
 

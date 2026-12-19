@@ -156,7 +156,7 @@ public sealed class ConversationQaFixTests
             new TranscriptLayout.VisibleRow("d", 900, 80),    // below
         };
         var anchor = TranscriptLayout.Pick(rows, 800, 1000);
-        Assert.Equal(new TranscriptLayout.Anchor("b", -60, 1000), anchor);
+        Assert.Equal(new TranscriptLayout.Anchor("b", -60, 1000) { Height = 200 }, anchor);
         Assert.Null(TranscriptLayout.Pick([], 800, 1000));
     }
 

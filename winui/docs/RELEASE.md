@@ -216,9 +216,22 @@ What the installer does (`installer\D1V.iss`):
 - removes the previous version's program files first, so nothing stale survives an upgrade; never
   touches `%LOCALAPPDATA%\D1V`, `%LOCALAPPDATA%\ai.d1v` or `%USERPROFILE%\.d1v`;
 - refuses to install an older version over a newer one (`/ALLOWDOWNGRADE` overrides);
+- wizard in English or Simplified Chinese, following the Windows display language. Inno Setup 7
+  ships `ChineseSimplified.isl`; for Inno Setup 6, where it is an unofficial translation, an
+  unchanged copy from the Inno Setup repository (tag `is-6_7_4`) is kept in `installer\Languages`
+  with the Inno Setup licence;
 - on uninstall: quits the app, stops the daemon, `D1V.exe --integrations remove` (protocol handlers,
   Explorer verb, start-at-sign-in value and toast registration, only where they point at this
   install), and removes the files. User data stays; the uninstall does not ask about it.
+  The toast registration is what the Windows App SDK wrote under HKCU: `--integrations remove`
+  sets D1V's AppUserModelID first and calls `AppNotificationManager.UnregisterAll`, then deletes
+  `Software\Classes\AppUserModelId\ai.d1v.D1V.Windows` (kept if its icon or activator belong to
+  another copy of D1V), the key under the id Windows derives from the exe's path (for example
+  `C:.Users.ada.AppData.Local.Programs.D1V Desktop.D1V.exe`) and the activator
+  `Software\Classes\CLSID\{...}` they name, only when its `LocalServer32` starts this exe. The
+  uninstaller repeats the registry part itself afterwards, in case the app could not run.
+  Windows' own per-app notification switch (Settings > System > Notifications) is the user's
+  choice and is left alone.
 
 Silent use: `D1V-Setup-x64.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART [/DIR=...] [/TASKS=explorerverb]`.
 The in-app updater runs `/SILENT /SUPPRESSMSGBOXES /NORESTART /D1VUPDATE=1`, which starts D1V again

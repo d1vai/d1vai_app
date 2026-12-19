@@ -168,6 +168,8 @@ public sealed class ConversationTranscriptView : UserControl
         {
             foreach (var element in _factory.Realized) element.HoverChanged(Hover.EndSeq);
         };
+        // Closed for good: the list's factory lets go of the rows and of this view (see RowElementFactory).
+        Model.Disposed += _factory.Release;
         Model.ScrollToEndRequested += ScrollToEnd;
         Model.Follow.Changed += ApplyFollow;
         ApplyFollow();
@@ -185,6 +187,11 @@ public sealed class ConversationTranscriptView : UserControl
             ApplyTheme();
             ApplyEmpty();
             ApplyColumn();
+            // Opening a session shows its end, also when the reader had scrolled up the last time it was
+            // shown; and its history, which may still be on its way from the daemon, lands at the end too.
+            _anchor = null;
+            Model.Follow.Reset();
+            _openedAt = Environment.TickCount64;
             ScrollToEnd(hard: true);
         };
         Unloaded += (_, _) =>
@@ -254,7 +261,12 @@ public sealed class ConversationTranscriptView : UserControl
     /// measured, so the end it reports moves as rows are realized near it. One ChangeView left
     /// "Jump to latest" in the middle of a long answer.
     /// </summary>
-    public void ScrollToEnd() => ScrollToEnd(hard: false);
+    public void ScrollToEnd() => ScrollToEnd(hard: Environment.TickCount64 - _openedAt < OpenSettleMilliseconds && _userInputUntil < _openedAt);
+
+    /// <summary>For this long after the page opens, rows arriving (the history, read from the daemon) scroll hard to the end.</summary>
+    private const long OpenSettleMilliseconds = 5000;
+
+    private long _openedAt = long.MinValue / 2;
 
     private void ScrollToEnd(bool hard)
     {
@@ -361,7 +373,70 @@ public sealed class ConversationTranscriptView : UserControl
                 // Not in the tree any more (recycled this frame).
             }
         }
-        return TranscriptLayout.Pick(rows, Scroller.ViewportHeight, Scroller.ViewportWidth);
+        if (TranscriptLayout.Pick(rows, Scroller.ViewportHeight, Scroller.ViewportWidth) is not { } anchor) return null;
+        // A tall row (a long answer): also the block at the top edge inside it.
+        if (anchor.Top < 0 && _factory.Realized.FirstOrDefault(e => e.Row?.Key == anchor.Key) is { } anchorRow && InnerAnchor(anchorRow) is { } inner)
+            anchor = anchor with { Inner = inner };
+        return anchor;
+    }
+
+    /// <summary>How deep the inner anchor is looked for (row → body → Markdown view → its blocks → a list's items).</summary>
+    private const int InnerAnchorDepth = 12;
+
+    /// <summary>The deepest block inside <paramref name="row"/> that the viewport's top edge crosses (or the first below it), with its path.</summary>
+    private TranscriptLayout.InnerAnchor? InnerAnchor(FrameworkElement row)
+    {
+        try
+        {
+            DependencyObject current = row;
+            var path = new List<int>();
+            TranscriptLayout.VisibleBlock? found = null;
+            for (var depth = 0; depth < InnerAnchorDepth; depth++)
+            {
+                var count = VisualTreeHelper.GetChildrenCount(current);
+                if (count == 0) break;
+                var blocks = new List<TranscriptLayout.VisibleBlock>(count);
+                for (var i = 0; i < count; i++)
+                {
+                    if (VisualTreeHelper.GetChild(current, i) is not FrameworkElement { Visibility: Visibility.Visible } child || child.ActualHeight <= 0) continue;
+                    var top = child.TransformToVisual(Scroller).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+                    blocks.Add(new TranscriptLayout.VisibleBlock(i.ToString(System.Globalization.CultureInfo.InvariantCulture), top, child.ActualHeight));
+                }
+                if (TranscriptLayout.PickBlock(blocks, Scroller.ViewportHeight) is not { } block) break;
+                var index = int.Parse(block.Path, System.Globalization.CultureInfo.InvariantCulture);
+                path.Add(index);
+                found = block;
+                current = VisualTreeHelper.GetChild(current, index);
+            }
+            return found is { } f ? new TranscriptLayout.InnerAnchor(string.Join('/', path), f.Top) : null;
+        }
+        catch (Exception)
+        {
+            // Recycled or re-templated while walking: the row's own top is anchor enough.
+            return null;
+        }
+    }
+
+    /// <summary>The top of the block at <paramref name="path"/> inside <paramref name="row"/> now; null when the path no longer leads anywhere.</summary>
+    private double? InnerTop(FrameworkElement row, string path)
+    {
+        try
+        {
+            DependencyObject current = row;
+            foreach (var part in path.Split('/'))
+            {
+                var index = int.Parse(part, System.Globalization.CultureInfo.InvariantCulture);
+                if (index >= VisualTreeHelper.GetChildrenCount(current)) return null;
+                current = VisualTreeHelper.GetChild(current, index);
+            }
+            return current is FrameworkElement { ActualHeight: > 0 } element
+                ? element.TransformToVisual(Scroller).TransformPoint(new Windows.Foundation.Point(0, 0)).Y
+                : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private void ScheduleRestore()
@@ -376,11 +451,22 @@ public sealed class ConversationTranscriptView : UserControl
             {
                 Scroller.UpdateLayout();
                 var top = element.TransformToVisual(Scroller).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
-                if (TranscriptLayout.Restore(anchor, top, Scroller.VerticalOffset, Scroller.ScrollableHeight) is { } offset)
+                var innerTop = anchor.Inner is { } inner ? InnerTop(element, inner.Path) : null;
+                if (TranscriptLayout.Restore(anchor, top, element.ActualHeight, innerTop, Scroller.VerticalOffset, Scroller.ScrollableHeight) is { } offset)
                     Scroller.ChangeView(null, offset, null, disableAnimation: true);
             }
             _anchor = FindAnchor();
         });
+    }
+
+    /// <summary>Rows that could not be shown since the view was made (diagnostics, tests).</summary>
+    public int RowFailures { get; private set; }
+
+    /// <summary>A row element failed to apply its row: reported once per row key, the row shows a plain line.</summary>
+    internal void NoteRowFailure(ConversationRow row, Exception error)
+    {
+        RowFailures++;
+        D1V.Controls.AsyncHandler.Report(error, "Row " + row.GetType().Name + " " + row.Key);
     }
 
     /// <summary>A live answer finished streaming (its element was recycled): give back what it used once it is quiet.</summary>
@@ -621,18 +707,46 @@ public sealed class ConversationTranscriptView : UserControl
 }
 
 /// <summary>Creates and recycles row elements, one pool per row kind.</summary>
+/// <remarks>
+/// The ItemsRepeater holds this factory (a plain C# object behind a COM wrapper) with a strong
+/// reference the collector cannot see through, and the factory reaches the view (its owner, the
+/// pooled and realized rows) and so the repeater again: a cycle across the native boundary that is
+/// never collected. Every page shown and left (a session switch) stayed in memory with all its
+/// rows, about 5 MB and several USER objects each. <see cref="Release"/>, called when the page is
+/// closed for good, cuts the factory's side of the cycle; rows also stop listening to their slots,
+/// which the repeater's items source keeps.
+/// </remarks>
 internal sealed class RowElementFactory(ConversationTranscriptView owner) : IElementFactory
 {
     private readonly Dictionary<Type, Stack<RowElement>> _pools = new();
+    private ConversationTranscriptView? _owner = owner;
 
     public HashSet<RowElement> Realized { get; } = [];
     public int Created { get; private set; }
 
+    /// <summary>True once <see cref="Release"/> ran.</summary>
+    public bool IsReleased => _owner is null;
+
+    /// <summary>Lets go of the view and of every row (the page is closed for good).</summary>
+    public void Release()
+    {
+        foreach (var element in Realized.ToList())
+        {
+            try { element.Unbind(); }
+            catch (Exception) { }
+        }
+        Realized.Clear();
+        _pools.Clear();
+        _owner = null;
+    }
+
     public UIElement GetElement(ElementFactoryGetArgs args)
     {
+        // A released page is off screen for good; the list may still lay out once.
+        if (_owner is not { } owner) return new Border();
         var slot = (RowSlot)args.Data;
         var type = slot.Row.GetType();
-        var element = _pools.TryGetValue(type, out var pool) && pool.Count > 0 ? pool.Pop() : Create(slot.Row);
+        var element = _pools.TryGetValue(type, out var pool) && pool.Count > 0 ? pool.Pop() : Create(slot.Row, owner);
         element.Bind(slot);
         Realized.Add(element);
         element.HoverChanged(owner.Hover.EndSeq);
@@ -645,12 +759,12 @@ internal sealed class RowElementFactory(ConversationTranscriptView owner) : IEle
         var type = element.Row?.GetType();
         element.Unbind();
         Realized.Remove(element);
-        if (type is null) return;
+        if (type is null || _owner is null) return;
         if (!_pools.TryGetValue(type, out var pool)) _pools[type] = pool = new Stack<RowElement>();
         pool.Push(element);
     }
 
-    private RowElement Create(ConversationRow row)
+    private RowElement Create(ConversationRow row, ConversationTranscriptView owner)
     {
         Created++;
         return row switch

@@ -56,7 +56,18 @@ public sealed record AssistantRow(string Key, LocalTranscriptItem Item, string M
     public override long? Seq => Item.Seq;
 
     /// <summary>The whole text of the answer this row belongs to.</summary>
-    public string FullText => Item.Kind is LocalTranscriptKind.Assistant(_, var text) ? text : Markdown;
+    public string FullText => Item.Kind switch
+    {
+        LocalTranscriptKind.Assistant(_, var text) => text,
+        LocalTranscriptKind.PartialAnswer partial => partial.Text,
+        _ => Markdown,
+    };
+
+    /// <summary>What had streamed when the turn stopped before the answer was complete: shown with a note saying so.</summary>
+    public bool IsPartial => Item.Kind is LocalTranscriptKind.PartialAnswer;
+
+    /// <summary>The note under a partial answer (on its last part only).</summary>
+    public bool ShowsPartialNote => IsPartial && Part == Parts - 1;
 }
 
 /// <summary>A tool call shown on its own (not part of a step group).</summary>
@@ -102,6 +113,12 @@ public sealed record TurnEndRow(string Key, LocalTranscriptItem Item, LocalTurnO
     public string? OutcomeMarker => WrapUp is null && Outcome != LocalTurnOutcome.Completed ? Core.Workbench.LocalAgentStyle.OutcomeTitle(Outcome) : null;
     /// <summary>A subagent's completed turn without a recap: a quiet "Completed · 12s" line.</summary>
     public bool ShowsSubagentDone => IsIndented && WrapUp is null && Outcome == LocalTurnOutcome.Completed;
+
+    /// <summary>The message Retry sends again: set on the latest main-agent turn that failed, while no turn runs.</summary>
+    public string? RetryText { get; init; }
+
+    /// <summary>The "Turn failed" line offers Retry.</summary>
+    public bool CanRetry => OutcomeMarker is not null && !string.IsNullOrWhiteSpace(RetryText);
 }
 
 public enum ConversationMarkerKind { Compaction, ForkOrigin, Idle, System, TaskNote, Error }

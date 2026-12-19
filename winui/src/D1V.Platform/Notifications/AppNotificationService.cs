@@ -190,8 +190,30 @@ public sealed class AppNotificationService : INotificationService, IApprovalNoti
         }
     }
 
-    /// <summary>Whether Windows lets this app show toasts (Settings > System > Notifications, policy).</summary>
-    public NotificationPermission Permission => NotificationPermissions.From(SafeSetting());
+    /// <summary>
+    /// Whether Windows lets this app show toasts (Settings > System > Notifications, policy). Read
+    /// whether or not this process registered: AppNotificationManager.Setting answers for the
+    /// process's AppUserModelID, and the switches Windows Settings writes are read as well
+    /// (<see cref="NotificationPermissions.Combine"/>), so a page can warn before any toast is tried.
+    /// </summary>
+    public NotificationPermission Permission =>
+        NotificationPermissions.Combine(NotificationPermissions.From(SafeSetting()), ReadDword(AppSettingsKey(AppUserModelId), "Enabled"),
+            ReadDword(@"Software\Microsoft\Windows\CurrentVersion\PushNotifications", "ToastEnabled"));
+
+    /// <summary>The AppUserModelID whose Windows notification switch is read (the unpackaged id unless set).</summary>
+    public string AppUserModelId { get; set; } = D1V.Platform.Shell.AppIdentity.UnpackagedAppUserModelId;
+
+    internal static string AppSettingsKey(string aumid) => @"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\" + aumid;
+
+    private static int? ReadDword(string keyPath, string name)
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(keyPath);
+            return key?.GetValue(name) is int value ? value : null;
+        }
+        catch (Exception) { return null; }
+    }
 
     private string SafeSetting()
     {

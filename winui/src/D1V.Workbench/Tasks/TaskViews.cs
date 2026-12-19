@@ -253,6 +253,9 @@ public sealed partial class BackgroundTasksPage : UserControl, ITaskRowHost
         _kindFilter = new DropDownButton();
         _stateFilter = new DropDownButton();
         _portsFilter = new ToggleButton { Content = Ui.Row(6, new FontIcon { Glyph = "", FontFamily = D1VTypography.Icons, FontSize = 12 }, new TextBlock { Text = ViewStrings.T("Tasks_HasPorts") }) };
+        // The content is an icon and a text in a row, which gives the toggle no name of its own; the
+        // name is the visible label, so speech and voice control match what is on screen.
+        AutomationProperties.SetName(_portsFilter, ViewStrings.T("Tasks_HasPorts"));
         _portsFilter.Click += (_, _) => _model.Filter = _model.Filter with { HasPorts = _portsFilter.IsChecked == true };
         var search = new TextBox { PlaceholderText = ViewStrings.T("Common_Search"), MinWidth = 160 };
         AutomationProperties.SetName(search, ViewStrings.T("Tasks_Search"));

@@ -13,6 +13,19 @@ public static class Win32Public
         Win32.SetForegroundWindow(hwnd);
     }
 
+    /// <summary>
+    /// Shows the window minimised without activating it or taking the foreground (a start at sign-in
+    /// with the tray off: the window is on the taskbar, nothing comes up over what the user is doing).
+    /// </summary>
+    public static void ShowMinimizedWithoutActivating(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        Win32.ShowWindow(hwnd, Win32.SW_SHOWMINNOACTIVE);
+    }
+
+    /// <summary>Sets the process's explicit AppUserModelID (taskbar grouping, jump list, toasts).</summary>
+    public static void SetExplicitAppUserModelId(string appUserModelId) => Win32.SetCurrentProcessExplicitAppUserModelID(appUserModelId);
+
     public static uint DpiForWindow(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero) return 96;

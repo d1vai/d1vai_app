@@ -82,13 +82,25 @@ public static class HeadlessCommands
         {
             case "remove":
                 var removed = InstallerIntegration.RemoveRegistryIntegrations(registry, exe).ToList();
+                var packaged = AppIdentity.DetectPackaged();
                 try
                 {
                     // Toast activator and AUMID entries the Windows App SDK wrote for the unpackaged app.
+                    // The headless commands run before Program.Main sets D1V's explicit AppUserModelID,
+                    // and UnregisterAll acts on the process's id: without this it would clean up the
+                    // id derived from the exe's path and leave D1V's own registration behind.
+                    if (!packaged) D1V.Platform.Native.Win32Public.SetExplicitAppUserModelId(AppIdentity.UnpackagedAppUserModelId);
                     Microsoft.Windows.AppNotifications.AppNotificationManager.Default.UnregisterAll();
                     removed.Add("notification registration");
                 }
                 catch (Exception e) { AppLog.Write($"notification unregister: {e.Message}"); }
+                // Whatever UnregisterAll left (keys under the path-derived id from an earlier run, the
+                // activator CLSID): deleted directly, only where it belongs to this exe or D1V's own id.
+                if (!packaged)
+                {
+                    try { removed.AddRange(InstallerIntegration.RemoveNotificationRegistrations(registry, exe, AppIdentity.UnpackagedAppUserModelId)); }
+                    catch (Exception e) { AppLog.Write($"notification registry cleanup: {e.Message}"); }
+                }
                 Output(removed.Count == 0 ? "nothing to remove" : "removed: " + string.Join(", ", removed));
                 AppLog.Write($"integrations removed: {string.Join(", ", removed)}");
                 return 0;

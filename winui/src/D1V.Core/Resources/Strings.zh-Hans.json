@@ -227,5 +227,20 @@
   "you declined it": "你拒绝了",
   "not allowed": "不允许",
   "The local service restarted; this turn was interrupted.": "本地服务已重启，这一轮被中断了。",
-  "Retry": "重试"
+  "Retry": "重试",
+  "Could not connect to the model server: the connection was refused. Is the server running?": "无法连接模型服务器：连接被拒绝。服务器在运行吗？",
+  "Could not reach the model server: no network path to it, or its name could not be resolved. Check the network and the address.": "无法访问模型服务器：网络不通或无法解析其地址。请检查网络和地址。",
+  "The model server did not answer in time.": "模型服务器未能及时响应。",
+  "Stopped by Ctrl+C or closed": "已被 Ctrl+C 中止或窗口已关闭",
+  "Ended by another process": "被其他进程结束",
+  "Crashed (access violation)": "崩溃（访问冲突）",
+  "Crashed (stack overflow)": "崩溃（栈溢出）",
+  "Crashed (fail-fast)": "崩溃（快速失败）",
+  "A required DLL was not found": "找不到所需的 DLL",
+  "A DLL failed to start": "DLL 初始化失败",
+  "Out of memory": "内存不足",
+  "Crashed (illegal instruction)": "崩溃（非法指令）",
+  "Crashed (divide by zero)": "崩溃（除以零）",
+  "Crashed (heap corruption)": "崩溃（堆损坏）",
+  "Access denied": "拒绝访问"
 }

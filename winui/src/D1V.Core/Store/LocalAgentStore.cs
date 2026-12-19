@@ -546,7 +546,11 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
         Receive(result.Session);
         RefreshDerived();
         var state = TranscriptState(sessionId);
-        state.SetLiveSnapshot(result.LiveText);
+        // A daemon that restarted mid-turn has no live text for the turn running here: the text
+        // streamed so far stays until the orphaned-turn check keeps it as a partial answer.
+        var restartedMidTurn = result.LiveText.Length == 0 && state.Transcript.RunningTurnId is not null &&
+                               result.Session.State is not (LocalSessionState.Running or LocalSessionState.Waiting);
+        if (!restartedMidTurn) state.SetLiveSnapshot(result.LiveText);
         CheckOrphanedTurn(sessionId, state, result.Session);
         Touched(state);
     }
