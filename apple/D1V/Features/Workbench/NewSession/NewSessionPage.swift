@@ -97,6 +97,15 @@ struct NewSessionPage: View {
             guard connected else { return }
             Task { await draft.prepare(store: store, isDemo: environment.isDemo) }
         }
+        .task(id: "\(draft.folder ?? "")|\(draft.catalog?.isPAIDefaultOnly == true)") {
+            // The daemon could not read PAI's model list when the page opened; try again
+            // until the full catalogue arrives instead of leaving one model on the page.
+            while !Task.isCancelled, store.connection.isConnected, draft.catalog?.isPAIDefaultOnly == true {
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled, store.connection.isConnected, draft.catalog?.isPAIDefaultOnly == true else { return }
+                await draft.reload(store: store)
+            }
+        }
     }
 
     private var createEnvironmentSheet: some View {

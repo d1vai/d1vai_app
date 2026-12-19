@@ -26,6 +26,8 @@ final class NewSessionCenter {
     /// Model catalogues by store and folder ("" when asked without one). By store too, because
     /// a second store (tests, in the app as their host) talks to another daemon.
     private(set) var catalogs: [CatalogKey: LocalModelsListResult] = [:]
+    /// Bumped when the catalogues are dropped, so views watching one read it again.
+    private(set) var catalogRevision = 0
 
     struct CatalogKey: Hashable {
         let store: ObjectIdentifier
@@ -61,10 +63,16 @@ final class NewSessionCenter {
 
     // MARK: Daemon capabilities
 
-    /// Forgets what the daemon supports when another daemon version is connected to `store`.
+    /// Forgets what the daemon supports when another daemon version connects to `store`, and
+    /// after a drop so a reconnect reads the catalogues again (the network may have been down
+    /// when they were read).
     func noteConnection(_ store: LocalAgentStore) {
         let id = ObjectIdentifier(store)
-        guard case .connected(let version) = store.connection, version != daemonVersions[id] else { return }
+        guard case .connected(let version) = store.connection else {
+            daemonVersions[id] = nil
+            return
+        }
+        guard daemonVersions[id] != version else { return }
         daemonVersions[id] = version
         supportsOptions = nil
         supportsEnv = nil
@@ -84,6 +92,7 @@ final class NewSessionCenter {
     /// Forgets every catalogue, so they are read again (the account's default environment changed).
     func invalidateCatalogs() {
         catalogs = [:]
+        catalogRevision += 1
     }
 
     func catalog(for cwd: String?, store: LocalAgentStore) -> LocalModelsListResult? {

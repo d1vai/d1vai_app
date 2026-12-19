@@ -242,6 +242,11 @@ public final class AppEnvironment {
         async let plan: Void = membership.refresh()
         // Only a list that is already on screen needs refreshing; otherwise it loads when first shown.
         async let list: Void = projectList.state.value == nil ? () : projectList.load(force: true)
+        // Model providers and the account's default environment may have changed elsewhere;
+        // read the model catalogues again.
+        #if os(macOS)
+        defaultEnvironmentChanged()
+        #endif
         _ = await (plan, list)
     }
 
