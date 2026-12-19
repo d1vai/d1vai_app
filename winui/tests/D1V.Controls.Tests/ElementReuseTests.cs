@@ -31,7 +31,7 @@ public class ElementReuseTests
 
     private static string MarkerBuild()
     {
-        var source = File.ReadAllText(Path.Combine(SourceTree.Require(), "src", "D1V.Controls", "Transcript", "Cards.cs"));
+        var source = File.ReadAllText(Path.Combine(SourceTree.Require(), "src", "D1V.Controls", "Transcript", "Cards.cs")).ReplaceLineEndings("\n");
         var start = source.IndexOf("public sealed class TranscriptMarker", StringComparison.Ordinal);
         var build = source.IndexOf("protected override UIElement Build()", start, StringComparison.Ordinal);
         var next = source.IndexOf("\n    }\n", build, StringComparison.Ordinal);
@@ -51,7 +51,7 @@ public class ElementReuseTests
     [SourceFact]
     public void TheLayoutHelpersRefuseAnElementThatAlreadyHasAParent()
     {
-        var source = File.ReadAllText(Path.Combine(SourceTree.Require(), "src", "D1V.Controls", "Infrastructure", "UI.cs"));
+        var source = File.ReadAllText(Path.Combine(SourceTree.Require(), "src", "D1V.Controls", "Infrastructure", "UI.cs")).ReplaceLineEndings("\n");
         // Row, Column and Columns add their children through Adopt, which names the element and both parents.
         Assert.Contains("public static void Adopt(Panel panel, UIElement child)", source);
         foreach (var helper in new[] { "Row", "Column", "Columns" })
@@ -67,7 +67,7 @@ public class ElementReuseTests
     [SourceFact]
     public void ABuildThatThrowsShowsAFallbackInsteadOfEndingTheApp()
     {
-        var source = File.ReadAllText(Path.Combine(SourceTree.Require(), "src", "D1V.Controls", "Infrastructure", "D1VControl.cs"));
+        var source = File.ReadAllText(Path.Combine(SourceTree.Require(), "src", "D1V.Controls", "Infrastructure", "D1VControl.cs")).ReplaceLineEndings("\n");
         var rebuild = source[source.IndexOf("public void Rebuild()", StringComparison.Ordinal)..];
         rebuild = rebuild[..rebuild.IndexOf("\n    }\n", StringComparison.Ordinal)];
         Assert.Contains("catch (Exception", rebuild);
