@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 
 /// The one session that voice requests go to.
@@ -47,3 +48,4 @@ enum VoiceSession {
         return sessions.filter { !underVoice($0.id) }
     }
 }
+#endif
