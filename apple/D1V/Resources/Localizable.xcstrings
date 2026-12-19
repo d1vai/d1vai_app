@@ -894,16 +894,6 @@
         }
       }
     },
-    "%lld sessions" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 个会话"
-          }
-        }
-      }
-    },
     "%lld tokens" : {
       "localizations" : {
         "en" : {
@@ -3185,16 +3175,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "将 %@ 移到最前面"
-          }
-        }
-      }
-    },
-    "Bring conversations from other coding agents into D1V, to read them here and continue them." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "把其他编程助手里的对话带进 D1V，在这里查看并接着聊。"
           }
         }
       }
@@ -9029,16 +9009,6 @@
         }
       }
     },
-    "Importing is coming in a later version." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导入功能将在后续版本提供。"
-          }
-        }
-      }
-    },
     "In production" : {
       "localizations" : {
         "en" : {
@@ -11892,16 +11862,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无"
-          }
-        }
-      }
-    },
-    "None found" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "没有找到"
           }
         }
       }
@@ -24223,6 +24183,206 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@”不是文件夹。"
+          }
+        }
+      }
+    },
+    "Source" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来源"
+          }
+        }
+      }
+    },
+    "The last 20 messages of each conversation, what you and the assistant wrote, become a D1V session you can continue. Importing again adds only what is new." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每个对话的最近 20 条消息（你和助手写的内容）会变成一个可以接着聊的 D1V 会话。再次导入时只会加入新增的部分。"
+          }
+        }
+      }
+    },
+    "Search titles and folders" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索标题和文件夹"
+          }
+        }
+      }
+    },
+    "Select New" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择新的"
+          }
+        }
+      }
+    },
+    "Conversations not imported yet, and those with new messages" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没导入过的对话，以及有新消息的对话"
+          }
+        }
+      }
+    },
+    "Looking for conversations on this Mac…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在查找这台 Mac 上的对话…"
+          }
+        }
+      }
+    },
+    "Could Not List Conversations" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法列出对话"
+          }
+        }
+      }
+    },
+    "None Found" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有找到"
+          }
+        }
+      }
+    },
+    "No Matches" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有匹配的结果"
+          }
+        }
+      }
+    },
+    "%@ has no conversations on this Mac." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 上没有 %@ 的对话。"
+          }
+        }
+      }
+    },
+    "%lld imported conversations have new messages." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个已导入的对话有新消息。"
+          }
+        }
+      }
+    },
+    "Importing %lld of %lld…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在导入第 %lld 个，共 %lld 个…"
+          }
+        }
+      }
+    },
+    "%lld selected" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已选 %lld 个"
+          }
+        }
+      }
+    },
+    "%lld imported" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已导入 %lld 个"
+          }
+        }
+      }
+    },
+    "%lld updated with %lld new messages" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个更新了 %lld 条新消息"
+          }
+        }
+      }
+    },
+    "%lld had nothing new" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个没有新内容"
+          }
+        }
+      }
+    },
+    "Nothing to import" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可导入的内容"
+          }
+        }
+      }
+    },
+    ", " : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "，"
+          }
+        }
+      }
+    },
+    "%lld new" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 条新"
+          }
+        }
+      }
+    },
+    "Imported" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已导入"
           }
         }
       }

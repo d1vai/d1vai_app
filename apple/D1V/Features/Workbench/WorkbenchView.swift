@@ -24,7 +24,7 @@ struct WorkbenchView: View {
         .sceneBackdrop(slot: .workbench)
         .navigationTitle(showsNewSession ? Text("New Session") : store.selectedSession.map { Text(verbatim: $0.title) } ?? Text("Local Workbench"))
         .task { store.connect(launchDaemon: true) }
-        .sheet(isPresented: Bindable(SessionImportCenter.shared).isPresented) { SessionImportSheet() }
+        .sheet(isPresented: Bindable(SessionImportCenter.shared).isPresented) { SessionImportSheet(store: store) }
     }
 }
 
