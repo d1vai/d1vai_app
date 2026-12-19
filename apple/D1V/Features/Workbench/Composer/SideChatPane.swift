@@ -226,7 +226,7 @@ private struct SideChatTranscript: View {
                         MarkdownView(text: stream.text)
                             .font(WorkbenchTheme.Fonts.caption)
                     }
-                    if transcript.runningTurnId != nil, transcript.live.isEmpty {
+                    if transcript.runningTurnId != nil, transcript.live.isEmpty, transcript.pendingApprovals.isEmpty {
                         ProgressView().controlSize(.small)
                     }
                     Color.clear.frame(height: 1).id("side-bottom")
@@ -265,7 +265,11 @@ private struct SideChatTranscript: View {
             }
             .font(WorkbenchTheme.Fonts.chip)
             .foregroundStyle(WorkbenchTheme.tertiaryText)
-        case .error(let message):
+        case .approval(let entry):
+            ApprovalCard(entry: entry) { decision, feedback in
+                Task { _ = await store.respondAuthenticated(to: entry.approval, in: side.id, with: decision, feedback: feedback) }
+            }
+        case let .error(message):
             InlineBanner(verbatim: message)
         default:
             EmptyView()

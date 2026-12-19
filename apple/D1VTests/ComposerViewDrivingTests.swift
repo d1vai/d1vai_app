@@ -1057,6 +1057,29 @@ final class ComposerViewDrivingTests: XCTestCase {
         await view.snapshot("09c-side-chat-closed.png")
     }
 
+    func testSideChatShowsApprovalForReadOnlyShellAndAnswers() async throws {
+        let textView = try await open("ses_docs")
+        view.type("/btw check status?", into: textView)
+        view.press(.returnKey)
+        await eventually("no side session") { self.store.directory.sideSessions(of: "ses_docs").count == 1 }
+        let side = try XCTUnwrap(store.directory.sideSessions(of: "ses_docs").first)
+        let card = try await waitForElement { $0.contains("Run: Check repository status") }
+        let inspectorMinX = (textView.enclosingScrollView?.convert(textView.enclosingScrollView!.bounds, to: nil).maxX ?? 700) + 20
+        XCTAssertGreaterThanOrEqual(card.frame.minX, inspectorMinX, "the approval card is in the Side Chat pane")
+        XCTAssertTrue(store.transcript(for: side.id).pendingApprovals.contains { $0.approval.id == "ap_side_\(side.id)" })
+        let allow = try await waitForElement { $0 == "Allow Once" }
+        await view.click(allow)
+        await eventually("no approval response") {
+            self.daemon.receivedParams(LocalMethod.approvalsRespond, as: LocalApprovalsRespondParams.self)
+                .contains { $0.sessionId == side.id && $0.approvalId == "ap_side_\(side.id)" && $0.decision == .allowOnce }
+        }
+        await eventually("no answer") { self.store.lastAssistantText(of: side.id) == DemoLocalDaemon.sideAnswer }
+        await eventually("the answer is not in the pane") {
+            await self.view.settle()
+            return self.view.element { $0.contains("SQLite keeps the session log") } != nil
+        }
+    }
+
     // MARK: 7b. Side panel tabs
 
     /// A key with modifiers, as the keyboard reports it, through the window (where SwiftUI's
