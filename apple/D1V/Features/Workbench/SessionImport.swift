@@ -67,9 +67,16 @@ final class SessionImportModel {
     var selected: Set<String> = []
     var query = ""
     var phase: Phase = .loading
+    /// Sources scanned so far.
+    private var scanned: Set<LocalImportSource> = []
 
     /// Conversations per call: progress moves while a long list imports.
     static let batch = 5
+
+    /// The agents installed on this Mac: those with conversations to import (or that failed to list).
+    var detected: [LocalImportSource] {
+        LocalImportSource.allCases.filter { !(candidates[$0] ?? []).isEmpty || failures[$0] != nil }
+    }
 
     var shown: [LocalImportCandidate] {
         let all = candidates[source] ?? []
@@ -82,18 +89,44 @@ final class SessionImportModel {
     var wanted: [LocalImportCandidate] { shown.filter(\.wantsImport) }
     var updates: Int { (candidates[source] ?? []).filter(\.hasNew).count }
 
+    /// What "Import All" takes: everything new in every agent found, whichever tab is shown.
+    var everythingNew: [(source: LocalImportSource, ids: [String])] {
+        LocalImportSource.allCases.compactMap { source in
+            let ids = (candidates[source] ?? []).filter(\.wantsImport).map(\.id)
+            return ids.isEmpty ? nil : (source, ids)
+        }
+    }
+
+    var everythingNewCount: Int { everythingNew.reduce(0) { $0 + $1.ids.count } }
+
     func load(store: LocalAgentStore) async {
         phase = .loading
-        for source in LocalImportSource.allCases {
-            do {
-                candidates[source] = try await store.client.scanImports(source)
-                failures[source] = nil
-            } catch {
-                failures[source] = LocalAgentStore.message(for: error)
-                candidates[source] = []
+        // Every agent at once: only the ones that are installed answer with conversations.
+        await withTaskGroup(of: (LocalImportSource, Result<[LocalImportCandidate], Error>).self) { group in
+            for source in LocalImportSource.allCases {
+                group.addTask {
+                    do { return (source, .success(try await store.client.scanImports(source))) }
+                    catch { return (source, .failure(error)) }
+                }
             }
-            if source == self.source { phase = .ready }
+            for await (source, result) in group {
+                switch result {
+                case .success(let found):
+                    candidates[source] = found
+                    failures[source] = nil
+                case .failure(let error):
+                    // A daemon too old to know this agent is not a failure of this Mac.
+                    if case LocalClientError.rpc(let rpc) = error, rpc.code == .invalidParams || rpc.code == .notFound {
+                        candidates[source] = []
+                    } else {
+                        failures[source] = LocalAgentStore.message(for: error)
+                        candidates[source] = []
+                    }
+                }
+                scanned.insert(source)
+            }
         }
+        if (candidates[source] ?? []).isEmpty, let first = detected.first { source = first }
         // Conversations with something new are picked from the start.
         selected = Set((candidates[source] ?? []).filter(\.hasNew).map(\.id))
         phase = .ready
@@ -109,33 +142,52 @@ final class SessionImportModel {
         if selected.contains(candidate.id) { selected.remove(candidate.id) } else { selected.insert(candidate.id) }
     }
 
-    /// Imports the selection, a few at a time, then lists again so the badges are current.
+    /// Imports the selection of the agent shown.
     func run(store: LocalAgentStore) async {
         let ids = (candidates[source] ?? []).map(\.id).filter(selected.contains)
         guard !ids.isEmpty else { return }
+        await run(store: store, plan: [(source, ids)])
+    }
+
+    /// Imports everything new from every agent found.
+    func runAll(store: LocalAgentStore) async {
+        let plan = everythingNew
+        guard !plan.isEmpty else { return }
+        await run(store: store, plan: plan)
+    }
+
+    /// Imports `plan`, a few conversations at a time, then lists again so the badges are current.
+    private func run(store: LocalAgentStore, plan: [(source: LocalImportSource, ids: [String])]) async {
         let memory = ModelChoiceMemory()
         let choice = memory.lastProvider.flatMap { memory.last(forProvider: $0) }
         var summary = SessionImportSummary()
-        phase = .importing(done: 0, total: ids.count)
-        var start = 0
-        while start < ids.count {
-            let part = Array(ids[start..<min(start + Self.batch, ids.count)])
-            do {
-                let outcomes = try await store.client.importSessions(
-                    LocalSessionsImportParams(source: source, sourceIds: part, provider: choice?.provider,
-                                              model: choice?.model, effort: choice?.effort))
-                summary.add(outcomes)
-            } catch {
-                summary.failed += part.count
-                summary.lastError = LocalAgentStore.message(for: error)
+        let total = plan.reduce(0) { $0 + $1.ids.count }
+        var done = 0
+        phase = .importing(done: 0, total: total)
+        for (source, ids) in plan {
+            var start = 0
+            while start < ids.count {
+                let part = Array(ids[start..<min(start + Self.batch, ids.count)])
+                do {
+                    let outcomes = try await store.client.importSessions(
+                        LocalSessionsImportParams(source: source, sourceIds: part, provider: choice?.provider,
+                                                  model: choice?.model, effort: choice?.effort))
+                    summary.add(outcomes)
+                } catch {
+                    summary.failed += part.count
+                    summary.lastError = LocalAgentStore.message(for: error)
+                }
+                start += part.count
+                done += part.count
+                phase = .importing(done: done, total: total)
             }
-            start += part.count
-            phase = .importing(done: start, total: ids.count)
         }
         await store.adoptImported(summary.sessions)
         selected = []
         phase = .finished(summary)
-        if let candidates = try? await store.client.scanImports(source) { self.candidates[source] = candidates }
+        for (source, _) in plan {
+            if let candidates = try? await store.client.scanImports(source) { self.candidates[source] = candidates }
+        }
     }
 }
 
@@ -208,16 +260,16 @@ struct SessionImportSheet: View {
                 Text("Import Sessions")
                     .font(.title2.weight(.semibold))
                 Spacer()
-                Picker("Source", selection: Binding(get: { model.source }, set: { model.switchSource(to: $0) })) {
-                    ForEach(LocalImportSource.allCases, id: \.self) { source in
-                        Text(verbatim: source.name).tag(source)
-                    }
+                Button {
+                    Task { await model.runAll(store: store) }
+                } label: {
+                    Label(model.everythingNewCount > 0 ? "Import All (\(model.everythingNewCount))" : "Import All", systemImage: "square.and.arrow.down.on.square")
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .disabled(isBusy)
+                .buttonStyle(.borderedProminent)
+                .disabled(model.everythingNewCount == 0 || isBusy)
+                .help(Text("Import every new conversation from every agent found on this Mac"))
             }
+            sourceChips
             Text("The last 20 messages of each conversation, what you and the assistant wrote, become a D1V session you can continue. Importing again adds only what is new.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -240,6 +292,37 @@ struct SessionImportSheet: View {
             .controlSize(.regular)
         }
         .padding(20)
+    }
+
+    /// The agents found on this Mac, each with how many conversations it has.
+    private var sourceChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(model.detected, id: \.self) { source in
+                    let selected = source == model.source
+                    Button {
+                        model.switchSource(to: source)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(verbatim: source.name)
+                            Text(verbatim: "\((model.candidates[source] ?? []).count)")
+                                .foregroundStyle(selected ? Color.white.opacity(0.75) : Color.secondary)
+                        }
+                        .font(.callout.weight(selected ? .semibold : .regular))
+                        .foregroundStyle(selected ? Color.white : Color.primary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(selected ? Color.accentColor : Color.primary.opacity(0.07)))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isBusy)
+                }
+                if model.phase == .loading {
+                    ProgressView().controlSize(.small)
+                }
+            }
+        }
     }
 
     @ViewBuilder private var content: some View {

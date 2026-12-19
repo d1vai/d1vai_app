@@ -24125,6 +24125,36 @@
         }
       }
     },
+    "Import All" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部导入"
+          }
+        }
+      }
+    },
+    "Import All (%lld)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部导入（%lld）"
+          }
+        }
+      }
+    },
+    "Import every new conversation from every agent found on this Mac" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入这台 Mac 上找到的所有工具里的全部新会话"
+          }
+        }
+      }
+    },
     "used %lld tools" : {
       "localizations" : {
         "zh-Hans" : {
