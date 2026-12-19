@@ -104,6 +104,13 @@ struct ComposerMenuView: View {
                 .foregroundStyle(primary)
                 .lineLimit(1)
                 .layoutPriority(1)
+            if item.isFree {
+                Text("Free")
+                    .font(WorkbenchTheme.Fonts.rowTitle)
+                    .foregroundStyle(selected ? .white.opacity(0.85) : WorkbenchTheme.accent)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
             if let hint = item.hint {
                 Text(verbatim: hint)
                     .font(.system(size: 12, design: .monospaced))
@@ -137,7 +144,7 @@ struct ComposerMenuView: View {
         }
         .onTapGesture { onAccept(item) }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: [item.title, item.hint, item.detail].compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityLabel(Text(verbatim: [item.title, item.isFree ? String(localized: "Free") : nil, item.hint, item.detail].compactMap { $0 }.joined(separator: ", ")))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { onAccept(item) }
     }

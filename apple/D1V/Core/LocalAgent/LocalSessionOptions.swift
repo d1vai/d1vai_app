@@ -42,15 +42,18 @@ public struct LocalModelInfo: Codable, Equatable, Hashable, Sendable, Identifiab
     public var id: String
     public var name: String?
     public var supportsEffort: Bool
+    /// PAI lists the model as free of charge.
+    public var free: Bool
 
-    public init(id: String, name: String? = nil, supportsEffort: Bool = false) {
+    public init(id: String, name: String? = nil, supportsEffort: Bool = false, free: Bool = false) {
         self.id = id
         self.name = name
         self.supportsEffort = supportsEffort
+        self.free = free
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name
+        case id, name, free
         case supportsEffort = "supports_effort"
     }
 
@@ -59,6 +62,7 @@ public struct LocalModelInfo: Codable, Equatable, Hashable, Sendable, Identifiab
         id = try c.decode(String.self, forKey: .id)
         name = try c.decodeIfPresent(String.self, forKey: .name)
         supportsEffort = try c.decodeIfPresent(Bool.self, forKey: .supportsEffort) ?? false
+        free = try c.decodeIfPresent(Bool.self, forKey: .free) ?? false
     }
 
     /// The name shown in menus.
