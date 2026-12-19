@@ -16,6 +16,15 @@ struct WorkbenchTranscriptView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
+                    if transcript.hasEarlier {
+                        // Reaching the top reads the page before; the rows above keep the view
+                        // where it is (the scroll view anchors to the bottom).
+                        ProgressView()
+                            .controlSize(.small)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .task(id: transcript.firstHeldSeq) { store.loadEarlier(session.id) }
+                    }
                     if transcript.items.isEmpty && transcript.live.isEmpty {
                         Text("Ask the agent to do something in this folder.")
                             .font(WorkbenchTheme.Fonts.body)
@@ -47,6 +56,13 @@ struct WorkbenchTranscriptView: View {
                 .frame(maxWidth: .infinity)
                 .transcriptFollowProbe($follow, userIsScrolling: $userIsScrolling)
             }
+            // Opens at the end, and keeps the reader's place when rows are added above.
+            .defaultScrollAnchor(.bottom)
+            // A new scroll view for each session, so one opens at its end rather than
+            // scrolling there from the session before.
+            .id(session.id)
+            // Nothing is shown until the latest events are in: no rows building up from the first.
+            .opacity(store.isLoaded(session.id) ? 1 : 0)
             .trackingTranscriptFollow($follow, userIsScrolling: $userIsScrolling)
             // Off the toolbar's edge and clipped: scrolled text never shows through under the
             // session title and the status chips.
