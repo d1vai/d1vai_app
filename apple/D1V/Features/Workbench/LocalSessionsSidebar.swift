@@ -132,6 +132,13 @@ struct LocalSessionsSidebarSections: View {
                         Image(systemName: "folder")
                     }
                     .help(Text(verbatim: group.folder))
+                    // The whole header folds and unfolds, not just the small triangle.
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        let binding = context.folderExpanded(group.folder)
+                        withAnimation(.snappy(duration: 0.15)) { binding.wrappedValue.toggle() }
+                    }
                     .contextMenu {
                         Button("New Session in This Folder") {
                             LocalSessionActions.start(in: URL(fileURLWithPath: group.folder, isDirectory: true), store: store, router: router)
@@ -227,6 +234,8 @@ struct SessionSidebarRow: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
+    @State private var menuHover = false
+    @Environment(\.backgroundProminence) private var prominence
     @State private var draft = ""
     @FocusState private var editing: Bool
 
@@ -262,9 +271,19 @@ struct SessionSidebarRow: View {
                     Menu {
                         SessionMenuItems(session: session, runningTasks: runningTasks, store: store, ui: ui)
                     } label: {
+                        // Drawn by hand: the system's borderless menu image is dark on the dark
+                        // sidebar and on the selected row. A real button area, lit under the pointer.
                         Image(systemName: "ellipsis")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(prominence == .increased ? Color.white : WorkbenchTheme.text)
+                            .frame(width: 28, height: 24)
+                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill((prominence == .increased ? Color.white : Color.primary).opacity(menuHover ? 0.18 : 0.08)))
+                            .contentShape(Rectangle())
+                            .onHover { menuHover = $0 }
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .opacity(hovering ? 1 : 0)
