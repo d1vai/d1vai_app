@@ -15,7 +15,7 @@ namespace D1V.Workbench.Tests;
 /// </summary>
 public sealed class PageMemoryTests
 {
-    private static string Read(params string[] parts) => File.ReadAllText(Path.Combine([SourceTree.Require(), .. parts]));
+    private static string Read(params string[] parts) => File.ReadAllText(Path.Combine([SourceTree.Require(), .. parts])).ReplaceLineEndings("\n");
 
     [Fact]
     public Task ClosingAPageForGoodTellsItsViewOnce() => OnUi(async ui =>
