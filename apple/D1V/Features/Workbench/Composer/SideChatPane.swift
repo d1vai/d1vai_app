@@ -17,9 +17,12 @@ struct SideChatPane: View {
         let opening = center.openingSide.contains(parent.id)
         let composing = center.composingSide.contains(parent.id)
         VStack(spacing: 0) {
-            if !sides.isEmpty {
+            if sides.count > 1 || (composing && !sides.isEmpty) {
                 tabs(sides, selected: composing ? nil : selected?.id)
                 Divider()
+            } else if let only = sides.first {
+                // One side chat needs no tabs: its title and the two actions.
+                singleHeader(only)
             }
             if composing || (selected == nil && !opening) {
                 NewSideChatField(store: store, parent: parent, canCancel: !sides.isEmpty || opening, takesFocus: composing)
@@ -27,15 +30,46 @@ struct SideChatPane: View {
                 SideChatSession(store: store, side: selected)
                     .id(selected.id)
             } else {
-                VStack(spacing: DS.Spacing.s) {
-                    ProgressView().controlSize(.small)
+                VStack(spacing: DS.Spacing.m) {
+                    ThinkingDots()
                     Text("Asking…")
                         .font(WorkbenchTheme.Fonts.caption)
-                        .foregroundStyle(WorkbenchTheme.secondaryText)
+                        .foregroundStyle(WorkbenchTheme.tertiaryText)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+    }
+
+    private func singleHeader(_ side: LocalSessionInfo) -> some View {
+        HStack(spacing: 8) {
+            Text(verbatim: side.title)
+                .font(WorkbenchTheme.Fonts.caption.weight(.medium))
+                .foregroundStyle(WorkbenchTheme.secondaryText)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 4)
+            Button {
+                center.composingSide.insert(parent.id)
+            } label: {
+                Image(systemName: "plus").frame(width: 22, height: 22).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(Text("New Side Chat"))
+            .accessibilityLabel(Text("New Side Chat"))
+            Button {
+                close(side, remaining: 0)
+            } label: {
+                Image(systemName: "xmark").frame(width: 22, height: 22).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(Text("Close and archive this side chat"))
+            .accessibilityLabel(Text("Close \(side.title)"))
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(WorkbenchTheme.tertiaryText)
+        .padding(.horizontal, DS.Spacing.m)
+        .padding(.vertical, 6)
     }
 
     private func tabs(_ sides: [LocalSessionInfo], selected: LocalSessionID?) -> some View {
@@ -120,26 +154,8 @@ private struct NewSideChatField: View {
             PaneEmptyState(systemImage: "bubble.left.and.text.bubble.right",
                            text: Text("Type /btw and a question to ask something on the side, without adding it to this session."))
             Spacer(minLength: 0)
-            Divider()
-            HStack(spacing: 6) {
-                TextField("Ask a side question…", text: $text, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .font(WorkbenchTheme.Fonts.caption)
-                    .lineLimit(1...4)
-                    .focused($focused)
-                    .onSubmit(send)
-                    .onExitCommand { if canCancel { center.composingSide.remove(parent.id) } }
-                    .accessibilityLabel(Text("Side question"))
-                Button(action: send) {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 16))
-                        .foregroundStyle(canSend ? WorkbenchTheme.accent : WorkbenchTheme.tertiaryText)
-                }
-                .buttonStyle(.plain)
-                .disabled(!canSend)
-                .accessibilityLabel(Text("Send"))
-            }
-            .padding(DS.Spacing.s)
+            SideComposer(prompt: "Ask a side question…", label: "Side question", text: $text, canSend: canSend,
+                         focused: $focused, send: send, cancel: canCancel ? { center.composingSide.remove(parent.id) } : nil)
         }
         .task(id: parent.id) {
             guard takesFocus else { return }
@@ -174,25 +190,8 @@ private struct SideChatSession: View {
     var body: some View {
         VStack(spacing: 0) {
             SideChatTranscript(store: store, side: side)
-            Divider()
-            HStack(spacing: 6) {
-                TextField("Ask a follow-up…", text: $text, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .font(WorkbenchTheme.Fonts.caption)
-                    .lineLimit(1...4)
-                    .focused($focused)
-                    .onSubmit(send)
-                    .accessibilityLabel(Text("Follow-up question"))
-                Button(action: send) {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 16))
-                        .foregroundStyle(canSend ? WorkbenchTheme.accent : WorkbenchTheme.tertiaryText)
-                }
-                .buttonStyle(.plain)
-                .disabled(!canSend)
-                .accessibilityLabel(Text("Send"))
-            }
-            .padding(DS.Spacing.s)
+            SideComposer(prompt: "Ask a follow-up…", label: "Follow-up question", text: $text, canSend: canSend,
+                         focused: $focused, send: send, cancel: nil)
         }
         .task(id: side.id) { store.open(side.id) }
     }
@@ -207,44 +206,115 @@ private struct SideChatSession: View {
         text = ""
     }
 }
-/// A side chat's conversation: the question and what follows. The parent's history copied into
-/// the side session (`seeded_through`) and the system note after it are for the model only.
+/// A side chat's conversation: the question and what follows, in the main transcript's own rows
+/// with quiet steps folded into one line. The note the daemon starts a side session with (the
+/// digest of where the parent stands) is for the model only.
 private struct SideChatTranscript: View {
     let store: LocalAgentStore
     let side: LocalSessionInfo
 
     var body: some View {
         let transcript = store.transcript(for: side.id)
+        let items = transcript.items
         let hiddenThrough = side.originNoteSeq ?? 0
+        let running = store.runningTurnId(for: side.id)
+        let segments = transcript.segments.filter { items[$0.range.lowerBound].seq > hiddenThrough && !items[$0.range.lowerBound].isFromSubagent }
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    ForEach(transcript.items.filter { $0.seq > hiddenThrough && !$0.isFromSubagent }) { item in
-                        row(item)
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(segments) { segment in
+                        let first = items[segment.range.lowerBound]
+                        if segment.isStepGroup {
+                            StepGroupRow(items: items[segment.range],
+                                         previousAt: segment.range.lowerBound > 0 ? items[segment.range.lowerBound - 1].at : nil,
+                                         isLive: segment.range.upperBound == items.count && running != nil,
+                                         sessionTitle: { store.session($0)?.title })
+                        } else {
+                            TranscriptItemContent(store: store, sessionId: side.id, item: first, runningTurnId: running)
+                        }
                     }
                     ForEach(transcript.live.filter { $0.key.channel == .text }) { stream in
                         MarkdownView(text: stream.text)
-                            .font(WorkbenchTheme.Fonts.caption)
                     }
-                    if transcript.runningTurnId != nil, transcript.live.isEmpty, transcript.pendingApprovals.isEmpty {
-                        ProgressView().controlSize(.small)
+                    if running != nil, transcript.live.isEmpty, transcript.pendingApprovals.isEmpty, !transcript.endsWithLiveStepGroup {
+                        ThinkingDots().padding(.vertical, 2)
                     }
                     Color.clear.frame(height: 1).id("side-bottom")
                 }
-                .padding(DS.Spacing.s)
+                .markdownStyle(.workbench)
+                .padding(.horizontal, DS.Spacing.m)
+                .padding(.vertical, DS.Spacing.m)
             }
+            .defaultScrollAnchor(.bottom)
             .onAppear { proxy.scrollTo("side-bottom", anchor: .bottom) }
             .onChange(of: transcript.lastSeq) { _, _ in proxy.scrollTo("side-bottom", anchor: .bottom) }
             .onChange(of: transcript.live.map(\.text.count).reduce(0, +)) { _, _ in proxy.scrollTo("side-bottom", anchor: .bottom) }
         }
     }
+}
 
-    private func row(_ item: LocalTranscriptItem) -> some View {
-        TranscriptItemContent(store: store, sessionId: side.id, item: item, runningTurnId: transcriptRunning)
-            .font(WorkbenchTheme.Fonts.caption)
+/// Three dots that rise and fall in turn: the wait for an answer.
+struct ThinkingDots: View {
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+            let time = context.date.timeIntervalSinceReferenceDate
+            HStack(spacing: 5) {
+                ForEach(0..<3, id: \.self) { index in
+                    let phase = sin(time * 5 - Double(index) * 0.9)
+                    Circle()
+                        .fill(WorkbenchTheme.tertiaryText)
+                        .frame(width: 5, height: 5)
+                        .opacity(0.45 + 0.55 * (phase + 1) / 2)
+                        .offset(y: -2.5 * (phase + 1) / 2)
+                }
+            }
+        }
+        .frame(height: 14)
+        .accessibilityElement()
+        .accessibilityLabel(Text("Thinking"))
     }
+}
 
-    private var transcriptRunning: LocalTurnID? { store.runningTurnId(for: side.id) }
+/// The question field of a side chat: a rounded field with the send button inside it.
+private struct SideComposer: View {
+    let prompt: LocalizedStringKey
+    let label: LocalizedStringKey
+    @Binding var text: String
+    let canSend: Bool
+    var focused: FocusState<Bool>.Binding
+    let send: () -> Void
+    /// Escape goes back to the side chats already open.
+    let cancel: (() -> Void)?
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            TextField(prompt, text: $text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(WorkbenchTheme.Fonts.body)
+                .lineLimit(1...5)
+                .focused(focused)
+                .onSubmit(send)
+                .onExitCommand { cancel?() }
+                .padding(.vertical, 3)
+                .accessibilityLabel(Text(label))
+            Button(action: send) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(canSend ? Color.white : WorkbenchTheme.tertiaryText)
+                    .frame(width: 24, height: 24)
+                    .background(Circle().fill(canSend ? WorkbenchTheme.accent : WorkbenchTheme.fill))
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSend)
+            .accessibilityLabel(Text("Send"))
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 6)
+        .padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(WorkbenchTheme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(focused.wrappedValue ? WorkbenchTheme.accent.opacity(0.5) : WorkbenchTheme.divider))
+        .padding(DS.Spacing.m)
+    }
 }
 
 /// The note a fork or a linked subtask starts with, shown as a divider that links to its origin.

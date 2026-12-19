@@ -167,7 +167,7 @@ final class LocalStepGroupTests: XCTestCase {
         assertShape(transcript, [(true, [2]), (false, [3]), (true, [4])])
     }
 
-    /// Approvals, assistant text, messages, task notes, another turn and another agent end a group.
+    /// Approvals, assistant text, messages, another turn and another agent end a group; a task note does not.
     func testOtherRowsEndTheGroup() {
         let approval = LocalApproval(id: "a1", callId: "c9", tool: "shell", summary: "Run rm", subject: "rm -rf build")
         var transcript = LocalTranscript(sessionId: sid)
@@ -186,8 +186,8 @@ final class LocalStepGroupTests: XCTestCase {
             call(12, "c8", "read", ["path": "h"], turn: "t2"),
         ])
         assertShape(transcript, [(true, [2]), (false, [3]), (true, [4]), (false, [5]), (true, [6]), (true, [7, 8]),
-                                 (true, [9]), (false, [10]), (true, [11]), (true, [12])])
-        XCTAssertEqual(transcript.segments.map(\.id), [2, 3, 4, 5, 6, 7, 9, 10, 11, 12])
+                                 (true, [9, 10, 11]), (true, [12])])
+        XCTAssertEqual(transcript.segments.map(\.id), [2, 3, 4, 5, 6, 7, 9, 12])
     }
 
     /// Failed and denied steps stay in the group, counted in the summary and listed as failed.
@@ -278,6 +278,27 @@ final class LocalStepGroupTests: XCTestCase {
         transcript.apply(PerfFixtures.events(count: 5_000))
         XCTAssertEqual(transcript.segments, LocalTranscriptSegment.build(transcript.items))
         XCTAssertEqual(transcript.segments.map(\.range.count).reduce(0, +), transcript.items.count)
+    }
+
+    /// A background task's note sits in the run of commands around it, counted in the summary,
+    /// and a failed one is listed as failed.
+    func testBackgroundTaskNotesJoinTheCommandsAroundThem() {
+        var transcript = LocalTranscript(sessionId: sid)
+        transcript.apply([
+            ev(1, .turnStarted(turnId: "t1")),
+            call(2, "c1", "shell", ["command": "npm run build"]),
+            ev(3, .taskNote(taskId: "k1", text: "Background task \"Build\" (task_k1) succeeded with exit code 0 after 3s.\nok")),
+            call(4, "c2", "shell", ["command": "npm test"]),
+            ev(5, .taskNote(taskId: "k2", text: "Background task \"Tests\" (task_k2) failed with exit code 2 after 9s.\nboom")),
+            ev(6, .assistantText(turnId: "t1", text: "done")),
+        ])
+        assertShape(transcript, [(true, [2, 3, 4, 5]), (false, [6])])
+        let steps = group(transcript, 0)
+        XCTAssertEqual(steps.summary, "Ran 2 commands and 2 background tasks ended")
+        XCTAssertEqual(steps.failedSteps.map(\.id), [5])
+        XCTAssertEqual(steps.steps[1].title(), "Build")
+        XCTAssertTrue(LocalTaskNote.failed("Background task \"T\" (task_1) timed out after 60s."))
+        XCTAssertFalse(LocalTaskNote.failed("Background task \"T\" (task_1) succeeded with exit code 0 after 1s."))
     }
 }
 #endif
