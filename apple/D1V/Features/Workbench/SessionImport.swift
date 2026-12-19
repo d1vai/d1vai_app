@@ -132,10 +132,22 @@ final class SessionImportModel {
             start += part.count
             phase = .importing(done: start, total: ids.count)
         }
-        await store.reload()
+        await store.adoptImported(summary.sessions)
         selected = []
         phase = .finished(summary)
         if let candidates = try? await store.client.scanImports(source) { self.candidates[source] = candidates }
+    }
+}
+
+extension LocalAgentStore {
+    /// Adds sessions an import created or changed to the sidebar, one by one like a fork: a
+    /// whole reload while the sheet is up left the sidebar's outline blank.
+    func adoptImported(_ ids: [LocalSessionID]) async {
+        for id in ids {
+            guard let session = try? await client.getSession(id).session else { continue }
+            directory.upsert(session)
+        }
+        refreshDerived()
     }
 }
 
@@ -147,6 +159,8 @@ struct SessionImportSummary: Equatable {
     var newMessages = 0
     var lastError: String?
     var firstSession: LocalSessionID?
+    /// Sessions created or updated, in order.
+    var sessions: [LocalSessionID] = []
 
     mutating func add(_ outcomes: [LocalImportOutcome]) {
         for outcome in outcomes {
@@ -159,8 +173,9 @@ struct SessionImportSummary: Equatable {
                 lastError = outcome.error ?? lastError
             }
             if outcome.status == .updated { newMessages += Int(outcome.messages) }
-            if firstSession == nil, outcome.status == .created || outcome.status == .updated {
-                firstSession = outcome.sessionId
+            if outcome.status == .created || outcome.status == .updated, let id = outcome.sessionId {
+                if firstSession == nil { firstSession = id }
+                sessions.append(id)
             }
         }
     }

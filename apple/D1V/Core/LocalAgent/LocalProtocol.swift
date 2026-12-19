@@ -1680,4 +1680,25 @@ public struct LocalProviderResult: Codable, Equatable, Sendable {
         case imageMime = "image_mime"
     }
 }
+
+/// What `approvals.respond` did. A daemon that predates the status answers `{}`: `answered`.
+public enum LocalApprovalReply: String, LocalWireEnum, CaseIterable {
+    case answered
+    /// Resolved before: this answer changed nothing.
+    case alreadyAnswered = "already_answered"
+    /// No longer waiting and never resolved (the daemon restarted, the turn ended).
+    case expired
+    case unknown
+}
+
+public struct LocalApprovalsRespondResult: Codable, Equatable, Sendable {
+    public var status: LocalApprovalReply
+
+    public init(from decoder: Decoder) throws {
+        let container = try? decoder.container(keyedBy: CodingKeys.self)
+        status = (try? container?.decodeIfPresent(LocalApprovalReply.self, forKey: .status)) ?? .answered
+    }
+
+    enum CodingKeys: String, CodingKey { case status }
+}
 #endif

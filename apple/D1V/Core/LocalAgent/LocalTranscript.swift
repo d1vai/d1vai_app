@@ -507,6 +507,18 @@ public struct LocalTranscript: Equatable, Sendable {
     /// True while events are waiting for earlier ones; the store backfills with `events.list`.
     public var hasGap: Bool { !buffered.isEmpty }
 
+    /// Closes an approval card the daemon says is no longer waiting (it was answered elsewhere,
+    /// or the daemon restarted while it waited). The card stays as a record, answered as
+    /// `unavailable`; it no longer counts as pending.
+    @discardableResult
+    public mutating func closeApproval(_ approvalId: String) -> Bool {
+        guard let row = approvalRows[approvalId], case .approval(var entry) = items[row].kind, entry.isPending else { return false }
+        entry.decision = .unavailable
+        update(row: row, to: .approval(entry), seq: items[row].seq)
+        pendingApprovalRows.remove(row)
+        return true
+    }
+
     /// Approvals not answered yet. Read from the rows that hold one, not from every row.
     public var pendingApprovals: [LocalApprovalEntry] {
         pendingApprovalRows.sorted().compactMap { row in

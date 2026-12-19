@@ -24386,6 +24386,16 @@
           }
         }
       }
+    },
+    "That request was already answered or has expired." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个请求已经处理过或已过期。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
