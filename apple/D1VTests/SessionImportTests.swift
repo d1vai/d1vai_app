@@ -17,6 +17,30 @@ final class SessionImportTests: XCTestCase {
         XCTAssertEqual(candidates[2].sessionId, "ses_2")
     }
 
+    /// Every agent the daemon reads has its own wire name, and "Import All" takes what is new
+    /// from each of them, whichever one is shown.
+    @MainActor
+    func testEveryAgentHasAWireNameAndImportAllTakesWhatIsNewFromAll() throws {
+        let names = LocalImportSource.allCases.map(\.rawValue)
+        XCTAssertEqual(Set(names).count, names.count)
+        for name in ["claude_code", "codex", "open_code", "z_code", "pi", "oh_my_pi", "gemini_cli", "copilot_cli"] {
+            XCTAssertTrue(names.contains(name), name)
+        }
+        let model = SessionImportModel()
+        model.candidates[.claudeCode] = [
+            LocalImportCandidate(sourceId: "a", title: "New", cwd: "/w", updatedAt: 1),
+            LocalImportCandidate(sourceId: "b", title: "Done", cwd: "/w", updatedAt: 1, sessionId: "ses_1", newMessages: 0),
+        ]
+        model.candidates[.openCode] = [
+            LocalImportCandidate(sourceId: "c", title: "Grew", cwd: "/w", updatedAt: 1, sessionId: "ses_2", newMessages: 3),
+        ]
+        model.candidates[.pi] = []
+        XCTAssertEqual(model.detected, [.claudeCode, .openCode])
+        XCTAssertEqual(model.everythingNew.map(\.source), [.claudeCode, .openCode])
+        XCTAssertEqual(model.everythingNew.map(\.ids), [["a"], ["c"]])
+        XCTAssertEqual(model.everythingNewCount, 2)
+    }
+
     func testParamsUseTheDaemonsNames() throws {
         let params = LocalSessionsImportParams(source: .claudeCode, sourceIds: ["a"], model: "m")
         let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(params)) as? [String: Any]

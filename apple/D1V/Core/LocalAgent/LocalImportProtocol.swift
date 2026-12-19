@@ -14,14 +14,30 @@ extension LocalMethod {
 public enum LocalImportSource: String, LocalWireEnum, CaseIterable {
     case claudeCode = "claude_code"
     case codex
+    case openCode = "open_code"
+    case zCode = "z_code"
+    case pi
+    case ohMyPi = "oh_my_pi"
+    case geminiCli = "gemini_cli"
+    case copilotCli = "copilot_cli"
     case unknown
 
-    public static var allCases: [LocalImportSource] { [.claudeCode, .codex] }
+    /// The order the daemon lists them in. A daemon that knows fewer answers an error for the
+    /// rest, which the import sheet reads as "not installed".
+    public static var allCases: [LocalImportSource] {
+        [.claudeCode, .codex, .openCode, .geminiCli, .copilotCli, .pi, .ohMyPi, .zCode]
+    }
 
     public var name: String {
         switch self {
         case .claudeCode: "Claude Code"
         case .codex: "Codex"
+        case .openCode: "OpenCode"
+        case .zCode: "ZCode"
+        case .pi: "Pi"
+        case .ohMyPi: "Oh My Pi"
+        case .geminiCli: "Gemini CLI"
+        case .copilotCli: "Copilot CLI"
         case .unknown: "?"
         }
     }
