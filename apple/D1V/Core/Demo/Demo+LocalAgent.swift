@@ -545,7 +545,11 @@ public final class DemoLocalDaemon: @unchecked Sendable {
                 $0.sideOf = parent.id
                 $0.preset = .readOnly
             }
-            queue.async { self.runReply(to: LocalSessionsSendParams(sessionId: session.id, text: question), answer: Self.sideAnswer) }
+            if question.lowercased().contains("check status") {
+                queue.async { self.runSideApproval(sessionId: session.id, question: question) }
+            } else {
+                queue.async { self.runReply(to: LocalSessionsSendParams(sessionId: session.id, text: question), answer: Self.sideAnswer) }
+            }
             return reply(session)
         case LocalMethod.sessionsRewind:
             guard let rewind = params(LocalSessionsRewindParams.self) else { return fail(.invalidParams, "through_seq is required") }
@@ -862,8 +866,55 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         play(steps)
     }
 
+    /// A side question that asks to run a read-only shell command: read-only sessions ask before
+    /// every shell command, so the pane has to show an approval card before it can answer.
+    private func runSideApproval(sessionId: LocalSessionID, question: String) {
+        let turnId = "t_side_\(sessionId)"
+        let approval = LocalApproval(id: "ap_side_\(sessionId)", callId: "c_side_\(sessionId)", tool: "shell",
+                                     summary: "Run: Check repository status", subject: "git status --short", grantPattern: "git status*")
+        play([
+            {
+                self.emit(sessionId, .message(source: .user, text: question))
+                self.emit(sessionId, .turnStarted(turnId: turnId))
+                self.setState(sessionId, .running)
+            },
+            {
+                self.emit(sessionId, .toolCall(turnId: turnId, callId: approval.callId, name: "shell",
+                                               arguments: ["command": .string(approval.subject)]))
+                self.emit(sessionId, .approvalRequested(turnId: turnId, approval: approval))
+                self.setState(sessionId, .waiting)
+            },
+        ])
+    }
+
+    private func runSideApprovalResponse(_ answer: LocalApprovalsRespondParams) {
+        let sessionId = answer.sessionId
+        let turnId = currentTurn(sessionId)
+        let allowed = answer.decision.allows
+        let text = allowed ? Self.sideAnswer : "Understood, I did not run the command."
+        var steps: [() -> Void] = [
+            { self.emit(sessionId, .approvalResolved(approvalId: answer.approvalId, decision: answer.decision, by: .user)); self.setState(sessionId, .running) },
+            {
+                self.emit(sessionId, .toolResult(turnId: turnId, callId: "c_side_\(sessionId)", status: allowed ? .ok : .denied,
+                                                 output: allowed ? " M src/checkout.ts" : "The user rejected this command.",
+                                                 detail: nil))
+            },
+        ]
+        steps += stream(sessionId, turnId: turnId, text: text)
+        steps.append { self.emit(sessionId, .assistantText(turnId: turnId, text: text)) }
+        steps.append {
+            self.emit(sessionId, .turnFinished(turnId: turnId, outcome: .completed, wrapUp: LocalWrapUp(recap: "Side question answered."), usage: LocalUsage()))
+            self.setState(sessionId, .idle)
+        }
+        play(steps)
+    }
+
     private func runApproval(_ answer: LocalApprovalsRespondParams) {
         let sessionId = answer.sessionId
+        if answer.approvalId.hasPrefix("ap_side_") {
+            runSideApprovalResponse(answer)
+            return
+        }
         let turnId = currentTurn(sessionId)
         guard answer.approvalId == "ap_1", sessionId == Self.checkoutSession else {
             emit(sessionId, .approvalResolved(approvalId: answer.approvalId, decision: answer.decision, by: .user))
