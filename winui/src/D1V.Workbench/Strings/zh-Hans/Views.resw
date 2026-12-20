@@ -262,4 +262,14 @@
   <data name="NewSession_FromLinkConfirmFirst" xml:space="preserve"><value>先确认上面的文件夹。</value></data>
   <data name="Sidebar_ShowSubtasks" xml:space="preserve"><value>显示子任务</value></data>
   <data name="Sidebar_HideSubtasks" xml:space="preserve"><value>隐藏子任务</value></data>
+  <data name="Panel_Minimize" xml:space="preserve"><value>最小化</value></data>
+  <data name="Panel_Expand" xml:space="preserve"><value>放大</value></data>
+  <data name="Panel_ShowSession" xml:space="preserve"><value>显示会话</value></data>
+  <data name="Panel_Open" xml:space="preserve"><value>在侧栏打开</value></data>
+  <data name="Panel_Close" xml:space="preserve"><value>关闭</value></data>
+  <data name="Review_Add" xml:space="preserve"><value>添加评论</value></data>
+  <data name="Review_Prompt" xml:space="preserve"><value>告诉 D1V 要修改什么</value></data>
+  <data name="Review_Undo" xml:space="preserve"><value>撤销改动</value></data>
+  <data name="Review_Confirm" xml:space="preserve"><value>将撤销此文件显示的 {0} 次改动。新建文件将保留为空文件。</value></data>
+  <data name="Review_Failed" xml:space="preserve"><value>无法安全撤销，请检查路径和后续修改。</value></data>
 </root>

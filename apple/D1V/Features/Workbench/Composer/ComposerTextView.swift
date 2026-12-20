@@ -346,7 +346,10 @@ struct ComposerTextView: NSViewRepresentable {
         textView.setSelectedRange(NSRange(location: storage.length, length: 0))
         DispatchQueue.main.async {
             textView.reportHeight()
-            textView.window?.makeFirstResponder(textView)
+            // A double click may already have started editing a sidebar title.
+            guard let window = textView.window,
+                  (window.firstResponder as? NSTextView)?.isFieldEditor != true else { return }
+            window.makeFirstResponder(textView)
         }
         return scroll
     }

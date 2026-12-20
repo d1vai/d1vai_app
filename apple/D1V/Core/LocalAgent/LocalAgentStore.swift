@@ -32,19 +32,22 @@ public final class LocalTranscriptState {
         storage = LocalTranscript(sessionId: sessionId)
     }
 
-    /// The first read of the session's log has finished (or failed): until then the rows are not
-    /// the session's yet, and a view shows nothing instead of an empty or half-built transcript.
+    /// A successful snapshot can be empty. A transport failure cannot stand in for one.
     public private(set) var isLoaded = false
+    var loadError: String?
+    var earlierError: String?
 
-    func markLoaded() {
-        guard !isLoaded else { return }
-        isLoaded = true
-        eventsVersion &+= 1
+    func install(_ page: LocalEventsListResult) {
+        if let first = page.events.first {
+            begin(from: first.seq, hasEarlier: page.hasMore && first.seq > 1)
+            apply(page.events)
+        }
+        markLoaded()
     }
 
-    var loaded: Bool {
-        _ = eventsVersion
-        return isLoaded
+    func markLoaded() {
+        loadError = nil
+        isLoaded = true
     }
 
     /// Older events exist than those loaded.
@@ -185,6 +188,7 @@ public final class LocalAgentStore {
     @ObservationIgnored private var consumer: Task<Void, Never>?
     @ObservationIgnored private var started = false
     @ObservationIgnored private var subscribedGlobally = false
+    @ObservationIgnored private var openingSessions: Set<LocalSessionID> = []
     @ObservationIgnored private var openedSessions: Set<LocalSessionID> = []
     @ObservationIgnored private var backfilling: Set<LocalSessionID> = []
     @ObservationIgnored private var sessionsDirty = false
@@ -418,9 +422,11 @@ public final class LocalAgentStore {
                 receiveInbox(changed.items, for: changed.sessionId)
             case .connection(let state):
                 connection = state
+                if !state.isConnected { warmPages.removeAll() }
                 let problem = state.isConnected ? nil : launchPolicy?.problem
                 if problem != launchProblem { launchProblem = problem }
                 if state.isConnected {
+                    for (id, state) in transcriptStates where state.loadError != nil { open(id) }
                     // The daemon may have been replaced by a newer one.
                     inboxSupported = true
                     Task { await reload() }
@@ -448,6 +454,11 @@ public final class LocalAgentStore {
             board.replaceAll(try await client.listTasks(LocalTasksListParams(includeFinished: true)))
             refreshDerived()
             if selectedSessionId == nil { selectedSessionId = sessions.first?.id }
+            let recent = sessions.prefix(4).filter { $0.id != selectedSessionId && $0.state == .idle }.prefix(2)
+            Task(priority: .utility) { [weak self] in
+                try? await Task.sleep(for: .milliseconds(450))
+                for session in recent { await self?.preload(session.id) }
+            }
             for sessionId in openedSessions {
                 await refreshLiveText(sessionId)
                 await refreshPending(sessionId)
@@ -457,7 +468,33 @@ public final class LocalAgentStore {
         }
     }
 
-    /// Events read when a session is opened for the first time, and for each earlier page.
+    // The daemon expands to a complete turn. Keep first paint small and amortize older reads.
+    static let tailSize: UInt32 = 64
+    private typealias PageRead = Task<(value: LocalEventsListResult, bytes: Int), Error>
+    @ObservationIgnored private var warming: (id: LocalSessionID, read: PageRead)?
+    @ObservationIgnored private var warmPages: [LocalEventsListResult] = []
+
+    /// Only idle sessions, one speculative request at a time. No subscription or transcript
+    /// state until selection. A click during the read joins it, inheriting foreground priority.
+    func preload(_ id: LocalSessionID) async {
+        guard connection.isConnected, warming == nil, transcriptStates[id] == nil,
+              let info = directory[id], info.state == .idle, info.lastSeq > 0,
+              !warmPages.contains(where: { $0.events.last?.sessionId == id && $0.events.last?.seq == info.lastSeq })
+        else { return }
+        let read = Task(priority: .utility) { [client] in
+            try await client.historyPage(LocalEventsListParams(sessionId: id, beforeSeq: 0, limit: Self.tailSize))
+        }
+        warming = (id, read)
+        defer { warming = nil }
+        guard let result = try? await read.value, result.bytes <= 512 * 1024,
+              result.value.events.count <= 200, connection.isConnected, transcriptStates[id] == nil,
+              result.value.events.last?.seq == info.lastSeq, directory[id]?.lastSeq == info.lastSeq else { return }
+        warmPages.removeAll { $0.events.last?.sessionId == id }
+        if warmPages.count >= 3 { warmPages.removeFirst() }
+        warmPages.append(result.value)
+    }
+
+    /// Events per earlier page.
     static let openPageSize: UInt32 = 200
 
     /// Loads the page of events before the ones held (the reader scrolled to the top). Does
@@ -466,10 +503,17 @@ public final class LocalAgentStore {
         let state = transcriptState(for: sessionId)
         guard state.hasEarlier, !loadingEarlier.contains(sessionId),
               let first = state.transcript.firstHeldSeq else { return }
+        state.earlierError = nil
         loadingEarlier.insert(sessionId)
         Task {
             defer { loadingEarlier.remove(sessionId) }
-            guard let page = try? await client.listEvents(LocalEventsListParams(sessionId: sessionId, beforeSeq: first, limit: Self.openPageSize)) else { return }
+            let page: LocalEventsListResult
+            do {
+                page = try await client.listEvents(LocalEventsListParams(sessionId: sessionId, beforeSeq: first, limit: Self.openPageSize))
+            } catch {
+                state.earlierError = Self.message(for: error)
+                return
+            }
             let more = page.hasMore && (page.events.first?.seq ?? 1) > 1
             guard !page.events.isEmpty else { state.endEarlier(); return }
             state.prepend(page.events, hasEarlier: more)
@@ -478,7 +522,7 @@ public final class LocalAgentStore {
 
     /// False from selecting a session until its latest events are in.
     public func isLoaded(_ sessionId: LocalSessionID) -> Bool {
-        transcriptStates[sessionId]?.loaded ?? false
+        transcriptStates[sessionId]?.isLoaded ?? false
     }
 
     /// Sessions whose earlier page is being read.
@@ -487,29 +531,45 @@ public final class LocalAgentStore {
     /// Subscribes to a session's events (replaying what this client has not seen) once. Used by
     /// windows that show a session other than the selected one.
     public func open(_ sessionId: LocalSessionID) {
-        guard !openedSessions.contains(sessionId) else { return }
-        openedSessions.insert(sessionId)
+        guard !openedSessions.contains(sessionId), openingSessions.insert(sessionId).inserted else { return }
+        let state = transcriptState(for: sessionId)
+        state.loadError = nil
+        if let index = warmPages.firstIndex(where: { $0.events.last?.sessionId == sessionId }) {
+            let page = warmPages.remove(at: index)
+            if let info = directory[sessionId], info.state == .idle, page.events.last?.seq == info.lastSeq,
+               state.transcript.lastSeq == 0 {
+                state.install(page)
+            }
+        }
+        let pendingRead = warming?.id == sessionId ? warming?.read : nil
         Task {
-            defer { transcriptState(for: sessionId).markLoaded() }
-            do {
-                var afterSeq = transcript(for: sessionId).lastSeq
-                if afterSeq == 0 {
-                    // A session not seen yet: its latest turns first, so it opens at the end
-                    // instead of building up from the first message. An older daemon ignores
-                    // `before_seq` and answers from the start; that is the whole log, as before.
-                    if let page = try? await client.listEvents(LocalEventsListParams(sessionId: sessionId, beforeSeq: 0, limit: Self.openPageSize)),
-                       let first = page.events.first {
-                        let state = transcriptState(for: sessionId)
-                        state.begin(from: first.seq, hasEarlier: page.hasMore && first.seq > 1)
-                        state.apply(page.events)
-                        afterSeq = state.transcript.lastSeq
+            defer { openingSessions.remove(sessionId) }
+            for attempt in 0...1 {
+                do {
+                    if !state.isLoaded {
+                        if state.transcript.lastSeq > 0 {
+                            state.markLoaded()
+                        } else if let pendingRead, attempt == 0, let result = try? await pendingRead.value,
+                                  let info = directory[sessionId], result.value.events.last?.seq == info.lastSeq {
+                            state.install(result.value)
+                        } else {
+                            let page = try await client.listEvents(LocalEventsListParams(
+                                sessionId: sessionId, beforeSeq: 0, limit: Self.tailSize))
+                            state.install(page)
+                        }
                     }
+                    try await client.subscribe(sessionId: sessionId, afterSeq: state.transcript.lastSeq)
+                    openedSessions.insert(sessionId)
+                    await refreshLiveText(sessionId)
+                    await refreshPending(sessionId)
+                    return
+                } catch {
+                    if attempt == 0 && connection.isConnected {
+                        try? await Task.sleep(for: .milliseconds(150))
+                        continue
+                    }
+                    state.loadError = Self.message(for: error)
                 }
-                try await client.subscribe(sessionId: sessionId, afterSeq: afterSeq)
-                await refreshLiveText(sessionId)
-                await refreshPending(sessionId)
-            } catch {
-                // Remembered by the client and re-sent once the connection is back.
             }
         }
     }
@@ -580,9 +640,9 @@ public final class LocalAgentStore {
 
     /// Starts a session without selecting it (voice control runs it behind the scenes) and
     /// follows its transcript. Returns nil when the daemon refused.
-    public func createQuietSession(in folder: URL, title: String?) async -> LocalSessionID? {
+    public func createQuietSession(in folder: URL, title: String?, preset: LocalPermissionPreset = .ask) async -> LocalSessionID? {
         do {
-            let session = try await client.createSession(LocalSessionsCreateParams(cwd: folder.path, title: title))
+            let session = try await client.createSession(LocalSessionsCreateParams(cwd: folder.path, title: title, preset: preset))
             directory.upsert(session)
             refreshDerived()
             open(session.id)

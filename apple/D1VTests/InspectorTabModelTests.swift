@@ -18,6 +18,51 @@ final class InspectorTabModelTests: XCTestCase {
         defaults.removePersistentDomain(forName: suiteName)
     }
 
+    func testSimulatorPreviewTargetsOnlyTheCommandDevice() {
+        let id = UUID().uuidString
+        let command = "xcrun simctl launch " + id + " app.demo"
+        XCTAssertTrue(SimulatorPreview.isSimulatorCommand(command))
+        XCTAssertEqual(SimulatorPreview.targetID(command), id)
+        XCTAssertNil(SimulatorPreview.targetID(command + " " + UUID().uuidString))
+        XCTAssertTrue(SimulatorPreview.isSimulatorCommand("xcodebuild -destination 'platform=iOS Simulator'"))
+        XCTAssertFalse(SimulatorPreview.isSimulatorCommand("xcodebuild -destination 'platform=macOS'"))
+        var tabs = InspectorTabs.initial
+        tabs.open(.sideChat)
+        tabs.open(.simulator)
+        tabs.open(.simulator)
+        XCTAssertEqual(tabs.selected, .simulator)
+        XCTAssertEqual(tabs.tabs.filter { $0 == .simulator }.count, 1)
+        XCTAssertTrue(tabs.tabs.contains(.sideChat))
+    }
+
+    func testSimulatorMapsTouchesToPointsInsideTheSelectedDisplay() {
+        let center = CGPoint(x: 0.5, y: 0.5)
+        XCTAssertEqual(SimulatorBridge.gesture(from: center, to: center, swipe: false, rotation: 3),
+                       "tap 3 0.5 0.5")
+        XCTAssertEqual(SimulatorBridge.gesture(from: center, to: CGPoint(x: 1.1, y: -0.1), swipe: true, rotation: 0),
+                       "swipe 0 0.5 0.5 1.0 0.0")
+    }
+
+    func testMinimizeAndRestore() {
+        let store = InspectorTabStore(defaults: defaults)
+        store.show(.expanded, in: "a")
+        store.minimize(in: "a")
+        XCTAssertEqual(store.tabs(for: "a").mode, .split)
+        XCTAssertEqual(store.tabs(for: "a").selected, .terminal)
+        store.minimize(in: "a")
+        let restored = InspectorTabStore(defaults: defaults)
+        XCTAssertEqual(restored.tabs(for: "a").mode, .hidden)
+        XCTAssertEqual(restored.tabs(for: "a").minimized, [.changes, .terminal])
+        XCTAssertEqual(restored.tabs(for: "b"), .initial)
+        restored.restore(.changes, in: "a", expanded: true)
+        XCTAssertEqual(restored.tabs(for: "a").mode, .expanded)
+        XCTAssertEqual(restored.tabs(for: "a").minimized, [.terminal])
+        restored.close(.terminal, in: "a")
+        restored.close(.changes, in: "a")
+        XCTAssertEqual(restored.tabs(for: "a").mode, .split)
+        XCTAssertTrue(restored.tabs(for: "a").minimized.isEmpty)
+    }
+
     func testANewSessionStartsWithChangesAndTerminal() {
         let store = InspectorTabStore(defaults: defaults)
         XCTAssertEqual(store.tabs(for: "ses_a").tabs, [.changes, .terminal])

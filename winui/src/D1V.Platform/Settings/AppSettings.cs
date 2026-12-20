@@ -51,7 +51,7 @@ public sealed class AppSettings
     public WindowPlacement? MainWindow { get; set; }
     public Dictionary<string, WindowPlacement> SessionWindows { get; set; } = new();
     public double SidebarWidth { get; set; } = 280;
-    public double SidePanelWidth { get; set; } = 340;
+    public double SidePanelWidth { get; set; } = 540;
     public bool SidebarVisible { get; set; } = true;
     public bool SidePanelVisible { get; set; } = true;
     public string? LastSessionId { get; set; }

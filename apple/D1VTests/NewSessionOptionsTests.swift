@@ -27,6 +27,17 @@ final class NewSessionOptionsTests: XCTestCase {
 
     // MARK: Permission modes
 
+    func testVoiceBypassIsOptInAndLeavesOrdinarySessionsAlone() {
+        let memory = PermissionPresetMemory(defaults: defaults)
+        _ = memory.choose(.readOnly, forNewSession: true)
+        XCTAssertEqual(VoiceSession.initialPreset(memory: memory) { false }, .ask)
+        XCTAssertFalse(memory.bypassAccepted)
+        XCTAssertEqual(VoiceSession.initialPreset(memory: memory) { true }, .fullAccess)
+        XCTAssertTrue(memory.bypassAccepted)
+        XCTAssertEqual(memory.defaultPreset, .readOnly)
+        XCTAssertEqual(VoiceSession.initialPreset(memory: memory) { XCTFail("Already accepted"); return false }, .fullAccess)
+    }
+
     func testBypassIsConfirmedOnceThenBecomesTheDefault() {
         let memory = PermissionPresetMemory(defaults: defaults)
         XCTAssertFalse(memory.bypassAccepted)

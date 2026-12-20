@@ -11,10 +11,10 @@ namespace D1V.Platform.Update;
 public sealed record UpdateOffer(SemanticVersion Version, UpdateInstaller Installer, Uri? NotesUrl, bool IsMandatory);
 
 /// <summary>What is running in the local agent right now; an update stops all of it.</summary>
-public sealed record BusyState(int RunningSessions, int BackgroundTasks)
+public sealed record BusyState(int RunningSessions, int BackgroundTasks, bool Unknown = false)
 {
     public static BusyState Idle { get; } = new(0, 0);
-    public bool IsBusy => RunningSessions > 0 || BackgroundTasks > 0;
+    public bool IsBusy => Unknown || RunningSessions > 0 || BackgroundTasks > 0;
 }
 
 public enum UpdatePhase { Disabled, Idle, Checking, UpToDate, Available, Downloading, ReadyToInstall, Installing, Failed }
@@ -84,7 +84,7 @@ public sealed class UpdatePreferences
 /// configured: the release script stamps one (<c>-UpdateFeed</c>), or <c>D1V_UPDATE_FEED</c> overrides it
 /// (<c>off</c> turns updates off).
 ///
-/// The flow: check the feed (at most once a day in the background, or from Settings → About) →
+/// The flow: check the feed (at most once every four hours in the background, or from Settings → About) →
 /// "Update available" → download to <c>%LOCALAPPDATA%\D1V\updates</c>, verify size and SHA-256 and the
 /// Authenticode signature (when this build is signed, the installer must be validly signed by the
 /// same publisher; an invalid signature is always refused) → "Install and restart" → if sessions
@@ -94,7 +94,7 @@ public sealed class UpdatePreferences
 /// </summary>
 public sealed class InstallerUpdateService : IUpdateService
 {
-    public static readonly TimeSpan CheckInterval = TimeSpan.FromHours(24);
+    public static readonly TimeSpan CheckInterval = TimeSpan.FromHours(4);
     public const string InstallerArguments = "/SILENT /SUPPRESSMSGBOXES /NORESTART /D1VUPDATE=1";
 
     private readonly Uri? _feed;
@@ -160,7 +160,7 @@ public sealed class InstallerUpdateService : IUpdateService
         Preferences.Save(_preferencesPath);
     }
 
-    /// <summary>True when a background check is due (configured, opted in, last check over a day ago).</summary>
+    /// <summary>True when a background check is due (configured, opted in, last check over four hours ago).</summary>
     public bool IsBackgroundCheckDue => IsConfigured && Preferences.AutomaticChecks
         && (Preferences.LastCheck is not { } last || _clock() - last >= CheckInterval || last > _clock());
 
@@ -176,6 +176,13 @@ public sealed class InstallerUpdateService : IUpdateService
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
             using var response = await _http.GetAsync(_feed, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             response.EnsureSuccessStatusCode();
+            if (response.StatusCode == System.Net.HttpStatusCode.NoContent)
+            {
+                Preferences.LastCheck = _clock();
+                Preferences.Save(_preferencesPath);
+                SetStatus(new UpdateStatus(UpdatePhase.UpToDate, LastChecked: Preferences.LastCheck));
+                return null;
+            }
             if (response.Content.Headers.ContentLength is > 256 * 1024) throw new InvalidDataException("The update feed is too large");
             var json = await response.Content.ReadAsStringAsync(timeout.Token);
             if (json.Length > 256 * 1024) throw new InvalidDataException("The update feed is too large");
@@ -184,13 +191,14 @@ public sealed class InstallerUpdateService : IUpdateService
             Preferences.Save(_preferencesPath);
 
             var installer = manifest.InstallerFor(_osArchitecture, _processArchitecture);
+            bool mandatory = manifest.ForceUpdate || (manifest.MinimumVersion is { } m && _current < m);
             if (manifest.Version <= _current || installer is null
-                || (!userInitiated && Preferences.SkippedVersion == manifest.Version.ToString()))
+                || (!mandatory && !userInitiated && Preferences.SkippedVersion == manifest.Version.ToString()))
             {
                 SetStatus(new UpdateStatus(UpdatePhase.UpToDate, LastChecked: Preferences.LastCheck));
                 return null;
             }
-            var offer = new UpdateOffer(manifest.Version, installer, manifest.NotesUrl, manifest.MinimumVersion is { } min && _current < min);
+            var offer = new UpdateOffer(manifest.Version, installer, manifest.NotesUrl, mandatory);
             SetStatus(new UpdateStatus(UpdatePhase.Available, offer, LastChecked: Preferences.LastCheck));
             AppLog.Write($"update available: {offer.Version} ({installer.Architecture})");
             return offer;
@@ -206,6 +214,7 @@ public sealed class InstallerUpdateService : IUpdateService
 
     public void Skip(UpdateOffer offer)
     {
+        if (offer.IsMandatory) return;
         Preferences.SkippedVersion = offer.Version.ToString();
         Preferences.Save(_preferencesPath);
         SetStatus(new UpdateStatus(UpdatePhase.UpToDate, LastChecked: Preferences.LastCheck));
@@ -219,8 +228,19 @@ public sealed class InstallerUpdateService : IUpdateService
         {
             SetStatus(Status with { Phase = UpdatePhase.Downloading, Offer = offer, Progress = 0, Error = null });
             Directory.CreateDirectory(_downloadDirectory);
-            foreach (var stale in Directory.GetFiles(_downloadDirectory)) { try { File.Delete(stale); } catch (Exception) { } }
             var target = Path.Combine(_downloadDirectory, $"D1V-Setup-{offer.Version}-{offer.Installer.Architecture}.exe");
+            if (File.Exists(target))
+            {
+                try
+                {
+                    await Task.Run(() => Verify(target, offer.Installer), cancellationToken);
+                    _verifiedInstaller = target;
+                    SetStatus(Status with { Phase = UpdatePhase.ReadyToInstall, Progress = 1 });
+                    return target;
+                }
+                catch (UpdateVerificationException) { File.Delete(target); }
+            }
+            foreach (var stale in Directory.GetFiles(_downloadDirectory, "D1V-Setup-*")) { try { File.Delete(stale); } catch (Exception) { } }
             var partial = target + ".partial";
             using (var response = await _http.GetAsync(offer.Installer.Url, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
             {
@@ -243,7 +263,7 @@ public sealed class InstallerUpdateService : IUpdateService
                 if (total != offer.Installer.Size) throw new UpdateVerificationException($"The download ended after {total} of {offer.Installer.Size} bytes");
             }
             File.Move(partial, target, overwrite: true);
-            Verify(target, offer.Installer);
+            await Task.Run(() => Verify(target, offer.Installer), cancellationToken);
             _verifiedInstaller = target;
             SetStatus(Status with { Phase = UpdatePhase.ReadyToInstall, Progress = 1 });
             AppLog.Write($"update {offer.Version} downloaded and verified");
@@ -287,13 +307,19 @@ public sealed class InstallerUpdateService : IUpdateService
     /// </summary>
     public async Task<InstallOutcome> InstallAndRestartAsync(Func<BusyState> busy, Func<BusyState, Task<bool>> confirm, Action exitApp)
     {
-        if (_verifiedInstaller is not { } path || Status.Offer is not { } offer || !File.Exists(path)) return InstallOutcome.NothingToInstall;
+        if (Status.Phase != UpdatePhase.ReadyToInstall || _verifiedInstaller is not { } path || Status.Offer is not { } offer || !File.Exists(path)) return InstallOutcome.NothingToInstall;
         var state = busy();
         if (state.IsBusy && !await confirm(state)) return InstallOutcome.DeclinedBecauseBusy;
         try
         {
-            Verify(path, offer.Installer); // again: the file sat in a user-writable folder meanwhile
+            if (Status.Phase != UpdatePhase.ReadyToInstall || Status.Offer != offer) return InstallOutcome.NothingToInstall;
             SetStatus(Status with { Phase = UpdatePhase.Installing });
+            await Task.Run(() => Verify(path, offer.Installer));
+            if (!state.IsBusy && busy().IsBusy)
+            {
+                SetStatus(Status with { Phase = UpdatePhase.ReadyToInstall });
+                return InstallOutcome.DeclinedBecauseBusy;
+            }
             AppLog.Write($"starting the installer for {offer.Version}");
             _launcher.Launch(path, InstallerArguments);
         }

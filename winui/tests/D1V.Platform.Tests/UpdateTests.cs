@@ -31,6 +31,13 @@ public sealed class UpdateTests : IDisposable
         }
         """;
 
+    [Fact]
+    public void MandatoryFlagDefaultsOff()
+    {
+        Assert.False(UpdateManifest.Parse(Feed()).ForceUpdate);
+        Assert.True(UpdateManifest.Parse(Feed().Replace("\"schema\":", "\"forceUpdate\":true,\"schema\":")).ForceUpdate);
+    }
+
     private sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         public List<Uri> Requests { get; } = [];
@@ -153,6 +160,22 @@ public sealed class UpdateTests : IDisposable
     }
 
     [Fact]
+    public async Task Mandatory_offer_supersedes_a_previous_skip_and_still_waits_for_work()
+    {
+        var (before, _, _) = Create(Feed());
+        before.Skip((await before.CheckForUpdateAsync(true))!);
+        var (service, _, launcher) = Create(Feed().Replace("\"schema\":", "\"forceUpdate\":true,\"schema\":"));
+        var offer = await service.CheckForUpdateAsync(false);
+        Assert.True(offer!.IsMandatory);
+        await service.DownloadAsync(offer);
+        service.Skip(offer);
+        Assert.Equal(UpdatePhase.ReadyToInstall, service.Status.Phase);
+        var result = await service.InstallAndRestartAsync(() => new BusyState(1, 1), _ => Task.FromResult(false), () => { });
+        Assert.Equal(InstallOutcome.DeclinedBecauseBusy, result);
+        Assert.Empty(launcher.Launched);
+    }
+
+    [Fact]
     public async Task Minimum_version_makes_the_update_mandatory()
     {
         var (service, _, _) = Create(Feed("1.3.0", minimum: "1.2.5"));
@@ -160,7 +183,7 @@ public sealed class UpdateTests : IDisposable
     }
 
     [Fact]
-    public async Task Background_checks_run_at_most_daily_and_respect_the_opt_out()
+    public async Task Background_checks_respect_the_interval_and_opt_out()
     {
         var now = new DateTimeOffset(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
         var (service, _, _) = Create(Feed(), clock: () => now);
@@ -268,6 +291,28 @@ public sealed class UpdateTests : IDisposable
         Assert.Equal(InstallOutcome.Failed, await again.InstallAndRestartAsync(() => BusyState.Idle, _ => Task.FromResult(true), () => { }));
         Assert.Empty(launcher2.Launched);
         Assert.NotNull(path);
+    }
+
+    [Fact]
+    public async Task No_native_release_is_not_a_failed_check()
+    {
+        var http = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.NoContent));
+        var service = new InstallerUpdateService(new Uri(FeedUrl), SemanticVersion.Parse("1.2.0"), _dir, http);
+        Assert.Null(await service.CheckForUpdateAsync(false));
+        Assert.Equal(UpdatePhase.UpToDate, service.Status.Phase);
+    }
+
+    [Fact]
+    public async Task New_work_during_verification_prevents_restart()
+    {
+        var (service, _, launcher) = Create(Feed());
+        await service.DownloadAsync((await service.CheckForUpdateAsync(true))!);
+        var checks = 0;
+        var result = await service.InstallAndRestartAsync(() => ++checks == 1 ? BusyState.Idle : new BusyState(1, 0),
+            _ => Task.FromResult(false), () => throw new InvalidOperationException());
+        Assert.Equal(InstallOutcome.DeclinedBecauseBusy, result);
+        Assert.Equal(UpdatePhase.ReadyToInstall, service.Status.Phase);
+        Assert.Empty(launcher.Launched);
     }
 
     [Fact]

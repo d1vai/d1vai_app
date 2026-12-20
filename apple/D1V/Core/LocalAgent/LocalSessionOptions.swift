@@ -416,9 +416,9 @@ public struct PermissionPresetMemory {
     }
 
     /// The user confirmed Bypass Permissions: never ask again, and new sessions start in it.
-    public func confirmBypass() {
+    public func confirmBypass(updateDefault: Bool = true) {
         defaults.set(true, forKey: Self.bypassAcceptedKey)
-        defaults.set(LocalPermissionPreset.fullAccess.rawValue, forKey: Self.defaultPresetKey)
+        if updateDefault { defaults.set(LocalPermissionPreset.fullAccess.rawValue, forKey: Self.defaultPresetKey) }
         NotificationCenter.default.post(name: Self.bypassChosen, object: nil)
     }
 }

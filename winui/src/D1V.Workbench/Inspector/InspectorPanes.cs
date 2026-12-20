@@ -43,12 +43,51 @@ public static class InspectorPaneFactory
 public sealed partial class ChangesPane : UserControl
 {
     private readonly ChangesModel _model;
+    private readonly WorkbenchServices _services;
+    private readonly HashSet<(string Path, long Seq)> _undone = [];
+
+    private async Task UndoAsync(ChangedFileRow row, Button button)
+    {
+        if (XamlRoot is null || _services.IsDemo || _services.Store.Session(_model.SessionId) is not { } session) return;
+        var edits = _services.Store.TranscriptChanges(_model.SessionId)
+            .Where(e => e.Path == row.Path && e.Seq <= row.LastSeq).OrderByDescending(e => e.Seq).ToArray();
+        if (edits.Length == 0) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
+            Title = ViewStrings.T("Review_Undo"),
+            Content = row.Path + "\n\n" + ViewStrings.TF("Review_Confirm", edits.Length),
+            PrimaryButtonText = ViewStrings.T("Review_Undo"), CloseButtonText = ViewStrings.T("Common_Cancel"),
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await UI.ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
+        if (button.Tag is not ChangedFileRow selected || selected != row) return;
+        button.IsEnabled = false;
+        try
+        {
+            await Task.Run(() => ReviewUndo.Apply(session.Cwd, row.Path, edits.Select(e => e.Diff).ToList()));
+            _undone.Add((row.Path, row.LastSeq));
+            _services.FilesCache.ModelFor(_model.SessionId, session.Cwd).Refresh();
+        }
+        catch (Exception)
+        {
+            if (XamlRoot != null) await UI.ShowDialogAsync(new ContentDialog { XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
+                Title = ViewStrings.T("Review_Failed"), Content = row.Path, CloseButtonText = ViewStrings.T("Common_Cancel") });
+        }
+        finally
+        {
+            if (button.Tag is ChangedFileRow current && current == row)
+                button.IsEnabled = !_undone.Contains((row.Path, row.LastSeq));
+        }
+    }
+
     private readonly LocalTranscriptState _state;
     private readonly VirtualList _list;
     private readonly FrameCoalescer _refresh;
 
     public ChangesPane(WorkbenchServices services, string sessionId)
     {
+        _services = services;
         services.Store.Open(sessionId);
         _model = new ChangesModel(services.Store, sessionId);
         _state = services.Store.TranscriptState(sessionId);
@@ -104,7 +143,8 @@ public sealed partial class ChangesPane : UserControl
         private readonly FontIcon _chevron;
         private readonly TextBlock _name, _added, _removed;
         private readonly Button _header;
-        private DiffView? _diff;
+        private FrameworkElement? _diff;
+        private readonly Button _undo;
         private ChangedFileRow? _row;
 
         public ChangeRowView(ChangesPane pane, WeakReference<ChangesPane> owner)
@@ -122,12 +162,24 @@ public sealed partial class ChangesPane : UserControl
                 Background = p.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(6, 5, 8, 5),
             };
             _header.Click += (_, _) => { if (_row is { } r && _owner.TryGetTarget(out var pane)) pane.Toggle(r.Path); };
-            Children.Add(_header);
+            _undo = Ui.IconButton("\uE7A7", ViewStrings.T("Review_Undo"), p, (_, _) =>
+            {
+                if (_row is { } row && _owner.TryGetTarget(out var target)) AsyncHandler.Run(() => target.UndoAsync(row, _undo!));
+            });
+            Children.Add(Ui.Columns("*,Auto", 2, _header, _undo));
             Spacing = 4;
         }
 
         public void Bind(ChangedFileRow row)
         {
+            if (!_owner.TryGetTarget(out var pane)) return;
+            if (_row?.Path != row.Path || _row?.Diff != row.Diff)
+            {
+                if (_diff != null) Children.Remove(_diff);
+                _diff = null;
+            }
+            _undo.Tag = row;
+            _undo.IsEnabled = !pane._services.IsDemo && !pane._undone.Contains((row.Path, row.LastSeq));
             _row = row;
             _name.Text = row.Name;
             _added.Text = "+" + row.Added;
@@ -137,8 +189,7 @@ public sealed partial class ChangesPane : UserControl
             AutomationProperties.SetName(_header, $"{row.Path}, +{row.Added} −{row.Removed}");
             if (row.IsExpanded)
             {
-                _diff ??= new DiffView { IsCompact = true, MaxViewHeight = 400 };
-                _diff.DiffText = row.Diff;
+                _diff ??= ReviewSurface.Create(pane._services, pane._model.SessionId, row.Path, row.Diff, true);
                 if (!Children.Contains(_diff)) Children.Add(_diff);
             }
             else if (_diff is not null) Children.Remove(_diff);
@@ -155,6 +206,7 @@ public sealed partial class FilesPane : UserControl
 {
     private readonly WorkbenchServices _services;
     private readonly FilesBrowserModel _model;
+    private readonly string _sessionId;
     private readonly VirtualList _list;
     private readonly TextBox _filter;
     private readonly Grid _previewHost;
@@ -165,6 +217,7 @@ public sealed partial class FilesPane : UserControl
     public FilesPane(WorkbenchServices services, string sessionId, string cwd)
     {
         _services = services;
+        _sessionId = sessionId;
         _model = services.FilesCache.ModelFor(sessionId, cwd);
         var p = Ui.Palette;
         _filter = new TextBox { PlaceholderText = ViewStrings.T("Files_Filter"), Text = _model.Query };
@@ -326,11 +379,7 @@ public sealed partial class FilesPane : UserControl
         FrameworkElement body = preview.Kind switch
         {
             FilePreviewKind.Loading => Ui.EmptyState("", ViewStrings.T("Common_Loading"), null, p, spinner: true),
-            FilePreviewKind.Text => new ScrollViewer
-            {
-                Content = TopAligned(Ui.Text(Trimmed(preview.Text ?? ""), 12, p.Text, wrap: false, mono: true, selectable: true)),
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(10, 4, 10, 10),
-            },
+            FilePreviewKind.Text => ReviewSurface.Create(_services, _sessionId, node.FullPath, Trimmed(preview.Text ?? ""), false),
             FilePreviewKind.Image => ImageOf(preview.Image ?? []),
             FilePreviewKind.TooLarge => Ui.EmptyState(Glyph.Document, ViewStrings.TF("Files_TooLarge", FilesBrowserModel.FormatSize(preview.Size)), null, p),
             FilePreviewKind.Binary => Ui.EmptyState(Glyph.Document, ViewStrings.T("Files_NoPreview"), null, p),
@@ -343,12 +392,6 @@ public sealed partial class FilesPane : UserControl
         box.Background = p.Surface;
         _previewHost.Children.Clear();
         _previewHost.Children.Add(box);
-    }
-
-    private static TextBlock TopAligned(TextBlock block)
-    {
-        block.VerticalAlignment = VerticalAlignment.Top;
-        return block;
     }
 
     /// <summary>The first 2,000 lines: a TextBlock with half a megabyte is slow to lay out.</summary>

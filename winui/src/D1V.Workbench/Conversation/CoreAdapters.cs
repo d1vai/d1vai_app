@@ -38,7 +38,7 @@ internal static class CoreAdapters
         return new StepGroupData(group.Summary, steps, group.FailureSummary,
             group.Duration is { } ms ? TimeSpan.FromMilliseconds(ms) : null,
             running, group.LiveLabel ?? (running ? ConversationStrings.Get("Thinking") : null),
-            group.StartedAt is { } start ? DateTimeOffset.FromUnixTimeMilliseconds(start) : null);
+            group.StartedAt is { } start ? DateTimeOffset.FromUnixTimeMilliseconds(start) : null, group.ImageReadPath);
     }
 
     private static StepData Step(LocalStepGroup.Step step, Func<string, string?>? sessionTitle)

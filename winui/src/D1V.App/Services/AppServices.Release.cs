@@ -1,3 +1,4 @@
+using D1V.Platform.Shell;
 using D1V.App.Hosting;
 using D1V.Platform.Activation;
 using D1V.Platform.Daemon;
@@ -15,6 +16,7 @@ namespace D1V.App.Services;
 public static partial class AppServices
 {
     private static InstallerUpdateService? _updates;
+    private static CancellationTokenSource? _updateLoop;
     private static CrashReporter? _crashes;
     private static IDisposable? _installerListener;
 
@@ -39,10 +41,12 @@ public static partial class AppServices
     {
         try
         {
-            var sessions = Get<IWorkbenchHost>().Catalog.Sessions;
-            return new BusyState(sessions.Count(s => s.IsActive), sessions.Sum(s => s.BackgroundTasks));
+            var catalog = Get<IWorkbenchHost>().Catalog;
+            var sessions = catalog.Sessions;
+            return new BusyState(sessions.Count(s => s.IsActive), sessions.Sum(s => s.BackgroundTasks),
+                catalog.Connection is ConnectionStatus.Connecting or ConnectionStatus.Disconnected);
         }
-        catch (Exception) { return BusyState.Idle; }
+        catch (Exception) { return new BusyState(0, 0, Unknown: true); }
     }
 
     /// <summary>Called once from App.OnLaunched.</summary>
@@ -56,35 +60,44 @@ public static partial class AppServices
 
         _installerListener = InstallerIntegration.Listen(() => dispatcher.TryEnqueue(() => App.Current?.Exit()));
 
-        if (Updates.IsBackgroundCheckDue)
+        if (Updates.IsConfigured && !AppIdentity.DetectPackaged())
         {
-            _ = Task.Run(async () =>
-            {
-                await Task.Delay(TimeSpan.FromSeconds(30));
-                if (await Updates.CheckForUpdateAsync(userInitiated: false) is { } offer) ShowUpdateToast(offer);
-            });
+            _updateLoop = new CancellationTokenSource();
+            var token = _updateLoop.Token;
+            _ = Task.Run(() => MonitorUpdatesAsync(token));
         }
+    }
+
+    private static async Task MonitorUpdatesAsync(CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30), token);
+            bool first = true;
+            while (!token.IsCancellationRequested)
+            {
+                try
+                {
+                    if (Updates.Preferences.AutomaticChecks && (first || Updates.IsBackgroundCheckDue)
+                        && Updates.Status.Phase is UpdatePhase.Idle or UpdatePhase.UpToDate or UpdatePhase.Failed
+                        && await Updates.CheckForUpdateAsync(false, token) is { } offer
+                        && Updates.Preferences.AutomaticChecks && Updates.Status.Phase == UpdatePhase.Available)
+                        await Updates.DownloadAsync(offer, token);
+                }
+                catch (Exception e) when (!token.IsCancellationRequested) { AppLog.Write($"update: {e.Message}"); }
+                first = false;
+                await Task.Delay(TimeSpan.FromMinutes(30), token);
+            }
+        }
+        catch (OperationCanceledException) { }
     }
 
     public static void StopRelease()
     {
+        _updateLoop?.Cancel();
+        _updateLoop?.Dispose();
+        _updateLoop = null;
         _installerListener?.Dispose();
         _installerListener = null;
-    }
-
-    /// <summary>A toast whose button opens Settings → About (d1v://settings/about), where the user installs it.</summary>
-    private static void ShowUpdateToast(UpdateOffer offer)
-    {
-        try
-        {
-            var toast = new Microsoft.Windows.AppNotifications.Builder.AppNotificationBuilder()
-                .AddText(Loc.Format("Update_ToastTitle", offer.Version))
-                .AddText(Loc.Get("Update_ToastBody"))
-                .AddButton(new Microsoft.Windows.AppNotifications.Builder.AppNotificationButton(Loc.Get("Common_Open"))
-                    .SetInvokeUri(new Uri("d1v://settings/about")))
-                .BuildNotification();
-            Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Show(toast);
-        }
-        catch (Exception e) { AppLog.Write($"update toast: {e.Message}"); }
     }
 }

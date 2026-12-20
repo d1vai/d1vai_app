@@ -246,6 +246,7 @@ xcodebuild archive \
 
 ditto "${ARCHIVE_PATH}/Products/Applications/${APP_NAME}.app" "${APP_PATH}"
 
+retry codesign --force --sign "${IDENTITY}" --timestamp --options runtime --identifier ai.d1v.ios-sim "${APP_PATH}/Contents/Helpers/d1v-ios-sim"
 # The local daemon and its launch agent: Contents/Helpers/d1vd and
 # Contents/Library/LaunchAgents/ai.d1v.d1vd.plist (see D1V/Resources/ai.d1v.d1vd.plist).
 # Adding files breaks the archive's signature, so the helper is signed and the app re-signed
@@ -285,7 +286,7 @@ if [[ ${BUNDLE_DAEMON} -eq 1 ]]; then
     --entitlements "${WORK_DIR}/app.entitlements" "${APP_PATH}"
 fi
 # Every executable must be for this kind of Mac only.
-for binary in "${APP_PATH}/Contents/MacOS/${APP_NAME}" "${APP_PATH}/Contents/Helpers/d1vd"; do
+for binary in "${APP_PATH}/Contents/Helpers/d1v-ios-sim" "${APP_PATH}/Contents/MacOS/${APP_NAME}" "${APP_PATH}/Contents/Helpers/d1vd"; do
   [[ -f "${binary}" ]] || continue
   archs="$(lipo -archs "${binary}")"
   echo "$(basename "${binary}"): ${archs}"

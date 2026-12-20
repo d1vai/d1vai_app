@@ -354,7 +354,7 @@ internal sealed partial class FolderRowView : Grid
 {
     private readonly SessionListView _owner;
     private readonly FontIcon _chevron;
-    private readonly FontIcon _folder;
+    private readonly ProjectAvatar _folder;
     private readonly TextBlock _title;
     private readonly TextBlock _count;
     private readonly Button _add;
@@ -369,12 +369,12 @@ internal sealed partial class FolderRowView : Grid
         CornerRadius = new CornerRadius(6);
         Background = p.Transparent;
         _chevron = Ui.Icon(Glyph.ChevronDown, D1VTypography.Chevron, p.TertiaryText);
-        _folder = Ui.Icon(Glyph.Folder, 12, p.SecondaryText);
+        _folder = new ProjectAvatar();
         _title = Ui.Text("", D1VTypography.SectionLabel, p.SecondaryText, D1VTypography.SemiBold);
         _count = Ui.Text("", D1VTypography.Chip, p.TertiaryText);
         _add = Ui.IconButton(Glyph.Add, ViewStrings.T("Menu_NewSessionInFolder"), p, (_, _) => { if (_row is { } r) _owner_ShowNew(r.Folder); }, 11);
         _add.Opacity = 0;
-        var columns = Ui.Columns("14,18,*,Auto,Auto", 4, _chevron, _folder, _title, _count, _add);
+        var columns = Ui.Columns("14,22,*,Auto,Auto", 4, _chevron, _folder, _title, _count, _add);
         columns.VerticalAlignment = VerticalAlignment.Center;
         Children.Add(columns);
         PointerEntered += (_, _) => { Background = Ui.PaletteOf(this).Hover; _add.Opacity = 1; };
@@ -394,6 +394,7 @@ internal sealed partial class FolderRowView : Grid
     {
         _row = row;
         _chevron.Glyph = row.IsExpanded ? Glyph.ChevronDown : Glyph.ChevronRight;
+        _folder.Bind(row.Folder, row.Title);
         _title.Text = row.Title;
         _count.Text = row.Count.ToString(System.Globalization.CultureInfo.CurrentCulture);
         ToolTipService.SetToolTip(this, row.Folder);
@@ -445,7 +446,13 @@ internal sealed partial class SessionRowView : Grid
         _disclosure.Click += (_, _) => { if (_row is { } r) _owner.Model.ToggleSession(r.Id); };
         _emoji = new TextBlock { FontFamily = Ui.Emoji, FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Width = 20, TextAlignment = TextAlignment.Center };
         _title = Ui.Text("", D1VTypography.RowTitle, p.SidebarText);
-        _rename = new TextBox { MinHeight = 26, Padding = new Thickness(6, 2, 6, 2), Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
+        _rename = new TextBox
+        {
+            MinHeight = 26, Padding = new Thickness(6, 2, 6, 2), CornerRadius = new CornerRadius(6),
+            FontSize = D1VTypography.RowTitle, Background = p.Surface, Foreground = p.Text,
+            BorderBrush = p.Divider, BorderThickness = new Thickness(1),
+            Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center,
+        };
         AutomationProperties.SetName(_rename, ViewStrings.T("Sidebar_SessionTitle"));
         _rename.KeyDown += OnRenameKey;
         _rename.LostFocus += (_, _) => { if (_row?.IsRenaming == true) _owner.Model.CommitRename(_rename.Text); };
@@ -553,7 +560,7 @@ internal sealed partial class SessionRowView : Grid
         _warning.Visibility = row.IsInterrupted ? Visibility.Visible : Visibility.Collapsed;
         ToolTipService.SetToolTip(_state, row.State == LocalSessionState.Idle ? null : LocalStateTitle(row.State));
 
-        _selection.Background = row.IsSelected ? p.Selected : p.Transparent;
+        _selection.Background = row.IsSelected ? p.SessionSelected : p.Transparent;
         ToolTipService.SetToolTip(this, row.Tooltip);
         AutomationProperties.SetName(this, row.Title);
         AutomationProperties.SetItemStatus(this, row.AccessibleStatus);

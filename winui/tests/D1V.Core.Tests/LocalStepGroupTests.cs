@@ -20,6 +20,18 @@ public class LocalStepGroupTests
     private static LocalEvent R(long seq, string id, LocalToolStatus status = LocalToolStatus.Ok, string output = "", JsonValue? detail = null,
         string turn = "t1", ValueList<string>? agent = null) => Ev(seq, Result(turn, id, output, detail, status), agent);
 
+    [Fact]
+    public void ImageReadUsesResolvedLocalPath()
+    {
+        var transcript = Reduce([
+            C(1, "a", "read", O(("path", "a.png"))),
+            R(2, "a", output: @"Image read successfully: C:\tmp\a.png" + "\n[A picture came with this result.]", detail: O(("media_type", "image/png"))),
+            C(3, "b", "read", O(("path", "b.png"))),
+            R(4, "b", LocalToolStatus.Denied),
+        ]);
+        Assert.Equal(@"C:\tmp\a.png", Group(transcript, 0).ImageReadPath);
+    }
+
     private static void AssertShape(LocalTranscript transcript, params (bool Group, long[] Seqs)[] expected)
     {
         var actual = transcript.Segments.Select(s => (s.IsStepGroup, Seqs: transcript.Items.Skip(s.Start).Take(s.Count).Select(i => i.Seq).ToArray())).ToList();
@@ -228,7 +240,7 @@ public class LocalStepGroupTests
         Assert.Equal([4L, 6], steps.FailedSteps.Select(s => s.Id));
         // The refused read never ran: it is not counted as a read, and the row says why it was refused.
         Assert.Equal("1 failed, Refused: this session is read-only", steps.FailureSummary);
-        Assert.Equal("Read a and ran pnpm test, 1 failed, Refused: this session is read-only", steps.FullSummary);
+        Assert.Equal("Read a and ran pnpm test (1 failed, Refused: this session is read-only)", steps.FullSummary);
     }
 
     /// <summary>QA: a refused command's collapsed row read "Ran …, 1 failed". It says it was refused, and why.</summary>

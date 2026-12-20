@@ -169,7 +169,7 @@ public sealed partial class SettingsWindow
         {
             XamlRoot = _root.XamlRoot, RequestedTheme = _root.ActualTheme,
             Title = Loc.Get("Update_BusyTitle"),
-            Content = new TextBlock { Text = Loc.Format("Update_BusyMessage", work.RunningSessions, work.BackgroundTasks), TextWrapping = TextWrapping.Wrap },
+            Content = new TextBlock { Text = work.Unknown ? Loc.Get("Update_Unknown") : Loc.Format("Update_BusyMessage", work.RunningSessions, work.BackgroundTasks), TextWrapping = TextWrapping.Wrap },
             PrimaryButtonText = Loc.Get("Update_InstallAnyway"),
             CloseButtonText = Loc.Get("Update_Later"),
             DefaultButton = ContentDialogButton.Close,

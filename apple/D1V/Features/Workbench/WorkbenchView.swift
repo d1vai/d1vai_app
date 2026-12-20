@@ -2,6 +2,44 @@
 import AppKit
 import SwiftUI
 
+enum InspectorSizing {
+    static func width(available: CGFloat, requested: CGFloat) -> CGFloat {
+        let ideal = requested > 0 ? requested : min(600, max(460, (available * 0.52).rounded()))
+        return min(max(320, ideal), max(260, available - 360))
+    }
+}
+
+/// Only a deliberate drag changes the stored width. Resizing a window, expanding a tab
+/// or switching sessions can constrain the displayed width without overwriting it.
+private struct InspectorGrip: NSViewRepresentable {
+    let width: CGFloat
+    let available: CGFloat
+    let resize: (CGFloat) -> Void
+
+    func makeNSView(context: Context) -> Grip { Grip() }
+    func updateNSView(_ view: Grip, context: Context) {
+        view.width = width
+        view.available = available
+        view.resize = resize
+    }
+
+    final class Grip: NSView {
+        var width: CGFloat = 0
+        var available: CGFloat = 0
+        var resize: ((CGFloat) -> Void)?
+        private var origin: CGFloat = 0
+
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
+        override func mouseDown(with event: NSEvent) {
+            if event.clickCount == 2 { resize?(0) }
+            origin = event.locationInWindow.x + width
+        }
+        override func mouseDragged(with event: NSEvent) {
+            resize?(InspectorSizing.width(available: available, requested: max(1, origin - event.locationInWindow.x)))
+        }
+    }
+}
+
 /// The detail of the main window while a local session is selected in the sidebar: the session's
 /// transcript and composer, with the side panel's tabs (Changes, Files, Terminal …) on the right. Sessions themselves are
 /// listed in the main sidebar (`LocalSessionsSidebarSections`).
@@ -15,7 +53,7 @@ struct WorkbenchView: View {
             if showsNewSession {
                 NewSessionPage(store: store)
             } else if let session = store.selectedSession {
-                WorkbenchSessionDetail(store: store, session: session)
+                WorkbenchSessionDetail(store: store, session: session, windowToolbar: true)
             } else {
                 WorkbenchEmptyState(store: store)
             }
@@ -34,18 +72,59 @@ struct WorkbenchSessionDetail: View {
     let store: LocalAgentStore
     let session: LocalSessionInfo
 
-    @AppStorage("localWorkbench.inspectorVisible") private var inspectorVisible = true
+    var windowToolbar = false
+    private var tabStore: InspectorTabStore { .shared }
+    @State private var capture = InspectorCapture()
+    @State private var simulatorFeed = SimulatorFeed()
+    @SceneStorage("workbench.inspector.userWidth") private var requestedWidth: Double = 0
+    private var panelWidth: CGFloat {
+        if tabStore.tabs(for: session.id).mode == .expanded { return detailWidth }
+        return InspectorSizing.width(available: detailWidth, requested: requestedWidth)
+    }
+    @State private var detailWidth: CGFloat = 800
 
     var body: some View {
-        HSplitView {
-            WorkbenchSessionView(store: store, session: session)
-                .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
-                .layoutPriority(1)
-            if inspectorVisible {
-                WorkbenchInspector(store: store, session: session)
-                    .frame(minWidth: 260, idealWidth: 320, maxWidth: 400, maxHeight: .infinity)
+        let tabs = tabStore.tabs(for: session.id)
+        // Measure the parent proposal, never a transcript's intrinsic width.
+        GeometryReader { bounds in
+            let width = InspectorSizing.width(available: bounds.size.width, requested: requestedWidth)
+            HStack(spacing: 0) {
+                if tabs.mode != .expanded {
+                    WorkbenchSessionView(store: store, session: session, tabs: tabs)
+                        .frame(width: max(0, bounds.size.width - (tabs.mode == .split ? width : 0)))
+                        .frame(maxHeight: .infinity)
+                        .clipped()
+                }
+                if tabs.mode != .hidden {
+                    VStack(spacing: 0) {
+                        if !windowToolbar {
+                            panelBar(tabs)
+                            Divider()
+                        }
+                        WorkbenchInspector(store: store, session: session)
+                            .background(InspectorAnchor(capture: capture))
+                    }
+                    .frame(width: tabs.mode == .split ? width : bounds.size.width)
+                    .frame(maxHeight: .infinity)
+                    .overlay(alignment: .leading) {
+                        if tabs.mode == .split {
+                            Rectangle().fill(WorkbenchTheme.divider).frame(width: 1).allowsHitTesting(false)
+                            InspectorGrip(width: width, available: bounds.size.width) { requestedWidth = $0 }
+                                .frame(width: 9).offset(x: -4)
+                                .accessibilityElement()
+                                .accessibilityLabel(Text("Side Panel"))
+                                .accessibilityValue(Text(verbatim: String(Int(width))))
+                                .accessibilityAdjustableAction { direction in
+                                    requestedWidth = InspectorSizing.width(available: bounds.size.width,
+                                        requested: width + (direction == .increment ? 24 : -24))
+                                }
+                        }
+                    }
+                }
             }
         }
+        .environment(simulatorFeed)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { detailWidth = $0 }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // ⇧⌘D, ⇧⌘F, ⌘J open their tabs.
         .background(InspectorTabShortcuts { pane in openTab(pane) })
@@ -58,35 +137,92 @@ struct WorkbenchSessionDetail: View {
         // for the Window menu and Mission Control but not drawn a second time.
         .toolbarTitleHidden()
         .toolbar {
-            ToolbarItem(placement: .navigation) {
-                // Its own identity per session, so an edit in progress never lands on the next one.
-                WorkbenchSessionHeader(store: store, session: session, part: .title)
-                    .id(session.id)
+            if tabs.mode != .expanded {
+                ToolbarItem(placement: .navigation) {
+                    HStack(spacing: 8) {
+                        WorkbenchSessionHeader(store: store, session: session, part: .title)
+                            .id(session.id)
+                            .frame(width: titleWidth, alignment: .leading)
+                        if availableTitleWidth >= 330 {
+                            Divider().frame(height: 14)
+                            WorkbenchSessionHeader(store: store, session: session, part: .accessories, showBranch: availableTitleWidth >= 490)
+                        }
+                    }
+                }
+                .workbenchChrome()
             }
             ToolbarItem { Spacer() }
-            // One item, so the pieces share a row and give way in order as the window narrows.
             ToolbarItem(placement: .primaryAction) {
-                ViewThatFits(in: .horizontal) {
-                    trailing(showsAccessories: true)
-                    trailing(showsAccessories: false)
+                if tabs.mode == .hidden {
+                    toggle(tabs)
+                } else if windowToolbar {
+                    panelBar(tabs)
+                        .frame(width: max(250, min(panelWidth - 10, detailWidth - (tabs.mode == .expanded ? 106 : 232))))
                 }
             }
+            .workbenchChrome()
         }
+    }
+
+    private var titleWidth: CGFloat {
+        let reserve: CGFloat = availableTitleWidth >= 490 ? 226 : availableTitleWidth >= 330 ? 125 : 48
+        let natural = (session.title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)]).width
+        return max(138, min(460, availableTitleWidth - reserve, ceil(natural) + 46))
+    }
+
+    private var availableTitleWidth: CGFloat {
+        detailWidth - (tabStore.tabs(for: session.id).mode == .hidden ? 0 : panelWidth)
     }
 
     private func openTab(_ pane: WorkbenchInspector.Pane) {
-        InspectorTabStore.shared.open(pane, in: session.id)
-        if !inspectorVisible { withAnimation(.snappy(duration: 0.2)) { inspectorVisible = true } }
+        tabStore.open(pane, in: session.id)
     }
 
-    private func trailing(showsAccessories: Bool) -> some View {
-        HStack(spacing: DS.Spacing.m) {
-            if showsAccessories {
-                WorkbenchSessionHeader(store: store, session: session, part: .accessories)
-            }
-            WorkbenchInspectorTabs(isVisible: $inspectorVisible)
+    private func toggle(_ tabs: InspectorTabs) -> some View {
+        let label = tabs.mode == .hidden ? Text("Show Side Panel") : Text("Hide Side Panel")
+        return Button {
+            tabStore.show(tabs.mode == .hidden ? .split : .hidden, in: session.id)
+        } label: {
+            Image(systemName: "sidebar.trailing").frame(width: 24, height: 26)
         }
-        .padding(.horizontal, DS.Spacing.s)
+        .help(label).accessibilityLabel(label)
+    }
+
+    private func panelBar(_ tabs: InspectorTabs) -> some View {
+        let expanded = tabs.mode == .expanded
+        let overflow = tabs.tabs.count > 1 && panelWidth < CGFloat(tabs.tabs.count * 40 + (expanded ? 320 : 204))
+        return HStack(spacing: 5) {
+            InspectorTabStrip(store: store, session: session, tabStore: tabStore, selectedOnly: overflow)
+            if overflow {
+                Menu {
+                    ForEach(tabs.tabs) { pane in
+                        Button(pane.title, systemImage: pane.systemImage) { openTab(pane) }
+                    }
+                } label: { Image(systemName: "chevron.down") }
+                .menuIndicator(.hidden).menuStyle(.borderlessButton).fixedSize().help(Text("Side Panel"))
+            }
+            Divider().frame(height: 16).padding(.horizontal, 3)
+            if let selected = tabs.selected {
+                Button {
+                    capture.save(session.id, selected)
+                    tabStore.minimize(in: session.id)
+                } label: { Image(systemName: "pip.enter").frame(width: 24, height: 26) }
+                .help(Text("Minimize")).accessibilityLabel(Text("Minimize"))
+                Button {
+                    tabStore.show(expanded ? .split : .expanded, in: session.id)
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.right.and.arrow.down.left")
+                        if expanded && detailWidth > 540 { Text("Show Session").fixedSize() }
+                    }.frame(minWidth: 24, minHeight: 26)
+                }
+                .keyboardShortcut("\\", modifiers: [.command, .shift])
+                .help(expanded ? Text("Show Session") : Text("Expand"))
+                .accessibilityLabel(expanded ? Text("Show Session") : Text("Expand"))
+            }
+            toggle(tabs)
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -128,6 +264,8 @@ struct WorkbenchSessionView: View {
     let store: LocalAgentStore
     let session: LocalSessionInfo
 
+    var tabs: InspectorTabs?
+
     var body: some View {
         let transcript = store.transcript(for: session.id)
         VStack(spacing: 0) {
@@ -137,6 +275,13 @@ struct WorkbenchSessionView: View {
                     .padding(DS.Spacing.s)
             }
             WorkbenchTranscriptView(store: store, session: session, transcript: transcript)
+                .id(session.id)
+                .overlay(alignment: .bottomTrailing) {
+                    if let tabs {
+                        InspectorPreviewStack(id: session.id, transcript: transcript, tabs: tabs)
+                            .id(session.id)
+                    }
+                }
             BackgroundTasksPill(store: store, sessionId: session.id)
                 .padding(.horizontal, DS.Spacing.xl + 4)
             WorkbenchComposer(store: store, session: session, isRunning: isRunning(transcript))
@@ -150,6 +295,17 @@ struct WorkbenchSessionView: View {
     }
 }
 
+private extension ToolbarContent {
+    @ToolbarContentBuilder
+    func workbenchChrome() -> some ToolbarContent {
+        if #available(macOS 26, *) {
+            sharedBackgroundVisibility(.hidden)
+        } else {
+            self
+        }
+    }
+}
+
 /// Emoji and title (both editable), state, branch and folder of a session.
 private struct WorkbenchSessionHeader: View {
     /// The header is split over the two ends of the toolbar.
@@ -158,6 +314,7 @@ private struct WorkbenchSessionHeader: View {
     let store: LocalAgentStore
     let session: LocalSessionInfo
     let part: Part
+    var showBranch = true
 
     @State private var draft = ""
     @State private var pickingEmoji = false
@@ -192,7 +349,15 @@ private struct WorkbenchSessionHeader: View {
                 .textFieldStyle(.plain)
                 // The size of a window title, so the pill sits in the toolbar like one.
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(WorkbenchTheme.text)
+                .foregroundStyle(titleFocused ? WorkbenchTheme.text : .clear)
+                .overlay(alignment: .leading) {
+                    if !titleFocused {
+                        Text(verbatim: session.title)
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1).truncationMode(.middle)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
                 .lineLimit(1)
                 .focused($titleFocused)
                 .onSubmit(commit)
@@ -206,18 +371,26 @@ private struct WorkbenchSessionHeader: View {
                 .onChange(of: titleFocused) { _, focused in
                     if !focused { commit() }
                 }
-                .help(Text("Rename"))
+                .help(Text(verbatim: session.title))
+                .accessibilityLabel(Text("Rename"))
                 .layoutPriority(1)
         }
         .padding(.leading, 4)
         .padding(.trailing, DS.Spacing.s)
-        .frame(minWidth: 140, idealWidth: 240, maxWidth: 320, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var accessories: some View {
-        HStack(spacing: 10) {
-            TagChip(verbatim: LocalAgentStyle.title(session.state), color: LocalAgentStyle.color(session.state))
-            if let branch = session.branch {
+        HStack(spacing: 9) {
+            HStack(spacing: 5) {
+                Circle().fill(session.state == .idle ? Color.secondary : LocalAgentStyle.color(session.state))
+                    .frame(width: 6, height: 6)
+                Text(verbatim: LocalAgentStyle.title(session.state))
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+            }
+            .fixedSize()
+            .accessibilityElement(children: .combine)
+            if showBranch, let branch = session.branch {
                 Label {
                     Text(verbatim: branch).lineLimit(1).truncationMode(.middle)
                 } icon: {
@@ -228,21 +401,14 @@ private struct WorkbenchSessionHeader: View {
                 .labelStyle(.titleAndIcon)
                 .font(WorkbenchTheme.Fonts.chip)
                 .foregroundStyle(.secondary)
-                .fixedSize()
-                .help(session.worktree ? Text("Branch of the session's own worktree") : Text("Branch"))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: min(98, ceil((branch as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium)]).width) + 27), alignment: .leading)
+                .help(Text(verbatim: branch))
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(session.worktree ? Text("Worktree branch") : Text("Branch"))
                 .accessibilityValue(Text(verbatim: branch))
             }
-            Button {
-                LocalSessionActions.revealInFinder(session.cwd)
-            } label: {
-                Image(systemName: "folder")
-            }
-            .buttonStyle(.ghost)
-            // The path is one hover away; spelling it out crowded the branch out of the toolbar.
-            .help(Text(verbatim: (session.folder as NSString).abbreviatingWithTildeInPath))
-            .accessibilityLabel(Text("Show in Finder"))
+            ProjectOpenMenu(folder: session.cwd)
         }
     }
 

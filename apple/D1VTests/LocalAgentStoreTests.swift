@@ -12,6 +12,66 @@ final class LocalAgentStoreTests: XCTestCase {
         return (store, daemon)
     }
 
+    func testHoverPageOpensSynchronouslyWithoutSpeculativeSubscription() async {
+        let (store, _) = makeStore()
+        await eventually { store.isLoaded("ses_checkout") }
+        let id = "ses_docs"
+        await store.preload(id)
+        XCTAssertNil(store.transcriptStates[id])
+        let start = ContinuousClock.now
+        store.selectedSessionId = id
+        let elapsed = start.duration(to: .now)
+        XCTAssertTrue(store.isLoaded(id), "the first frame needs no async round trip")
+        XCTAssertEqual(store.transcript(for: id).lastSeq, store.session(id)?.lastSeq)
+        print("PERF warm history selection (store only) \(elapsed)")
+    }
+
+    func testWarmPageMustStillMatchTheSession() async throws {
+        let (store, _) = makeStore()
+        await eventually { store.isLoaded("ses_checkout") }
+        let id = "ses_docs"
+        await store.preload(id)
+        var changed = try XCTUnwrap(store.session(id))
+        changed.lastSeq += 1
+        changed.updatedAt += 1
+        store.apply(.sessionChanged(changed))
+        store.selectedSessionId = id
+        XCTAssertFalse(store.isLoaded(id))
+        await eventually { store.isLoaded(id) }
+    }
+
+    func testRapidSwitchesKeepEachHistoryAndLastSelection() async {
+        let (store, _) = makeStore()
+        await eventually { store.sessions.count == 5 }
+        let ids = store.sessions.map(\.id)
+        for _ in 0..<40 {
+            for id in ids { store.selectedSessionId = id }
+        }
+        await eventually { ids.allSatisfy { store.isLoaded($0) } }
+        XCTAssertEqual(store.selectedSessionId, ids.last)
+        XCTAssertEqual(store.transcript(for: "ses_checkout").lastSeq, 19)
+        for id in ids {
+            let cached = store.transcriptStates[id]
+            store.selectedSessionId = id
+            XCTAssertTrue(store.isLoaded(id))
+            XCTAssertTrue(cached === store.transcriptStates[id])
+            XCTAssertEqual(store.transcript(for: id).sessionId, id)
+        }
+    }
+
+    func testFailedFirstReadIsRetriedOnConnection() async {
+        let daemon = DemoLocalDaemon(stepDelay: 0.01, tickInterval: nil)
+        let store = LocalAgentStore.scripted { daemon.connect() }
+        let id = "ses_checkout"
+        store.selectedSessionId = id
+        await eventually { store.transcriptStates[id]?.loadError != nil }
+        XCTAssertFalse(store.isLoaded(id))
+        store.connect(launchDaemon: false)
+        await eventually { store.isLoaded(id) }
+        XCTAssertNil(store.transcriptStates[id]?.loadError)
+        XCTAssertEqual(store.transcript(for: id).lastSeq, 19)
+    }
+
     func testLoadsTheDemoScenario() async {
         let (store, _) = makeStore()
         await eventually("scenario not loaded") { store.sessions.count == 5 && store.tasks.count == 6 }

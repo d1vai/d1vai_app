@@ -8,6 +8,16 @@ import Foundation
 /// used last, so they ended up spread over many folders. Now they all go to one session, kept
 /// across restarts, which the sidebar shows on its own row instead of under a project.
 enum VoiceSession {
+    static func initialPreset(memory: PermissionPresetMemory, confirm: () -> Bool) -> LocalPermissionPreset {
+        switch memory.choose(.fullAccess, forNewSession: false) {
+        case .apply(let preset): return preset
+        case .confirmBypass:
+            guard confirm() else { return .ask }
+            memory.confirmBypass(updateDefault: false)
+            return .fullAccess
+        }
+    }
+
     static let storageKey = "local.voice.sessionId"
     /// Titles voice sessions were given (English and the Chinese translation), to find the
     /// ones made before the session was remembered.

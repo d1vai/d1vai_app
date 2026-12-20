@@ -36,7 +36,7 @@ public enum ShellPage { Empty, Session, NewSession, BackgroundTasks, Cloud }
 /// </summary>
 public sealed partial class ShellWindow : Window, IShellContext
 {
-    private const double DefaultSidebarWidth = 280, DefaultPanelWidth = 340, MinSidebar = 200, MaxSidebar = 480, MinPanel = 260, MaxPanel = 720;
+    private const double DefaultSidebarWidth = 280, DefaultPanelWidth = 540, MinSidebar = 200, MaxSidebar = 480, MinPanel = 260, MaxPanel = 720;
     // Smallest window, in DIPs. Below WindowGeometry.CompactWidth the sidebar becomes an overlay.
     private const double MinMainWidth = 480, MinSessionWidth = 420, MinWindowHeight = 360;
 
@@ -45,6 +45,7 @@ public sealed partial class ShellWindow : Window, IShellContext
     private readonly InspectorView _inspector;
     private SessionListView? _sessionList;
     private ShellSession? _session;
+    private bool _panelExpanded, _panelMinimized;
     private ShellPage _page = ShellPage.Empty;
     private bool _closingForExit;
     private bool _focusedOnce;
@@ -64,6 +65,29 @@ public sealed partial class ShellWindow : Window, IShellContext
 
         _inspector = _host.CreateSidePanel(this, CreateTerminal);
         SidePanelHost.Content = _inspector;
+        PanelHeader.Content = _inspector.MoveHeaderToTitleBar();
+        PanelPreviews.Content = _inspector.Previews;
+        PanelControls.SizeChanged += (_, _) => RequestTitleBarUpdate();
+        _inspector.PresentationRequested += expanded =>
+        {
+            if (_page != ShellPage.Session) return;
+            _panelMinimized = false;
+            _panelExpanded = expanded || !DecideColumns().PanelFits;
+            if (!_settings.Current.SidePanelVisible) SetPanelVisible(true, save: true);
+            else ApplyLayout();
+        };
+        _inspector.LastTabMinimized += () =>
+        {
+            _panelExpanded = false;
+            _panelMinimized = true;
+            ApplyLayout();
+        };
+        _inspector.Emptied += () =>
+        {
+            if (!_panelExpanded) return;
+            _panelExpanded = false;
+            ApplyLayout();
+        };
 
         SetUpChrome();
         SetUpSidebar();
@@ -76,6 +100,8 @@ public sealed partial class ShellWindow : Window, IShellContext
         AppWindow.Closing += OnClosing;
         AppWindow.Changed += OnAppWindowChanged;
         foreach (var item in TitleItems) _titleWanted[item.Element] = item.Element.Visibility == Visibility.Visible;
+        FolderMenu.Opening += (_, _) => { if (_session is { } current) BuildFolderMenu(current); };
+        if (kind == ShellWindowKind.Main) BindUpdates();
         Root.Loaded += (_, _) =>
         {
             Guarded("loaded", UpdateAdaptiveLayout);
@@ -215,7 +241,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         (PanelToggleButton, 9, true),
     ];
 
-    private const double TitleBoxMinWidth = 160, TitleBoxMaxWidth = 360, TitleBoxShrunkWidth = 96, AccessorySpacing = 8;
+    private const double TitleBoxMinWidth = 160, TitleBoxMaxWidth = 460, TitleBoxShrunkWidth = 96, AccessorySpacing = 8;
 
     // Which title bar items the window wants shown; FitTitleBar hides some of them when there is no room.
     private readonly Dictionary<FrameworkElement, bool> _titleWanted = new();
@@ -295,7 +321,7 @@ public sealed partial class ShellWindow : Window, IShellContext
             FitTitleBar(ClientWidth(), left, right);
             TitleBar.UpdateLayout();
             var rects = new List<RectInt32>();
-            foreach (var element in new FrameworkElement[] { SidebarToggleButton, EmojiButton, SessionTitleBox, TitleAccessories })
+            foreach (var element in new FrameworkElement[] { SidebarToggleButton, EmojiButton, SessionTitleBox, TitleAccessories, PanelControls })
             {
                 if (element.Visibility != Visibility.Visible || element.ActualWidth <= 0 || element.XamlRoot is null) continue;
                 var parentVisible = element.Parent is not FrameworkElement { Visibility: Visibility.Collapsed };
@@ -349,6 +375,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         TitleAppArea.Measure(infinite);
         var appFixed = TitleAppArea.DesiredSize.Width - (_titleWanted.GetValueOrDefault(AppTitleText) ? AppTitleText.DesiredSize.Width : 0);
         var available = clientWidth - leftInset - rightInset - appFixed - (accessoriesShown ? AccessorySpacing : 0);
+        if (PanelHeader.Visibility == Visibility.Visible) available -= PanelHeader.Width + 4;
         var fit = WindowLayout.FitTitleBar(available, candidates.Select(c => c.Item).ToList());
 
         _titleHidden.Clear();
@@ -567,7 +594,7 @@ public sealed partial class ShellWindow : Window, IShellContext
 
     private ShellColumns DecideColumns() => WindowLayout.DecideColumns(_clientWidth, Kind == ShellWindowKind.Main,
         _settings.Current.SidebarVisible, _sidebarWidth, MinSidebar,
-        _page == ShellPage.Session && _settings.Current.SidePanelVisible, _panelWidth, MinPanel);
+        _page == ShellPage.Session && !_panelMinimized && _settings.Current.SidePanelVisible, _panelWidth, MinPanel);
 
     /// <summary>The one place that decides the columns: where the sidebar is and whether it and the side panel show.</summary>
     private void ApplyLayout()
@@ -575,12 +602,17 @@ public sealed partial class ShellWindow : Window, IShellContext
         var columns = DecideColumns();
         ApplySidebarLayout(columns);
         // The side panel: only beside a session, and only when it fits beside the conversation.
-        SidePanel.Visibility = columns.Panel > 0 ? Visibility.Visible : Visibility.Collapsed;
-        PanelSplitter.Visibility = SidePanel.Visibility;
-        PanelColumn.Width = new GridLength(columns.Panel);
+        var expanded = _panelExpanded && _page == ShellPage.Session && _settings.Current.SidePanelVisible;
+        SidePanel.Visibility = expanded || columns.Panel > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _inspector.SetExpanded(expanded);
+        PanelSplitter.Visibility = expanded ? Visibility.Collapsed : SidePanel.Visibility;
+        ContentLayer.Visibility = expanded || _coveredByEntry ? Visibility.Collapsed : Visibility.Visible;
+        PanelColumn.Width = new GridLength(expanded ? Math.Max(0, _clientWidth - columns.Sidebar) : columns.Panel);
+        PanelHeader.Width = Math.Max(214, Math.Min(_clientWidth - 420, expanded ? _clientWidth - columns.Sidebar - 200 : columns.Panel));
+        PanelHeader.Visibility = SidePanel.Visibility;
         var sessionPage = _page == ShellPage.Session;
-        PanelToggleButton.IsEnabled = sessionPage && columns.PanelFits;
-        PanelToggleButton.IsChecked = sessionPage && columns.PanelFits && _settings.Current.SidePanelVisible;
+        PanelToggleButton.IsEnabled = sessionPage && (expanded || columns.PanelFits);
+        PanelToggleButton.IsChecked = SidePanel.Visibility == Visibility.Visible;
         ToolTipService.SetToolTip(PanelToggleButton, Loc.Get(sessionPage && !columns.PanelFits ? "PanelToggle_NoRoom" : "PanelToggle_ToolTip"));
     }
 
@@ -662,6 +694,8 @@ public sealed partial class ShellWindow : Window, IShellContext
 
     private void SetPanelVisible(bool visible, bool save)
     {
+        _panelMinimized = false;
+        if (!visible) _panelExpanded = false;
         if (save) _settings.Update(s => s.SidePanelVisible = visible);
         ApplyLayout();
     }
@@ -712,6 +746,7 @@ public sealed partial class ShellWindow : Window, IShellContext
     {
         if (e.NewItems is not null) foreach (ShellSession s in e.NewItems) s.PropertyChanged += OnSessionPropertyChanged;
         if (e.OldItems is not null) foreach (ShellSession s in e.OldItems) s.PropertyChanged -= OnSessionPropertyChanged;
+        ResumeUpdateWhenIdle();
         UpdateBackgroundTaskCount();
         if (_pendingSessionId is { } pending && _host.Catalog.Find(pending) is not null)
         {
@@ -729,6 +764,7 @@ public sealed partial class ShellWindow : Window, IShellContext
     private void OnSessionPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ShellSession.BackgroundTasks)) UpdateBackgroundTaskCount();
+        if (e.PropertyName is nameof(ShellSession.BackgroundTasks) or nameof(ShellSession.State)) ResumeUpdateWhenIdle();
         if (sender == _session) DispatcherQueue.TryEnqueue(UpdateTitleArea);
     }
 
@@ -778,6 +814,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         ToolTipService.SetToolTip(AccountButton, account.IsSignedIn && account.Subtitle.Length > 0 ? $"{account.AccessibleText}\n{account.Subtitle}" : account.AccessibleText);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(AccountButton, account.AccessibleText);
         AccountMenu.Items.Clear();
+        AccountMenu.Items.Add(MenuItem("Update_New", "\uE735", () => _ = ShowReleaseTourAsync(replay: true)));
         AccountMenu.Items.Add(MenuItem("Menu_Settings", "", () => App.Current?.ShowSettings()));
         if (account.IsSignedIn)
         {
@@ -828,6 +865,7 @@ public sealed partial class ShellWindow : Window, IShellContext
             own.BringToFront();
             return;
         }
+        if (SessionId != session.Id) _panelMinimized = _panelExpanded = false;
         _session = session;
         SessionId = session.Id;
         // Removing the focused page moves focus to the next tab stop (the sidebar's splitter) with a
@@ -887,6 +925,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         if (_overlayOpen) SetOverlayOpen(false);
         var refocus = ContentHasFocus();
         _pageTitle = title;
+        _panelMinimized = _panelExpanded = false;
         _page = page;
         _session = null;
         if (Kind == ShellWindowKind.Main) SessionId = null;
@@ -964,22 +1003,22 @@ public sealed partial class ShellWindow : Window, IShellContext
         EmojiText.Text = string.IsNullOrEmpty(session.Emoji) ? "💬" : session.Emoji;
         if (SessionTitleBox.FocusState == FocusState.Unfocused) SessionTitleBox.Text = session.Title;
         Title = $"{session.Title} – D1V";
+        ToolTipService.SetToolTip(SessionTitleBox, session.Title);
 
         SetTitleItem(StateChip, true);
         var brush = SessionStatus.BrushFor(session, Root);
         StateDot.Fill = brush;
         StateText.Text = session.NeedsYou ? Loc.Get("State_NeedsYou") : SessionStatus.StateTitle(session);
-        StateText.Foreground = brush;
         StateChip.Background = new SolidColorBrush(((SolidColorBrush)brush).Color) { Opacity = 0.14 };
 
         SetTitleItem(BranchChip, session.Branch is not null);
         BranchText.Text = session.Branch ?? "";
         BranchGlyph.Glyph = session.IsWorktree ? "" : "";
-        ToolTipService.SetToolTip(BranchChip, Loc.Get(session.IsWorktree ? "Branch_Worktree" : "Branch_Plain"));
+        ToolTipService.SetToolTip(BranchChip, Loc.Get(session.IsWorktree ? "Branch_Worktree" : "Branch_Plain") + " · " + session.Branch);
 
         SetTitleItem(FolderButton, true);
         ToolTipService.SetToolTip(FolderButton, session.Folder);
-        BuildFolderMenu(session);
+
         SetTitleItem(InterruptButton, session.IsActive);
         DispatcherQueue.TryEnqueue(UpdateTitleBarRegions);
     }
@@ -988,13 +1027,20 @@ public sealed partial class ShellWindow : Window, IShellContext
     {
         FolderMenu.Items.Clear();
         var launcher = AppServices.Get<IShellLauncher>();
-        FolderMenu.Items.Add(MenuItem("Menu_RevealInExplorer", "", () => launcher.RevealInExplorer(session.Folder, select: false)));
+        foreach (var (title, exe) in ProjectEditors.Installed())
+        {
+            var item = new MenuFlyoutItem { Text = Loc.Format("Menu_OpenWithEditor", title), Icon = new FontIcon { Glyph = "" } };
+            item.Click += (_, _) => Guarded("open editor", () => ProjectEditors.Open(exe, session.Folder));
+            FolderMenu.Items.Add(item);
+            _ = ProjectEditors.LoadIconAsync(item, exe);
+        }
         FolderMenu.Items.Add(MenuItem("Menu_OpenInTerminal", "", () => launcher.OpenInTerminal(session.Folder)));
-        if (launcher.IsVSCodeInstalled) FolderMenu.Items.Add(MenuItem("Menu_OpenInVSCode", "", () => launcher.OpenInVSCode(session.Folder)));
         FolderMenu.Items.Add(new MenuFlyoutSeparator());
         FolderMenu.Items.Add(MenuItem("Menu_CopyPath", "", () => CopyText(session.Folder)));
         if (Kind == ShellWindowKind.Main)
             FolderMenu.Items.Add(MenuItem("Menu_OpenInNewWindow", "", () => App.Current?.OpenSessionWindow(session.Id)));
+        FolderMenu.Items.Add(new MenuFlyoutSeparator());
+        FolderMenu.Items.Add(MenuItem("Menu_RevealInExplorer", "", () => launcher.RevealInExplorer(session.Folder, select: false)));
     }
 
     private void OnTitleKeyDown(object sender, KeyRoutedEventArgs e)
@@ -1093,7 +1139,7 @@ public sealed partial class ShellWindow : Window, IShellContext
             return;
         }
         // In a window too narrow for the panel the pane is still selected; it shows once there is room.
-        if (!_settings.Current.SidePanelVisible) SetPanelVisible(true, save: true);
+        if (_panelMinimized || !_settings.Current.SidePanelVisible) SetPanelVisible(true, save: true);
         _inspector.Open(pane);
     }
 
@@ -1128,6 +1174,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         EntryLayer.Visibility = covered ? Visibility.Visible : Visibility.Collapsed;
         SetCoveredByEntry(covered);
         // Nothing behind the entry screen can be used, title bar buttons included.
+        PanelControls.Visibility = covered ? Visibility.Collapsed : Visibility.Visible;
         TitleAccessories.Visibility = covered ? Visibility.Collapsed : Visibility.Visible;
         SidebarToggleButton.Visibility = covered || Kind != ShellWindowKind.Main ? Visibility.Collapsed : Visibility.Visible;
         if (covered)

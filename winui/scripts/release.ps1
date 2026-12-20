@@ -35,7 +35,7 @@ param(
     [string] $CliRepo = '',
     [int] $BuildNumber = $(if ($env:GITHUB_RUN_NUMBER) { [int]$env:GITHUB_RUN_NUMBER } else { 0 }),
     [string] $Channel = '',
-    # The update feed this build checks; empty leaves updates off (the default until hosting exists).
+    # The update feed this build checks; signed builds default to the D1V desktop feed.
     [string] $UpdateFeed = '',
     # Where the installers will be downloadable, for update-manifest.json and winget.
     [string] $DownloadBaseUrl = '',
@@ -91,6 +91,7 @@ $signMethod = & (Join-Path $PSScriptRoot 'sign.ps1') -Describe
 if ($Sign -and $signMethod -eq 'none') { throw '-Sign was given but no signing method is configured (see scripts\sign.ps1)' }
 if (-not $Sign) { $signMethod = 'none' }
 $signed = $signMethod -ne 'none'
+if ($signed -and !$UpdateFeed) { $UpdateFeed = 'https://api.d1v.ai/api/desktop/updates/windows' }
 $suffix = if ($signed) { '' } else { '-unsigned' }
 
 function Get-GitState([string] $dir) {

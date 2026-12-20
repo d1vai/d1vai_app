@@ -7,7 +7,7 @@ import SwiftUI
 /// session are kept in `InspectorTabStore`.
 struct WorkbenchInspector: View {
     enum Pane: String, CaseIterable, Identifiable {
-        case changes, files, terminal, tasks, sideChat
+        case changes, files, terminal, tasks, sideChat, simulator
         var id: String { rawValue }
     }
 
@@ -18,8 +18,6 @@ struct WorkbenchInspector: View {
     var body: some View {
         let tabs = tabStore.tabs(for: session.id)
         VStack(spacing: 0) {
-            InspectorTabStrip(store: store, session: session, tabStore: tabStore)
-            Divider()
             Group {
                 if let pane = tabs.selected {
                     content(pane)
@@ -41,10 +39,11 @@ struct WorkbenchInspector: View {
     @ViewBuilder
     private func content(_ pane: Pane) -> some View {
         switch pane {
-        case .changes: ChangesPane(changes: store.transcriptChanges(for: session.id))
+        case .simulator: SimulatorPanel(sessionID: session.id).id(session.id)
+        case .changes: ChangesPane(store: store, session: session, changes: store.transcriptChanges(for: session.id)).id(session.id)
         // Closing the tab leaves the shell running: reopening it shows the same one.
         case .terminal: LocalTerminalPane(sessionId: session.id, cwd: session.cwd)
-        case .files: FilesPane(sessionId: session.id, cwd: session.cwd)
+        case .files: FilesPane(store: store, sessionId: session.id, cwd: session.cwd)
         case .tasks: SessionTasksPane(store: store, session: session)
         case .sideChat: SideChatPane(store: store, parent: session) { tabStore.close(.sideChat, in: session.id) }
         }
@@ -55,6 +54,7 @@ extension WorkbenchInspector.Pane {
     /// The title of the pane's tab.
     var title: String {
         switch self {
+        case .simulator: return String(localized: "iOS Simulator")
         case .changes: return String(localized: "Changes")
         case .files: return String(localized: "Files")
         case .terminal: return String(localized: "Terminal")
@@ -65,6 +65,7 @@ extension WorkbenchInspector.Pane {
 
     var systemImage: String {
         switch self {
+        case .simulator: return "iphone"
         case .changes: return "plusminus.circle"
         case .files: return "folder"
         case .terminal: return "apple.terminal"
@@ -79,7 +80,7 @@ extension WorkbenchInspector.Pane {
         case .changes: return KeyboardShortcut("d", modifiers: [.command, .shift])
         case .files: return KeyboardShortcut("f", modifiers: [.command, .shift])
         case .terminal: return KeyboardShortcut("j", modifiers: .command)
-        case .tasks, .sideChat: return nil
+        case .tasks, .sideChat, .simulator: return nil
         }
     }
 
@@ -89,27 +90,32 @@ extension WorkbenchInspector.Pane {
         case .changes: return "⇧⌘D"
         case .files: return "⇧⌘F"
         case .terminal: return "⌘J"
-        case .tasks, .sideChat: return nil
+        case .tasks, .sideChat, .simulator: return nil
         }
     }
 }
 
 /// The open tabs, closable, and the + button that adds one. The tabs share the panel's width and
 /// shrink to their icon rather than push the panel wider.
-private struct InspectorTabStrip: View {
+struct InspectorTabStrip: View {
     let store: LocalAgentStore
     let session: LocalSessionInfo
     let tabStore: InspectorTabStore
 
+    var selectedOnly = false
     @State private var adding = false
 
     var body: some View {
         let tabs = tabStore.tabs(for: session.id)
-        InspectorTabStripLayout(selectedIndex: tabs.selected.flatMap { tabs.tabs.firstIndex(of: $0) }) {
-            ForEach(tabs.tabs) { pane in
+        let visible = selectedOnly ? tabs.tabs.filter { $0 == tabs.selected } : tabs.tabs
+        InspectorTabStripLayout(selectedIndex: tabs.selected.flatMap { visible.firstIndex(of: $0) }) {
+            ForEach(visible) { pane in
                 InspectorTab(pane: pane, isSelected: tabs.selected == pane) {
                     tabStore.select(pane, in: session.id)
                 } close: {
+                    if pane == .simulator {
+                        tabStore.dismissSimulator(in: session.id, through: store.transcript(for: session.id).items.last?.seq ?? 0)
+                    }
                     tabStore.close(pane, in: session.id)
                 }
             }
@@ -133,12 +139,9 @@ private struct InspectorTabStrip: View {
                     .frame(width: 250)
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.trailing, 4)
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 34, maxHeight: 34)
         .clipped()
-        // Clear of the window toolbar above, like the transcript beside it.
-        .padding(.top, 6)
-        .padding(.bottom, 2)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Side Panel"))
     }
@@ -231,7 +234,7 @@ private struct InspectorTab: View {
                 .foregroundStyle(isSelected ? WorkbenchTheme.text : WorkbenchTheme.secondaryText)
                 .padding(.leading, 7)
                 .padding(.trailing, isSelected ? 4 : 8)
-                .frame(minHeight: 26, alignment: .leading)
+                .frame(minHeight: 28, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -262,9 +265,12 @@ private struct InspectorTab: View {
         }
         // As wide as its title; `InspectorTabStripLayout` narrows it when the strip is short of room.
         .frame(alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .fill(isSelected ? WorkbenchTheme.text.opacity(0.10) : hovering ? WorkbenchTheme.hover : .clear))
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            shape.fill(isSelected ? WorkbenchTheme.text.opacity(0.09) : hovering ? WorkbenchTheme.hover : .clear)
+                .overlay(shape.strokeBorder(.primary.opacity(isSelected ? 0.09 : 0), lineWidth: 0.5))
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .onHover { hovering = $0 }
         .help(Text(verbatim: pane.title))
     }
@@ -290,6 +296,7 @@ struct InspectorAddTabMenu: View {
             row(.changes)
             row(.files)
             row(.terminal)
+            row(.simulator)
             Divider().padding(.vertical, 4).padding(.horizontal, 6)
             item(systemImage: WorkbenchInspector.Pane.sideChat.systemImage, title: String(localized: "New Side Chat")) {
                 ComposerCenter.shared.startSideChat(for: session.id)
@@ -406,24 +413,10 @@ struct InspectorTabShortcuts: View {
     }
 }
 
-/// Shows or hides the side panel, at the trailing end of the window toolbar. The panel's tabs
-/// live in the panel itself.
-struct WorkbenchInspectorTabs: View {
-    @Binding var isVisible: Bool
-
-    var body: some View {
-        Button {
-            withAnimation(.snappy(duration: 0.2)) { isVisible.toggle() }
-        } label: {
-            Image(systemName: "sidebar.trailing")
-        }
-        .help(isVisible ? Text("Hide Side Panel") : Text("Show Side Panel"))
-        .accessibilityLabel(isVisible ? Text("Hide Side Panel") : Text("Show Side Panel"))
-    }
-}
-
-/// Diffs from the session's file edits. A placeholder for the full Changes pane (revert, stage).
+/// Each row represents one tool edit, including repeated edits to the same path.
 private struct ChangesPane: View {
+    let store: LocalAgentStore
+    let session: LocalSessionInfo
     let changes: [LocalFileChange]
 
     var body: some View {
@@ -433,7 +426,7 @@ private struct ChangesPane: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
                     ForEach(changes) { change in
-                        ChangeRow(change: change)
+                        ChangeRow(store: store, session: session, change: change)
                     }
                 }
                 .padding(DS.Spacing.s)
@@ -443,35 +436,73 @@ private struct ChangesPane: View {
 }
 
 private struct ChangeRow: View {
+    let store: LocalAgentStore
+    let session: LocalSessionInfo
     let change: LocalFileChange
     @State private var expanded = false
+    @State private var confirming = false
+    @State private var undoing = false
+    @State private var undone = false
+    @State private var error: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button {
-                expanded.toggle()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "doc.text").foregroundStyle(WorkbenchTheme.secondaryText)
-                    Text(verbatim: (change.path as NSString).lastPathComponent)
-                        .font(WorkbenchTheme.Fonts.rowTitle)
-                        .foregroundStyle(WorkbenchTheme.text)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    let stats = change.stats
-                    Text(verbatim: "+\(stats.added)").font(WorkbenchTheme.Fonts.chip).foregroundStyle(WorkbenchTheme.Status.success)
-                    Text(verbatim: "−\(stats.removed)").font(WorkbenchTheme.Fonts.chip).foregroundStyle(WorkbenchTheme.Status.failure)
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Button { expanded.toggle() } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 10, weight: .semibold)).frame(width: 12)
+                        Image(systemName: "doc.text").foregroundStyle(.secondary)
+                        Text(verbatim: (change.path as NSString).lastPathComponent)
+                            .font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 2)
+                        let stats = change.stats
+                        Text(verbatim: "+\(stats.added)").foregroundStyle(.green)
+                        Text(verbatim: "−\(stats.removed)").foregroundStyle(.red)
+                    }
+                    .font(.caption.monospacedDigit()).frame(minHeight: 32)
+                    .contentShape(Rectangle())
                 }
-                .padding(.horizontal, 6)
-                .frame(minHeight: WorkbenchTheme.Metrics.sidebarRowHeight)
-                .contentShape(Rectangle())
+                .help(Text(verbatim: change.path))
+                Divider().frame(height: 13)
+                Button { confirming = true } label: {
+                    Image(systemName: undone ? "checkmark" : "arrow.uturn.backward")
+                        .frame(width: 24, height: 26).contentShape(Rectangle())
+                }
+                .disabled(undoing || undone)
+                .help(undone ? Text("Edit undone") : Text("Undo edit"))
+                .accessibilityLabel(undone ? Text("Edit undone") : Text("Undo edit"))
             }
-            .buttonStyle(.plain)
-            .hoverHighlight()
-            .help(Text(verbatim: change.path))
+            .buttonStyle(.plain).padding(.leading, 8).padding(.trailing, 4).hoverHighlight()
+            if let error { Text(verbatim: error).font(.caption).foregroundStyle(.red).padding(8) }
             if expanded {
-                UnifiedDiffView(diff: change.diff, maxHeight: 400)
+                Divider()
+                ReviewCodeView(store: store, sessionID: session.id, path: change.path, source: change.diff, diff: true)
+                    .frame(height: min(480, max(210, CGFloat(change.diff.prefix(8192).filter { $0 == "\n" }.count) * 20)))
             }
+        }
+        .background(Color(nsColor: .textBackgroundColor).opacity(expanded ? 0.52 : 0.2))
+        .clipShape(RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.primary.opacity(0.09)).allowsHitTesting(false))
+        .alert("Undo this edit?", isPresented: $confirming) {
+            Button("Cancel", role: .cancel) {}
+            Button("Undo edit", role: .destructive) {
+                undoing = true
+                error = nil
+                let cwd = session.cwd
+                Task {
+                    defer { undoing = false }
+                    do {
+                        try await Task.detached(priority: .userInitiated) { [change] in
+                            try ReviewPatch.undo(change, cwd: cwd)
+                        }.value
+                        undone = true
+                        FilesBrowserModel.model(for: session.id, cwd: cwd).refresh()
+                    } catch { self.error = error.localizedDescription }
+                }
+            }
+        } message: {
+            Text(verbatim: change.path + "\n\n" + String(localized: "Only this edit will be reversed. Newly created files will be left empty."))
         }
     }
 }

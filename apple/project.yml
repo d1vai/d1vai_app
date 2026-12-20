@@ -68,7 +68,17 @@ targets:
   D1V:
     type: application
     supportedDestinations: [iOS, macOS]
+    postBuildScripts:
+      - name: Bundle local iOS simulator bridge for direct macOS
+        script: /bin/bash "$SRCROOT/scripts/build_ios_sim.sh"
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(SRCROOT)/scripts/build_ios_sim.sh
+          - $(SRCROOT)/tools/ios-sim/main.m
     sources:
+      - path: ../ReleaseTour
+        type: folder
+        buildPhase: resources
       - path: D1V
         excludes:
           - "Resources/Info.plist"

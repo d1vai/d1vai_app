@@ -81,6 +81,15 @@ final class MarkdownTextNSView: NSTextView {
     func measure(width: CGFloat) -> CGSize {
         if let measured, abs(measured.width - width) < 0.5 { return measured.size }
         guard let container = textContainer, let layout = layoutManager else { return .zero }
+        // SwiftUI probes the ideal width even after the view has its final frame.
+        // AppKit only resets a tracking container on resize. Never leave a mounted
+        // text view laid out at a speculative width (e.g. 10,000 points).
+        let displayedWidth = bounds.width
+        defer {
+            if displayedWidth > 0, abs(container.size.width - displayedWidth) >= 0.5 {
+                container.size = CGSize(width: displayedWidth, height: CGFloat.greatestFiniteMagnitude)
+            }
+        }
         if abs(container.size.width - width) >= 0.5 {
             container.size = CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)
         }

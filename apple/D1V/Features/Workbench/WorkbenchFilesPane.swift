@@ -290,6 +290,7 @@ final class FilesBrowserModel {
 
 /// The Files tab: the session folder's tree with a filter field, and a preview of the selected file.
 struct FilesPane: View {
+    let store: LocalAgentStore
     let sessionId: LocalSessionID
     let cwd: String
 
@@ -302,7 +303,7 @@ struct FilesPane: View {
                 VSplitView {
                     FilesTree(model: model)
                         .frame(minHeight: 100, maxHeight: .infinity)
-                    FilePreviewView(model: model)
+                    FilePreviewView(store: store, sessionID: sessionId, model: model)
                         .frame(minHeight: 140, idealHeight: 280, maxHeight: .infinity)
                 }
             } else {
@@ -489,6 +490,8 @@ private struct FileRow: View {
 
 /// The selected file: its text, its image, or what it is and how to open it.
 private struct FilePreviewView: View {
+    let store: LocalAgentStore
+    let sessionID: String
     let model: FilesBrowserModel
 
     var body: some View {
@@ -552,7 +555,8 @@ private struct FilePreviewView: View {
         case .loading, nil:
             ProgressView().controlSize(.small)
         case .text(let text):
-            ReadOnlyCodeView(text: text)
+            ReviewCodeView(store: store, sessionID: sessionID, path: node.relativePath, source: text)
+                .id(node.url)
         case .image(let data):
             if let image = NSImage(data: data) {
                 Image(nsImage: image)
@@ -597,47 +601,6 @@ private struct FilePreviewView: View {
 
     static func format(_ size: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
-    }
-}
-
-/// Text in a monospaced, selectable, non-wrapping scroll view (an NSTextView: fast for long files).
-private struct ReadOnlyCodeView: NSViewRepresentable {
-    let text: String
-
-    func makeNSView(context: Context) -> NSScrollView {
-        let scrollView = NSTextView.scrollableTextView()
-        scrollView.hasHorizontalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.drawsBackground = false
-        if let textView = scrollView.documentView as? NSTextView {
-            textView.isEditable = false
-            textView.isSelectable = true
-            textView.drawsBackground = false
-            textView.isRichText = false
-            textView.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-            textView.textColor = .labelColor
-            textView.textContainerInset = NSSize(width: 6, height: 6)
-            textView.isHorizontallyResizable = true
-            textView.autoresizingMask = [.height]
-            textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-            textView.textContainer?.widthTracksTextView = false
-            textView.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-            textView.setAccessibilityLabel(String(localized: "File Contents"))
-        }
-        update(scrollView)
-        return scrollView
-    }
-
-    func updateNSView(_ scrollView: NSScrollView, context: Context) {
-        update(scrollView)
-    }
-
-    private func update(_ scrollView: NSScrollView) {
-        guard let textView = scrollView.documentView as? NSTextView, textView.string != text else { return }
-        textView.string = text
-        textView.sizeToFit()
-        scrollView.contentView.scroll(to: .zero)
-        scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 }
 

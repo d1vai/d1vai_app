@@ -167,7 +167,7 @@ public class LocalStepTimingTests
         Assert.True(segment.IsStepGroup);
         var group = new LocalStepGroup(transcript.Items.Skip(segment.Start).Take(segment.Count), transcript.Items[segment.Start - 1].At);
         Assert.Equal("Read desktop-key-guide.png, ran npm test, and thought", group.Summary);
-        Assert.Equal("Read desktop-key-guide.png, ran npm test, and thought, 1 failed", group.FullSummary);
+        Assert.Equal("Read desktop-key-guide.png, ran npm test, and thought (1 failed)", group.FullSummary);
         Assert.Equal(0, group.StartedAt);
         Assert.Equal(52 * Second, group.Duration);
         Assert.Equal("52s", LocalDurationFormat.Shown(group.Duration));

@@ -218,6 +218,7 @@
   <data name="Update_Failed" xml:space="preserve"><value>更新失败：{0}</value></data>
   <data name="Update_Checking" xml:space="preserve"><value>正在检查…</value></data>
   <data name="Update_BusyTitle" xml:space="preserve"><value>停止正在运行的任务并更新？</value></data>
+  <data name="Update_Unknown" xml:space="preserve"><value>暂时无法连接本地代理。重启可能中断正在运行的会话和后台任务。</value></data>
   <data name="Update_BusyMessage" xml:space="preserve"><value>{0} 个运行中的会话和 {1} 个后台任务将会停止：更新会重启 D1V 及其本地代理。</value></data>
   <data name="Update_InstallAnyway" xml:space="preserve"><value>立即更新</value></data>
   <data name="Update_Later" xml:space="preserve"><value>稍后</value></data>
@@ -243,4 +244,17 @@
   <data name="Notifications_Isolated" xml:space="preserve"><value>这是 D1V 的隔离或测试运行，不向 Windows 注册，因此不会显示通知。正常启动的 D1V 会显示。</value></data>
   <data name="PanelToggle_ToolTip" xml:space="preserve"><value>侧边面板</value></data>
   <data name="PanelToggle_NoRoom" xml:space="preserve"><value>侧边面板（加宽窗口后显示）</value></data>
+  <data name="Update_Relaunch" xml:space="preserve"><value>重启以更新</value></data>
+  <data name="Update_Wait" xml:space="preserve"><value>等待 D1V 完成</value></data>
+  <data name="Update_Waiting" xml:space="preserve"><value>等待任务完成 · 取消</value></data>
+  <data name="Update_Cancel" xml:space="preserve"><value>取消</value></data>
+  <data name="Update_New" xml:space="preserve"><value>版本更新说明</value></data>
+  <data name="Update_Welcome" xml:space="preserve"><value>欢迎使用新版 D1V</value></data>
+  <data name="Update_Start" xml:space="preserve"><value>开始使用</value></data>
+  <data name="Update_Next" xml:space="preserve"><value>下一步</value></data>
+  <data name="Update_Back" xml:space="preserve"><value>上一步</value></data>
+  <data name="Update_TourLanguage" xml:space="preserve"><value>zh</value></data>
+  <data name="Menu_OpenWithEditor" xml:space="preserve"><value>用 {0} 打开</value></data>
+  <data name="Update_Required" xml:space="preserve"><value>需要更新 D1V</value></data>
+  <data name="Update_RequiredBody" xml:space="preserve"><value>请安装新版本以继续使用 D1V。重启前会检查正在进行的工作。</value></data>
 </root>

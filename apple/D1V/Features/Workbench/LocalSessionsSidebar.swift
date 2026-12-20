@@ -24,8 +24,8 @@ enum LocalSessionActions {
     /// Selects a session and shows it in the main window's detail.
     static func select(_ sessionId: LocalSessionID, store: LocalAgentStore, router: AppRouter) {
         NewSessionCenter.shared.dismiss()
-        store.selectedSessionId = sessionId
-        router.selection = .workbench
+        if store.selectedSessionId != sessionId { store.selectedSessionId = sessionId }
+        if router.selection != .workbench { router.selection = .workbench }
     }
 
     /// New Session (⌘N): shows the New Session page, where the folder and options are chosen.
@@ -84,12 +84,14 @@ struct LocalSessionsSidebarSections: View {
                 Button("New Session in Folder…") { ui.pickingFolder = true }
             }
             Label(AppRoute.tasks.title, systemImage: AppRoute.tasks.systemImage)
+                .modifier(SidebarHighlight(selected: router.selection == .tasks))
                 .badge(store.activeTaskCount)
                 .tag(SidebarItem.route(.tasks))
             // Everything said to the agent by voice, in one session.
             if let voice {
                 Label("Voice Control", systemImage: "mic")
                     .help(Text("What you asked by voice, in one session"))
+                    .modifier(SidebarHighlight(selected: router.selection == .workbench && !NewSessionCenter.shared.isPresented && store.selectedSessionId == voice.id))
                     .tag(SidebarItem.session(voice.id))
             } else if SystemIntegrationSettings.bool(SystemIntegrationSettings.voiceControl) {
                 Button {
@@ -243,7 +245,7 @@ struct SidebarFolderRow: View {
             Label {
                 Text(verbatim: group.title)
             } icon: {
-                Image(systemName: "folder")
+                ProjectAvatar(folder: group.folder)
             }
             .help(Text(verbatim: group.folder))
             Spacer(minLength: 0)
@@ -271,6 +273,8 @@ struct SidebarFolderRow: View {
 struct SessionNodeRow: View {
     let row: SessionFlatRow
     let context: SessionRowContext
+    @State private var hoverRead: Task<Void, Never>?
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
         HStack(spacing: 2) {
@@ -285,6 +289,22 @@ struct SessionNodeRow: View {
             SessionSidebarRow(session: row.node.session, runningTasks: context.counts[row.id] ?? 0, store: context.store, ui: context.ui)
         }
         .padding(.leading, CGFloat(row.depth) * 14 + 10)
+        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+        .contentShape(Rectangle())
+        .onHover { inside in
+            hoverRead?.cancel()
+            hoverRead = nil
+            guard inside else { return }
+            let store = context.store
+            let id = row.id
+            hoverRead = Task {
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                await store.preload(id)
+            }
+        }
+        .onDisappear { hoverRead?.cancel() }
+        .modifier(SidebarHighlight(selected: router.selection == .workbench &&
+            !NewSessionCenter.shared.isPresented && context.store.selectedSessionId == row.id))
         .tag(SidebarItem.session(row.id))
     }
 }
@@ -314,7 +334,18 @@ struct SessionSidebarRow: View {
             if isRenaming {
                 TextField("Session Title", text: $draft)
                     .textFieldStyle(.plain)
+                    .foregroundStyle(Color(nsColor: .textColor))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.16)))
+                    .layoutPriority(1)
                     .focused($editing)
+                    .task {
+                        // Wait for the field to join the row before asking for focus.
+                        await Task.yield()
+                        if !Task.isCancelled && isRenaming { editing = true }
+                    }
                     .onSubmit(commitRename)
                     .onExitCommand { ui.renamingSessionId = nil }
             } else {
@@ -372,7 +403,9 @@ struct SessionSidebarRow: View {
         .onChange(of: isRenaming, initial: true) { _, renaming in
             guard renaming else { return }
             draft = session.title
-            editing = true
+        }
+        .onChange(of: store.selectedSessionId) { _, next in
+            if isRenaming, next != session.id { commitRename() }
         }
         .onChange(of: editing) { _, focused in
             if !focused, isRenaming { commitRename() }
@@ -644,14 +677,31 @@ private struct LocalSessionShortcuts: View {
 
 // MARK: - Calm selection
 
-/// Keeps the sidebar's table from taking keyboard focus when a row is clicked. The system draws
-/// the selected row in the accent colour only while its table is the first responder, so a click
-/// lit the row blue for as long as the list held focus and grey again once the composer took it
-/// back. Without focus the row stays the one calm grey. Clicks still select; the arrow keys no
-/// longer move the selection, as the list never has focus to receive them.
-struct SidebarSelectionCalm: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { Probe() }
-    func updateNSView(_ view: NSView, context: Context) { (view as? Probe)?.apply() }
+private struct SidebarHighlight: ViewModifier {
+    let selected: Bool
+    @Environment(\.colorScheme) private var scheme
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        content.frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onHover { hovered = $0 }
+            .background {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color.primary.opacity(selected ? (scheme == .dark ? 0.18 : 0.135) :
+                        hovered ? (scheme == .dark ? 0.068 : 0.052) : 0))
+                    .padding(.horizontal, -7).padding(.vertical, -1)
+                    .background(SidebarSelectionProbe())
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
+/// Keep List selection, keyboard navigation and double-click actions. Only the row paints
+/// the highlight, even while the table or an inline title editor has keyboard focus.
+private struct SidebarSelectionProbe: NSViewRepresentable {
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) { view.apply() }
 
     final class Probe: NSView {
         override func viewDidMoveToWindow() {
@@ -660,24 +710,17 @@ struct SidebarSelectionCalm: NSViewRepresentable {
         }
 
         func apply() {
-            // The list is a sibling of this background view, so search from the nearest
-            // ancestor that holds it, on this and the next run loop turns (the table may not exist yet).
-            for delay in [0.0, 0.3, 1.0] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                    guard let self, let root = self.superview?.superview ?? self.superview else { return }
-                    Self.tables(in: root).forEach { table in
-                        table.refusesFirstResponder = true
-                        if table.window?.firstResponder === table { table.window?.makeFirstResponder(nil) }
-                    }
+            var ancestor = superview
+            while let view = ancestor {
+                if let row = view as? NSTableRowView, row.selectionHighlightStyle != .none {
+                    row.selectionHighlightStyle = .none
                 }
+                if let table = view as? NSTableView {
+                    if table.selectionHighlightStyle != .none { table.selectionHighlightStyle = .none }
+                    return
+                }
+                ancestor = view.superview
             }
-        }
-
-        private static func tables(in view: NSView) -> [NSTableView] {
-            var found: [NSTableView] = []
-            if let table = view as? NSTableView { found.append(table) }
-            for sub in view.subviews { found += tables(in: sub) }
-            return found
         }
     }
 }

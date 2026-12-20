@@ -218,6 +218,7 @@
   <data name="Update_Failed" xml:space="preserve"><value>Update failed: {0}</value></data>
   <data name="Update_Checking" xml:space="preserve"><value>Checking…</value></data>
   <data name="Update_BusyTitle" xml:space="preserve"><value>Stop running work and update?</value></data>
+  <data name="Update_Unknown" xml:space="preserve"><value>D1V cannot reach the local agent. Restarting may interrupt running sessions and background tasks.</value></data>
   <data name="Update_BusyMessage" xml:space="preserve"><value>{0} running session(s) and {1} background task(s) will stop: updating restarts D1V and its local agent.</value></data>
   <data name="Update_InstallAnyway" xml:space="preserve"><value>Update now</value></data>
   <data name="Update_Later" xml:space="preserve"><value>Later</value></data>
@@ -243,4 +244,17 @@
   <data name="Notifications_Isolated" xml:space="preserve"><value>This is an isolated or test run of D1V. It does not register with Windows, so it shows no notifications. A normal start of D1V does.</value></data>
   <data name="PanelToggle_ToolTip" xml:space="preserve"><value>Side panel</value></data>
   <data name="PanelToggle_NoRoom" xml:space="preserve"><value>Side panel (widen the window to show it)</value></data>
+  <data name="Update_Relaunch" xml:space="preserve"><value>Relaunch to update</value></data>
+  <data name="Update_Wait" xml:space="preserve"><value>Wait for D1V</value></data>
+  <data name="Update_Waiting" xml:space="preserve"><value>Waiting for work · Cancel</value></data>
+  <data name="Update_Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Update_New" xml:space="preserve"><value>What’s New</value></data>
+  <data name="Update_Welcome" xml:space="preserve"><value>Welcome to the new D1V</value></data>
+  <data name="Update_Start" xml:space="preserve"><value>Get Started</value></data>
+  <data name="Update_Next" xml:space="preserve"><value>Next</value></data>
+  <data name="Update_Back" xml:space="preserve"><value>Back</value></data>
+  <data name="Update_TourLanguage" xml:space="preserve"><value>en</value></data>
+  <data name="Menu_OpenWithEditor" xml:space="preserve"><value>Open with {0}</value></data>
+  <data name="Update_Required" xml:space="preserve"><value>Required update</value></data>
+  <data name="Update_RequiredBody" xml:space="preserve"><value>Install the required version to continue using D1V. Active work will be checked before restarting.</value></data>
 </root>

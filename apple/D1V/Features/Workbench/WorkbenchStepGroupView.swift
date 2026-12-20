@@ -4,7 +4,7 @@ import SwiftUI
 /// Consecutive quiet steps of a turn (thinking, reads, searches, commands) as one summary row,
 /// "Read 3 files, ran a command ›", collapsed by default. While the group is still growing it
 /// shows the step in progress with a spinner. Expanded, it lists one compact row per step in a
-/// bordered card; each row opens to the step's detail. Failed steps stay visible when collapsed.
+/// bordered card; each row opens to the step's detail. Failures are counted in the collapsed summary.
 struct StepGroupRow: View {
     let items: ArraySlice<LocalTranscriptItem>
     /// Time of the row before the group, for how long a leading thought took.
@@ -25,7 +25,6 @@ struct StepGroupRow: View {
     var body: some View {
         let group = LocalStepGroup(items: items, previousAt: previousAt)
         let running = isLive || group.isRunning
-        let failed = group.failedSteps
         VStack(alignment: .leading, spacing: 6) {
             if let first = items.first, first.isFromSubagent {
                 AgentTag(path: first.agentPath)
@@ -33,12 +32,17 @@ struct StepGroupRow: View {
             if let sessionId, group.counts[.computer] != nil {
                 ComputerUseCard(sessionId: sessionId, steps: group.steps.filter { $0.kind == .computer }, isLive: running)
             }
-            summaryButton(group, running: running)
+            HStack(spacing: 8) {
+                summaryButton(group, running: running)
+                if let read = group.imageRead {
+                    Spacer(minLength: 0)
+                    StepImagePreview(url: read.url, sequence: read.id)
+                        .id(read.id)
+                }
+            }
             if expanded {
                 StepCard(steps: group.steps, sessionTitle: sessionTitle, openSession: openSession, task: task, openTask: openTask)
                     .transition(.opacity)
-            } else if !failed.isEmpty {
-                StepCard(steps: failed, sessionTitle: sessionTitle, openSession: openSession, task: task, openTask: openTask)
             }
         }
     }
@@ -53,13 +57,15 @@ struct StepGroupRow: View {
                 if running {
                     LiveActivityIndicator()
                 }
-                // One quiet line, like the Claude app: "Ran 5 commands, read a.png, 1 failed · 48s ›".
-                (Text(verbatim: label).foregroundStyle(WorkbenchTheme.secondaryText)
-                 + failureText(group)
-                 + (duration.map { Text(verbatim: " · \($0)").foregroundStyle(WorkbenchTheme.tertiaryText) } ?? Text(verbatim: "")))
+                Text(verbatim: label)
+                    .foregroundStyle(WorkbenchTheme.secondaryText)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .layoutPriority(1)
+                if let failure = group.failureSummary {
+                    Text(verbatim: "(\(failure))")
+                        .foregroundStyle(WorkbenchTheme.secondaryText)
+                        .fixedSize()
+                }
                 if running, let since = group.startedAt {
                     ElapsedLabel(since: since)
                 }
@@ -73,14 +79,39 @@ struct StepGroupRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(verbatim: running ? label : [group.fullSummary, duration].compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityLabel(Text(verbatim: running ? [label, group.failureSummary].compactMap { $0 }.joined(separator: ", ") : [group.fullSummary, duration].compactMap { $0 }.joined(separator: ", ")))
         .accessibilityValue(expanded ? Text("Expanded") : Text("Collapsed"))
-        .help(Text(verbatim: group.fullSummary))
+        .help(Text(verbatim: [group.fullSummary, duration].compactMap { $0 }.joined(separator: " · ")))
     }
 
-    private func failureText(_ group: LocalStepGroup) -> Text {
-        guard let failure = group.failureSummary else { return Text(verbatim: "") }
-        return Text(verbatim: ", \(failure)").foregroundStyle(WorkbenchTheme.Status.failure)
+}
+
+private struct StepImagePreview: View {
+    let url: URL
+    let sequence: UInt64
+    @State private var image: NSImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Button {
+                    ComposerQuickLook.shared.preview([url])
+                } label: {
+                    Image(nsImage: image).resizable().scaledToFit()
+                        .frame(width: 22, height: 22).padding(2)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                        .clipShape(RoundedRectangle(cornerRadius: 5))
+                }
+                .buttonStyle(.plain)
+                .help(url.lastPathComponent)
+                .accessibilityLabel(Text(verbatim: url.lastPathComponent))
+            } else {
+                Color.clear.frame(width: 0, height: 0)
+            }
+        }
+        .task(id: url) {
+            image = await ComposerThumbnails.shared.thumbnail(for: url, size: 26, revision: sequence)
+        }
     }
 }
 

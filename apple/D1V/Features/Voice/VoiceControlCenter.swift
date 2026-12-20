@@ -758,12 +758,7 @@ final class VoiceControlCenter {
             return
         }
         // Every request goes to the one voice session (see `VoiceSession`).
-        var sessionId = VoiceSession.current(in: store.sessions)?.id
-        if sessionId == nil {
-            let folder = Self.agentFolder(sessions: store.sessions, home: FileManager.default.homeDirectoryForCurrentUser)
-            sessionId = await store.createQuietSession(in: folder, title: String(localized: "Voice Control"))
-        }
-        guard let sessionId else {
+        guard let sessionId = await openVoiceSession(store: store) else {
             report(request, outcome: String(localized: "Could not start a session"), route: "Agent", since: released, failed: true)
             return
         }
@@ -777,17 +772,35 @@ final class VoiceControlCenter {
         watch(sessionId, request: request, after: after)
     }
 
-    /// Shows the voice session, starting it when there is none yet.
+    @ObservationIgnored private var creatingVoiceSession: Task<LocalSessionID?, Never>?
+
+    /// The sidebar and hotkey share creation and the first-use decision.
     func openVoiceSession(store: LocalAgentStore) async -> LocalSessionID? {
-        if let session = VoiceSession.current(in: store.sessions) {
-            VoiceSession.storedId = session.id
-            return session.id
+        if let creatingVoiceSession { return await creatingVoiceSession.value }
+        let task = Task<LocalSessionID?, Never> { @MainActor in
+            guard await store.waitUntilConnected(launchDaemon: true, timeout: .seconds(10)) else { return nil }
+            if let session = VoiceSession.current(in: store.sessions) {
+                VoiceSession.storedId = session.id
+                return session.id
+            }
+            let folder = Self.agentFolder(sessions: store.sessions, home: FileManager.default.homeDirectoryForCurrentUser)
+            let preset = VoiceSession.initialPreset(memory: PermissionPresetMemory()) {
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = String(localized: "Allow Bypass Permissions?")
+                alert.informativeText = String(localized: "Voice Control will edit files, run commands and use tools without asking first, with your access to this Mac. Only allow this in a trusted folder. You can change this mode in the voice session.") + "\n\n" + folder.path
+                alert.addButton(withTitle: String(localized: "Ask")).keyEquivalent = "\r"
+                alert.addButton(withTitle: String(localized: "Bypass Permissions")).hasDestructiveAction = true
+                NSApp.activate(ignoringOtherApps: true)
+                return alert.runModal() == .alertSecondButtonReturn
+            }
+            let id = await store.createQuietSession(in: folder, title: String(localized: "Voice Control"), preset: preset)
+            if let id { VoiceSession.storedId = id }
+            return id
         }
-        guard await store.waitUntilConnected(launchDaemon: true, timeout: .seconds(10)) else { return nil }
-        let folder = Self.agentFolder(sessions: store.sessions, home: FileManager.default.homeDirectoryForCurrentUser)
-        let id = await store.createQuietSession(in: folder, title: String(localized: "Voice Control"))
-        if let id { VoiceSession.storedId = id }
-        return id
+        creatingVoiceSession = task
+        defer { creatingVoiceSession = nil }
+        return await task.value
     }
 
     /// Where the voice session runs. The model comes from the folder (its environment or

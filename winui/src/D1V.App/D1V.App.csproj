@@ -80,4 +80,7 @@
     <ProjectReference Include="..\D1V.Controls\D1V.Controls.csproj" />
     <ProjectReference Include="..\D1V.Workbench\D1V.Workbench.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="../../../ReleaseTour/**/*" Link="ReleaseTour/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

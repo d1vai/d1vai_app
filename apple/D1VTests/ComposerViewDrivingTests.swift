@@ -1096,6 +1096,27 @@ final class ComposerViewDrivingTests: XCTestCase {
         }
     }
 
+    func testPanelExpansionMinimizeAndRestore() async throws {
+        let tabs = InspectorTabStore.shared
+        let id = "ses_emails"
+        tabs.forget(id)
+        defer { tabs.forget(id) }
+        _ = try await open(id)
+        await view.click(try await waitForElement { $0 == String(localized: "Expand") })
+        await eventually("Inspector did not expand") { tabs.tabs(for: id).mode == .expanded }
+        await view.click(try await waitForElement { $0.contains(String(localized: "Show Session")) })
+        await eventually("Split did not return") { tabs.tabs(for: id).mode == .split }
+        tabs.close(.terminal, in: id)
+        await view.click(try await waitForElement { $0 == String(localized: "Minimize") })
+        await eventually("Inspector was not minimized") { tabs.tabs(for: id).minimized == [.changes] }
+        XCTAssertEqual(tabs.tabs(for: id).mode, .hidden)
+        let preview = try await waitForElement { $0 == String(localized: "Changes") }
+        await view.click(preview)
+        await eventually("Preview did not restore") { tabs.tabs(for: id).selected == .changes }
+        XCTAssertEqual(tabs.tabs(for: id).mode, .split)
+        XCTAssertTrue(tabs.tabs(for: id).minimized.isEmpty)
+    }
+
     func testSidePanelTabs() async throws {
         let tabStore = InspectorTabStore.shared
         tabStore.forget("ses_emails")

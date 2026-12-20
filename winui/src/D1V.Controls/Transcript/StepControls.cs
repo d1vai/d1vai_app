@@ -149,10 +149,9 @@ public sealed class ToolCallDetail : D1VControl
 }
 
 /// <summary>
-/// Consecutive quiet steps as one line, "Read 5 files, ran 2 searches, and thought · 14s ›",
+/// Consecutive quiet steps as one line, "Read 5 files, ran 2 searches, and thought ›",
 /// collapsed by default. While running: the live dots, the step in progress and its ticking time.
-/// Expanded: a bordered card with one row per step, each expanding to its detail. Failed steps
-/// stay visible when the group is collapsed.
+/// Expanded: a bordered card with one row per step, each expanding to its detail. The collapsed row counts failures.
 /// </summary>
 public sealed class StepGroupView : D1VControl
 {
@@ -182,18 +181,20 @@ public sealed class StepGroupView : D1VControl
             VerticalAlignment = VerticalAlignment.Center,
         };
         line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = label, Foreground = p.SecondaryText });
-        if (!string.IsNullOrEmpty(group.FailureSummary))
-            line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = ", " + group.FailureSummary, Foreground = p.Failure });
+        var suffix = group.FailureSummary is { Length: > 0 } failure ? $" ({failure})" : "";
         var duration = running ? null : DurationFormat.Shown(group.Duration);
-        if (duration is not null)
-            line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " · " + duration, Foreground = p.TertiaryText });
-
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        if (running) row.Children.Add(new LiveActivityIndicator());
-        row.Children.Add(line);
-        if (running && group.StartedAt is { } since) row.Children.Add(new ElapsedLabel { Since = since });
-        var chevron = UI.Chevron(p, IsExpanded);
-        row.Children.Add(chevron);
+        var row = new Grid { ColumnSpacing = 6 };
+        void Add(FrameworkElement child, GridUnitType width = GridUnitType.Auto)
+        {
+            Grid.SetColumn(child, row.ColumnDefinitions.Count);
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, width) });
+            row.Children.Add(child);
+        }
+        if (running) Add(new LiveActivityIndicator());
+        Add(line, GridUnitType.Star);
+        if (suffix.Length > 0) Add(UI.Text(suffix.TrimStart(), D1VTypography.Step, p.SecondaryText));
+        if (running && group.StartedAt is { } since) Add(new ElapsedLabel { Since = since });
+        Add(UI.Chevron(p, IsExpanded));
 
         var button = new Button
         {
@@ -207,18 +208,33 @@ public sealed class StepGroupView : D1VControl
         };
         UI.StyleButton(button, p.Transparent, p.Hover, p.Pressed, p.SecondaryText);
         button.Click += (_, _) => IsExpanded = !IsExpanded;
-        var spoken = running ? label : string.Join(", ", new[] { group.Summary, group.FailureSummary, duration }.Where(s => !string.IsNullOrEmpty(s)));
-        AutomationProperties.SetName(button, spoken);
+        var timing = duration is null ? "" : " · " + duration;
+        AutomationProperties.SetName(button, label + suffix + timing);
         AutomationProperties.SetItemStatus(button, Strings.Get(IsExpanded ? "Expanded" : "Collapsed"));
-        ToolTipService.SetToolTip(button, string.Join(", ", new[] { group.Summary, group.FailureSummary }.Where(s => !string.IsNullOrEmpty(s))));
-        column.Children.Add(button);
-
-        if (IsExpanded) column.Children.Add(StepCard(group.Steps, p));
-        else
+        ToolTipService.SetToolTip(button, group.Summary + suffix + timing);
+        var header = new Grid();
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.Children.Add(button);
+        if (group.ImageReadPath is { } path && Uri.TryCreate(path, UriKind.Absolute, out var uri) && uri.IsFile && !uri.IsUnc)
         {
-            var failed = group.Steps.Where(s => s.HasFailed).ToList();
-            if (failed.Count > 0) column.Children.Add(StepCard(failed, p));
+            var image = new Image { Width = 24, Height = 24, Stretch = Stretch.Uniform };
+            var frame = new Border { Child = image, CornerRadius = new CornerRadius(5), BorderBrush = p.Divider,
+                BorderThickness = new Thickness(1), Opacity = 0 };
+            image.ImageOpened += (_, _) => frame.Opacity = 1;
+            image.ImageFailed += (_, _) => frame.Visibility = Visibility.Collapsed;
+            image.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage
+            {
+                DecodePixelWidth = 96, CreateOptions = Microsoft.UI.Xaml.Media.Imaging.BitmapCreateOptions.IgnoreImageCache,
+                UriSource = uri,
+            };
+            AutomationProperties.SetName(frame, System.IO.Path.GetFileName(path));
+            ToolTipService.SetToolTip(frame, path);
+            Grid.SetColumn(frame, 1);
+            header.Children.Add(frame);
         }
+        column.Children.Add(header);
+        if (IsExpanded) column.Children.Add(StepCard(group.Steps, p));
         return column;
     }
 

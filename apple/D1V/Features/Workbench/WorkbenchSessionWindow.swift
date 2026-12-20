@@ -34,7 +34,7 @@ public struct WorkbenchSessionWindow: View {
             let store = environment.localAgent
             Group {
                 if let session = store.session(sessionId) {
-                    WorkbenchSessionDetail(store: store, session: session)
+                    WorkbenchSessionDetail(store: store, session: session, windowToolbar: true)
                         .navigationTitle(Text(verbatim: session.title))
                         .navigationSubtitle(Text(verbatim: (session.folder as NSString).abbreviatingWithTildeInPath))
                 } else if store.connection.isConnected {

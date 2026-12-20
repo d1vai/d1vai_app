@@ -216,12 +216,13 @@ struct SidebarRootView: View {
                 }
                 #if os(macOS)
                 .modifier(LocalSessionsSidebarBehavior(ui: localSidebar))
-                // The selected row keeps one calm grey: no focus for the list to turn it accent blue.
                 .tint(Color.gray)
-                .background(SidebarSelectionCalm())
                 #endif
                 .navigationTitle(Text(verbatim: "D1V"))
                 Divider()
+                #if os(macOS) && DIRECT_DISTRIBUTION
+                UpdateFooter(store: environment.localAgent)
+                #endif
                 accountFooter
             }
             #if os(macOS)

@@ -23,7 +23,7 @@ public sealed record UpdateInstaller(string Architecture, Uri Url, string Sha256
 /// update is never offered from a half-understood file.
 /// </summary>
 public sealed record UpdateManifest(SemanticVersion Version, DateTimeOffset? Released, Uri? NotesUrl, SemanticVersion? MinimumVersion,
-    IReadOnlyList<UpdateInstaller> Installers)
+    IReadOnlyList<UpdateInstaller> Installers, bool ForceUpdate = false)
 {
     public const string Product = "d1v-windows";
     public const long MaxInstallerBytes = 1L << 30;
@@ -56,7 +56,8 @@ public sealed record UpdateManifest(SemanticVersion Version, DateTimeOffset? Rel
             installers.Add(new UpdateInstaller(arch, url, sha, size));
         }
         if (installers.Count == 0) throw new FormatException("The update feed lists no installers");
-        return new UpdateManifest(version, released, notes, minimum, installers);
+        return new UpdateManifest(version, released, notes, minimum, installers,
+            root.TryGetProperty("forceUpdate", out var force) && force.ValueKind == JsonValueKind.True);
     }
 
     /// <summary>The installer for this machine: the OS's own architecture first (an x64 build on ARM64 moves to the native build), then the process's.</summary>

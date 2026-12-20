@@ -64,8 +64,9 @@ public interface IStepGroupData
 {
     /// <summary>"Read 5 files, ran 2 searches, and thought".</summary>
     string Summary { get; }
-    /// <summary>"1 failed", shown in the failure colour after the summary. Optional.</summary>
+    /// <summary>"1 failed", shown in parentheses after the summary. Optional.</summary>
     string? FailureSummary { get; }
+    string? ImageReadPath { get; }
     /// <summary>Total duration, shown when the group is finished.</summary>
     TimeSpan? Duration { get; }
     /// <summary>The group's last step is still running: shows the live indicator and ticking time.</summary>
@@ -78,7 +79,7 @@ public interface IStepGroupData
 }
 
 public sealed record StepGroupData(string Summary, IReadOnlyList<IStepData> Steps, string? FailureSummary = null, TimeSpan? Duration = null,
-                                   bool IsRunning = false, string? LiveLabel = null, DateTimeOffset? StartedAt = null) : IStepGroupData;
+                                   bool IsRunning = false, string? LiveLabel = null, DateTimeOffset? StartedAt = null, string? ImageReadPath = null) : IStepGroupData;
 
 #endregion
 

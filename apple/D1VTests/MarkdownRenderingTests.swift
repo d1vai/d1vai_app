@@ -107,6 +107,9 @@ final class MarkdownRenderingTests: XCTestCase {
         let wide = view.measure(width: 600)
         XCTAssertGreaterThan(narrow.height, wide.height)
         XCTAssertGreaterThan(wide.height, 3 * style.lineHeight)
+        view.setFrameSize(CGSize(width: 80, height: narrow.height))
+        _ = view.measure(width: 10_000)
+        XCTAssertEqual(view.textContainer?.size.width, 80)
         // One selection covers the heading, the paragraph and the list item.
         view.setSelectedRange(NSRange(location: 0, length: rich.string.length))
         XCTAssertEqual(MarkdownTextNSView.plainText(rich.string.attributedSubstring(from: view.selectedRange())), "Title\nFirst paragraph.\n- item")

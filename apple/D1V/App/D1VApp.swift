@@ -30,6 +30,7 @@ struct D1VApp: App {
         // the build with the local workbench.
         Window(Text(verbatim: "D1V"), id: "main") {
             RootView()
+                .modifier(ReleasePresentation())
                 .appEnvironment(environment)
                 .frame(minWidth: 820, minHeight: 540)
                 // Spotlight results for local sessions.
@@ -46,7 +47,12 @@ struct D1VApp: App {
         .defaultSize(width: 1180, height: 760)
         .windowResizability(.contentMinSize)
         .windowToolbarStyle(.unified)
-        .commands { commands }
+        .commands {
+            commands
+            CommandGroup(after: .appInfo) {
+                Button("What’s New") { NotificationCenter.default.post(name: .showReleaseTour, object: nil) }
+            }
+        }
 
         WorkbenchScenes(environment: environment)
 

@@ -12,19 +12,33 @@ struct WorkbenchTranscriptView: View {
     @State private var follow = TranscriptFollow()
     @State private var userIsScrolling = false
 
+    @State private var showProgress = false
+
     var body: some View {
+        if store.isLoaded(session.id) {
+            reader
+        } else {
+            VStack(spacing: DS.Spacing.m) {
+                if let error = store.transcriptStates[session.id]?.loadError {
+                    Text(verbatim: error).foregroundStyle(.secondary)
+                    Button("Retry") { store.open(session.id) }
+                } else if showProgress {
+                    ProgressView("Loading…").controlSize(.small)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .task {
+                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+                showProgress = true
+            }
+        }
+    }
+
+    // The first layout already has the latest page. No proxy jump from an empty list.
+    private var reader: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 16) {
-                    if transcript.hasEarlier {
-                        // Reaching the top reads the page before; the rows above keep the view
-                        // where it is (the scroll view anchors to the bottom).
-                        ProgressView()
-                            .controlSize(.small)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .task(id: transcript.firstHeldSeq) { store.loadEarlier(session.id) }
-                    }
+                VStack(alignment: .leading, spacing: 16) {
                     if transcript.items.isEmpty && transcript.live.isEmpty {
                         Text("Ask the agent to do something in this folder.")
                             .font(WorkbenchTheme.Fonts.body)
@@ -33,7 +47,7 @@ struct WorkbenchTranscriptView: View {
                             .padding(.top, 60)
                     }
                     // Reads the rows itself, so live text streaming in does not evaluate or diff them.
-                    TranscriptItemRows(store: store, sessionId: session.id)
+                    TranscriptItemRows(store: store, sessionId: session.id, before: transcript.hasEarlier ? transcript.firstHeldSeq : nil)
                     ForEach(transcript.live) { stream in
                         LiveStreamRow(stream: stream, since: transcript.runningTurnStartedAt)
                             .padding(.leading, stream.key.agentPath.count > 1 ? 22 : 0)
@@ -58,11 +72,6 @@ struct WorkbenchTranscriptView: View {
             }
             // Opens at the end, and keeps the reader's place when rows are added above.
             .defaultScrollAnchor(.bottom)
-            // A new scroll view for each session, so one opens at its end rather than
-            // scrolling there from the session before.
-            .id(session.id)
-            // Nothing is shown until the latest events are in: no rows building up from the first.
-            .opacity(store.isLoaded(session.id) ? 1 : 0)
             .trackingTranscriptFollow($follow, userIsScrolling: $userIsScrolling)
             // Off the toolbar's edge and clipped: scrolled text never shows through under the
             // session title and the status chips.
@@ -79,20 +88,15 @@ struct WorkbenchTranscriptView: View {
                 }
             }
             .animation(.easeOut(duration: 0.15), value: follow.isFollowing)
-            .onAppear { proxy.scrollTo(bottomID, anchor: .bottom) }
-            .onChange(of: session.id) { _, _ in
-                follow.resume()
-                proxy.scrollTo(bottomID, anchor: .bottom)
-            }
             .onChange(of: transcript.lastSeq) { _, _ in
                 // The reader's own message brings the end back.
                 if case .message(let source, _)? = transcript.items.last?.kind, source == .user || source == .remoteUser {
                     follow.resume()
                 }
                 guard shouldFollow else { return }
-                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(bottomID, anchor: .bottom) }
+                proxy.scrollTo(bottomID, anchor: .bottom)
             }
-            .onChange(of: transcript.live.map(\.text.count).reduce(0, +)) { _, _ in
+            .onChange(of: transcript.live.reduce(0) { $0 + $1.text.utf8.count }) { _, _ in
                 guard shouldFollow else { return }
                 proxy.scrollTo(bottomID, anchor: .bottom)
             }
@@ -100,7 +104,7 @@ struct WorkbenchTranscriptView: View {
                 // A message queued just now: the reader wants to see it.
                 if new.count > old.count { follow.resume() }
                 guard shouldFollow else { return }
-                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(bottomID, anchor: .bottom) }
+                proxy.scrollTo(bottomID, anchor: .bottom)
             }
         }
     }
@@ -118,6 +122,7 @@ private struct TranscriptItemRows: View {
     let store: LocalAgentStore
     let sessionId: LocalSessionID
 
+    let before: UInt64?
     @State private var hover = TurnHoverState()
     @Environment(AppRouter.self) private var router
 
@@ -132,6 +137,35 @@ private struct TranscriptItemRows: View {
         }?.seq
         // Which finished answer each row belongs to: pointing at any of them shows its actions.
         let endSeqs = LocalTurnAnswer.endSeqs(for: items)
+        // A bottom-anchored LazyVStack can initially realize only the transparent end
+        // marker, especially with tall Markdown rows. Give the viewport real heights
+        // immediately and virtualize only the prefix, including its pagination trigger.
+        let tail = segments.suffix(12)
+        let prefix = segments.dropLast(tail.count)
+        if before != nil || !prefix.isEmpty {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                if let before {
+                    Group {
+                        if let error = store.transcriptStates[sessionId]?.earlierError {
+                            Button("Retry") { store.loadEarlier(sessionId) }.help(error)
+                        } else {
+                            ProgressView().controlSize(.small)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 32)
+                    .task(id: before) {
+                        do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+                        store.loadEarlier(sessionId)
+                    }
+                }
+                rows(prefix, items: items, endSeqs: endSeqs, latest: latestTurnEndSeq, running: runningTurnId)
+            }
+        }
+        rows(tail, items: items, endSeqs: endSeqs, latest: latestTurnEndSeq, running: runningTurnId)
+    }
+
+    private func rows(_ segments: ArraySlice<LocalTranscriptSegment>, items: [LocalTranscriptItem],
+                      endSeqs: [UInt64?], latest latestTurnEndSeq: UInt64?, running runningTurnId: LocalTurnID?) -> some View {
         ForEach(segments) { segment in
             let first = items[segment.range.lowerBound]
             let endSeq = endSeqs[segment.range.lowerBound]

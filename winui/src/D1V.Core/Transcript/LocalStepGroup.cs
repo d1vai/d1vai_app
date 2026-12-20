@@ -184,6 +184,28 @@ public sealed class LocalStepGroup
         }
     }
 
+    // Match successful image attachments only. Use the resolved local path from
+    // read, never a remote URI or UNC share supplied in a tool argument.
+    public string? ImageReadPath
+    {
+        get
+        {
+            const string prefix = "Image read successfully: ";
+            for (int i = Steps.Count - 1; i >= 0; i--)
+            {
+                var step = Steps[i];
+                if (step.Kind != LocalStepKind.Read || step.Call?.Result is not { Status: LocalToolStatus.Ok } result ||
+                    result.Detail?["media_type"]?.StringValue?.StartsWith("image/", StringComparison.Ordinal) != true ||
+                    !result.Output.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                var end = result.Output.IndexOfAny(['\r', '\n'], prefix.Length);
+                var path = result.Output[prefix.Length..(end < 0 ? result.Output.Length : end)];
+                if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) path = path[4..];
+                if (path.Length > 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/') return path;
+            }
+            return null;
+        }
+    }
+
     public int FailedCount => Steps.Count(s => s.HasFailed);
     public int RefusedCount => Steps.Count(s => s.IsRefused);
     public IReadOnlyList<Step> FailedSteps => Steps.Where(s => s.HasFailed).ToList();
@@ -224,7 +246,7 @@ public sealed class LocalStepGroup
     }
 
     /// <summary>
-    /// What went wrong, shown in the failure colour after the summary: "1 failed", "Refused: you
+    /// What went wrong, shown in parentheses after the summary: "1 failed", "Refused: you
     /// declined it", or both. Null when nothing failed, and when the summary itself is the refusal.
     /// </summary>
     public string? FailureSummary
@@ -256,7 +278,7 @@ public sealed class LocalStepGroup
     }
 
     /// <summary>The summary with the failures, as read by a screen reader.</summary>
-    public string FullSummary => FailureSummary is { } failures ? Summary + ", " + failures : Summary;
+    public string FullSummary => FailureSummary is { } failures ? Summary + " (" + failures + ")" : Summary;
 
     /// <summary>The step in progress, "Reading README.md…": the last running tool call, null when none is.</summary>
     public string? LiveLabel => Steps.LastOrDefault(s => s.IsRunning)?.Title(running: true);

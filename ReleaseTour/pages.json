@@ -1,0 +1,23 @@
+[
+  {
+    "title": "Your projects at a glance",
+    "zhTitle": "一眼找到项目",
+    "body": "Look for the project logo in the sidebar. Projects without an icon get a lasting color and initial of their own.",
+    "zhBody": "侧栏会显示项目自己的图标。没有图标的项目也有固定配色与首字标记。",
+    "symbol": "square.grid.2x2.fill", "glyph": "ECA5"
+  },
+  {
+    "title": "Keep your place",
+    "zhTitle": "切换会话，不迷路",
+    "body": "Your current session stays highlighted as you move through the list. Hover over another session to reveal its actions.",
+    "zhBody": "浏览列表时，当前会话始终保持高亮。将鼠标移到其他会话上，即可查看快捷操作。",
+    "media": "sessions.mp4", "symbol": "cursorarrow.click.2", "glyph": "E7C9"
+  },
+  {
+    "title": "Update on your schedule",
+    "zhTitle": "准备好再重启",
+    "body": "Find ready updates above your account. If work is still running, wait for it to finish or choose when to restart.",
+    "zhBody": "更新就绪后，账户上方会出现重启入口。有任务运行时，可以等任务完成再重启。",
+    "symbol": "arrow.triangle.2.circlepath", "glyph": "E895"
+  }
+]

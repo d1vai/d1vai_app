@@ -87,6 +87,8 @@ public sealed partial class InspectorView : UserControl
     {
         if (sessionId == _sessionId) return;
         _sessionId = sessionId;
+        _images.Clear();
+        RefreshCards();
         _host.Children.Clear();
         foreach (var pane in _panes.Values) Release(pane);
         _panes.Clear();
@@ -156,6 +158,13 @@ public sealed partial class InspectorView : UserControl
             return;
         }
         var tabs = _model.TabsFor(sessionId);
+        if (_minimized.TryGetValue(sessionId, out var small) && small.RemoveWhere(p => tabs.Tabs.Contains(p)) > 0)
+        {
+            foreach (var restored in tabs.Tabs) _images.Remove(restored);
+            RefreshCards();
+        }
+        if (_minimize != null) _minimize.IsEnabled = tabs.Selected != null;
+        if (_expand != null) _expand.IsEnabled = tabs.Selected != null;
         _strip.Tabs = tabs.Tabs.Select(p => new InspectorTab(p.RawValue(), _model.Title(p, sessionId), InspectorPaneFactory.PaneGlyph(p))).ToList();
         _strip.AddableTabs = _model.AddMenu(sessionId).Select(item => new InspectorTab(
             item.IsNewSideChat ? "newSideChat" : item.Pane.RawValue(),
@@ -165,13 +174,14 @@ public sealed partial class InspectorView : UserControl
 
         // Drop panes whose tab closed.
         _host.Children.Clear();
-        foreach (var gone in _panes.Keys.Where(p => !tabs.Tabs.Contains(p)).ToList())
+        foreach (var gone in _panes.Keys.Where(p => !tabs.Tabs.Contains(p) && !Minimized(p)).ToList())
         {
             Release(_panes[gone]);
             _panes.Remove(gone);
         }
         if (tabs.Selected is not { } selected)
         {
+            Emptied?.Invoke();
             _host.Children.Add(Ui.EmptyState("", ViewStrings.T("Inspector_NoTabs"), ViewStrings.T("Inspector_NoTabsDetail"), Ui.PaletteOf(this)));
             return;
         }

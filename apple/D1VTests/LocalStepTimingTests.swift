@@ -166,7 +166,7 @@ final class LocalStepTimingTests: XCTestCase {
         XCTAssertTrue(segment.isStepGroup)
         let group = LocalStepGroup(items: transcript.items[segment.range], previousAt: transcript.items[segment.range.lowerBound - 1].at)
         XCTAssertEqual(group.summary, "Read desktop-key-guide.png, ran npm test, and thought")
-        XCTAssertEqual(group.fullSummary, "Read desktop-key-guide.png, ran npm test, and thought, 1 failed")
+        XCTAssertEqual(group.fullSummary, "Read desktop-key-guide.png, ran npm test, and thought (1 failed)")
         XCTAssertEqual(group.startedAt, 0, "a leading thought began with the row before it")
         XCTAssertEqual(group.duration, 52 * second)
         XCTAssertEqual(LocalDurationFormat.shown(group.duration), "52s")

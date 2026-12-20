@@ -18,6 +18,8 @@ namespace D1V.Controls.Diff;
 /// </summary>
 public sealed class DiffView : D1VControl
 {
+    public Action<string, string>? OnSelection { get; set; }
+
     public static readonly DependencyProperty DiffTextProperty = Register<DiffView, string>(nameof(DiffText), "");
     public static readonly DependencyProperty IsCompactProperty = Register<DiffView, bool>(nameof(IsCompact), false);
     public static readonly DependencyProperty TitleProperty = Register<DiffView, string?>(nameof(Title));
@@ -232,6 +234,15 @@ internal sealed class DiffRow : Grid
         _new.Padding = new Thickness(0, 0, 6, 0);
         _sign = Cell(column++, palette.SecondaryText, TextAlignment.Center);
         _text = Cell(column, palette.Text, TextAlignment.Left);
+        if (owner.TryGetTarget(out var host) && host.OnSelection != null)
+        {
+            _text.IsTextSelectionEnabled = true;
+            _text.SelectionChanged += (_, _) =>
+            {
+                if (_line is { } line && owner.TryGetTarget(out var view) && _text.SelectedText.Length > 0)
+                    view.OnSelection?.Invoke(line.NewNumber is int n ? "+" + n : "-" + line.OldNumber, _text.SelectedText);
+            };
+        }
         AutomationProperties.SetAccessibilityView(_old, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         AutomationProperties.SetAccessibilityView(_sign, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
 

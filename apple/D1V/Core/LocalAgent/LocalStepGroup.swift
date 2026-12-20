@@ -221,6 +221,21 @@ public struct LocalStepGroup: Equatable, Sendable {
     public var failedSteps: [Step] { steps.filter(\.hasFailed) }
     public var isRunning: Bool { steps.contains(where: \.isRunning) }
 
+    /// Only the daemon's successful image reads carry media_type. Its output
+    /// contains the resolved absolute path, even for relative tool arguments.
+    public var imageRead: (id: UInt64, url: URL)? {
+        let prefix = "Image read successfully: "
+        for step in steps.reversed() where step.kind == .read {
+            guard let result = step.call?.result, result.status == .ok,
+                  result.detail?["media_type"]?.stringValue?.hasPrefix("image/") == true,
+                  result.output.hasPrefix(prefix + "/") else { continue }
+            // The agent appends an attachment note on a separate line.
+            let path = result.output.dropFirst(prefix.count).prefix { !$0.isNewline }
+            return (step.id, URL(fileURLWithPath: String(path)))
+        }
+        return nil
+    }
+
     // MARK: Text
 
     /// Past-tense summary from the counts per kind: "Read 3 files, ran 2 searches, and thought".
@@ -242,7 +257,7 @@ public struct LocalStepGroup: Equatable, Sendable {
     /// The summary with the failures, as read by VoiceOver.
     public var fullSummary: String {
         guard let failureSummary else { return summary }
-        return summary + ", " + failureSummary
+        return summary + " (" + failureSummary + ")"
     }
 
     /// The step in progress, "Reading README.md…": the last running tool call, nil when none is.

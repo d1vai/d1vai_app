@@ -190,6 +190,19 @@ final class LocalStepGroupTests: XCTestCase {
         XCTAssertEqual(transcript.segments.map(\.id), [2, 3, 4, 5, 6, 7, 9, 12])
     }
 
+    func testImageReadUsesResolvedPathAndSkipsNonImages() {
+        var transcript = LocalTranscript(sessionId: sid)
+        transcript.apply([
+            call(1, "a", "read", ["path": "a.png"]),
+            result(2, "a", output: "Image read successfully: /tmp/a.png\n[A picture came with this result.]", detail: ["media_type": "image/png"]),
+            call(3, "b", "read", ["path": "b.pdf"]),
+            result(4, "b", output: "PDF read successfully: /tmp/b.pdf", detail: ["media_type": "application/pdf"]),
+            call(5, "c", "read", ["path": "c.png"]),
+            result(6, "c", .denied),
+        ])
+        XCTAssertEqual(group(transcript, 0).imageRead?.url.path, "/tmp/a.png")
+    }
+
     /// Failed and denied steps stay in the group, counted in the summary and listed as failed.
     func testFailuresAreSurfaced() {
         var transcript = LocalTranscript(sessionId: sid)
@@ -207,7 +220,7 @@ final class LocalStepGroupTests: XCTestCase {
         XCTAssertEqual(steps.failedCount, 2)
         XCTAssertEqual(steps.failedSteps.map(\.id), [4, 6])
         XCTAssertEqual(steps.failureSummary, "2 failed")
-        XCTAssertEqual(steps.fullSummary, "Read 2 files and ran pnpm test, 2 failed")
+        XCTAssertEqual(steps.fullSummary, "Read 2 files and ran pnpm test (2 failed)")
     }
 
     /// While a step runs the group shows it in the present tense; once done, the summary.

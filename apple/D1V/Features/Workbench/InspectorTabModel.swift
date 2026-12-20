@@ -5,6 +5,11 @@ import Observation
 /// The tabs of a session's side panel, like a browser's: which panes are open, in order, and
 /// which one is shown. Nil `selected` only when no tab is open.
 struct InspectorTabs: Equatable {
+    enum Mode: String, Codable { case hidden, split, expanded }
+    private(set) var mode: Mode = .split
+    private(set) var minimized: [WorkbenchInspector.Pane] = []
+    // Do not bring back a dismissed device on the next transcript redraw.
+    private(set) var dismissedSimulator: UInt64?
     private(set) var tabs: [WorkbenchInspector.Pane]
     private(set) var selected: WorkbenchInspector.Pane?
 
@@ -21,6 +26,8 @@ struct InspectorTabs: Equatable {
 
     /// Selects `pane`'s tab, or adds it after the selected tab and selects it.
     mutating func open(_ pane: WorkbenchInspector.Pane) {
+        minimized.removeAll { $0 == pane }
+        if mode == .hidden { mode = .split }
         if !tabs.contains(pane) {
             let index = selected.flatMap { tabs.firstIndex(of: $0) }.map { $0 + 1 } ?? tabs.count
             tabs.insert(pane, at: index)
@@ -33,11 +40,28 @@ struct InspectorTabs: Equatable {
         if tabs.contains(pane) { selected = pane }
     }
 
+    mutating func show(_ next: Mode) {
+        mode = next == .expanded && selected == nil ? .split : next
+    }
+
+    mutating func minimize() {
+        guard let pane = selected else { return }
+        close(pane)
+        minimized.append(pane)
+        mode = tabs.isEmpty ? .hidden : .split
+    }
+
+    mutating func dismissSimulator(through seq: UInt64) {
+        dismissedSimulator = max(seq, dismissedSimulator ?? 0)
+    }
+
     /// Closes `pane`'s tab. Closing the selected tab selects the one after it, or the one before
     /// when it was the last.
     mutating func close(_ pane: WorkbenchInspector.Pane) {
+        minimized.removeAll { $0 == pane }
         guard let index = tabs.firstIndex(of: pane) else { return }
         tabs.remove(at: index)
+        if tabs.isEmpty && mode == .expanded { mode = .split }
         if selected == pane {
             selected = tabs.isEmpty ? nil : tabs[min(index, tabs.count - 1)]
         }
@@ -45,7 +69,7 @@ struct InspectorTabs: Equatable {
 }
 
 extension InspectorTabs: Codable {
-    private enum CodingKeys: String, CodingKey { case tabs, selected }
+    private enum CodingKeys: String, CodingKey { case tabs, selected, mode, minimized, dismissedSimulator }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -53,12 +77,21 @@ extension InspectorTabs: Codable {
         let tabs = try c.decode([String].self, forKey: .tabs).compactMap(WorkbenchInspector.Pane.init(rawValue:))
         let selected = try c.decodeIfPresent(String.self, forKey: .selected).flatMap(WorkbenchInspector.Pane.init(rawValue:))
         self.init(tabs: tabs, selected: selected)
+        let small = try c.decodeIfPresent([String].self, forKey: .minimized) ?? []
+        for pane in small.compactMap(WorkbenchInspector.Pane.init(rawValue:)) where !tabs.contains(pane) && !minimized.contains(pane) {
+            minimized.append(pane)
+        }
+        dismissedSimulator = try c.decodeIfPresent(UInt64.self, forKey: .dismissedSimulator)
+        show((try c.decodeIfPresent(String.self, forKey: .mode)).flatMap(Mode.init) ?? .split)
     }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(tabs.map(\.rawValue), forKey: .tabs)
         try c.encodeIfPresent(selected?.rawValue, forKey: .selected)
+        try c.encode(mode.rawValue, forKey: .mode)
+        try c.encode(minimized.map(\.rawValue), forKey: .minimized)
+        try c.encodeIfPresent(dismissedSimulator, forKey: .dismissedSimulator)
     }
 }
 
@@ -95,11 +128,30 @@ final class InspectorTabStore {
     }
 
     func tabs(for sessionId: LocalSessionID) -> InspectorTabs {
-        sessions[sessionId] ?? .initial
+        if let saved = sessions[sessionId] { return saved }
+        var initial = InspectorTabs.initial
+        if defaults.object(forKey: "localWorkbench.inspectorVisible") as? Bool == false { initial.show(.hidden) }
+        return initial
     }
 
     func open(_ pane: WorkbenchInspector.Pane, in sessionId: LocalSessionID) {
         update(sessionId) { $0.open(pane) }
+    }
+
+    func show(_ mode: InspectorTabs.Mode, in id: LocalSessionID) {
+        update(id) { $0.show(mode) }
+    }
+
+    func restore(_ pane: WorkbenchInspector.Pane, in id: LocalSessionID, expanded: Bool) {
+        update(id) { $0.open(pane); $0.show(expanded ? .expanded : .split) }
+    }
+
+    func minimize(in id: LocalSessionID) {
+        update(id) { $0.minimize() }
+    }
+
+    func dismissSimulator(in id: LocalSessionID, through seq: UInt64) {
+        update(id) { $0.dismissSimulator(through: seq) }
     }
 
     func select(_ pane: WorkbenchInspector.Pane, in sessionId: LocalSessionID) {

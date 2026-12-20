@@ -31,6 +31,7 @@ public sealed class D1VPalette
     public required SolidColorBrush SidebarText { get; init; }
     public required SolidColorBrush Hover { get; init; }
     public required SolidColorBrush Pressed { get; init; }
+    public required SolidColorBrush SessionSelected { get; init; }
     public required SolidColorBrush Selected { get; init; }
     public required SolidColorBrush Divider { get; init; }
     public required SolidColorBrush Accent { get; init; }
@@ -122,6 +123,7 @@ public sealed class D1VPalette
             SidebarText = B(Pick(0x5F5E5B, 0xB4B4B4)),
             Hover = B(ink, PickA(0.06, 0.055)),
             Pressed = B(ink, PickA(0.12, 0.10)),
+            SessionSelected = B(ink, PickA(0.135, 0.18)),
             Selected = B(ink, 0.08),
             Divider = B(ink, PickA(0.09, 0.094)),
             Accent = B(accent),
@@ -187,7 +189,7 @@ public sealed class D1VPalette
             IsHighContrast = true,
             IsDark = true,
             Page = W(), Sidebar = W(), Surface = W(), Fill = new(button), Text = T(), SecondaryText = T(), TertiaryText = new(gray),
-            SidebarText = T(), Hover = new(highlight), Pressed = new(highlight), Selected = new(highlight), Divider = new(buttonText),
+            SidebarText = T(), SessionSelected = new(highlight), Hover = new(highlight), Pressed = new(highlight), Selected = new(highlight), Divider = new(buttonText),
             Accent = new(highlight), OnAccent = new(highlightText), AccentSoft = W(), Link = new(hotlight),
             Running = new(highlight), Waiting = new(highlight), Success = T(), Failure = T(), Idle = new(gray),
             CodeBackground = W(), InlineCodeBackground = W(), QuoteBar = T(), TableHeader = W(), TableStripe = W(),

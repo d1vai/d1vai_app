@@ -303,6 +303,13 @@ public actor LocalClient {
     /// Sends a request and waits for its reply. `R` is `LocalEmpty` for methods that return nothing.
     public func call<P: Encodable & Sendable, R: Decodable & Sendable>(_ method: String, _ params: P?, as type: R.Type = R.self,
                                                                       timeout: Duration? = nil) async throws -> R {
+        try await measuredCall(method, params, as: type, timeout: timeout).value
+    }
+
+    /// Count wire bytes before decoding so speculative history needs no second encoding.
+    private func measuredCall<P: Encodable & Sendable, R: Decodable & Sendable>(
+        _ method: String, _ params: P?, as type: R.Type, timeout: Duration? = nil
+    ) async throws -> (value: R, bytes: Int) {
         guard let transport else { throw LocalClientError.notConnected }
         let id = nextId
         nextId += 1
@@ -323,7 +330,7 @@ public actor LocalClient {
         }
         let data = try await slot.wait()
         do {
-            return try LocalResult<R>.decode(data)
+            return (try LocalResult<R>.decode(data), data.count)
         } catch {
             throw LocalClientError.invalidReply(method: method)
         }
@@ -392,6 +399,10 @@ public actor LocalClient {
 
     /// The subscriptions that will be re-sent after a reconnect ("" is the all-sessions one).
     public var activeSubscriptions: [String: UInt64] { subscriptions }
+
+    func historyPage(_ params: LocalEventsListParams) async throws -> (value: LocalEventsListResult, bytes: Int) {
+        try await measuredCall(LocalMethod.eventsList, params, as: LocalEventsListResult.self)
+    }
 
     public func listEvents(_ params: LocalEventsListParams) async throws -> LocalEventsListResult {
         try await call(LocalMethod.eventsList, params)

@@ -104,7 +104,7 @@ public sealed class InspectorTabStrip : D1VControl
         };
 
         var row = UI.Columns("*,auto,auto", 2, strip, overflow, add);
-        row.Padding = new Thickness(6, 4, 6, 4);
+        row.Padding = new Thickness(2, 4, 6, 4);
         return new Border { Child = row, BorderBrush = p.Divider, BorderThickness = new Thickness(0, 0, 0, 1), Background = p.Sidebar };
     }
 

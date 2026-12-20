@@ -188,8 +188,8 @@ final class ComposerThumbnails {
     }
 
     /// A thumbnail whose long side is `size` points (drawn at 2x), or nil when the file is not an image.
-    func thumbnail(for url: URL, size: Int) async -> NSImage? {
-        let key = key(url, size)
+    func thumbnail(for url: URL, size: Int, revision: UInt64? = nil) async -> NSImage? {
+        let key = (revision.map { "read-\($0)|" } ?? "") + key(url, size)
         if let image = cache.object(forKey: key as NSString) { return image }
         if let task = loading[key] { return await task.value }
         let task = Task.detached(priority: .userInitiated) { () -> NSImage? in

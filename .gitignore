@@ -69,3 +69,7 @@ xcuserdata/
 *.ipa
 *.dmg
 apple/D1V.xcodeproj/
+
+# Local tool state and unused third-party checkout
+.claude/
+third_party/nativeapi-flutter/

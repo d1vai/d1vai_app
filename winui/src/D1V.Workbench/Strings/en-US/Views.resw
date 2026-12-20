@@ -262,4 +262,14 @@ This file runs a program or follows a link when it is opened. It was written in 
   <data name="NewSession_FromLinkConfirmFirst" xml:space="preserve"><value>Confirm the folder above first.</value></data>
   <data name="Sidebar_ShowSubtasks" xml:space="preserve"><value>Show Subtasks</value></data>
   <data name="Sidebar_HideSubtasks" xml:space="preserve"><value>Hide Subtasks</value></data>
+  <data name="Panel_Minimize" xml:space="preserve"><value>Minimize</value></data>
+  <data name="Panel_Expand" xml:space="preserve"><value>Expand</value></data>
+  <data name="Panel_ShowSession" xml:space="preserve"><value>Show session</value></data>
+  <data name="Panel_Open" xml:space="preserve"><value>Open in side panel</value></data>
+  <data name="Panel_Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Review_Add" xml:space="preserve"><value>Add comment</value></data>
+  <data name="Review_Prompt" xml:space="preserve"><value>Tell D1V what to change</value></data>
+  <data name="Review_Undo" xml:space="preserve"><value>Undo changes</value></data>
+  <data name="Review_Confirm" xml:space="preserve"><value>Reverse all {0} displayed edits to this file? Newly created files will be left empty.</value></data>
+  <data name="Review_Failed" xml:space="preserve"><value>Cannot safely undo. Check the path and later changes.</value></data>
 </root>

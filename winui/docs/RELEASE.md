@@ -63,7 +63,7 @@ On a Windows 11 machine with the Visual Studio 2022 Build Tools (C++ workload; f
    ```powershell
    scripts\release.ps1 -Version 2.0.0 -Arch both -BuildDaemon -CliRepo C:\src\d1v-cli -Sign
    # or with daemons built elsewhere: -Daemon C:\daemons\{arch}\d1vd.exe
-   # optional: -UpdateFeed https://<host>/windows/stable.json  (otherwise updates stay off)
+   # optional: -UpdateFeed https://<host>/windows/stable.json  (overrides the signed build default)
    ```
    It runs the unit tests for both architectures (x64 under emulation on an Arm64 machine),
    `--version` and `--self-check` against a scratch daemon root, and stops on any failure.
@@ -74,8 +74,8 @@ On a Windows 11 machine with the Visual Studio 2022 Build Tools (C++ workload; f
    two installers under their stable names (`D1V-Setup-x64.exe`, `D1V-Setup-arm64.exe`) and
    `SHA256SUMS.txt`. Keep the symbols zip and `build-manifest.json` with the release or in private
    storage (symbols are needed to read crash dumps from that exact build).
-8. **Update feed** (once hosting exists): upload `update-manifest.json` as the feed file *after*
-   the installers are downloadable.
+8. **Update feed** Check the API after publishing the stable release. For a custom feed, upload
+   `update-manifest.json` after the installers are downloadable.
 9. **Download page / winget:** point the website's Windows download at the new assets; submit the
    winget draft from `winget\` with `wingetcreate` or a PR to `microsoft/winget-pkgs` if you use winget.
 10. **Tag** the `d1vai_app` commit `windows-v<version>`.
@@ -117,7 +117,7 @@ By hand, on a clean x64 and a clean Arm64 machine (or VM snapshots), with the do
   older installer, or run it with `/ALLOWDOWNGRADE`, which skips the downgrade check. The daemon's
   database is forward-migrated by `d1vd`; an older `d1vd` refuses a newer schema, so check
   `d1v-cli`'s changelog before telling a user to downgrade across a schema change.
-- **Bad update feed entry:** replace the feed file. Clients check at most once a day (and on
+- **Bad update feed entry:** replace the feed file. Clients check at startup and every four hours (and on
   "Check for updates") and verify size, SHA-256 and the signature before running anything, so a
   wrong entry fails verification rather than installing something else.
 
@@ -126,7 +126,6 @@ By hand, on a clean x64 and a clean Arm64 machine (or VM snapshots), with the do
 | Item | Why | Notes |
 | --- | --- | --- |
 | **Code-signing certificate or Artifact Signing account** | Unsigned installers get SmartScreen's "Windows protected your PC" and are blocked by some corporate policies | [Signing](#signing). Until then builds are labelled unsigned |
-| **Update feed hosting** | The in-app updater is off without a feed URL | An https URL serving `update-manifest.json` (GitHub release asset, R2, the website). Then build with `-UpdateFeed <url>` |
 | **Download page** | The website currently offers the macOS DMG | Point a Windows button at `https://github.com/d1vai/d1vai_app/releases/latest/download/D1V-Setup-x64.exe` (and `-arm64`), like `d1vai/app/lib/app-downloads.ts` does for `D1V.dmg` |
 | **winget** | Optional discovery and `winget install d1vai.D1V` | Review `winget\` (identifier `d1vai.D1V`, schema 1.28.0, `InstallerType: inno`, `Scope: user`) and submit, after the first signed release |
 | **Version line** | Windows starts at 2.0.0 next to macOS 2.0.0, or at 1.0.0 | One decision, then keep it |
@@ -242,17 +241,17 @@ afterwards.
 `D1V.Platform/Update` (`InstallerUpdateService`), used by installer builds. MSIX builds keep using
 App Installer.
 
-- **Off by default.** The feed URL is baked in with `release.ps1 -UpdateFeed https://...` (or set
-  per machine with `D1V_UPDATE_FEED`; `off` disables). Without one, Settings > About says updates
-  are not configured. Only https feeds and https installer URLs are accepted.
+- Signed builds use https://api.d1v.ai/api/desktop/updates/windows by default. Override with
+  `release.ps1 -UpdateFeed https://...` or per machine with `D1V_UPDATE_FEED` (`off` disables).
+  Unsigned builds have no default feed. Only HTTPS URLs are accepted.
 - **Feed format** (`update-manifest.json`, written by `release.ps1`):
   ```json
   { "schema": 1, "product": "d1v-windows", "version": "2.0.1", "released": "...", "notesUrl": "...",
     "minimumVersion": null,
     "installers": [ { "arch": "x64", "url": "https://...", "sha256": "...", "size": 123 } ] }
   ```
-- **Checks:** once a day in the background (30 s after start), and on "Check for updates".
-  "Check for updates automatically" in Settings > About turns the daily check off (stored in
+- **Checks:** 30 seconds after startup, then every four hours, and on "Check for updates".
+  "Check for updates automatically" in Settings > About turns background checking off (stored in
   `%LOCALAPPDATA%\D1V\update.json`). A version can be skipped.
 - **Verification before anything runs:** size and SHA-256 from the feed; the Authenticode signature
   must not be invalid; when the running app is signed, the installer must be validly signed **by
@@ -260,7 +259,7 @@ App Installer.
   download is refused.
 - **"Update available" -> "Install and restart":** downloads to `%LOCALAPPDATA%\D1V\updates`, then,
   if a turn is running or background tasks are active, **asks first** ("Install anyway" / "Later").
-  It never interrupts a turn on its own. A toast announces an update found by the background check.
+  It never interrupts a turn on its own. The sidebar offers a verified download for restart and can wait until work finishes.
 - Tests (`tests\D1V.Platform.Tests\UpdateTests.cs`) use a local fake feed and fake verifier and
   launcher; no real URL is contacted (all URLs are `*.invalid`).
 
