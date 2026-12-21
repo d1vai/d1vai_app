@@ -3,8 +3,7 @@ name: Windows native app (winui)
 # The WinUI 3 app in winui/ (not the legacy Flutter build in windows-release.yml).
 # Pull requests and pushes: restore, build, build d1vd from d1v-cli at a pinned commit, run every
 # unit test and the headless self-check, for x64 and ARM64. No secrets are used or needed.
-# Manual runs can also build the unsigned release (installer, symbols, manifests) and upload it as
-# a workflow artifact. Nothing here signs, publishes, tags or creates a release.
+# Manual release runs publish explicitly labelled unsigned preview installers after all checks pass.
 
 on:
   pull_request:
@@ -193,3 +192,36 @@ jobs:
       # that needs `build`, runs in a protected environment, downloads the artifact, signs with
       # scripts/sign.ps1 (Artifact Signing via azure/login OIDC and the D1V_SIGN_ARTIFACT_* variables,
       # or a self-hosted runner with the HSM) and re-runs the installer step. See winui/docs/RELEASE.md.
+
+  publish:
+    name: Publish native Windows installers
+    if: github.event_name == 'workflow_dispatch' && inputs.release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download tested installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: d1v-windows-${{ inputs.version }}-*-unsigned
+          path: installers
+      - name: Publish unsigned preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Use a stable x.y.z version'; exit 1; }
+          x64="installers/d1v-windows-${VERSION}-x64-unsigned/D1V-Setup-x64-unsigned.exe"
+          arm="installers/d1v-windows-${VERSION}-arm64-unsigned/D1V-Setup-arm64-unsigned.exe"
+          test -s "$x64" && test -s "$arm"
+          tag="windows-v${VERSION}"
+          if ! gh release view "$tag" --repo "$REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "D1V for Windows ${VERSION} (unsigned preview)" \
+              --notes 'Native WinUI installers for x64 and ARM64. These preview builds are unsigned and do not support automatic updates. Windows may display a SmartScreen warning.'
+          fi
+          gh release upload "$tag" "$x64" "$arm" --repo "$REPOSITORY" --clobber
