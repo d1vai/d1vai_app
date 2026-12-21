@@ -115,6 +115,7 @@ def main():
     parser.add_argument("--arch", choices=["arm64", "x64", "both"], default="both")
     parser.add_argument("--force-update", action="store_true")
     parser.add_argument("--github", action="store_true", help="Verify existing GitHub assets and use outside CN")
+    parser.add_argument("--github-tag", help="Existing GitHub release tag (defaults to platform-vVERSION)")
     parser.add_argument("--no-build", action="store_true")
     parser.add_argument("--thumbprint")
     parser.add_argument("--env-file", default=ROOT.parent / ".env.production")
@@ -123,6 +124,8 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version) or not re.fullmatch(r"stable|preview-[a-f0-9]{32}", args.channel):
         parser.error("Use X.Y.Z and stable or preview-<32 lowercase hex digits>")
+    if args.github_tag and not re.fullmatch(r"(?:macos-|windows-)?v[0-9]+\.[0-9]+\.[0-9]+", args.github_tag):
+        parser.error("Invalid GitHub release tag")
     if args.activate and (args.activate.startswith("-") or not re.fullmatch(r"[\w.@-]+", args.activate)):
         parser.error("Invalid SSH destination")
     if args.channel == "stable" and args.activate and args.arch != "both":
@@ -143,7 +146,10 @@ def main():
         digest = sha(path)
         item = dict(arch=arch, size=size, sha256=digest)
         if args.github:
-            url = f"https://github.com/d1vai/d1vai_app/releases/download/{args.platform}-v{args.version}/{path.name}"
+            tag = args.github_tag or f"{args.platform}-v{args.version}"
+            if not tag.endswith("v" + args.version):
+                raise ValueError("GitHub tag version mismatch")
+            url = f"https://github.com/d1vai/d1vai_app/releases/download/{tag}/{path.name}"
             verify(url, digest)
             item["github"] = url
         item["url"] = upload(path, base, key)

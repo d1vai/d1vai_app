@@ -331,6 +331,7 @@ mkdir -p "${STAGING}"
 ditto "${APP_PATH}" "${STAGING}/${APP_NAME}.app"
 ln -s /Applications "${STAGING}/Applications"
 hdiutil create -volname "${APP_NAME}" -srcfolder "${STAGING}" -fs HFS+ -format UDZO -ov "${DMG_PATH}"
+hdiutil verify "${DMG_PATH}"
 
 retry codesign --force --sign "${IDENTITY}" --timestamp "${DMG_PATH}"
 codesign --verify --strict --verbose=2 "${DMG_PATH}"
