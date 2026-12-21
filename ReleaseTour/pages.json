@@ -1,23 +1,26 @@
 [
   {
-    "title": "Your projects at a glance",
-    "zhTitle": "一眼找到项目",
-    "body": "Look for the project logo in the sidebar. Projects without an icon get a lasting color and initial of their own.",
-    "zhBody": "侧栏会显示项目自己的图标。没有图标的项目也有固定配色与首字标记。",
-    "symbol": "square.grid.2x2.fill", "glyph": "ECA5"
+    "title": "Find the right model",
+    "zhTitle": "快速找到合适的模型",
+    "body": "Search models across providers and switch channels with their familiar icons.",
+    "zhBody": "跨渠道搜索模型，通过熟悉的图标快速切换服务。",
+    "symbol": "magnifyingglass",
+    "glyph": "E721"
   },
   {
-    "title": "Keep your place",
-    "zhTitle": "切换会话，不迷路",
-    "body": "Your current session stays highlighted as you move through the list. Hover over another session to reveal its actions.",
-    "zhBody": "浏览列表时，当前会话始终保持高亮。将鼠标移到其他会话上，即可查看快捷操作。",
-    "media": "sessions.mp4", "symbol": "cursorarrow.click.2", "glyph": "E7C9"
+    "title": "Stay in control of sessions",
+    "zhTitle": "轻松管理会话",
+    "body": "Close and reopen sessions, manage projects, and use Command-W to close tabs and the side panel.",
+    "zhBody": "关闭或重新打开会话，管理项目，并用 Command-W 依次关闭标签和侧栏。",
+    "symbol": "sidebar.left",
+    "glyph": "E8A5"
   },
   {
-    "title": "Update on your schedule",
-    "zhTitle": "准备好再重启",
-    "body": "Find ready updates above your account. If work is still running, wait for it to finish or choose when to restart.",
-    "zhBody": "更新就绪后，账户上方会出现重启入口。有任务运行时，可以等任务完成再重启。",
-    "symbol": "arrow.triangle.2.circlepath", "glyph": "E895"
+    "title": "See your usage",
+    "zhTitle": "随时查看用量",
+    "body": "Check your available provider usage from the sidebar and open model settings in one click.",
+    "zhBody": "在侧栏查看渠道用量，一键进入模型渠道设置。",
+    "symbol": "chart.bar",
+    "glyph": "E9D2"
   }
 ]
