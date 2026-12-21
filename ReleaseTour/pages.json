@@ -1,26 +1,10 @@
 [
   {
-    "title": "Find the right model",
-    "zhTitle": "快速找到合适的模型",
-    "body": "Search models across providers and switch channels with their familiar icons.",
-    "zhBody": "跨渠道搜索模型，通过熟悉的图标快速切换服务。",
-    "symbol": "magnifyingglass",
-    "glyph": "E721"
-  },
-  {
-    "title": "Stay in control of sessions",
-    "zhTitle": "轻松管理会话",
-    "body": "Close and reopen sessions, manage projects, and use Command-W to close tabs and the side panel.",
-    "zhBody": "关闭或重新打开会话，管理项目，并用 Command-W 依次关闭标签和侧栏。",
-    "symbol": "sidebar.left",
-    "glyph": "E8A5"
-  },
-  {
-    "title": "See your usage",
-    "zhTitle": "随时查看用量",
-    "body": "Check your available provider usage from the sidebar and open model settings in one click.",
-    "zhBody": "在侧栏查看渠道用量，一键进入模型渠道设置。",
-    "symbol": "chart.bar",
-    "glyph": "E9D2"
+    "title": "Permission setup stays responsive",
+    "zhTitle": "设置权限时可继续使用工作台",
+    "body": "The first-time system access guide opens in a separate window. You can close it and continue working.",
+    "zhBody": "首次启用绕过权限时，系统权限引导会在独立窗口中打开。关闭引导后即可继续工作。",
+    "symbol": "lock.shield",
+    "glyph": "EA18"
   }
 ]

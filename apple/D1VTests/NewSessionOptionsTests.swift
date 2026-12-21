@@ -1,10 +1,32 @@
 #if os(macOS)
+import AppKit
 import XCTest
 @testable import D1V
 
 /// The pure rules of the New Session page and the session option menus, and the wire shapes of
 /// `models.list`, `env.status`, `env.merge` and the new session fields (old and new daemons).
 final class NewSessionOptionsTests: XCTestCase {
+    @MainActor
+    func testSystemAccessGuideStaysNonmodalAndCanReopenAfterClosing() {
+        let parent = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 240),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        parent.isReleasedWhenClosed = false
+        parent.makeKeyAndOrderFront(nil)
+        defer { parent.close() }
+
+        let guide = BypassSystemAccess.shared
+        let window = guide.present()
+        XCTAssertNil(window.sheetParent)
+        XCTAssertNil(parent.attachedSheet)
+        XCTAssertTrue(guide.present() === window)
+        window.close()
+
+        let reopened = guide.present()
+        defer { reopened.close() }
+        XCTAssertFalse(reopened === window)
+        XCTAssertTrue(reopened.isVisible)
+    }
+
     func testSearchAcrossProviderAndModelIdentifiers() {
         let model = LocalModelInfo(id: "vendor/flash-v3", name: "Fast")
         let provider = LocalModelProvider(id: "local:test", name: "Studio", models: [model])

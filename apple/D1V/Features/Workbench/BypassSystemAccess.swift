@@ -77,18 +77,20 @@ enum BypassSystemPermission: String, CaseIterable, Identifiable {
 /// Offers the system permissions once, the first time Bypass Permissions is put into effect
 /// (also for someone who accepted Bypass Permissions before this existed).
 @MainActor
-final class BypassSystemAccess {
+final class BypassSystemAccess: NSObject, NSWindowDelegate {
     static let shared = BypassSystemAccess()
 
     private var observer: NSObjectProtocol?
     private var panel: NSWindow?
 
-    private init() {}
+    private override init() { super.init() }
 
     func start() {
         guard observer == nil else { return }
         observer = NotificationCenter.default.addObserver(forName: PermissionPresetMemory.bypassChosen, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.offerOnce() }
+            // The permission alert may still be dismissing when its action posts this.
+            // Let the action finish applying the new preset before showing the optional guide.
+            DispatchQueue.main.async { self?.offerOnce() }
         }
     }
 
@@ -106,27 +108,27 @@ final class BypassSystemAccess {
         present()
     }
 
-    /// Shows the panel now (also reachable later, e.g. from Settings).
-    func present() {
-        guard panel == nil else { return }
-        let hosting = NSHostingController(rootView: BypassSystemAccessView { [weak self] in self?.dismiss() })
+    /// System Settings is optional here. A separate window keeps the workbench interactive
+    /// even when another alert or sheet is already being dismissed.
+    @discardableResult
+    func present() -> NSWindow {
+        if let panel { return panel }
+        let hosting = NSHostingController(rootView: BypassSystemAccessView { [weak self] in self?.panel?.close() })
         let window = NSWindow(contentViewController: hosting)
         window.styleMask = [.titled, .closable]
         window.title = String(localized: "System Access")
         window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.center()
         panel = window
-        if let parent = NSApp.keyWindow ?? NSApp.mainWindow {
-            parent.beginSheet(window) { [weak self] _ in self?.panel = nil }
-        } else {
-            window.center()
-            window.makeKeyAndOrderFront(nil)
-        }
+        window.makeKeyAndOrderFront(nil)
+        return window
     }
 
-    private func dismiss() {
-        guard let window = panel else { return }
-        if let parent = window.sheetParent { parent.endSheet(window) } else { window.close() }
-        panel = nil
+    func windowWillClose(_ notification: Notification) {
+        if let window = notification.object as? NSWindow, panel === window {
+            panel = nil
+        }
     }
 }
 
