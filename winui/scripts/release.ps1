@@ -221,7 +221,9 @@ foreach ($a in $archs) {
             $versionLine = ([string](Get-Content (Join-Path $scratch 'version.txt') -Raw)).Trim()
             if ($p.ExitCode -ne 0 -or $versionLine -notmatch [regex]::Escape($Version)) { throw "D1V.exe --version printed '$versionLine' (exit $($p.ExitCode))" }
             $watch = [Diagnostics.Stopwatch]::StartNew()
-            $p = Start-Process -FilePath $exe -ArgumentList '--self-check' -Wait -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $scratch 'self-check.txt')
+            $checkArgs = @('--self-check')
+            if ($env:D1V_TEST_MODE -eq '1') { $checkArgs += '--allow-elevated' }
+            $p = Start-Process -FilePath $exe -ArgumentList $checkArgs -Wait -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $scratch 'self-check.txt')
             $watch.Stop()
             $selfCheck = @(Get-Content (Join-Path $scratch 'self-check.txt') | ForEach-Object { [string]$_ })
             $selfCheck | ForEach-Object { Write-Host "  $_" }

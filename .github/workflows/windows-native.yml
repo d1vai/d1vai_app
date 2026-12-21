@@ -173,6 +173,8 @@ jobs:
 
       - name: Unsigned release build
         if: github.event_name == 'workflow_dispatch' && inputs.release
+        env:
+          D1V_TEST_MODE: '1'
         working-directory: d1vai_app/winui
         run: >
           scripts/release.ps1 -Version '${{ inputs.version }}' -Arch ${{ matrix.arch }}

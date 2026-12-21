@@ -68,7 +68,11 @@ public sealed class ConversationRowTests
         using var f = await StartAsync(ui);
         using var model = await f.OpenAsync(DemoLocalDaemon.ReleaseSession);
         await Eventually(() => model.State.RunningTurnId is not null, "release is not running");
-        model.Refresh();
+        await Eventually(() =>
+        {
+            model.Refresh();
+            return model.RowList().OfType<StepGroupRow>().Count() >= 2;
+        }, "running transcript did not load both step groups");
         var groups = model.RowList().OfType<StepGroupRow>().ToList();
         Assert.True(groups.Count >= 2);
         Assert.True(groups[^1].IsLive);
