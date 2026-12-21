@@ -42,7 +42,15 @@ struct WorkbenchInspector: View {
         case .simulator: SimulatorPanel(sessionID: session.id).id(session.id)
         case .changes: ChangesPane(store: store, session: session, changes: store.transcriptChanges(for: session.id)).id(session.id)
         // Closing the tab leaves the shell running: reopening it shows the same one.
-        case .terminal: LocalTerminalPane(sessionId: session.id, cwd: session.cwd)
+        case .terminal:
+            if ComposerCenter.shared.providerLoginSession == session.id {
+                ProviderLoginTerminal(login: .codebuddy) {
+                    ComposerCenter.shared.closeProviderLogin(for: session.id)
+                }
+                .id(session.id)
+            } else {
+                LocalTerminalPane(sessionId: session.id, cwd: session.cwd)
+            }
         case .files: FilesPane(store: store, sessionId: session.id, cwd: session.cwd)
         case .tasks: SessionTasksPane(store: store, session: session)
         case .sideChat: SideChatPane(store: store, parent: session) { tabStore.close(.sideChat, in: session.id) }

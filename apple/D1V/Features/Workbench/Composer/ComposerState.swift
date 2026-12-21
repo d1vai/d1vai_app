@@ -238,6 +238,17 @@ final class ComposerCenter {
 
     // MARK: Side panel
 
+    private(set) var providerLoginSession: LocalSessionID?
+
+    func openCodeBuddyLogin(for sessionId: LocalSessionID) {
+        providerLoginSession = sessionId
+        showPane(.terminal, for: sessionId)
+    }
+
+    func closeProviderLogin(for sessionId: LocalSessionID) {
+        if providerLoginSession == sessionId { providerLoginSession = nil }
+    }
+
     func showPane(_ pane: WorkbenchInspector.Pane, for sessionId: LocalSessionID) {
         paneNonce += 1
         paneRequest = WorkbenchPaneRequest(sessionId: sessionId, pane: pane, nonce: paneNonce)

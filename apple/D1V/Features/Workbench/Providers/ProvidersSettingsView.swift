@@ -14,11 +14,25 @@ struct ProvidersSettingsView: View {
     @State private var editing: ProviderDraft?
     @State private var removing: LocalModelProvider?
 
+    @State private var login: ProviderLogin?
+
     private var store: LocalAgentStore { environment.localAgent }
 
     var body: some View {
+        HStack(spacing: 0) {
+            providerForm
+            if let login {
+                Divider()
+                ProviderLoginTerminal(login: login) { self.login = nil }
+                    .id(login.id)
+                    .frame(idealWidth: 360, maxWidth: 420)
+            }
+        }
+    }
+
+    private var providerForm: some View {
         Form {
-            AgentUsageSection(store: store)
+            AgentUsageSection(store: store, loginOpen: login != nil) { login = $0 }
             Section {
                 if unsupported {
                     Text("The local agent on this Mac is too old to manage providers. Update D1V to add one.")
@@ -228,30 +242,37 @@ enum LocalModelPresets {
     static let lanExample = "http://192.168."
 }
 
-private struct AgentUsageSection: View {
-    struct Snapshot: Decodable, Sendable {
-        struct Provider: Decodable, Identifiable, Sendable {
-            struct Window: Decodable, Sendable {
-                let label: String
-                let used: Double
-            }
-            let id, name, status, account: String
-            let accounts: [String]
-            let windows: [Window]
-            var reason: LocalizedStringKey {
-                switch status {
-                case "denied": "Access denied. Check your login."
-                case "not_installed": "CLI not found"
-                case "no_credentials": "No readable login"
-                default: "Usage unavailable"
-                }
+private struct AgentUsageSnapshot: Decodable, Sendable {
+    struct Provider: Decodable, Identifiable, Sendable {
+        struct Window: Decodable, Sendable {
+            let label: String
+            let used: Double
+        }
+        let id, name, status, account: String
+        let accounts: [String]
+        let windows: [Window]
+        var login: ProviderLogin? {
+            if id == "codebuddy" && status != "not_installed" { return .codebuddy }
+            guard ["denied", "no_credentials"].contains(status) else { return nil }
+            return ProviderLogin(rawValue: id)
+        }
+        var reason: LocalizedStringKey {
+            switch status {
+            case "denied": "Access denied. Check your login."
+            case "not_installed": "CLI not found"
+            case "no_credentials": "No readable login"
+            default: "Usage unavailable"
             }
         }
-        let providers: [Provider]
     }
+    let providers: [Provider]
+}
 
+private struct AgentUsageSection: View {
     let store: LocalAgentStore
-    @State private var rows: [Snapshot.Provider] = []
+    let loginOpen: Bool
+    let openLogin: (ProviderLogin) -> Void
+    @State private var rows: [AgentUsageSnapshot.Provider] = []
     @State private var loading = false
     @State private var failed = false
 
@@ -276,6 +297,12 @@ private struct AgentUsageSection: View {
                     Spacer()
                     if row.windows.isEmpty {
                         Text(row.reason).foregroundStyle(.secondary)
+                        if let login = row.login {
+                            Button { openLogin(login) } label: {
+                                Label("Sign In", systemImage: "terminal")
+                            }
+                            .disabled(loginOpen)
+                        }
                     } else {
                         VStack(alignment: .trailing) {
                             ForEach(row.windows.indices, id: \.self) { index in
@@ -302,8 +329,8 @@ private struct AgentUsageSection: View {
             Text("Local agents receive the conversation history. Usage comes from the provider.")
         }
         .disabled(loading || !store.connection.isConnected)
-        .task(id: store.connection.isConnected) {
-            if store.connection.isConnected { await refresh() }
+        .task(id: store.connection.isConnected && !loginOpen) {
+            if store.connection.isConnected && !loginOpen { await refresh() }
         }
     }
 
@@ -315,7 +342,7 @@ private struct AgentUsageSection: View {
             if let id, let account {
                 _ = try await store.client.call("account.switch", ["id": id, "account": account], as: LocalEmpty.self)
             }
-            rows = try await store.client.call("usage.list", LocalEmpty(), as: Snapshot.self, timeout: .seconds(15)).providers
+            rows = try await store.client.call("usage.list", LocalEmpty(), as: AgentUsageSnapshot.self, timeout: .seconds(15)).providers
             failed = false
         } catch {
             rows = []
@@ -326,12 +353,7 @@ private struct AgentUsageSection: View {
 /// Each provider contributes at most once to each ring. A percentage is used as
 /// reported, since providers do not expose comparable quota sizes.
 struct LocalUsageRings: View {
-    private struct Snapshot: Decodable {
-        struct Window: Decodable { let label: String; let used: Double }
-        struct Provider: Decodable { let id: String; let windows: [Window] }
-        let providers: [Provider]
-    }
-    @State private var snapshot: Snapshot?
+    @State private var snapshot: AgentUsageSnapshot?
     @State private var loading = false
     @State private var showUsage = false
     let store: LocalAgentStore
@@ -383,7 +405,7 @@ struct LocalUsageRings: View {
         .help(Text("Model usage"))
         .accessibilityLabel(Text("Model usage"))
         .popover(isPresented:$showUsage,arrowEdge:.bottom) {
-            card.frame(width: 370).padding(16)
+            card.frame(width: 364).padding(16)
         }
         .task(id: store.connection.isConnected) {
             if store.connection.isConnected { await refresh() }
@@ -404,35 +426,73 @@ struct LocalUsageRings: View {
     }
 
     private var card: some View {
-        VStack(alignment:.leading,spacing:14) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Model usage").font(.headline)
+                if loading { ProgressView().controlSize(.small) }
                 Spacer()
-                Button { showUsage = false; openSettings() } label: {
-                    Label("See all",systemImage:"arrow.right").labelStyle(.titleAndIcon)
-                }.buttonStyle(.bordered)
+                Button {
+                    showUsage = false
+                    openSettings()
+                } label: {
+                    Label("See all", systemImage: "arrow.up.right")
+                }
+                .buttonStyle(.bordered)
             }
-            usageLine("5-hour limit",value:averages.short,primary:true)
-            usageLine("Weekly · all models",value:averages.week,primary:false)
-            if averages.short == nil && averages.week == nil {
-                Text(loading ? "Refreshing usage…" : "No time-based usage data available")
-                    .font(.caption).foregroundStyle(.secondary)
+            HStack(alignment: .top, spacing: 16) {
+                usageLine(Text("5-hour limit"), value: averages.short)
+                usageLine(Text("Weekly · all models"), value: averages.week)
+            }
+            .padding(12)
+            .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+            if let providers = snapshot?.providers, !providers.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(providers) { provider in
+                            VStack(alignment: .leading, spacing: 7) {
+                                Text(verbatim: provider.name).font(.subheadline.weight(.semibold))
+                                if provider.windows.isEmpty {
+                                    Text(provider.reason).font(.caption).foregroundStyle(.secondary)
+                                } else {
+                                    HStack(alignment: .top, spacing: 16) {
+                                        ForEach(Array(provider.windows.enumerated()), id: \.offset) { entry in
+                                            usageLine(Text(verbatim: entry.element.label), value: entry.element.used)
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 9)
+                            if provider.id != providers.last?.id { Divider() }
+                        }
+                    }
+                }
+                .frame(height: CGFloat(min(providers.count, 5)) * 56)
+            } else if !loading {
+                Text("Usage unavailable").font(.caption).foregroundStyle(.secondary)
             }
         }
-        .padding(18)
-        .background(.regularMaterial,in:RoundedRectangle(cornerRadius:18,style:.continuous))
     }
 
-    private func usageLine(_ title:String,value:Double?,primary:Bool)->some View {
-        VStack(spacing:5) {
+    private func usageLine(_ title: Text, value: Double?) -> some View {
+        VStack(spacing: 5) {
             HStack {
-                Text(title)
-                Spacer()
-                Text(value.map{String(format:"%.0f%%", $0)} ?? "—")
-                    .foregroundStyle(.secondary).monospacedDigit()
-            }.font(.system(size:14,weight:.medium))
-            ProgressView(value:value ?? 0,total:100)
-                .tint(primary ? Self.usageBlue : Self.usageBlue.opacity(0.72))
+                title
+                Spacer(minLength: 4)
+                Text(value.map { ($0 / 100).formatted(.percent.precision(.fractionLength(0))) } ?? "—")
+                    .monospacedDigit()
+            }
+            .font(.caption.weight(.medium))
+            GeometryReader { geometry in
+                Capsule().fill(.quaternary)
+                    .overlay(alignment: .leading) {
+                        if let value, value.isFinite, (0...100).contains(value), value > 0 {
+                            Capsule().fill(Self.usageBlue)
+                                .frame(width: geometry.size.width * value / 100)
+                        }
+                    }
+            }
+            .frame(height: 4)
+            .accessibilityHidden(true)
         }
     }
 
@@ -440,7 +500,7 @@ struct LocalUsageRings: View {
         guard !loading else{return}
         loading=true
         defer{loading=false}
-        do { snapshot=try await store.client.call("usage.list",LocalEmpty(),as:Snapshot.self,timeout:.seconds(15)) }
+        do { snapshot=try await store.client.call("usage.list",LocalEmpty(),as:AgentUsageSnapshot.self,timeout:.seconds(15)) }
         catch { /* Keep the last successful snapshot until a refresh succeeds. */ }
     }
 

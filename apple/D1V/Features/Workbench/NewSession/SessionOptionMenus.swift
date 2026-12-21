@@ -79,6 +79,7 @@ struct ModelEffortMenu: View {
     let choice: LocalModelChoice?
     /// Shown when there is no catalogue or no choice yet.
     let fallbackModel: String?
+    var onOpen: () -> Void = {}
     let onPick: (LocalModelChoice) -> Void
 
     @State private var showing = false
@@ -88,7 +89,10 @@ struct ModelEffortMenu: View {
 
     var body: some View {
         if let catalog, !catalog.providers.isEmpty {
-            Button { showing = true } label: {
+            Button {
+                showing = true
+                onOpen()
+            } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "cpu")
                     Text(verbatim: title(catalog)).lineLimit(1).truncationMode(.middle)
@@ -442,7 +446,11 @@ struct SessionOptionControls: View {
         HStack(spacing: 10) {
             ModelEffortMenu(catalog: center.catalog(for: session.cwd, store: store),
                             choice: LocalModelChoice(provider: session.provider, model: session.model, effort: session.effort),
-                            fallbackModel: session.model) { choice in
+                            fallbackModel: session.model,
+                            onOpen: {
+                guard session.provider == "agent:codebuddy" else { return }
+                Task { await center.loadCatalog(cwd: session.cwd, store: store, force: true) }
+            }) { choice in
                 ModelChoiceMemory().remember(choice)
                 store.setModel(choice, for: session.id)
             }

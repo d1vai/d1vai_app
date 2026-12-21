@@ -34,7 +34,7 @@ final class NewSessionCenter {
         let cwd: String
     }
 
-    @ObservationIgnored private var loading: Set<CatalogKey> = []
+    @ObservationIgnored private var loading: [CatalogKey: Int] = [:]
     @ObservationIgnored private var daemonVersions: [ObjectIdentifier: String] = [:]
 
     private init() {}
@@ -106,16 +106,18 @@ final class NewSessionCenter {
         noteConnection(store)
         let key = CatalogKey(store: ObjectIdentifier(store), cwd: cwd ?? "")
         if !force, let cached = catalogs[key] { return cached }
-        guard supportsOptions != false, store.connection.isConnected, !loading.contains(key) else { return catalogs[key] }
-        loading.insert(key)
-        defer { loading.remove(key) }
+        let revision = catalogRevision
+        guard supportsOptions != false, store.connection.isConnected, loading[key] != revision else { return catalogs[key] }
+        loading[key] = revision
+        defer { if loading[key] == revision { loading[key] = nil } }
         do {
             let catalog = try await store.listModels(cwd: cwd)
+            guard revision == catalogRevision else { return catalogs[key] }
             noteOptions(supported: true)
             catalogs[key] = catalog
             return catalog
         } catch {
-            if error.isMethodNotFound { noteOptions(supported: false) }
+            if revision == catalogRevision, error.isMethodNotFound { noteOptions(supported: false) }
             return nil
         }
     }

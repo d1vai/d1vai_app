@@ -18435,6 +18435,36 @@
         }
       }
     },
+    "Sign In to CodeBuddy" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录 CodeBuddy"
+          }
+        }
+      }
+    },
+    "Install and Sign In" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安装并登录"
+          }
+        }
+      }
+    },
+    "Enter /login at the CLI prompt." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在命令行提示处输入 /login。"
+          }
+        }
+      }
+    },
     "Sign In" : {
       "localizations" : {
         "en" : {

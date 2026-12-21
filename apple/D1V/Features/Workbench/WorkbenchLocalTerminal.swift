@@ -13,13 +13,15 @@ import SwiftUI
 final class LocalTerminal: LocalProcessTerminalViewDelegate {
     let cwd: String
     let view: LocalProcessTerminalView
+    private let command: String?
     /// Set when the shell has exited; the pane then offers to start a new one.
     private(set) var exitCode: Int32??
 
     var hasExited: Bool { exitCode != nil }
 
-    init(cwd: String) {
+    init(cwd: String, command: String? = nil) {
         self.cwd = cwd
+        self.command = command
         view = LocalProcessTerminalView(frame: CGRect(x: 0, y: 0, width: 320, height: 400))
         view.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
         view.processDelegate = self
@@ -30,9 +32,11 @@ final class LocalTerminal: LocalProcessTerminalViewDelegate {
     /// Starts the user's login shell in the session's folder.
     func start() {
         exitCode = nil
-        let shell = Self.loginShell
+        let shell = command == nil ? Self.loginShell : "/bin/zsh"
         view.startProcess(executable: shell,
-                          args: [],
+                          args: command.map {
+                              ["-lic", "export PATH=\"$PATH:$HOME/.local/bin:$HOME/.opencode/bin:/opt/homebrew/bin:/usr/local/bin\"\n" + $0]
+                          } ?? [],
                           environment: Self.environment(),
                           execName: "-" + (shell as NSString).lastPathComponent,
                           currentDirectory: FileManager.default.fileExists(atPath: cwd) ? cwd : NSHomeDirectory())
@@ -196,6 +200,91 @@ private struct LocalTerminalHost: NSViewRepresentable {
         container.addSubview(view)
         terminal.applyTheme(dark: dark)
         DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
+    }
+}
+
+enum ProviderLogin: String, Identifiable {
+    case codex, claude, copilot, opencode, codebuddy
+
+    var id: Self { self }
+
+    // These commands are fixed app values. Provider responses never supply shell input.
+    var command: String {
+        switch self {
+        case .codex:
+            """
+            if command -v codex >/dev/null; then exec codex login; fi
+            exec /Applications/Codex.app/Contents/Resources/codex login
+            """
+        case .claude: "exec claude auth login"
+        case .copilot: "exec copilot"
+        case .opencode: "exec opencode auth login"
+        case .codebuddy:
+            """
+            if command -v codebuddy >/dev/null; then exec codebuddy; fi
+            printf '%s\\n' 'Install the standalone CodeBuddy CLI to sign in here.'
+            """
+        }
+    }
+
+    static let installCodeBuddy = """
+    npm install --global --prefix "$HOME/.local" @tencent-ai/codebuddy-code &&
+        exec "$HOME/.local/bin/codebuddy"
+    """
+
+    var usesSlashLogin: Bool { self == .codebuddy || self == .copilot }
+}
+
+struct ProviderLoginTerminal: View {
+    let login: ProviderLogin
+    let close: () -> Void
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var terminal: LocalTerminal?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Sign In", systemImage: "terminal").font(.headline)
+                Spacer()
+                if login == .codebuddy, terminal?.hasExited == true {
+                    Button("Install and Sign In") {
+                        terminal = LocalTerminal(cwd: NSHomeDirectory(), command: ProviderLogin.installCodeBuddy)
+                    }
+                }
+                Button("Close", systemImage: "xmark", action: close)
+                    .labelStyle(.iconOnly)
+            }
+            if login.usesSlashLogin {
+                HStack {
+                    Text("Enter /login at the CLI prompt.").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    if let terminal, !terminal.hasExited {
+                        Button("/login") { terminal.view.send(data: Array("/login".utf8)[...]) }
+                            .help(Text("Enter /login at the CLI prompt."))
+                    }
+                }
+            }
+            if let terminal {
+                LocalTerminalHost(terminal: terminal, dark: colorScheme == .dark)
+                    .id(ObjectIdentifier(terminal))
+                if terminal.hasExited && login != .codebuddy {
+                    Button("Restart Shell") { terminal.restart() }
+                }
+            }
+        }
+        .padding(12)
+        .onAppear {
+            terminal = LocalTerminal(cwd: NSHomeDirectory(), command: login.command)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { NewSessionCenter.shared.invalidateCatalogs() }
+        }
+        .onDisappear {
+            NewSessionCenter.shared.invalidateCatalogs()
+            terminal?.close()
+            terminal = nil
+        }
     }
 }
 

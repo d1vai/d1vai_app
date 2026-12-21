@@ -18,6 +18,15 @@ struct WorkbenchComposer: View {
     var body: some View {
         let state = state
         VStack(alignment: .leading, spacing: 8) {
+            if session.provider == "agent:codebuddy" {
+                Button {
+                    center.openCodeBuddyLogin(for: session.id)
+                } label: {
+                    Label("Sign In to CodeBuddy", systemImage: "terminal")
+                        .font(WorkbenchTheme.Fonts.caption)
+                }
+                .buttonStyle(.ghost)
+            }
             if let notice = state.notice {
                 noticeRow(notice, state: state)
             }
