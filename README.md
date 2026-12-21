@@ -75,6 +75,41 @@ The app brings the core `d1v.ai` workflow into a mobile-native format:
   </tr>
 </table>
 
+## D1V for Mac
+
+The repository also holds the native macOS app (`apple/`). It is written in SwiftUI
+and runs coding-agent sessions on your Mac through `d1vd`, the Rust daemon from
+[d1v-cli](https://github.com/d1vai/d1v-cli), which ships inside the app. We measured
+it beside other desktop AI apps and coding agents on one machine (Apple M4, 24 GB,
+macOS 27.2, 2026-12-22).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/readme-assets/bench/apps-dark.svg">
+  <img alt="Download size and memory of D1V, OpenCode, Claude, WorkBuddy and ChatGPT desktop apps" src="./docs/readme-assets/bench/apps-light.svg" width="100%">
+</picture>
+
+| App | Download size | Memory, one window | Processes |
+|---|---:|---:|---:|
+| **D1V 2.0.2** | **26 MB** | **109 MB** | 2 |
+| OpenCode | 373 MB | 87 MB | 2 |
+| Claude | 736 MB | 1.9 GB | 20 |
+| WorkBuddy | 1.0 GB | 1.7 GB | 12 |
+| ChatGPT | 1.6 GB | 1.2 GB | 18 |
+
+D1V was measured right after launch: 1.8 s from a cold start to its first window.
+The other apps were already running, so their memory is a snapshot, not a
+like-for-like comparison. D1V's daemon, which keeps working after the window
+closes, uses 4 MB and no CPU while idle.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/readme-assets/bench/agents-dark.svg">
+  <img alt="Time to answer one question, peak memory, fixed request size and long-session resume for d1vd, Claude Code, Codex, pi, OpenCode and CodeBuddy" src="./docs/readme-assets/bench/agents-light.svg" width="100%">
+</picture>
+
+The agent comparison uses a scripted local model, so it shows each agent's own
+overhead, not answer quality. Method and raw numbers:
+[d1v-cli bench/RESULTS.md](https://github.com/d1vai/d1v-cli/blob/main/bench/RESULTS.md).
+
 ## What You Can Do
 
 ### Build

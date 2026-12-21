@@ -75,6 +75,38 @@
   </tr>
 </table>
 
+## D1V for Mac
+
+仓库里还有原生 macOS 版（`apple/`）。它用 SwiftUI 编写，通过内置的 Rust 守护进程 `d1vd`
+（来自 [d1v-cli](https://github.com/d1vai/d1v-cli)）在你的 Mac 上运行编程 Agent 会话。
+我们在同一台机器上（Apple M4、24 GB、macOS 27.2，2026-12-22）把它和其他桌面 AI
+应用、编程 Agent 放在一起测了一遍。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/readme-assets/bench/apps-dark.svg">
+  <img alt="D1V、OpenCode、Claude、WorkBuddy、ChatGPT 桌面版的安装体积和内存对比" src="./docs/readme-assets/bench/apps-light.svg" width="100%">
+</picture>
+
+| 应用 | 安装体积 | 内存（一个窗口） | 进程数 |
+|---|---:|---:|---:|
+| **D1V 2.0.2** | **26 MB** | **109 MB** | 2 |
+| OpenCode | 373 MB | 87 MB | 2 |
+| Claude | 736 MB | 1.9 GB | 20 |
+| WorkBuddy | 1.0 GB | 1.7 GB | 12 |
+| ChatGPT | 1.6 GB | 1.2 GB | 18 |
+
+D1V 是刚启动时测的：冷启动到出现第一个窗口 1.8 秒。其他应用当时已在运行，内存是
+现场快照，不是严格的同条件对比。窗口关掉后 D1V 的守护进程继续工作，空闲时只占
+4 MB，不用 CPU。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/readme-assets/bench/agents-dark.svg">
+  <img alt="d1vd、Claude Code、Codex、pi、OpenCode、CodeBuddy 的回答耗时、峰值内存、每次请求固定体积和长会话恢复对比" src="./docs/readme-assets/bench/agents-light.svg" width="100%">
+</picture>
+
+Agent 对比使用脚本化的本地模型，反映的是各 Agent 自身的开销，不代表回答质量。方法和
+原始数据见 [d1v-cli bench/RESULTS.md](https://github.com/d1vai/d1v-cli/blob/main/bench/RESULTS.md)。
+
 ## 你可以用它做什么
 
 ### 构建
