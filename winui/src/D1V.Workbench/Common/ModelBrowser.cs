@@ -16,6 +16,13 @@ internal static class ModelBrowser
 
     private static object ChannelLabel(LocalModelProvider provider)
     {
+        if (provider.IsPai)
+        {
+            var logo = new Image { Width = 17, Height = 17 };
+            logo.Loaded += (_, _) => _ = LoadBrand(logo);
+            return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
+                Children = { logo, new TextBlock { Text = "D1V · PAI" } } };
+        }
         var asset = provider.Id switch
         {
             "agent:codex" => "openai",
@@ -34,6 +41,29 @@ internal static class ModelBrowser
             Orientation = Orientation.Horizontal, Spacing = 8,
             Children = { image, new TextBlock { Text = provider.DisplayName } }
         };
+    }
+
+    private static async Task LoadBrand(Image image)
+    {
+        try
+        {
+            using var resource = typeof(ModelBrowser).Assembly.GetManifestResourceStream("D1V.ProviderIcons.BrandLogo.png");
+            if (resource == null) return;
+            using var stream = new InMemoryRandomAccessStream();
+            using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
+            {
+                using var buffer = new MemoryStream();
+                await resource.CopyToAsync(buffer);
+                writer.WriteBytes(buffer.ToArray());
+                await writer.StoreAsync();
+                writer.DetachStream();
+            }
+            stream.Seek(0);
+            var bitmap = new BitmapImage { DecodePixelWidth = 48 };
+            await bitmap.SetSourceAsync(stream);
+            image.Source = bitmap;
+        }
+        catch (Exception) { }
     }
 
     private static async Task LoadIcon(Image image, string asset)
@@ -80,7 +110,7 @@ internal static class ModelBrowser
             foreach (var m in p.Models)
             {
                 var mark = p.Id == providerId && m.Id == modelId ? "✓  " : "";
-                entries.Add(new(p, m, $"{mark}{m.DisplayName}   ·   {p.DisplayName}"));
+                entries.Add(new(p, m, $"{mark}{m.DisplayName}   ·   {(p.IsPai ? "D1V · PAI" : p.DisplayName)}"));
             }
         }
         channel.SelectedIndex = 0;

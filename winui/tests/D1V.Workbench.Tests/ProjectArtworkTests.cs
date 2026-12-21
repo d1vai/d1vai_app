@@ -12,7 +12,7 @@ public class ProjectArtworkTests
         {
             string Add(string path)
             {
-                var file = Path.Combine(root.FullName, path);
+                var file = Path.Combine(root.FullName, path.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
                 File.WriteAllText(file, "fixture");
                 return file;

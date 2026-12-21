@@ -301,7 +301,7 @@ private struct ModelBrowser<Footer: View>: View {
                         channel(nil, String(localized: "All Models"), "square.grid.2x2")
                         ForEach(catalog.providers.indices, id: \.self) { i in
                             let p = catalog.providers[i]
-                            channel(i, p.name, p.kind == .pai ? "cloud" : p.kind == .agent ? "terminal" : "server.rack")
+                            channel(i, p.kind == .pai ? "D1V · PAI" : p.name, p.kind == .pai ? "cloud" : p.kind == .agent ? "terminal" : "server.rack")
                                 .help(p.reason ?? p.name)
                         }
                     }.padding(6)
@@ -353,6 +353,9 @@ private struct ModelBrowser<Footer: View>: View {
     @ViewBuilder
     private func channelIcon(_ index: Int?, fallback: String) -> some View {
         let id = index.flatMap { catalog.providers[$0].id }
+        if let index, catalog.providers[index].kind == .pai {
+            Image("BrandLogo").resizable().scaledToFit()
+        } else {
         switch id {
         case "agent:codex": Image("Provider-openai").resizable().scaledToFit()
         case "agent:claude": Image("Provider-claude").resizable().scaledToFit().foregroundStyle(Color(red: 0.85, green: 0.45, blue: 0.30))
@@ -360,6 +363,7 @@ private struct ModelBrowser<Footer: View>: View {
         case "agent:opencode": Image("Provider-opencode").resizable().scaledToFit()
         case "agent:codebuddy": Image("Provider-codebuddy").resizable().scaledToFit().foregroundStyle(.blue)
         default: Image(systemName: fallback)
+        }
         }
     }
 
@@ -389,7 +393,7 @@ private struct ModelBrowser<Footer: View>: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: row.model.displayName).lineLimit(1).truncationMode(.middle)
                     if scope == nil {
-                        Text(verbatim: provider.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(verbatim: provider.kind == .pai ? "D1V · PAI" : provider.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
