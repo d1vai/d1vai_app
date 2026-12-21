@@ -7,6 +7,7 @@ using D1V.Core.Composer;
 using D1V.Core.Store;
 using D1V.Core.Workbench;
 using D1V.Workbench.Common;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -37,7 +38,7 @@ public sealed partial class InspectorView : UserControl
         _services = services;
         _navigator = navigator;
         _model = services.Inspector;
-        _strip = new InspectorTabStrip();
+        _strip = new InspectorTabStrip(registerCloseShortcut: false);
         _strip.TabSelected += (_, e) => { if (Pane(e.Text) is { } pane && _sessionId is { } id) _model.Select(pane, id); };
         _strip.TabClosed += (_, e) => { if (Pane(e.Text) is { } pane && _sessionId is { } id) _model.Close(pane, id); };
         _strip.TabAdded += (_, e) => OnAdd(e.Text);
@@ -103,9 +104,19 @@ public sealed partial class InspectorView : UserControl
     }
 
     /// <summary>Closes the selected tab (Ctrl+W).</summary>
-    public void CloseSelected()
+    public bool HasSelectedTab => _sessionId is { } id && _model.TabsFor(id).Selected is not null;
+
+    public void HandleCloseShortcut(KeyRoutedEventArgs e)
     {
-        if (_sessionId is { } id && _model.TabsFor(id).Selected is { } pane) _model.Close(pane, id);
+        static bool Down(VirtualKey key) =>
+            (InputKeyboardSource.GetKeyStateForCurrentThread(key) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
+        if (e.Key != VirtualKey.W || !Down(VirtualKey.Control) || Down(VirtualKey.Shift)
+            || Down(VirtualKey.Menu) || Down(VirtualKey.LeftWindows) || Down(VirtualKey.RightWindows)) return;
+        e.Handled = true;
+        if (e.KeyStatus.WasKeyDown) return;
+        if (_sessionId is not { } id || _model.TabsFor(id).Selected is not { } pane) return;
+        _model.Close(pane, id);
+        _refresh.Flush();
     }
 
     /// <summary>Applies pending changes now (screenshots).</summary>

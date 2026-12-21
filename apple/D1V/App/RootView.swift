@@ -170,10 +170,10 @@ struct SidebarRootView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(AppRouter.self) private var router
     @Environment(AuthStore.self) private var auth
-    @Environment(MembershipStore.self) private var membership
     @Environment(\.cloudAvailability) private var cloudAvailability
     @State private var footerHovering = false
     @State private var showsAccountMenu = false
+    @State private var showsLocalSettings = false
     #if os(macOS)
     @State private var localSidebar = LocalSidebarState()
     #endif
@@ -223,7 +223,26 @@ struct SidebarRootView: View {
                 #if os(macOS) && DIRECT_DISTRIBUTION
                 UpdateFooter(store: environment.localAgent)
                 #endif
+                #if os(macOS)
+                if LocalWorkbench.isAvailable {
+                    HStack(spacing: 12) {
+                        accountFooter
+                        LocalUsageRings(store: environment.localAgent) {
+                            SettingsTabRequest.providers()
+                            showsLocalSettings = true
+                        }
+                    }
+                    .padding(.horizontal, DS.Spacing.s)
+                    .popover(isPresented: $showsLocalSettings, arrowEdge: .bottom) {
+                        SettingsView()
+                            .environment(environment)
+                            .frame(width: 760, height: 560)
+                            .onExitCommand { showsLocalSettings = false }
+                    }
+                } else { accountFooter }
+                #else
                 accountFooter
+                #endif
             }
             #if os(macOS)
             .navigationSplitViewColumnWidth(
@@ -237,6 +256,9 @@ struct SidebarRootView: View {
                 .id(router.selection)
         }
         .navigationSplitViewStyle(.balanced)
+        #if os(macOS)
+        .environment(localSidebar)
+        #endif
         .onAppear { router.sheet = nil }
         #if os(macOS)
         .task {
@@ -308,7 +330,7 @@ struct SidebarRootView: View {
         }
         .padding(DS.Spacing.s)
         .accessibilityLabel(Text("Account"))
-        .accessibilityValue(Text(verbatim: "\(auth.user?.displayName ?? ""), \(membership.plan.displayName)"))
+        .accessibilityValue(Text(verbatim: accountNickname))
         #else
         Menu {
             accountMenuItems
@@ -319,7 +341,7 @@ struct SidebarRootView: View {
         .tint(.primary)
         .padding(DS.Spacing.s)
         .accessibilityLabel(Text("Account"))
-        .accessibilityValue(Text(verbatim: "\(auth.user?.displayName ?? ""), \(membership.plan.displayName)"))
+        .accessibilityValue(Text(verbatim: accountNickname))
         #endif
     }
 
@@ -367,16 +389,17 @@ struct SidebarRootView: View {
         }
     }
 
+    private var accountNickname: String { auth.user?.profileName ?? "" }
+
     private var accountRow: some View {
         HStack(spacing: DS.Spacing.s) {
-            UserAvatar(url: auth.user?.picture ?? "", name: auth.user?.displayName ?? "", size: 24)
-            Text(verbatim: auth.user?.displayName ?? "")
+            UserAvatar(url: auth.user?.picture ?? "", name: accountNickname, size: 24)
+            Text(verbatim: accountNickname)
                 .font(.subheadline)
                 .foregroundStyle(Color.primary)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 0)
-            PlanBadge(membership.plan)
         }
         .padding(.horizontal, DS.Spacing.m)
         .padding(.vertical, DS.Spacing.s)
@@ -398,7 +421,8 @@ private struct AccountMenuPopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: DS.Spacing.s) {
-                Text(verbatim: auth.user?.displayName ?? "")
+                UserAvatar(url: auth.user?.picture ?? "", name: auth.user?.profileName ?? "", size: 24)
+                Text(verbatim: auth.user?.profileName ?? "")
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                     .truncationMode(.middle)

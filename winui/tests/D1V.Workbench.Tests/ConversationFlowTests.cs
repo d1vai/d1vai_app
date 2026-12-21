@@ -21,6 +21,8 @@ public sealed class ConversationFlowTests
         using var model = await f.OpenAsync(DemoLocalDaemon.DocsSession);
         var composer = f.Center.State(DemoLocalDaemon.DocsSession, f.Store);
         composer.SetPlainText("my draft");
+        await Eventually(() => model.RowList().OfType<UserMessageRow>().Any(r => r.Text == FixLinks),
+            "fix-links message did not render");
         var row = model.Single<UserMessageRow>(r => r.Text == FixLinks);
 
         Assert.True(await model.RewindAsync(row));

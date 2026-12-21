@@ -4,6 +4,7 @@ import Foundation
 public struct User: Codable, Equatable, Identifiable, Sendable {
     public var id: Int
     public var slug: String?
+    public var nickname: String?
     public var email: String?
     public var picture: String
     public var isOnboarded: Bool
@@ -16,7 +17,7 @@ public struct User: Codable, Equatable, Identifiable, Sendable {
     public var stripeCustomerId: String?
 
     private enum CodingKeys: String, CodingKey {
-        case id, slug, email, picture
+        case id, slug, email, picture, nickname
         case isOnboarded = "is_onboarded"
         case isAdmin = "is_admin"
         case isCompany = "is_company"
@@ -29,9 +30,10 @@ public struct User: Codable, Equatable, Identifiable, Sendable {
 
     public init(id: Int, slug: String? = nil, email: String? = nil, picture: String = "", isOnboarded: Bool = true,
                 isAdmin: Bool = false, isCompany: Bool = false, companyName: String = "", inviteCode: String = "",
-                referralCode: String = "", lastLoginType: String? = nil, stripeCustomerId: String? = nil) {
+                referralCode: String = "", lastLoginType: String? = nil, stripeCustomerId: String? = nil, nickname: String? = nil) {
         self.id = id
         self.slug = slug
+        self.nickname = nickname
         self.email = email
         self.picture = picture
         self.isOnboarded = isOnboarded
@@ -48,6 +50,7 @@ public struct User: Codable, Equatable, Identifiable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = c.lenientInt(.id) ?? 0
         slug = c.lenientString(.slug)
+        nickname = c.lenientString(.nickname)
         email = c.lenientString(.email)
         picture = c.lenientString(.picture) ?? ""
         isOnboarded = c.lenientBool(.isOnboarded) ?? false
@@ -64,6 +67,14 @@ public struct User: Codable, Equatable, Identifiable, Sendable {
     public var hasReferralCode: Bool {
         let code = referralCode.trimmingCharacters(in: .whitespaces)
         return !code.isEmpty && code != "-"
+    }
+
+    /// The D1V profile name, falling back for accounts created before nicknames were available.
+    public var profileName: String {
+        if let nickname = nickname?.trimmingCharacters(in: .whitespacesAndNewlines), !nickname.isEmpty {
+            return nickname
+        }
+        return displayName
     }
 
     /// Best available name for display.

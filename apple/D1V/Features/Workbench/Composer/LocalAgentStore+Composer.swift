@@ -8,8 +8,10 @@ extension LocalAgentStore {
     /// draft back when the daemon refused it.
     func sendMessage(_ text: String, attachments: [LocalAttachment] = [], mentions: [LocalMention] = [],
                      to sessionId: LocalSessionID, delivery: LocalDelivery = .queue) async throws {
-        try await client.send(LocalSessionsSendParams(sessionId: sessionId, text: text, delivery: delivery,
-                                                      attachments: attachments, mentions: mentions))
+        var message = LocalSessionsSendParams(sessionId: sessionId, text: text, delivery: delivery,
+                                              attachments: attachments, mentions: mentions)
+        message.target = session(sessionId).map { LocalModelDefault(provider: $0.provider, model: $0.model) }
+        try await client.send(message)
     }
 
     func searchFiles(cwd: String, query: String, limit: UInt32 = 50) async throws -> LocalFilesSearchResult {

@@ -131,6 +131,48 @@ public sealed class SidebarModelTests
     });
 
     [Fact]
+    public Task ArchivedFolderStaysHiddenUntilRestoredAndKeepsItsSessions() => SideFixture.OnUi(async ui =>
+    {
+        using var f = await SideFixture.StartAsync(ui);
+        using var model = new SidebarModel(f.Store, f.Settings);
+        model.Select(DemoLocalDaemon.DocsSession);
+        model.Refresh();
+        var docs = model.Rows.OfType<SidebarFolderRow>().Single(r => r.Title == "bloom-docs");
+        Assert.True(model.ArchiveFolder(docs.Folder));
+
+        using var reopened = new SidebarModel(f.Store, f.Settings);
+        reopened.Query = "docs";
+        reopened.Refresh();
+        Assert.DoesNotContain(reopened.Rows.OfType<SidebarFolderRow>(), r => r.Folder == docs.Folder);
+        Assert.NotNull(f.Store.Session(DemoLocalDaemon.DocsSession));
+
+        reopened.RestoreFolder(docs.Folder);
+        reopened.Refresh();
+        Assert.Contains(reopened.Rows.OfType<SidebarFolderRow>(), r => r.Folder == docs.Folder);
+    });
+
+    [Fact]
+    public Task ClosingViewsMovesToANeighborWithoutRemovingHistory() => SideFixture.OnUi(async ui =>
+    {
+        using var f = await SideFixture.StartAsync(ui);
+        using var model = new SidebarModel(f.Store, f.Settings);
+        model.Refresh();
+        var ids = model.VisibleOrder.ToArray();
+        Assert.Equal(ids[1], model.CloseView(ids[0]));
+        Assert.Equal(ids[2], model.CloseView(ids[1]));
+        Assert.All(ids, id => Assert.NotNull(f.Store.Session(id)));
+        model.Refresh();
+        Assert.DoesNotContain(ids[0], model.VisibleOrder);
+        Assert.DoesNotContain(ids[1], model.VisibleOrder);
+        using var restored = new SidebarModel(f.Store, f.Settings);
+        restored.Refresh();
+        Assert.DoesNotContain(ids[0], restored.VisibleOrder);
+        restored.Select(ids[0]);
+        restored.Refresh();
+        Assert.Contains(ids[0], restored.VisibleOrder);
+    });
+
+    [Fact]
     public Task TitleGoesFromPlaceholderToGenerated() => SideFixture.OnUi(async ui =>
     {
         using var f = await SideFixture.StartAsync(ui, titleDelay: 0.3);

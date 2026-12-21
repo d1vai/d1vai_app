@@ -524,7 +524,14 @@ public sealed partial class ComposerSessionState : INotifyPropertyChanged
 
     private LocalPermissionPreset? CurrentPreset => DraftHost is { } draftHost ? draftHost.ComposerPreset : Session?.Preset;
 
-    private LocalModelsListResult? CurrentCatalog
+    public void PickModel(LocalModelInfo model, LocalModelProvider provider)
+    {
+        if (!provider.Available || Session == null) return;
+        var choice = ModelChoiceMemory.WithEffort(new LocalModelChoice(provider.Id, model.Id, CurrentChoice?.Effort), model, null);
+        Accept(new ComposerMenuItem(model.Id, provider.Name, model.DisplayName, new ComposerMenuAction.Model(choice), "cpu"));
+    }
+
+    public LocalModelsListResult? CurrentCatalog
     {
         get
         {

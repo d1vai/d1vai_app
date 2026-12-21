@@ -28,6 +28,8 @@ public sealed partial class WorkbenchSettingsPage : UserControl
     private readonly ModelChoiceMemory _models;
     private readonly PermissionPresetMemory _presets;
     private readonly StackPanel _providerList;
+    private readonly StackPanel _usage = Ui.Column(10);
+    private bool _readingUsage;
     private readonly StackPanel _grantList;
     private readonly StackPanel _defaults;
     private readonly TextBlock _offlineFooter;
@@ -68,6 +70,8 @@ public sealed partial class WorkbenchSettingsPage : UserControl
         var column = Ui.Column(22,
             Ui.Text(ViewStrings.T("Settings_Title"), D1VTypography.PageTitle, p.Text, D1VTypography.SemiBold),
             _hostedModels,
+            Group(ViewStrings.T("AgentUsage"), ViewStrings.T("AgentDetail"), p, _usage,
+                Ui.Button(ViewStrings.T("AgentRefresh"), (_, _) => AsyncHandler.Run(() => RefreshUsageAsync()))),
             Group(ViewStrings.T("Providers_Yours"), ViewStrings.T("Providers_YoursDetail"), p, _providerList, addProvider),
             Group(ViewStrings.T("Providers_LocalAndLan"), ViewStrings.T("Providers_LocalAndLanDetail"), p, local, _offlineFooter),
             Group(ViewStrings.T("Settings_Defaults"), ViewStrings.T("Settings_DefaultsDetail"), p, _defaults),
@@ -106,15 +110,136 @@ public sealed partial class WorkbenchSettingsPage : UserControl
         };
     }
 
+    public Func<Task<LocalAgentUsage.Provider?>>? ReadAntigravityUsage { get; init; }
+    public Func<LocalAgentUsage.Provider?>? CachedAntigravityUsage { get; init; }
+    public Func<XamlRoot, UsageTerminalCommand, Task>? OpenUsageTerminal { get; init; }
+
     public ProvidersModel Providers => _providers;
     public GrantsModel Grants => _grants;
 
     /// <summary>Reads providers, the default catalogue and grants again.</summary>
     public async Task ReloadAsync()
     {
-        await Task.WhenAll(_providers.ReloadAsync(), _grants.ReloadAsync(), LoadCatalogAsync());
+        await Task.WhenAll(RefreshUsageAsync(), _providers.ReloadAsync(), _grants.ReloadAsync(), LoadCatalogAsync());
         Update();
     }
+
+    private async Task RefreshUsageAsync(string? id = null, string? account = null)
+    {
+        if (_readingUsage) return;
+        if (!_services.Store.Connection.IsConnected)
+        {
+            _usage.Children.Clear();
+            AddCliChannels();
+            return;
+        }
+        _readingUsage = true;
+        var p = Ui.Palette;
+        _usage.Children.Clear();
+        _usage.Children.Add(new ProgressRing { IsActive = true, Width = 16, Height = 16 });
+        try
+        {
+            if (id != null && account != null) await _services.Store.SwitchAgentAccountAsync(id, account);
+            var snapshot = await _services.Store.UsageAsync();
+            _usage.Children.Clear();
+            foreach (var row in snapshot.Providers)
+            {
+                var title = Ui.Column(2, Ui.Text(row.Name, D1VTypography.RowTitle, p.Text));
+                if (row.Accounts.Length > 1)
+                {
+                    var picker = new ComboBox { ItemsSource = row.Accounts, SelectedItem = row.Account };
+                    picker.SelectionChanged += (_, _) =>
+                    {
+                        if (picker.SelectedItem is string selected && selected != row.Account)
+                            AsyncHandler.Run(() => RefreshUsageAsync(row.Id, selected));
+                    };
+                    title.Children.Add(picker);
+                }
+                else title.Children.Add(Ui.Text(ViewStrings.T("AgentDefault"), D1VTypography.Caption, p.SecondaryText));
+                var values = Ui.Column(4);
+                if (row.Windows.Length == 0)
+                {
+                    var key = row.Status switch
+                    {
+                        "denied" => "AgentDenied", "not_installed" => "AgentMissing",
+                        "no_credentials" => "AgentAuth", _ => "AgentUnavailable"
+                    };
+                    values.Children.Add(Ui.Text(ViewStrings.T(key), D1VTypography.Caption, p.SecondaryText, wrap: true));
+                    if (LoginCommand(row.Id) is { } command)
+                        values.Children.Add(TerminalButton("Usage_Login", command));
+                }
+                foreach (var window in row.Windows)
+                    values.Children.Add(Ui.Columns("46,*,48", 6, Ui.Text(window.Label, D1VTypography.Caption, p.SecondaryText),
+                        new ProgressBar { Maximum = 100, Value = window.Used },
+                        Ui.Text($"{window.Used:0}%", D1VTypography.Caption, p.Text)));
+                _usage.Children.Add(Ui.Columns("180,*", 12, title, values));
+            }
+        }
+        catch (Exception)
+        {
+            _usage.Children.Clear();
+            _usage.Children.Add(Ui.Text(ViewStrings.T("AgentUnavailable"), D1VTypography.Caption, p.SecondaryText));
+        }
+        finally
+        {
+            AddCliChannels();
+            _readingUsage = false;
+        }
+    }
+
+    private void AddCliChannels()
+    {
+        if (OpenUsageTerminal is null) return;
+        var p = Ui.PaletteOf(this);
+        var metrics = Ui.Column(4);
+        var refresh = new Button { Content = ViewStrings.T("Usage_CheckQuota") };
+        void ShowAntigravity(LocalAgentUsage.Provider? provider)
+        {
+            metrics.Children.Clear();
+            if (provider is null)
+            {
+                metrics.Children.Add(Ui.Text(ViewStrings.T("Usage_AgyUnavailable"), D1VTypography.Caption, p.SecondaryText, wrap: true));
+                metrics.Children.Add(TerminalButton("Usage_Login", UsageTerminalCommand.AntigravityLogin));
+                return;
+            }
+            foreach (var window in provider.Windows)
+                metrics.Children.Add(Ui.Columns("46,*,48", 6, Ui.Text(window.Label, D1VTypography.Caption, p.SecondaryText),
+                    new ProgressBar { Maximum = 100, Value = window.Used },
+                    Ui.Text($"{window.Used:0}%", D1VTypography.Caption, p.Text)));
+        }
+        refresh.Click += (_, _) => AsyncHandler.Run(async () =>
+        {
+            if (ReadAntigravityUsage is not { } read) return;
+            refresh.IsEnabled = false;
+            try { ShowAntigravity(await read()); }
+            finally { refresh.IsEnabled = true; }
+        });
+        ShowAntigravity(CachedAntigravityUsage?.Invoke());
+        _usage.Children.Add(Ui.Columns("180,*", 12, Ui.Text(ViewStrings.T("Usage_Antigravity"), D1VTypography.RowTitle, p.Text),
+            Ui.Column(4, metrics, refresh)));
+        _usage.Children.Add(Ui.Columns("180,*", 12, Ui.Text(ViewStrings.T("Usage_Cursor"), D1VTypography.RowTitle, p.Text),
+            TerminalButton("Usage_Login", UsageTerminalCommand.CursorLogin)));
+    }
+
+    private Button TerminalButton(string label, UsageTerminalCommand command) =>
+        Ui.Button(ViewStrings.T(label) + " ↗", (_, _) =>
+        {
+            if (OpenUsageTerminal is { } open && XamlRoot is { } root)
+                AsyncHandler.Run(async () =>
+                {
+                    await open(root, command);
+                    if (IsLoaded) await RefreshUsageAsync();
+                });
+        });
+
+    private static UsageTerminalCommand? LoginCommand(string id) => id switch
+    {
+        "codex" => UsageTerminalCommand.CodexLogin,
+        "claude" => UsageTerminalCommand.ClaudeLogin,
+        "copilot" => UsageTerminalCommand.CopilotLogin,
+        "opencode" => UsageTerminalCommand.OpenCodeLogin,
+        _ => null
+    };
 
     private async Task LoadCatalogAsync()
     {
@@ -253,23 +378,8 @@ public sealed partial class WorkbenchSettingsPage : UserControl
         var currentProvider = current is null ? null : _catalog?.Provider(current.Provider);
         modelButton.Content = current is null ? ViewStrings.T(_catalog is null ? "NewSession_ModelLoading" : "NewSession_ModelNone")
             : (currentProvider?.Model(current.Model)?.DisplayName ?? current.Model) + (currentProvider is null ? "" : "  ·  " + currentProvider.DisplayName);
-        var menu = new MenuFlyout();
-        if (_catalog is { } cat)
-        {
-            foreach (var provider in cat.Providers)
-            {
-                var sub = new MenuFlyoutSubItem { Text = provider.DisplayName, IsEnabled = provider.Available && !provider.Models.IsEmpty };
-                foreach (var model in provider.Models)
-                {
-                    var (m, pr) = (model, provider);
-                    var item = new ToggleMenuFlyoutItem { Text = model.DisplayName, IsChecked = current?.Provider == provider.Id && current?.Model == model.Id };
-                    item.Click += (_, _) => { _models.Remember(_models.Pick(m, pr, current?.Effort)); Update(); };
-                    sub.Items.Add(item);
-                }
-                menu.Items.Add(sub);
-            }
-        }
-        modelButton.Flyout = menu;
+        modelButton.Flyout = _catalog is null ? null : ModelBrowser.Create(_catalog, current?.Provider, current?.Model,
+            (m, pr) => { _models.Remember(_models.Pick(m, pr, current?.Effort)); Update(); });
         modelButton.IsEnabled = _catalog is not null;
         _defaults.Children.Add(Labeled(ViewStrings.T("Settings_DefaultModel"), modelButton, p));
 

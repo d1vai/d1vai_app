@@ -10,7 +10,7 @@ namespace D1V.Core.Protocol;
 public sealed record LocalModelsListParams(string? Cwd) : IWire<LocalModelsListParams>
 {
     public static LocalModelsListParams Read(JsonElement e) => new(e.OptStr("cwd"));
-    public void Write(Utf8JsonWriter w) { w.WriteStartObject(); w.Opt("cwd", Cwd); w.WriteEndObject(); }
+    public void Write(Utf8JsonWriter w) { w.WriteStartObject(); w.Opt("cwd", Cwd); w.WriteBoolean("include_agents", true); w.WriteEndObject(); }
 }
 
 public sealed record LocalModelInfo(string Id, string? Name = null, bool SupportsEffort = false) : IWire<LocalModelInfo>
@@ -347,4 +347,16 @@ public sealed record LocalSetDefaultEnvParams(string ProjectId, string PaiApiKey
         w.Opt("base_url", BaseUrl);
         w.WriteEndObject();
     }
+}
+
+public sealed record LocalAgentUsage(JsonElement Data) : IWire<LocalAgentUsage>
+{
+    public sealed record Window(string Label, double Used);
+    public sealed record Provider(string Id, string Name, string Status, string Account, string[] Accounts, Window[] Windows);
+    public static LocalAgentUsage Read(JsonElement e) => new(e.Clone());
+    public void Write(Utf8JsonWriter w) => Data.WriteTo(w);
+    public IEnumerable<Provider> Providers => Data.GetProperty("providers").EnumerateArray().Select(p =>
+        new Provider(p.Str("id"), p.Str("name"), p.Str("status"), p.Str("account"),
+            p.GetProperty("accounts").EnumerateArray().Select(a => a.GetString()!).ToArray(),
+            p.GetProperty("windows").EnumerateArray().Select(w => new Window(w.Str("label"), w.GetProperty("used").GetDouble())).ToArray()));
 }

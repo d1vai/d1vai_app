@@ -1,6 +1,163 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "No matching models": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"没有匹配的模型"}}}},
+    "All Models": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"全部模型"}}}},
+    "Search models and providers": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"搜索模型和渠道"}}}},
+    "Reopen Closed Session": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"重新打开已关闭的会话"}}}},
+    "Close Session": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"关闭会话"}}}},
+    "Restore Archived Projects": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"恢复归档项目"}}}},
+    "Archive Project": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"归档项目"}}}},
+      "Refreshing usage…": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "正在刷新用量…"
+            }
+          }
+        }
+      },
+      "No time-based usage data available": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "暂无周期用量数据"
+            }
+          }
+        }
+      },
+      "Weekly · all models": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "每周用量 · 所有模型"
+            }
+          }
+        }
+      },
+      "5-hour limit": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "5 小时用量"
+            }
+          }
+        }
+      },
+      "See all": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "查看全部"
+            }
+          }
+        }
+      },
+      "Model usage": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "模型用量"
+            }
+          }
+        }
+      },
+      "Close Side Panel Tab": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "关闭侧边栏当前标签页"
+            }
+          }
+        }
+      },
+      "Local agents receive the conversation history. Usage comes from the provider.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "本地智能体会收到会话历史。用量由供应商提供。"
+            }
+          }
+        }
+      },
+      "No readable login": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "未读取到登录信息"
+            }
+          }
+        }
+      },
+      "CLI not found": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "未找到命令行工具"
+            }
+          }
+        }
+      },
+      "Usage unavailable": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "暂时无法获取用量"
+            }
+          }
+        }
+      },
+      "Access denied. Check your login.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "访问受限，请检查登录状态"
+            }
+          }
+        }
+      },
+      "System default": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "系统默认"
+            }
+          }
+        }
+      },
+      "Refresh usage": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "刷新用量"
+            }
+          }
+        }
+      },
+      "Local agent usage": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "本地智能体用量"
+            }
+          }
+        }
+      },
     "Edit undone" : {
       "localizations" : {
         "zh-Hans" : {

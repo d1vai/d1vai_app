@@ -3,6 +3,7 @@ import SwiftUI
 import UIKit
 #elseif os(macOS)
 import AppKit
+import ImageIO
 #endif
 
 /// Account tab on iPhone: profile, plan summary, wallet, and every account and app setting.
@@ -167,12 +168,12 @@ struct AccountHeader: View {
 
     var body: some View {
         HStack(spacing: DS.Spacing.m) {
-            UserAvatar(url: user?.picture ?? "", name: user?.displayName ?? "", size: 56)
+            UserAvatar(url: user?.picture ?? "", name: user?.profileName ?? "", size: 56)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: user?.displayName ?? "")
+                Text(verbatim: user?.profileName ?? "")
                     .font(.headline)
                     .lineLimit(1)
-                if let email = user?.email, !email.isEmpty, email != user?.displayName {
+                if let email = user?.email, !email.isEmpty, email != user?.profileName {
                     Text(verbatim: email)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -191,9 +192,19 @@ struct UserAvatar: View {
     let url: String
     let name: String
     var size: CGFloat = 40
+    #if os(macOS)
+    @State private var loaded: (url: String, image: CGImage)?
+    #endif
 
     var body: some View {
         Group {
+            #if os(macOS)
+            if let loaded, loaded.url == url {
+                Image(decorative: loaded.image, scale: 2).resizable().scaledToFill()
+            } else {
+                initials
+            }
+            #else
             if let url = URL(string: url), url.scheme?.hasPrefix("http") == true {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
@@ -205,10 +216,17 @@ struct UserAvatar: View {
             } else {
                 initials
             }
+            #endif
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
         .accessibilityHidden(true)
+        #if os(macOS)
+        .task(id: url, priority: .utility) {
+            let image = await ProfileAvatarCache.shared.image(for: url)
+            if !Task.isCancelled { loaded = image.map { (url, $0) } }
+        }
+        #endif
     }
 
     private var initials: some View {
@@ -220,6 +238,57 @@ struct UserAvatar: View {
         }
     }
 }
+
+
+#if os(macOS)
+private actor ProfileAvatarCache {
+    static let shared = ProfileAvatarCache()
+    private let images = NSCache<NSURL, CGImage>()
+    private var pending: [URL: Task<CGImage?, Never>] = [:]
+
+    func image(for value: String) async -> CGImage? {
+        guard let url = URL(string: value), let scheme = url.scheme?.lowercased(),
+              ["https", "http"].contains(scheme), url.host != nil else { return nil }
+        if let cached = images.object(forKey: url as NSURL) { return cached }
+        if let existing = pending[url] { return await existing.value }
+        let task = Task.detached(priority: .utility) { await Self.load(url) }
+        pending[url] = task
+        let image = await task.value
+        pending[url] = nil
+        if let image {
+            images.countLimit = 32
+            images.setObject(image, forKey: url as NSURL)
+        }
+        return image
+    }
+
+    private static func load(_ url: URL) async -> CGImage? {
+        let limit = 4 * 1_048_576
+        do {
+            let (bytes, response) = try await URLSession.shared.bytes(for: URLRequest(url: url, timeoutInterval: 10))
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  response.expectedContentLength <= limit else { return nil }
+            var data = Data()
+            for try await byte in bytes {
+                guard data.count < limit else { return nil }
+                data.append(byte)
+            }
+            if let source = CGImageSourceCreateWithData(data as CFData, nil),
+               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                   kCGImageSourceCreateThumbnailFromImageAlways: true,
+                   kCGImageSourceCreateThumbnailWithTransform: true,
+                   kCGImageSourceThumbnailMaxPixelSize: 160,
+                   kCGImageSourceShouldCacheImmediately: true
+               ] as CFDictionary) {
+                return image
+            }
+            return AvatarSVG.render(data, pixels: 160)
+        } catch {
+            return nil
+        }
+    }
+}
+#endif
 
 /// Light / dark / system appearance.
 struct AppearancePicker: View {

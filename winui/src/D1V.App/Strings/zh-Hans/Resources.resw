@@ -257,4 +257,6 @@
   <data name="Menu_OpenWithEditor" xml:space="preserve"><value>用 {0} 打开</value></data>
   <data name="Update_Required" xml:space="preserve"><value>需要更新 D1V</value></data>
   <data name="Update_RequiredBody" xml:space="preserve"><value>请安装新版本以继续使用 D1V。重启前会检查正在进行的工作。</value></data>
+  <data name="ArchivedProjectsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>恢复归档项目</value></data>
+  <data name="ArchivedProjectsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>恢复归档项目</value></data>
 </root>

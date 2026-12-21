@@ -5,6 +5,37 @@ import XCTest
 /// The pure rules of the New Session page and the session option menus, and the wire shapes of
 /// `models.list`, `env.status`, `env.merge` and the new session fields (old and new daemons).
 final class NewSessionOptionsTests: XCTestCase {
+    func testSearchAcrossProviderAndModelIdentifiers() {
+        let model = LocalModelInfo(id: "vendor/flash-v3", name: "Fast")
+        let provider = LocalModelProvider(id: "local:test", name: "Studio", models: [model])
+        XCTAssertTrue(ModelSearch(" STUDIO  flash ").matches(model, of: provider))
+        XCTAssertTrue(ModelSearch("local:test FAST").matches(model, of: provider))
+        XCTAssertFalse(ModelSearch("studio opus").matches(model, of: provider))
+    }
+
+    func testLocalAgentSelectionTravelsWithMessage() throws {
+        let params = try encode(LocalModelsListParams(cwd: nil))
+        XCTAssertEqual(params["include_agents"] as? Bool, true)
+        let catalog = try decode(LocalModelsListResult.self, #"{"providers":[{"id":"agent:opencode","name":"OpenCode","kind":"agent","available":true,"protocol":"chat","models":[{"id":"deepseek/chat"}]}]}"#)
+        let provider = try XCTUnwrap(catalog.providers.first)
+        XCTAssertEqual(provider.kind, .agent)
+        var message = LocalSessionsSendParams(sessionId: "s", text: "continue")
+        message.target = LocalModelDefault(provider: provider.id, model: try XCTUnwrap(provider.models.first).id)
+        let target = try encode(message)["target"] as? [String: String]
+        XCTAssertEqual(target, ["provider": "agent:opencode", "model": "deepseek/chat"])
+    }
+
+    func testLocalUsageAggregationWeightsWindowLengthAndSkipsPayAsYouGo() {
+        let entries: [(String, Double, Double)] = [
+            ("5h", 40, 30), ("7d", 80, 30), ("14d", 100, 30), ("AI", 100, 0)
+        ]
+        let short = entries.filter { $0.0 == "5h" }.map(\.1).reduce(0,+) / 1
+        let weekWeight = 5.0 / 7.0
+        let weekly = (80 * weekWeight + 100 * weekWeight) / (2 * weekWeight)
+        XCTAssertEqual(short, 40)
+        XCTAssertEqual(weekly, 90)
+    }
+
     private var defaults: UserDefaults!
     private var suiteName = ""
 

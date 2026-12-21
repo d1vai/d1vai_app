@@ -18,12 +18,55 @@ final class LocalSidebarState {
     var isFiltering: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }
 
+/// Local sidebar preference. Hiding a project does not archive its individual sessions.
+enum ArchivedSidebarProjects {
+    static let key = "workbench.sidebar.archivedProjects"
+
+    static func paths(_ storage: String) -> Set<String> {
+        Set(storage.split(separator: "\n").compactMap {
+            Data(base64Encoded: String($0)).flatMap { String(data: $0, encoding: .utf8) }
+        })
+    }
+
+    static func storage(_ paths: Set<String>) -> String {
+        paths.sorted().map { Data($0.utf8).base64EncodedString() }.joined(separator: "\n")
+    }
+}
+
 /// Session actions shared by the sidebar rows, their menus, the shortcuts and the detail header.
 @MainActor
 enum LocalSessionActions {
+    @Observable final class ClosedTabs {
+        private static let key = "workbench.sidebar.closedSessions"
+        var ids = Set(UserDefaults.standard.stringArray(forKey: key) ?? []) {
+            didSet { if ids != oldValue { UserDefaults.standard.set(Array(ids), forKey: Self.key) } }
+        }
+    }
+    static let tabs = ClosedTabs()
+
+    static func close(_ id: LocalSessionID, store: LocalAgentStore, query: String = "", hide: Bool = true) {
+        let selected = store.selectedSessionId == id
+        if hide && VoiceSession.current(in: store.sessions)?.id != id { tabs.ids.insert(id) }
+        guard selected else { return }
+        let closed = tabs.ids
+        let defaults = UserDefaults.standard
+        let hidden = ArchivedSidebarProjects.paths(defaults.string(forKey: ArchivedSidebarProjects.key) ?? "")
+        let groups = SessionSidebarModel.groups(sessions: VoiceSession.listed(store.sessions).filter { $0.id == id || !closed.contains($0.id) }, query: query)
+            .filter { !hidden.contains($0.folder) }
+        let collapse = SidebarCollapseState(storage: defaults.string(forKey: SidebarCollapseState.storageKey) ?? "")
+        let order = SessionSidebarModel.visibleOrder(groups, collapse: collapse, expandAll: !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        if let index = order.firstIndex(of: id) {
+            store.selectedSessionId = order.dropFirst(index + 1).first { !closed.contains($0) }
+                ?? order.prefix(index).reversed().first { !closed.contains($0) }
+        } else {
+            store.selectedSessionId = order.first { !closed.contains($0) }
+        }
+    }
+
     /// Selects a session and shows it in the main window's detail.
     static func select(_ sessionId: LocalSessionID, store: LocalAgentStore, router: AppRouter) {
         NewSessionCenter.shared.dismiss()
+        tabs.ids.remove(sessionId)
         if store.selectedSessionId != sessionId { store.selectedSessionId = sessionId }
         if router.selection != .workbench { router.selection = .workbench }
     }
@@ -65,10 +108,14 @@ struct LocalSessionsSidebarSections: View {
     let ui: LocalSidebarState
     @Environment(AppRouter.self) private var router
     @AppStorage(SidebarCollapseState.storageKey) private var collapseStorage = ""
+    @AppStorage(ArchivedSidebarProjects.key) private var archivedStorage = ""
 
     var body: some View {
         let searching = ui.isFiltering
-        let groups = SessionSidebarModel.groups(sessions: VoiceSession.listed(store.sessions), query: ui.query)
+        let archived = ArchivedSidebarProjects.paths(archivedStorage)
+        let closed = LocalSessionActions.tabs.ids
+        let groups = SessionSidebarModel.groups(sessions: VoiceSession.listed(store.sessions).filter { !closed.contains($0.id) }, query: ui.query)
+            .filter { !archived.contains($0.folder) }
         let voice = VoiceSession.current(in: store.sessions)
         let context = SessionRowContext(store: store, ui: ui, counts: store.activeTaskCountBySession, searching: searching,
                                         collapseStorage: $collapseStorage)
@@ -126,7 +173,14 @@ struct LocalSessionsSidebarSections: View {
                 // Flat rows, not nested disclosures: the system's triangle is faint on the dark
                 // sidebar and cannot be restyled, and a flat row keeps its own selection and tag.
                 let expanded = context.folderExpanded(group.folder)
-                SidebarFolderRow(group: group, isExpanded: expanded, store: store, router: router)
+                SidebarFolderRow(group: group, isExpanded: expanded, store: store, router: router) {
+                    archivedStorage = ArchivedSidebarProjects.storage(archived.union([group.folder]))
+                    if let selected = store.selectedSession,
+                       SessionSidebarModel.normalizedFolder(selected.folder) == group.folder {
+                        let id = selected.id
+                        LocalSessionActions.close(id, store: store, hide: false)
+                    }
+                }
                 if expanded.wrappedValue {
                     ForEach(SessionRowsFlattener.rows(group.nodes, expanded: context.isSessionExpanded)) { row in
                         SessionNodeRow(row: row, context: context)
@@ -136,13 +190,42 @@ struct LocalSessionsSidebarSections: View {
         } header: {
             HStack {
                 Text("Sessions")
-                Spacer()
                 SessionImportButton()
+                if !closed.isEmpty {
+                    Menu {
+                        ForEach(store.sessions.filter { closed.contains($0.id) && !archived.contains(SessionSidebarModel.normalizedFolder($0.folder)) }, id: \.id) { session in
+                            Button(session.title) { LocalSessionActions.select(session.id, store: store, router: router) }
+                                .help(session.cwd)
+                        }
+                    } label: { Image(systemName: "clock.arrow.circlepath") }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help(Text("Reopen Closed Session"))
+                }
+                if !archived.isEmpty {
+                    Menu {
+                        ForEach(archived.sorted(), id: \.self) { path in
+                            Button(URL(fileURLWithPath: path).lastPathComponent) {
+                                archivedStorage = ArchivedSidebarProjects.storage(archived.subtracting([path]))
+                            }
+                            .help(path)
+                        }
+                    } label: {
+                        Image(systemName: "archivebox")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help(Text("Restore Archived Projects"))
+                }
+                Spacer(minLength: 0)
             }
         }
         .onChange(of: store.selectedSessionId) { _, id in
             // A session selected from elsewhere (a task's session tag, ⌘1…⌘9) is made visible.
             guard let id else { return }
+            if closed.contains(id) { LocalSessionActions.tabs.ids.remove(id) }
             var collapse = SidebarCollapseState(storage: collapseStorage)
             collapse.reveal(id, in: groups)
             let stored = collapse.storage
@@ -211,6 +294,7 @@ enum SessionRowsFlattener {
 /// area, bright enough to find on the dark sidebar and on the selected row.
 struct SidebarChevron: View {
     let isExpanded: Bool
+    var width: CGFloat = 22
     let toggle: () -> Void
     @Environment(\.backgroundProminence) private var prominence
     @State private var hovering = false
@@ -221,7 +305,7 @@ struct SidebarChevron: View {
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(prominence == .increased ? Color.white : (hovering ? WorkbenchTheme.text : WorkbenchTheme.secondaryText))
                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                .frame(width: 22, height: 24)
+                .frame(width: width, height: 24)
                 .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
                     .fill((prominence == .increased ? Color.white : Color.primary).opacity(hovering ? 0.12 : 0)))
                 .contentShape(Rectangle())
@@ -238,30 +322,55 @@ struct SidebarFolderRow: View {
     let isExpanded: Binding<Bool>
     let store: LocalAgentStore
     let router: AppRouter
+    let archive: () -> Void
+    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 2) {
-            SidebarChevron(isExpanded: isExpanded.wrappedValue) { toggle() }
             Label {
                 Text(verbatim: group.title)
             } icon: {
                 ProjectAvatar(folder: group.folder)
             }
             .help(Text(verbatim: group.folder))
+            .lineLimit(1)
+            SidebarChevron(isExpanded: isExpanded.wrappedValue) { toggle() }
             Spacer(minLength: 0)
+            if hovering {
+                Menu {
+                    folderMenu
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 24, height: 24)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help(Text("More"))
+                Button {
+                    LocalSessionActions.start(in: URL(fileURLWithPath: group.folder, isDirectory: true), store: store, router: router)
+                } label: {
+                    Image(systemName: "plus").frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain)
+                .help(Text("New Session in This Folder"))
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture { toggle() }
         .selectionDisabled()
-        .contextMenu {
-            Button("New Session in This Folder") {
-                LocalSessionActions.start(in: URL(fileURLWithPath: group.folder, isDirectory: true), store: store, router: router)
-            }
-            Divider()
-            Button("Reveal in Finder") { LocalSessionActions.revealInFinder(group.folder) }
-            Button("Copy Path") { LocalSessionActions.copyPath(group.folder) }
+        .onHover { hovering = $0 }
+        .contextMenu { folderMenu }
+    }
+
+    @ViewBuilder private var folderMenu: some View {
+        Button("New Session in This Folder") {
+            LocalSessionActions.start(in: URL(fileURLWithPath: group.folder, isDirectory: true), store: store, router: router)
         }
+        Divider()
+        Button("Reveal in Finder") { LocalSessionActions.revealInFinder(group.folder) }
+        Button("Copy Path") { LocalSessionActions.copyPath(group.folder) }
+        Divider()
+        Button("Archive Project", action: archive)
     }
 
     private func toggle() {
@@ -280,15 +389,15 @@ struct SessionNodeRow: View {
         HStack(spacing: 2) {
             if row.hasChildren {
                 let binding = context.sessionExpanded(row.id)
-                SidebarChevron(isExpanded: binding.wrappedValue) {
+                SidebarChevron(isExpanded: binding.wrappedValue, width: 16) {
                     withAnimation(.snappy(duration: 0.15)) { binding.wrappedValue.toggle() }
                 }
             } else {
-                Color.clear.frame(width: 22, height: 24)
+                Color.clear.frame(width: 16, height: 24)
             }
             SessionSidebarRow(session: row.node.session, runningTasks: context.counts[row.id] ?? 0, store: context.store, ui: context.ui)
         }
-        .padding(.leading, CGFloat(row.depth) * 14 + 10)
+        .padding(.leading, CGFloat(row.depth) * 14)
         .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
         .contentShape(Rectangle())
         .onHover { inside in
@@ -358,6 +467,20 @@ struct SessionSidebarRow: View {
                     .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: session.title)
             }
             Spacer(minLength: 2)
+            if !isRenaming {
+                Button {
+                    LocalSessionActions.close(session.id, store: store, query: ui.query)
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
+                        .frame(width: 24, height: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .hoverHighlight()
+                .opacity(hovering ? 1 : 0)
+                .allowsHitTesting(hovering)
+                .help(Text("Close Session"))
+                .accessibilityLabel(Text("Close Session"))
+            }
             // The actions button takes the place of the accessories on hover, so the title keeps the width.
             ZStack(alignment: .trailing) {
                 SessionRowAccessories(state: session.state, runningTasks: runningTasks)
@@ -635,6 +758,7 @@ private struct LocalSessionShortcuts: View {
     let ui: LocalSidebarState
     @Environment(AppRouter.self) private var router
     @AppStorage(SidebarCollapseState.storageKey) private var collapseStorage = ""
+    @AppStorage(ArchivedSidebarProjects.key) private var archivedStorage = ""
 
     var body: some View {
         ZStack {
@@ -665,7 +789,10 @@ private struct LocalSessionShortcuts: View {
 
     /// Sessions in on-screen order.
     private var order: [LocalSessionID] {
-        let groups = SessionSidebarModel.groups(sessions: VoiceSession.listed(store.sessions), query: ui.query)
+        let archived = ArchivedSidebarProjects.paths(archivedStorage)
+        let closed = LocalSessionActions.tabs.ids
+        let groups = SessionSidebarModel.groups(sessions: VoiceSession.listed(store.sessions).filter { !closed.contains($0.id) }, query: ui.query)
+            .filter { !archived.contains($0.folder) }
         return SessionSidebarModel.visibleOrder(groups, collapse: SidebarCollapseState(storage: collapseStorage), expandAll: ui.isFiltering)
     }
 

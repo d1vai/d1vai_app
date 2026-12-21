@@ -10,6 +10,9 @@ struct LocalSessionSummary: Equatable {
 ///
 /// State is passed in from `D1VApp.body` so the menus update when it changes.
 struct AppCommands: Commands {
+    #if os(macOS)
+    @FocusedValue(\.inspectorSession) private var inspectorSession
+    #endif
     let environment: AppEnvironment
     let isSignedIn: Bool
     /// Signed in and online: the cloud commands work.
@@ -101,6 +104,11 @@ struct AppCommands: Commands {
                     .keyboardShortcut("b", modifiers: [.command, .shift])
                     .disabled(!canUseLocalWorkbench)
                 Divider()
+                Button("Close Side Panel Tab") {
+                    guard let id = inspectorSession else { return }
+                    InspectorTabStore.shared.closeVisibleTab(in: id, store: environment.localAgent)
+                }
+                .disabled(inspectorSession == nil)
                 Button("Interrupt Session") {
                     if let localSession { environment.localAgent.interrupt(localSession.id) }
                 }

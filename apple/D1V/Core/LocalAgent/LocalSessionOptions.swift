@@ -19,6 +19,7 @@ extension LocalMethod {
 
 /// `ModelsListParams`. With a folder, the PAI provider reflects that folder's `.env`.
 public struct LocalModelsListParams: Codable, Equatable, Sendable {
+    public var include_agents: Bool = true
     public var cwd: String?
     public init(cwd: String?) { self.cwd = cwd }
 }
@@ -28,6 +29,7 @@ public enum LocalProviderKind: String, LocalWireEnum, CaseIterable {
     /// The folder's D1V PAI key (`provider` id nil).
     case pai
     /// A third-party provider profile configured in the daemon.
+    case agent
     case profile
     case unknown
 }

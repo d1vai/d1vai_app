@@ -5,6 +5,14 @@ import XCTest
 /// The pure model behind the local sessions in the main sidebar: grouping by folder, ordering,
 /// nesting, search, keyboard targets and the persisted collapse state.
 final class SessionSidebarModelTests: XCTestCase {
+    func testClosingParentKeepsItsChildInTheVisibleOrder() {
+        let groups = SessionSidebarModel.groups(sessions: sessions.filter { $0.id != "a" })
+        let order = SessionSidebarModel.visibleOrder(groups, collapse: SidebarCollapseState(storage: ""), expandAll: true)
+        XCTAssertFalse(order.contains("a"))
+        XCTAssertTrue(order.contains("a1"))
+        XCTAssertTrue(order.contains("a2"))
+    }
+
     private func session(_ id: String, title: String? = nil, cwd: String = "/w/shop", root: String? = nil, parent: String? = nil,
                          updated: LocalMillis, branch: String? = nil, emoji: String? = nil) -> LocalSessionInfo {
         LocalSessionInfo(id: id, title: title ?? id, cwd: cwd, parentId: parent, state: .idle, model: "m", color: 0, lastSeq: 0,

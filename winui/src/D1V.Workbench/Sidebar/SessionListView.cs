@@ -129,6 +129,32 @@ public sealed partial class SessionListView : UserControl
         _navigator.ShowSession(sessionId);
     }
 
+    public void CloseView(string id, bool hide = true)
+    {
+        var active = _model.SelectedId == id;
+        var next = _model.CloseView(id, hide);
+        if (!active) return;
+        if (next != null) Open(next);
+        else _navigator.ShowNewSession(null);
+    }
+
+    public MenuFlyout ArchiveMenu()
+    {
+        var menu = new MenuFlyout();
+        foreach (var path in _model.ArchivedFolders)
+        {
+            var title = System.IO.Path.GetFileName(path.TrimEnd('\\', '/'));
+            menu.Items.Add(Ui.MenuItem(title.Length == 0 ? path : title, Glyph.FolderOpen, () => _model.RestoreFolder(path)));
+        }
+        var closed = new MenuFlyoutSubItem { Text = ViewStrings.T("ReopenClosed") };
+        foreach (var session in _model.ClosedSessions)
+            closed.Items.Add(Ui.MenuItem(session.Title, Glyph.FolderOpen, () => Open(session.Id)));
+        if (closed.Items.Count > 0) menu.Items.Add(closed);
+        if (menu.Items.Count == 0)
+            menu.Items.Add(new MenuFlyoutItem { Text = ViewStrings.T("Menu_NoArchivedProjects"), IsEnabled = false });
+        return menu;
+    }
+
     internal void NewSessionIn(string folder) => _navigator.ShowNewSession(folder);
 
     internal void ShowMenu(SidebarSessionRow row, UIElement target, Windows.Foundation.Point? at)
@@ -155,6 +181,11 @@ public sealed partial class SessionListView : UserControl
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(Ui.MenuItem(ViewStrings.T("Menu_RevealFolder"), Glyph.FolderOpen, () => _services.Launcher.RevealInExplorer(row.Folder, select: false)));
         menu.Items.Add(Ui.MenuItem(ViewStrings.T("Menu_CopyPath"), Glyph.Copy, () => Ui.CopyText(row.Folder)));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(Ui.MenuItem(ViewStrings.T("Menu_ArchiveProject"), Glyph.Archive, () =>
+        {
+            if (_model.ArchiveFolder(row.Folder) && _model.SelectedId is { } id) CloseView(id, hide: false);
+        }));
         if (at is { } point) menu.ShowAt(target, new FlyoutShowOptions { Position = point });
         else menu.ShowAt(target as FrameworkElement);
     }
@@ -358,6 +389,7 @@ internal sealed partial class FolderRowView : Grid
     private readonly TextBlock _title;
     private readonly TextBlock _count;
     private readonly Button _add;
+    private readonly Button _more;
     private SidebarFolderRow? _row;
 
     public FolderRowView(SessionListView owner)
@@ -373,12 +405,17 @@ internal sealed partial class FolderRowView : Grid
         _title = Ui.Text("", D1VTypography.SectionLabel, p.SecondaryText, D1VTypography.SemiBold);
         _count = Ui.Text("", D1VTypography.Chip, p.TertiaryText);
         _add = Ui.IconButton(Glyph.Add, ViewStrings.T("Menu_NewSessionInFolder"), p, (_, _) => { if (_row is { } r) _owner_ShowNew(r.Folder); }, 11);
+        _more = Ui.IconButton(Glyph.More, ViewStrings.T("Common_More"), p, (_, _) => { if (_row is { } r) _owner.ShowFolderMenu(r, _more!, null); }, 12);
         _add.Opacity = 0;
-        var columns = Ui.Columns("14,22,*,Auto,Auto", 4, _chevron, _folder, _title, _count, _add);
+        _more.Opacity = 0;
+        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        title.Children.Add(_title);
+        title.Children.Add(_chevron);
+        var columns = Ui.Columns("22,*,Auto,Auto", 4, _folder, title, _more, _add);
         columns.VerticalAlignment = VerticalAlignment.Center;
         Children.Add(columns);
-        PointerEntered += (_, _) => { Background = Ui.PaletteOf(this).Hover; _add.Opacity = 1; };
-        PointerExited += (_, _) => { Background = Ui.PaletteOf(this).Transparent; _add.Opacity = 0; };
+        PointerEntered += (_, _) => { Background = Ui.PaletteOf(this).Hover; _add.Opacity = 1; _more.Opacity = 1; };
+        PointerExited += (_, _) => { Background = Ui.PaletteOf(this).Transparent; _add.Opacity = 0; _more.Opacity = 0; };
         Tapped += (_, e) => { if (_row is { } r && e.OriginalSource is not Button) _owner.Model.ToggleFolder(r.Folder); };
         ContextRequested += (_, e) =>
         {
@@ -423,6 +460,7 @@ internal sealed partial class SessionRowView : Grid
     private readonly Microsoft.UI.Xaml.Shapes.Ellipse _dot;
     private readonly FontIcon _warning;
     private readonly Button _more;
+    private readonly Button _close;
     private readonly Border _selection;
     private readonly Grid _state;
     private SidebarSessionRow? _row;
@@ -440,7 +478,7 @@ internal sealed partial class SessionRowView : Grid
         _disclosure = new Button
         {
             Content = Ui.Icon(Glyph.ChevronRight, D1VTypography.Chevron, p.TertiaryText),
-            Width = 18, Height = 22, Padding = new Thickness(0), MinWidth = 0, Background = p.Transparent, BorderThickness = new Thickness(0),
+            Width = 14, Height = 22, Padding = new Thickness(0), MinWidth = 0, Background = p.Transparent, BorderThickness = new Thickness(0),
             IsTabStop = false,
         };
         _disclosure.Click += (_, _) => { if (_row is { } r) _owner.Model.ToggleSession(r.Id); };
@@ -471,7 +509,13 @@ internal sealed partial class SessionRowView : Grid
         _more.Visibility = Visibility.Collapsed;
         _more.IsTabStop = false;
 
-        var accessories = Ui.Row(5, _children, _tasks, state, _more);
+        _close = Ui.IconButton(Glyph.Close, ViewStrings.T("Menu_CloseSession"), p, (_, _) =>
+        {
+            if (_row is { } r) _owner.CloseView(r.Id);
+        }, 10);
+        _close.IsTabStop = false;
+        _close.Visibility = Visibility.Collapsed;
+        var accessories = Ui.Row(5, _children, _tasks, state, _close, _more);
         var titleArea = new Grid();
         titleArea.Children.Add(_title);
         titleArea.Children.Add(_rename);
@@ -484,11 +528,11 @@ internal sealed partial class SessionRowView : Grid
         PointerExited += (_, _) => { _hovering = false; UpdateHover(); };
         Tapped += (_, e) =>
         {
-            if (_row is not { } r || r.IsRenaming || IsInside(e.OriginalSource, _disclosure) || IsInside(e.OriginalSource, _more)) return;
+            if (_row is not { } r || r.IsRenaming || IsInside(e.OriginalSource, _disclosure) || IsInside(e.OriginalSource, _more) || IsInside(e.OriginalSource, _close)) return;
             _owner.Open(r.Id);
             _owner.Focus(FocusState.Programmatic);
         };
-        DoubleTapped += (_, e) => { if (_row is { } r && !IsInside(e.OriginalSource, _disclosure)) { _owner.Model.BeginRename(r.Id); e.Handled = true; } };
+        DoubleTapped += (_, e) => { if (_row is { } r && !IsInside(e.OriginalSource, _disclosure) && !IsInside(e.OriginalSource, _close) && !IsInside(e.OriginalSource, _more)) { _owner.Model.BeginRename(r.Id); e.Handled = true; } };
         ContextRequested += (_, e) =>
         {
             if (_row is not { } r) return;
@@ -508,6 +552,7 @@ internal sealed partial class SessionRowView : Grid
     {
         var p = Ui.PaletteOf(this);
         Background = _hovering && _row?.IsSelected != true ? p.Hover : p.Transparent;
+        _close.Visibility = _hovering && _row is { IsRenaming: false } ? Visibility.Visible : Visibility.Collapsed;
         _more.Visibility = _hovering && _row?.IsRenaming != true ? Visibility.Visible : Visibility.Collapsed;
     }
 

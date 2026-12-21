@@ -62,6 +62,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         _host = AppServices.Get<IWorkbenchHost>();
         _settings = AppServices.Get<IAppSettingsStore>();
         InitializeComponent();
+        if (kind == ShellWindowKind.Main) UsageHost.Content = _host.CreateUsageFooter();
 
         _inspector = _host.CreateSidePanel(this, CreateTerminal);
         SidePanelHost.Content = _inspector;
@@ -155,7 +156,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         {
             ShowNewSession(new NewSessionRequest(), bringToFront: false);
             // The last session comes back once the store lists it.
-            if (_settings.Current.LastSessionId is { } last) ShowSession(last, bringToFront: false);
+            if (_settings.Current.LastSessionId is { } last && _sessionList?.Model.IsClosed(last) != true) ShowSession(last, bringToFront: false);
         }
     }
 
@@ -719,6 +720,7 @@ public sealed partial class ShellWindow : Window, IShellContext
                 SearchBox.Focus(FocusState.Keyboard);
             };
             SessionListHost.Content = _sessionList;
+            ArchivedProjectsButton.Click += (_, _) => _sessionList.ArchiveMenu().ShowAt(ArchivedProjectsButton);
             UpdateBackgroundTaskCount();
             // Esc in the search box clears the filter (and returns to the list); with nothing to clear,
             // Esc closes the sidebar when it is open over a narrow window.
@@ -808,11 +810,11 @@ public sealed partial class ShellWindow : Window, IShellContext
     private void BuildAccountMenu()
     {
         var account = _host.Account;
-        AccountName.Text = account.PlanBadge is { } plan ? $"{account.Title} · {plan}" : account.Title;
+        AccountName.Text = account.Title;
         AccountPicture.Initials = account.IsSignedIn ? account.Initials : "";
-        AccountPicture.ProfilePicture = account.PictureUrl is { } picture ? new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(picture)) : null;
-        ToolTipService.SetToolTip(AccountButton, account.IsSignedIn && account.Subtitle.Length > 0 ? $"{account.AccessibleText}\n{account.Subtitle}" : account.AccessibleText);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(AccountButton, account.AccessibleText);
+        D1V.Workbench.Settings.ProfileAvatar.SetSource(AccountPicture, account.PictureUrl);
+        ToolTipService.SetToolTip(AccountButton, account.IsSignedIn && account.Subtitle.Length > 0 ? $"{account.Title}\n{account.Subtitle}" : account.Title);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(AccountButton, account.Title);
         AccountMenu.Items.Clear();
         AccountMenu.Items.Add(MenuItem("Update_New", "\uE735", () => _ = ShowReleaseTourAsync(replay: true)));
         AccountMenu.Items.Add(MenuItem("Menu_Settings", "", () => App.Current?.ShowSettings()));
@@ -1068,7 +1070,6 @@ public sealed partial class ShellWindow : Window, IShellContext
 
     private void OnNewSession(object sender, RoutedEventArgs e) => ShowNewSession(new NewSessionRequest(), bringToFront: false);
     private void OnBackgroundTasks(object sender, RoutedEventArgs e) => ShowBackgroundTasks(bringToFront: false);
-    private void OnOpenSettings(object sender, RoutedEventArgs e) => App.Current?.ShowSettings();
     private void OnProjects(object sender, RoutedEventArgs e) => ShowCloudPage(CloudPage.Projects);
     private void OnCommunity(object sender, RoutedEventArgs e) => ShowCloudPage(CloudPage.Community);
 
@@ -1242,12 +1243,34 @@ public sealed partial class ShellWindow : Window, IShellContext
         Add(VirtualKey.F, ctrlShift, () => OpenSidePane(InspectorPane.Files));
         Add((VirtualKey)190 /* VK_OEM_PERIOD */, ctrl, Interrupt);
         Add((VirtualKey)188 /* VK_OEM_COMMA */, ctrl, () => App.Current?.ShowSettings());
-        Add(VirtualKey.W, ctrl, CloseCurrentTab);
         Add(VirtualKey.B, ctrl, () => OnToggleSidebar(this, new RoutedEventArgs()));
-        // Ctrl+Tab cycles sessions; handled before controls (TabView would take it for its own tabs).
+        // Route before the terminal and text editors can consume the key.
         Root.PreviewKeyDown += (_, e) =>
         {
-            if (e.Key != VirtualKey.Tab || _coveredByEntry) return;
+            if (_coveredByEntry || e.Handled) return;
+            if (e.Key == VirtualKey.W && _session is { } session)
+            {
+                if (SidePanel.Visibility == Visibility.Visible && CloseChord())
+                {
+                    if (_inspector.HasSelectedTab) _inspector.HandleCloseShortcut(e);
+                    else
+                    {
+                        e.Handled = true;
+                        if (!e.KeyStatus.WasKeyDown) SetPanelVisible(false, save: true);
+                    }
+                }
+                else if (CloseChord())
+                {
+                    e.Handled = true;
+                    if (!e.KeyStatus.WasKeyDown)
+                    {
+                        if (Kind == ShellWindowKind.Session) Close();
+                        else _sessionList?.CloseView(session.Id);
+                    }
+                }
+                return;
+            }
+            if (e.Key != VirtualKey.Tab) return;
             var state = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control);
             if ((state & Windows.UI.Core.CoreVirtualKeyStates.Down) == 0) return;
             var shift = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
@@ -1256,16 +1279,19 @@ public sealed partial class ShellWindow : Window, IShellContext
         };
     }
 
+    private static bool CloseChord()
+    {
+        static bool Down(VirtualKey key) =>
+            (InputKeyboardSource.GetKeyStateForCurrentThread(key) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
+        return Down(VirtualKey.Control) && !Down(VirtualKey.Shift) && !Down(VirtualKey.Menu)
+            && !Down(VirtualKey.LeftWindows) && !Down(VirtualKey.RightWindows);
+    }
+
     private void FocusSearch()
     {
         if (Kind != ShellWindowKind.Main) { App.Current?.OpenMainWindow(); App.Current?.MainWindow?.FocusSearch(); return; }
         if (Sidebar.Visibility != Visibility.Visible) OnToggleSidebar(this, new RoutedEventArgs());
         SearchBox.Focus(FocusState.Keyboard);
-    }
-
-    private void CloseCurrentTab()
-    {
-        if (_session is not null && SidePanel.Visibility == Visibility.Visible) _inspector.CloseSelected();
     }
 
     private void CycleSession(int step)

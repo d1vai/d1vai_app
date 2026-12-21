@@ -272,4 +272,32 @@ This file runs a program or follows a link when it is opened. It was written in 
   <data name="Review_Undo" xml:space="preserve"><value>Undo changes</value></data>
   <data name="Review_Confirm" xml:space="preserve"><value>Reverse all {0} displayed edits to this file? Newly created files will be left empty.</value></data>
   <data name="Review_Failed" xml:space="preserve"><value>Cannot safely undo. Check the path and later changes.</value></data>
+  <data name="AgentUsage" xml:space="preserve"><value>Local agent usage</value></data>
+  <data name="AgentRefresh" xml:space="preserve"><value>Refresh usage</value></data>
+  <data name="AgentDefault" xml:space="preserve"><value>System default</value></data>
+  <data name="AgentDenied" xml:space="preserve"><value>Access denied. Check your login.</value></data>
+  <data name="AgentUnavailable" xml:space="preserve"><value>Usage unavailable</value></data>
+  <data name="AgentMissing" xml:space="preserve"><value>CLI not found</value></data>
+  <data name="AgentAuth" xml:space="preserve"><value>No readable login</value></data>
+  <data name="AgentDetail" xml:space="preserve"><value>Local agents receive the conversation history. Usage comes from the provider.</value></data>
+  <data name="Usage_Title" xml:space="preserve"><value>Model usage</value></data>
+  <data name="Usage_SeeAll" xml:space="preserve"><value>See all</value></data>
+  <data name="Usage_FiveHours" xml:space="preserve"><value>5-hour limit</value></data>
+  <data name="Usage_Weekly" xml:space="preserve"><value>Weekly limit</value></data>
+  <data name="Usage_Login" xml:space="preserve"><value>Sign in via Terminal</value></data>
+  <data name="Usage_RunCommand" xml:space="preserve"><value>Run command</value></data>
+  <data name="Usage_Terminal" xml:space="preserve"><value>Provider terminal</value></data>
+  <data name="Usage_Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Usage_CheckQuota" xml:space="preserve"><value>Check quota</value></data>
+  <data name="Usage_AgyUnavailable" xml:space="preserve"><value>To check quota, install agy 1.5.22 or newer and sign in.</value></data>
+  <data name="Usage_AgyCode" xml:space="preserve"><value>If Google shows an authorization code, paste it in the terminal when agy asks.</value></data>
+  <data name="Usage_Antigravity" xml:space="preserve"><value>Antigravity</value></data>
+  <data name="Usage_Cursor" xml:space="preserve"><value>Cursor</value></data>
+  <data name="Menu_ArchiveProject" xml:space="preserve"><value>Archive project</value></data>
+  <data name="Menu_NoArchivedProjects" xml:space="preserve"><value>No archived projects</value></data>
+  <data name="Menu_CloseSession" xml:space="preserve"><value>Close session</value></data>
+  <data name="ReopenClosed" xml:space="preserve"><value>Reopen closed session</value></data>
+  <data name="AllModels" xml:space="preserve"><value>All models</value></data>
+  <data name="ModelSearch" xml:space="preserve"><value>Search models and providers</value></data>
+  <data name="ModelsEmpty" xml:space="preserve"><value>No matching models</value></data>
 </root>

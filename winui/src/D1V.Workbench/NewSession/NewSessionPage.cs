@@ -299,31 +299,8 @@ public sealed partial class NewSessionPage : UserControl
         var catalog = _model.Catalog;
         _modelButton.Content = _model.Model?.DisplayName ?? (catalog is null ? ViewStrings.T("NewSession_ModelLoading") : ViewStrings.T("NewSession_ModelNone"));
         if (_model.Provider is { } provider) ToolTipService.SetToolTip(_modelButton, provider.Name);
-        var menu = new MenuFlyout();
-        if (catalog is not null)
-        {
-            foreach (var prov in catalog.Providers)
-            {
-                var sub = new MenuFlyoutSubItem { Text = prov.Name, IsEnabled = prov.Available && !prov.Models.IsEmpty };
-                // D1V PAI without a folder key: say why the account's models are missing (signed out, expired, offline).
-                var why = !prov.Available && prov.IsPai ? _services.Entry.HostedModelsNote ?? prov.Reason : prov.Reason;
-                if (!prov.Available && why is not null) ToolTipService.SetToolTip(sub, why);
-                foreach (var model in prov.Models)
-                {
-                    var (m, pr) = (model, prov);
-                    var item = new ToggleMenuFlyoutItem { Text = model.DisplayName, IsChecked = _model.Choice?.Provider == prov.Id && _model.Choice?.Model == model.Id };
-                    item.Click += (_, _) => _model.PickModel(m, pr);
-                    sub.Items.Add(item);
-                }
-                menu.Items.Add(sub);
-            }
-            if (!catalog.Providers.Any(pr => pr.IsPai && pr.Available) && _services.Entry.HostedModelsNote is { } note)
-            {
-                menu.Items.Add(new MenuFlyoutSeparator());
-                menu.Items.Add(new MenuFlyoutItem { Text = note, IsEnabled = false });
-            }
-        }
-        _modelButton.Flyout = menu;
+        _modelButton.Flyout = catalog is null ? null : ModelBrowser.Create(catalog, _model.Choice?.Provider,
+            _model.Choice?.Model, _model.PickModel, catalog.Providers.Any(pr => pr.IsPai && pr.Available) ? null : _services.Entry.HostedModelsNote);
         _modelButton.IsEnabled = catalog is not null;
 
         // Effort

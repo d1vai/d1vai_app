@@ -77,6 +77,9 @@ public final class AppEnvironment {
         store = .live()
         localAgentAcceptsDefaultEnvironment = true
         #endif
+        #if os(macOS)
+        store.initialSessionFilter = { !LocalSessionActions.tabs.ids.contains($0.id) }
+        #endif
         store.onConnected = { [weak self] in self?.ensureDefaultEnvironment() }
         localAgentStore = store
         return store

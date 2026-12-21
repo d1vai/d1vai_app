@@ -25,7 +25,7 @@ public enum LocalStreamChannel { Text, Reasoning, Unknown }
 public enum LocalAttachmentKind { Image, Pdf, File, Unknown }
 public enum LocalFileHitKind { File, Dir, Unknown }
 public enum LocalCommandSource { Project, User, Unknown }
-public enum LocalProviderKind { Pai, Profile, Unknown }
+public enum LocalProviderKind { Pai, Profile, Agent, Unknown }
 public enum LocalWireProtocol { Chat, Responses, Anthropic, Unknown }
 public enum LocalProviderProtocolChoice { Auto, Chat, Responses, Anthropic, Unknown }
 public enum LocalEnvMergeMode { Fill, Replace, Unknown }
@@ -86,7 +86,7 @@ public static class WireEnums
         [typeof(LocalCommandSource)] = new EnumMap<LocalCommandSource>(LocalCommandSource.Unknown,
             (LocalCommandSource.Project, "project"), (LocalCommandSource.User, "user")),
         [typeof(LocalProviderKind)] = new EnumMap<LocalProviderKind>(LocalProviderKind.Unknown,
-            (LocalProviderKind.Pai, "pai"), (LocalProviderKind.Profile, "profile")),
+            (LocalProviderKind.Pai, "pai"), (LocalProviderKind.Profile, "profile"), (LocalProviderKind.Agent, "agent")),
         [typeof(LocalWireProtocol)] = new EnumMap<LocalWireProtocol>(LocalWireProtocol.Unknown,
             (LocalWireProtocol.Chat, "chat"), (LocalWireProtocol.Responses, "responses"), (LocalWireProtocol.Anthropic, "anthropic")),
         [typeof(LocalProviderProtocolChoice)] = new EnumMap<LocalProviderProtocolChoice>(LocalProviderProtocolChoice.Unknown,

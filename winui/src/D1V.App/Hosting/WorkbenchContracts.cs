@@ -155,6 +155,7 @@ public interface IWorkbenchHost
 
     /// <summary>The sidebar's session list (folder groups, forks, rename, context menus).</summary>
     SessionListView CreateSessionList(IShellContext context);
+    UIElement CreateUsageFooter();
 
     /// <summary>A Settings page the workbench owns (<c>providers</c>), or null for the shell's own pages.</summary>
     UIElement? CreateSettingsPage(string pageKey);

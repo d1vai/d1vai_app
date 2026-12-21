@@ -594,8 +594,19 @@ public sealed class ConversationComposerView : UserControl
     private Button OptionButton(string title, string glyph, string name, ComposerMenuMode mode, D1VPalette p, Brush? tint = null)
     {
         var button = UI.Ghost(UI.Row(5, UI.Icon(glyph, 11, tint ?? p.SecondaryText), UI.Text(title, D1VTypography.Caption, tint ?? p.SecondaryText),
-            UI.Icon(Glyph.ChevronDown, 8, p.TertiaryText)), p, (_, _) =>
+            UI.Icon(Glyph.ChevronDown, 8, p.TertiaryText)), p, (sender, _) =>
         {
+            if (mode == ComposerMenuMode.Model && sender is Button anchor && _state.Session is { } session && _state.CurrentCatalog is { } catalog)
+            {
+                var state = _state;
+                ModelBrowser.Create(catalog, session.Provider, session.Model, (m, pr) =>
+                {
+                    if (state != _state || state.Session?.Id != session.Id) return;
+                    state.PickModel(m, pr);
+                    FocusField();
+                }).ShowAt(anchor);
+                return;
+            }
             _state.ShowOptionList(mode);
             FocusField();
         }, minHeight: 28);

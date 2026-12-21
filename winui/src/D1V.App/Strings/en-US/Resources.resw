@@ -257,4 +257,6 @@
   <data name="Menu_OpenWithEditor" xml:space="preserve"><value>Open with {0}</value></data>
   <data name="Update_Required" xml:space="preserve"><value>Required update</value></data>
   <data name="Update_RequiredBody" xml:space="preserve"><value>Install the required version to continue using D1V. Active work will be checked before restarting.</value></data>
+  <data name="ArchivedProjectsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Restore archived projects</value></data>
+  <data name="ArchivedProjectsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Restore archived projects</value></data>
 </root>

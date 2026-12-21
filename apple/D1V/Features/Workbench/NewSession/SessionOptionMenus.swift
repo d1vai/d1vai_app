@@ -81,68 +81,45 @@ struct ModelEffortMenu: View {
     let fallbackModel: String?
     let onPick: (LocalModelChoice) -> Void
 
+    @State private var showing = false
     private let memory = ModelChoiceMemory()
     @Environment(\.openSettings) private var openSettings
     @Environment(\.isOnline) private var isOnline
 
     var body: some View {
         if let catalog, !catalog.providers.isEmpty {
-            Menu {
-                ForEach(Array(catalog.providers.enumerated()), id: \.offset) { _, provider in
-                    let offline = ModelEffortMenu.isUnreachable(provider, isOnline: isOnline)
-                    Section {
-                        if offline {
-                            Label("Needs an internet connection", systemImage: "wifi.slash")
-                            Text("Add a local or LAN model to keep working offline.")
-                        } else if !provider.available {
-                            Text(verbatim: provider.reason?.isEmpty == false ? provider.reason! : String(localized: "Unavailable"))
-                        } else if provider.usesAccountDefault {
-                            Text("Using your default D1V project")
-                        }
-                        ForEach(provider.models) { model in
-                            Button {
-                                onPick(memory.pick(model, of: provider, current: choice?.effort))
-                            } label: {
-                                // A native menu row is plain text: the tag follows the name.
-                                let title = model.free ? "\(model.displayName) · \(String(localized: "Free"))" : model.displayName
-                                if isChosen(model, of: provider) {
-                                    Label(title, systemImage: "checkmark")
-                                } else {
-                                    Text(verbatim: title)
-                                }
-                            }
-                            .disabled(!provider.available || offline)
-                            .accessibilityAddTraits(isChosen(model, of: provider) ? .isSelected : [])
-                        }
-                    } header: {
-                        Text(verbatim: provider.name)
-                    }
-                }
-                Divider()
-                Picker(selection: effortBinding(catalog)) {
-                    ForEach(LocalEffort.offered, id: \.self) { effort in
-                        Text(verbatim: effort.title).tag(Optional(effort))
-                    }
-                } label: {
-                    Label("Effort", systemImage: "gauge.with.dots.needle.50percent")
-                }
-                .pickerStyle(.menu)
-                .disabled(currentModel(catalog)?.supportsEffort != true)
-                Button {
-                    SettingsTabRequest.providers()
-                    openSettings()
-                } label: {
-                    Label("Add Model Provider…", systemImage: "plus")
-                }
-            } label: {
-                Label {
-                    Text(verbatim: title(catalog))
-                } icon: {
+            Button { showing = true } label: {
+                HStack(spacing: 5) {
                     Image(systemName: "cpu")
-                }
-                .foregroundStyle(.secondary)
+                    Text(verbatim: title(catalog)).lineLimit(1).truncationMode(.middle)
+                    Image(systemName: "chevron.down").font(.caption2)
+                }.foregroundStyle(.secondary).contentShape(Rectangle())
             }
-            .sessionOptionMenuStyle()
+            .buttonStyle(.plain)
+            .popover(isPresented: $showing, arrowEdge: .top) {
+                ModelBrowser(catalog: catalog, choice: choice, online: isOnline) { provider, model in
+                    showing = false
+                    onPick(memory.pick(model, of: provider, current: choice?.effort))
+                } footer: {
+                    HStack {
+                        if currentModel(catalog)?.supportsEffort == true {
+                            Picker("Effort", selection: effortBinding(catalog)) {
+                                if choice?.effort == nil { Text("Default").tag(nil as LocalEffort?) }
+                                ForEach(LocalEffort.offered, id: \.self) { effort in
+                                    Text(verbatim: effort.title).tag(Optional(effort))
+                                }
+                            }.fixedSize()
+                        }
+                        Spacer()
+                        Button {
+                            showing = false
+                            SettingsTabRequest.providers()
+                            openSettings()
+                        } label: { Label("Add Model Provider…", systemImage: "plus") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                    }.font(.callout).padding(.horizontal, 14).frame(height: 40)
+                }
+            }
             .help(Text("Model and effort"))
             .accessibilityLabel(Text("Model"))
             .accessibilityValue(Text(verbatim: title(catalog)))
@@ -164,10 +141,6 @@ struct ModelEffortMenu: View {
     /// profiles stay enabled, since they may be on this Mac or the local network.
     static func isUnreachable(_ provider: LocalModelProvider, isOnline: Bool) -> Bool {
         !isOnline && provider.kind == .pai
-    }
-
-    private func isChosen(_ model: LocalModelInfo, of provider: LocalModelProvider) -> Bool {
-        choice?.provider == provider.id && choice?.model == model.id
     }
 
     private func currentModel(_ catalog: LocalModelsListResult) -> LocalModelInfo? {
@@ -194,6 +167,239 @@ struct ModelEffortMenu: View {
             next.effort = effort
             onPick(next)
         })
+    }
+}
+
+struct ModelSearch {
+    private let terms: [Substring]
+
+    init(_ query: String) {
+        terms = query.lowercased().split(whereSeparator: \.isWhitespace)
+    }
+
+    func matches(_ model: LocalModelInfo, of provider: LocalModelProvider) -> Bool {
+        if terms.isEmpty { return true }
+        let text = "\(provider.name) \(provider.id ?? "") \(model.displayName) \(model.id)".lowercased()
+        return terms.allSatisfy { text.contains($0) }
+    }
+}
+
+/// Route navigation through the field editor so that composing text keeps its own arrow keys.
+private struct ModelSearchField: NSViewRepresentable {
+    @Binding var query: String
+    let focusRequest: Int
+    let move: (Int) -> Void
+    let submit: () -> Void
+    let cancel: () -> Void
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: ModelSearchField
+        var lastRequest = -1
+        init(_ parent: ModelSearchField) { self.parent = parent }
+
+        func controlTextDidChange(_ notification: Notification) {
+            if let field = notification.object as? NSTextField { parent.query = field.stringValue }
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+            guard !textView.hasMarkedText() else { return false }
+            switch command {
+            case #selector(NSResponder.moveDown(_:)): parent.move(1)
+            case #selector(NSResponder.moveUp(_:)): parent.move(-1)
+            case #selector(NSResponder.insertNewline(_:)): parent.submit()
+            case #selector(NSResponder.cancelOperation(_:)): parent.cancel()
+            default: return false
+            }
+            return true
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField()
+        field.placeholderString = String(localized: "Search models and providers")
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.usesSingleLineMode = true
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.delegate = context.coordinator
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.parent = self
+        if field.stringValue != query && (field.currentEditor() as? NSTextView)?.hasMarkedText() != true { field.stringValue = query }
+        if coordinator.lastRequest != focusRequest {
+            coordinator.lastRequest = focusRequest
+            DispatchQueue.main.async { [weak field] in
+                if let field { field.window?.makeFirstResponder(field) }
+            }
+        }
+    }
+}
+
+private struct ModelBrowser<Footer: View>: View {
+    let catalog: LocalModelsListResult
+    let choice: LocalModelChoice?
+    let online: Bool
+    let pick: (LocalModelProvider, LocalModelInfo) -> Void
+    @ViewBuilder var footer: () -> Footer
+
+    @State private var query = ""
+    @State private var scope: Int?
+    @State private var cursor = 0
+    @State private var focusRequest = 0
+    @Environment(\.dismiss) private var dismiss
+
+    private struct Entry {
+        let channel: Int
+        let model: LocalModelInfo
+        let enabled: Bool
+        let current: Bool
+    }
+
+    private var results: [Entry] {
+        let search = ModelSearch(query)
+        return catalog.providers.enumerated().flatMap { index, provider -> [Entry] in
+            guard scope == nil || scope == index else { return [] }
+            let enabled = provider.available && !ModelEffortMenu.isUnreachable(provider, isOnline: online)
+            return provider.models.compactMap { model in
+                guard search.matches(model, of: provider) else { return nil }
+                return Entry(channel: index, model: model, enabled: enabled,
+                             current: choice?.provider == provider.id && choice?.model == model.id)
+            }
+        }
+    }
+
+    var body: some View {
+        let rows = results
+        VStack(spacing: 0) {
+            HStack(spacing: 9) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                ModelSearchField(query: $query, focusRequest: focusRequest) { step in
+                    var i = cursor + step
+                    while rows.indices.contains(i) {
+                        if rows[i].enabled { cursor = i; break }
+                        i += step
+                    }
+                } submit: {
+                    if rows.indices.contains(cursor) { choose(rows[cursor]) }
+                } cancel: { dismiss() }
+                .frame(maxWidth: .infinity)
+                Text(verbatim: String(rows.count)).monospacedDigit().foregroundStyle(.tertiary)
+                if !query.isEmpty {
+                    Button { query = ""; focusRequest += 1 } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                }
+            }.padding(.horizontal, 14).frame(height: 44)
+            Divider()
+            HStack(spacing: 0) {
+                ScrollView {
+                    VStack(spacing: 3) {
+                        channel(nil, String(localized: "All Models"), "square.grid.2x2")
+                        ForEach(catalog.providers.indices, id: \.self) { i in
+                            let p = catalog.providers[i]
+                            channel(i, p.name, p.kind == .pai ? "cloud" : p.kind == .agent ? "terminal" : "server.rack")
+                                .help(p.reason ?? p.name)
+                        }
+                    }.padding(6)
+                }.frame(width: 161).background(.primary.opacity(0.035))
+                Divider()
+                VStack(spacing: 0) {
+                    if let scope, catalog.providers.indices.contains(scope) {
+                        let p = catalog.providers[scope]
+                        if ModelEffortMenu.isUnreachable(p, isOnline: online) {
+                            Text("Needs an internet connection").padding(8)
+                        } else if !p.available {
+                            Text(verbatim: p.reason ?? String(localized: "Unavailable")).padding(8)
+                        } else if p.usesAccountDefault {
+                            Text("Using your default D1V project").font(.caption).foregroundStyle(.secondary).padding(6)
+                        }
+                    }
+                    if rows.isEmpty {
+                        Text("No matching models").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        ScrollViewReader { proxy in
+                            ScrollView {
+                                LazyVStack(spacing: 2) {
+                                    ForEach(rows.indices, id: \.self) { i in
+                                        modelRow(rows[i], active: cursor == i).id(i)
+                                    }
+                                }.padding(6)
+                            }
+                            .onAppear { proxy.scrollTo(cursor, anchor: .center) }
+                            .onChange(of: cursor) { _, i in proxy.scrollTo(i) }
+                            .onChange(of: query) { _, _ in proxy.scrollTo(0, anchor: .top) }
+                            .onChange(of: scope) { _, _ in proxy.scrollTo(0, anchor: .top) }
+                        }
+                    }
+                }
+            }.frame(height: 306)
+            Divider()
+            footer()
+        }
+        .frame(width: 488)
+        .onAppear {
+            focusRequest += 1
+            cursor = rows.firstIndex(where: { $0.current && $0.enabled }) ?? rows.firstIndex(where: \.enabled) ?? 0
+        }
+        .onChange(of: query) { _, _ in cursor = rows.firstIndex(where: \.enabled) ?? 0 }
+        .onChange(of: scope) { _, _ in cursor = rows.firstIndex(where: \.enabled) ?? 0 }
+        .onChange(of: catalog) { _, _ in scope = nil; cursor = 0 }
+    }
+
+    @ViewBuilder
+    private func channelIcon(_ index: Int?, fallback: String) -> some View {
+        let id = index.flatMap { catalog.providers[$0].id }
+        switch id {
+        case "agent:codex": Image("Provider-openai").resizable().scaledToFit()
+        case "agent:claude": Image("Provider-claude").resizable().scaledToFit().foregroundStyle(Color(red: 0.85, green: 0.45, blue: 0.30))
+        case "agent:copilot": Image("Provider-githubcopilot").resizable().scaledToFit()
+        case "agent:opencode": Image("Provider-opencode").resizable().scaledToFit()
+        case "agent:codebuddy": Image("Provider-codebuddy").resizable().scaledToFit().foregroundStyle(.blue)
+        default: Image(systemName: fallback)
+        }
+    }
+
+    private func channel(_ index: Int?, _ name: String, _ symbol: String) -> some View {
+        Button {
+            scope = index
+            focusRequest += 1
+        } label: {
+            HStack(spacing: 7) {
+                channelIcon(index, fallback: symbol).frame(width: 17, height: 17).accessibilityHidden(true)
+                Text(verbatim: name).lineLimit(1)
+            }.font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8).frame(height: 31)
+                .background(Color.primary.opacity(scope == index ? 0.10 : 0), in: RoundedRectangle(cornerRadius: 7))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).hoverHighlight()
+    }
+
+    private func choose(_ row: Entry) {
+        if row.enabled { pick(catalog.providers[row.channel], row.model) }
+    }
+
+    private func modelRow(_ row: Entry, active: Bool) -> some View {
+        let provider = catalog.providers[row.channel]
+        return Button { choose(row) } label: {
+            HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: row.model.displayName).lineLimit(1).truncationMode(.middle)
+                    if scope == nil {
+                        Text(verbatim: provider.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+                if row.model.free { Text("Free").font(.caption).foregroundStyle(.green) }
+                if row.current { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+            }.padding(.horizontal, 9).frame(height: scope == nil ? 43 : 32)
+                .background(Color.accentColor.opacity(active ? 0.13 : 0), in: RoundedRectangle(cornerRadius: 7))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).hoverHighlight().disabled(!row.enabled)
+            .help(row.enabled ? row.model.id : provider.reason ?? String(localized: "Unavailable"))
     }
 }
 

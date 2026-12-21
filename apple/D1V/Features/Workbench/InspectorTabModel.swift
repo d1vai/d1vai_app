@@ -158,6 +158,20 @@ final class InspectorTabStore {
         update(sessionId) { $0.select(pane) }
     }
 
+    func closeVisibleTab(in id: LocalSessionID, store: LocalAgentStore) {
+        let current = tabs(for: id)
+        guard current.mode != .hidden, let pane = current.selected else { return }
+        closeTab(pane, in: id, store: store)
+    }
+
+    func closeTab(_ pane: WorkbenchInspector.Pane, in id: LocalSessionID, store: LocalAgentStore) {
+        let seq = pane == .simulator ? store.transcript(for: id).items.last?.seq ?? 0 : nil
+        update(id) { tabs in
+            if let seq { tabs.dismissSimulator(through: seq) }
+            tabs.close(pane)
+        }
+    }
+
     func close(_ pane: WorkbenchInspector.Pane, in sessionId: LocalSessionID) {
         update(sessionId) { $0.close(pane) }
     }

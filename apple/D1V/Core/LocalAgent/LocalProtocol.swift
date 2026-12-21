@@ -1320,6 +1320,7 @@ public struct LocalSessionsGetResult: Codable, Equatable, Sendable {
 
 /// `SessionsSendParams`.
 public struct LocalSessionsSendParams: Codable, Equatable, Sendable {
+    public var target: LocalModelDefault?
     public var sessionId: LocalSessionID
     /// May be empty when there is at least one attachment.
     public var text: String
@@ -1339,7 +1340,7 @@ public struct LocalSessionsSendParams: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case text, delivery, attachments, mentions
+        case text, delivery, attachments, mentions, target
         case sessionId = "session_id"
     }
 
@@ -1347,6 +1348,7 @@ public struct LocalSessionsSendParams: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         sessionId = try c.decode(String.self, forKey: .sessionId)
         text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        target = try c.decodeIfPresent(LocalModelDefault.self, forKey: .target)
         delivery = try c.decodeIfPresent(LocalDelivery.self, forKey: .delivery) ?? .queue
         attachments = try c.decodeIfPresent([LocalAttachment].self, forKey: .attachments) ?? []
         mentions = try c.decodeIfPresent([LocalMention].self, forKey: .mentions) ?? []
@@ -1357,6 +1359,7 @@ public struct LocalSessionsSendParams: Codable, Equatable, Sendable {
         try c.encode(sessionId, forKey: .sessionId)
         try c.encode(text, forKey: .text)
         try c.encode(delivery, forKey: .delivery)
+        try c.encodeIfPresent(target, forKey: .target)
         // Left out when empty, so an older daemon reads the same request as before.
         if !attachments.isEmpty { try c.encode(attachments, forKey: .attachments) }
         if !mentions.isEmpty { try c.encode(mentions, forKey: .mentions) }

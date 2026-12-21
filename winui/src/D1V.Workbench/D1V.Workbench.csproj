@@ -20,6 +20,8 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(D1VWindowsAppSdkVersion)" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../../apple/D1V/Resources/Assets.xcassets/Provider-*.imageset/*.svg" LogicalName="D1V.ProviderIcons.%(Filename).svg" />
+    <EmbeddedResource Include="../../../apple/D1V/Resources/LobeIcons-LICENSE.txt" LogicalName="D1V.ProviderIcons.LICENSE.txt" />
     <!-- The sidebar, panes, settings and entry strings, read by ViewStrings without MRT (also in tests). -->
     <EmbeddedResource Include="Strings\en-US\Views.resw" LogicalName="D1V.Workbench.Strings.en-US.Views.resw" />
     <EmbeddedResource Include="Strings\zh-Hans\Views.resw" LogicalName="D1V.Workbench.Strings.zh-Hans.Views.resw" />

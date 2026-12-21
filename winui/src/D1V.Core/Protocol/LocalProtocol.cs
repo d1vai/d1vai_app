@@ -1118,6 +1118,7 @@ public sealed record LocalSessionsGetResult(LocalSessionInfo Session, string Liv
 
 public sealed record LocalSessionsSendParams : IWire<LocalSessionsSendParams>
 {
+    public LocalModelDefault? Target { get; init; }
     public required string SessionId { get; init; }
     public string Text { get; init; } = "";
     public LocalDelivery Delivery { get; init; } = LocalDelivery.Queue;
@@ -1138,7 +1139,8 @@ public sealed record LocalSessionsSendParams : IWire<LocalSessionsSendParams>
     }
 
     public static LocalSessionsSendParams Read(JsonElement e) => new(e.Str("session_id"), e.StrOr("text", ""),
-        e.EnumOr("delivery", LocalDelivery.Queue), e.ListOr("attachments", LocalAttachment.Read), e.ListOr("mentions", LocalMention.Read));
+        e.EnumOr("delivery", LocalDelivery.Queue), e.ListOr("attachments", LocalAttachment.Read), e.ListOr("mentions", LocalMention.Read))
+        { Target = e.OptObj<LocalModelDefault>("target") };
 
     public void Write(Utf8JsonWriter w)
     {
@@ -1146,6 +1148,7 @@ public sealed record LocalSessionsSendParams : IWire<LocalSessionsSendParams>
         w.WriteString("session_id", SessionId);
         w.WriteString("text", Text);
         w.Enum("delivery", Delivery);
+        w.OptObj("target", Target);
         // Omitted when empty, so an older daemon sees the same request as before.
         w.NonEmptyList("attachments", Attachments);
         w.NonEmptyList("mentions", Mentions);

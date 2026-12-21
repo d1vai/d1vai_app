@@ -1,3 +1,4 @@
+using D1V.App.Terminal;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using D1V.Core.Client;
@@ -138,16 +139,30 @@ public sealed class WorkbenchHost : IWorkbenchHost
 
     public SessionListView CreateSessionList(IShellContext context) => new(_services, new Navigator(context, _services));
 
+    private readonly D1V.Platform.Terminal.AntigravityUsage _antigravityUsage = new();
+
+    public UIElement CreateUsageFooter() =>
+        new UsageFooter(_services.Store, () => App.Current?.ShowSettings("providers"), () => _antigravityUsage.Snapshot);
+
     public UIElement? CreateSettingsPage(string pageKey) => pageKey switch
     {
         "providers" or "modelProviders" => new WorkbenchSettingsPage(_services)
         {
+            ReadAntigravityUsage = _antigravityUsage.RefreshAsync,
+            CachedAntigravityUsage = () => _antigravityUsage.Snapshot,
+            OpenUsageTerminal = OpenProviderTerminalAsync,
             // The default preset's Bypass asks Windows Hello (or the dialog) as the composer does.
             BypassServices = new ComposerServices { Consent = _consent, WindowHandle = () => App.Current?.SettingsWindowHandle ?? IntPtr.Zero },
         },
         "account" => new AccountSettingsPage(_services),
         _ => null,
     };
+
+    private Task OpenProviderTerminalAsync(XamlRoot root, UsageTerminalCommand command)
+    {
+        if (command == UsageTerminalCommand.AntigravityLogin) _antigravityUsage.Clear();
+        return ProviderUsageTerminal.ShowAsync(root, command);
+    }
 
     public UIElement? CreateEntryView() => _services.Entry.Phase == EntryPhase.SignIn ? new EntryView(_services.Entry) : null;
 

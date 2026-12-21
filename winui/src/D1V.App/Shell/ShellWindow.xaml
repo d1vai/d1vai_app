@@ -153,7 +153,12 @@
                     </StackPanel>
                 </Button>
             </StackPanel>
-            <TextBlock x:Uid="SessionsHeader" Grid.Row="4" Style="{StaticResource WorkbenchSectionTextStyle}" Margin="8,12,0,4" />
+            <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="4" Margin="8,8,0,4">
+                <TextBlock x:Uid="SessionsHeader" Style="{StaticResource WorkbenchSectionTextStyle}" VerticalAlignment="Center" />
+                <Button x:Name="ArchivedProjectsButton" x:Uid="ArchivedProjectsButton" Style="{StaticResource SubtleButtonStyle}" Width="26" Height="26" Padding="0">
+                    <FontIcon Glyph="&#xE7B8;" FontSize="12" />
+                </Button>
+            </StackPanel>
             <!-- The workbench's session list (folder groups, forks, rename, context menus). -->
             <ContentControl x:Name="SessionListHost" Grid.Row="5" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" />
             <Button x:Name="UpdateButton" Grid.Row="6" Visibility="Collapsed" Click="OnUpdateClick"
@@ -169,22 +174,20 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Button x:Name="AccountButton" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="44" Padding="8,4" AccessKey="A">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button x:Name="AccountButton" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MinHeight="44" Padding="8,4" AccessKey="A">
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                         <PersonPicture x:Name="AccountPicture" Width="24" Height="24" Initials="D" />
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock x:Name="AccountName" x:Uid="AccountName" FontSize="13" />
-                            <TextBlock x:Name="DaemonStatusText" FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="AccountName" x:Uid="AccountName" FontSize="13" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="DaemonStatusText" FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                         </StackPanel>
-                    </StackPanel>
+                    </Grid>
                     <Button.Flyout>
                         <MenuFlyout x:Name="AccountMenu" Placement="TopEdgeAlignedLeft" />
                     </Button.Flyout>
                 </Button>
-                <Button x:Name="SettingsButton" x:Uid="SettingsButton" Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Width="40" Height="40" Padding="0"
-                        Click="OnOpenSettings" AccessKey="T">
-                    <FontIcon Glyph="&#xE713;" FontSize="16" />
-                </Button>
+                <ContentControl x:Name="UsageHost" Grid.Column="1" VerticalAlignment="Center" IsTabStop="False" />
             </Grid>
         </Grid>
 

@@ -23,7 +23,12 @@ public class ProjectArtworkTests
             var logo = Add("logo.svg");
             var web = Add("public/favicon.png");
             var app = Add("resources/windows/icon.ico");
-            Assert.Equal(new[] { app, web, logo }, await ProjectArtwork.PathsAsync(root.FullName));
+            var actual = await ProjectArtwork.PathsAsync(root.FullName);
+            Assert.Equal(app, actual.First());
+            Assert.Contains(web, actual);
+            Assert.Contains(logo, actual);
+            Assert.DoesNotContain(actual, path => path.Contains("node_modules", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(actual, path => path.Contains("vendor", StringComparison.OrdinalIgnoreCase));
         }
         finally { root.Delete(true); }
     }

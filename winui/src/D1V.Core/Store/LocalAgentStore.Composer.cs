@@ -19,8 +19,12 @@ public sealed partial class LocalAgentStore : IComposerHost
     // MARK: Composer
 
     /// <summary>Sends a message with its attachments and mentions. Throws, so the composer can give the draft back when the daemon refused it.</summary>
-    public async Task SendMessageAsync(LocalSessionsSendParams message, CancellationToken cancellationToken = default) =>
+    public async Task SendMessageAsync(LocalSessionsSendParams message, CancellationToken cancellationToken = default)
+    {
+        if (_directory[message.SessionId] is { } session && message.Target is null)
+            message = message with { Target = new LocalModelDefault(session.Provider, session.Model) };
         await OnUi(_client.SendAsync(message));
+    }
 
     public async Task<LocalFilesSearchResult> SearchFilesAsync(string cwd, string query, int limit = 50, CancellationToken cancellationToken = default) =>
         await OnUi(_client.SearchFilesAsync(new LocalFilesSearchParams(cwd, query, limit)));
@@ -153,6 +157,18 @@ public sealed partial class LocalAgentStore : IComposerHost
     /// <summary>False once the daemon answered <c>models.list</c> with <c>method_not_found</c>; null before it answered.</summary>
     public bool? SupportsOptions => _supportsOptions;
 
+    public Task<LocalAgentUsage> UsageAsync() =>
+        _client.CallAsync<LocalEmpty, LocalAgentUsage>("usage.list", LocalEmpty.Instance, TimeSpan.FromSeconds(15));
+
+    public Task SwitchAgentAccountAsync(string id, string account) =>
+        _client.CallAsync<LocalEmpty>("account.switch", w =>
+        {
+            w.WriteStartObject();
+            w.WriteString("id", id);
+            w.WriteString("account", account);
+            w.WriteEndObject();
+        });
+
     public async Task<LocalModelsListResult> ListModelsAsync(string? cwd) => await OnUi(_client.ListModelsAsync(cwd));
 
     public async Task<LocalEnvStatus> EnvStatusAsync(string cwd) => await OnUi(_client.EnvStatusAsync(cwd));
@@ -198,7 +214,7 @@ public sealed partial class LocalAgentStore : IComposerHost
         Update(sessionId, new LocalSessionsUpdateParams(sessionId, Preset: preset), s => s with { Preset = preset });
     }
 
-    /// <summary>Changes a session's provider, model and effort at once; the daemon applies them to the next model request, even while a turn runs.</summary>
+    /// <summary>Changes a session's provider, model and effort at once; queued messages retain the model selected when sent.</summary>
     public void SetModel(string sessionId, LocalModelChoice choice)
     {
         if (_directory[sessionId] is not { } session) return;

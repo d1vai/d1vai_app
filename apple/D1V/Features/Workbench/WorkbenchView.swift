@@ -2,6 +2,51 @@
 import AppKit
 import SwiftUI
 
+private struct InspectorSessionKey: FocusedValueKey {
+    typealias Value = LocalSessionID
+}
+
+extension FocusedValues {
+    var inspectorSession: LocalSessionID? {
+        get { self[InspectorSessionKey.self] }
+        set { self[InspectorSessionKey.self] = newValue }
+    }
+}
+
+// Receive ⌘W before AppKit resolves File > Close Window, including with a terminal
+// or text editor focused. Each monitor only handles its own key window.
+private struct InspectorCloseShortcut: NSViewRepresentable {
+    let close: () -> Bool
+
+    func makeNSView(context: Context) -> Listener { Listener() }
+    func updateNSView(_ view: Listener, context: Context) { view.close = close }
+    static func dismantleNSView(_ view: Listener, coordinator: ()) { view.stop() }
+
+    final class Listener: NSView {
+        var close: (() -> Bool)?
+        private var monitor: Any?
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, let window = self.window, window.isKeyWindow, event.window === window,
+                      window.attachedSheet == nil, !self.isHiddenOrHasHiddenAncestor,
+                      event.modifierFlags.intersection([.command, .control, .shift, .option]) == .command,
+                      event.charactersIgnoringModifiers?.lowercased() == "w" else { return event }
+                if event.isARepeat { return nil }
+                return self.close?() == true ? nil : event
+            }
+        }
+    }
+}
+
 enum InspectorSizing {
     static func width(available: CGFloat, requested: CGFloat) -> CGFloat {
         let ideal = requested > 0 ? requested : min(600, max(460, (available * 0.52).rounded()))
@@ -44,6 +89,7 @@ private struct InspectorGrip: NSViewRepresentable {
 /// transcript and composer, with the side panel's tabs (Changes, Files, Terminal …) on the right. Sessions themselves are
 /// listed in the main sidebar (`LocalSessionsSidebarSections`).
 struct WorkbenchView: View {
+    @Environment(LocalSidebarState.self) private var sidebar
     @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
@@ -53,7 +99,9 @@ struct WorkbenchView: View {
             if showsNewSession {
                 NewSessionPage(store: store)
             } else if let session = store.selectedSession {
-                WorkbenchSessionDetail(store: store, session: session, windowToolbar: true)
+                WorkbenchSessionDetail(store: store, session: session, windowToolbar: true) {
+                    LocalSessionActions.close(session.id, store: store, query: sidebar.query)
+                }
             } else {
                 WorkbenchEmptyState(store: store)
             }
@@ -73,6 +121,7 @@ struct WorkbenchSessionDetail: View {
     let session: LocalSessionInfo
 
     var windowToolbar = false
+    var closeSession: (() -> Void)? = nil
     private var tabStore: InspectorTabStore { .shared }
     @State private var capture = InspectorCapture()
     @State private var simulatorFeed = SimulatorFeed()
@@ -127,6 +176,18 @@ struct WorkbenchSessionDetail: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { detailWidth = $0 }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // ⇧⌘D, ⇧⌘F, ⌘J open their tabs.
+        .focusedSceneValue(\.inspectorSession, tabs.mode != .hidden && tabs.selected != nil ? session.id : nil)
+        .background(InspectorCloseShortcut {
+            let current = tabStore.tabs(for: session.id)
+            if current.mode != .hidden {
+                if current.selected == nil { tabStore.show(.hidden, in: session.id) }
+                else { tabStore.closeVisibleTab(in: session.id, store: store) }
+                return true
+            }
+            guard let closeSession else { return false }
+            closeSession()
+            return true
+        }.frame(width: 0, height: 0))
         .background(InspectorTabShortcuts { pane in openTab(pane) })
         // Slash commands (`/tasks`, `/btw` ...) and "New Side Chat" ask for a pane: open its tab.
         .onChange(of: ComposerCenter.shared.paneRequest) { _, request in

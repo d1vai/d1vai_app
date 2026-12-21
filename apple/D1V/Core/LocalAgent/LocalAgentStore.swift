@@ -183,6 +183,7 @@ public final class LocalAgentStore {
 
     @ObservationIgnored let client: LocalClient
     /// Called each time the daemon (re)connects, after the lists are being reloaded.
+    @ObservationIgnored var initialSessionFilter: ((LocalSessionInfo) -> Bool)?
     @ObservationIgnored var onConnected: (@MainActor () -> Void)?
     @ObservationIgnored private let launchPolicy: LaunchPolicy?
     @ObservationIgnored private var consumer: Task<Void, Never>?
@@ -453,7 +454,7 @@ public final class LocalAgentStore {
             for session in listed where pendingEdits[session.id] != nil { receive(session) }
             board.replaceAll(try await client.listTasks(LocalTasksListParams(includeFinished: true)))
             refreshDerived()
-            if selectedSessionId == nil { selectedSessionId = sessions.first?.id }
+            if selectedSessionId == nil { selectedSessionId = sessions.first(where: initialSessionFilter ?? { _ in true })?.id }
             let recent = sessions.prefix(4).filter { $0.id != selectedSessionId && $0.state == .idle }.prefix(2)
             Task(priority: .utility) { [weak self] in
                 try? await Task.sleep(for: .milliseconds(450))

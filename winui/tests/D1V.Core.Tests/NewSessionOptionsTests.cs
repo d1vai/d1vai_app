@@ -17,6 +17,20 @@ public class NewSessionOptionsTests
 
     private static JsonValue Encoded<TValue>(TValue value) where TValue : IWire<TValue> => JsonValue.Parse(Wire.Encode(value));
 
+    [Fact]
+    public void AgentChoiceTravelsWithMessageAndUsageIsIndependent()
+    {
+        Assert.True(Encoded(new LocalModelsListParams(null))["include_agents"]?.BoolValue);
+        var catalog = Wire.Decode<LocalModelsListResult>("""{"providers":[{"id":"agent:opencode","name":"OpenCode","kind":"agent","available":true,"protocol":"chat","models":[{"id":"deepseek/chat"}]}]}""");
+        var provider = Assert.Single(catalog.Providers);
+        Assert.Equal(LocalProviderKind.Agent, provider.Kind);
+        var target = new LocalModelDefault(provider.Id, Assert.Single(provider.Models).Id);
+        var message = new LocalSessionsSendParams("s", "continue") { Target = target };
+        Assert.Equal(target, Wire.Decode<LocalSessionsSendParams>(Wire.Encode(message)).Target);
+        var usage = Wire.Decode<LocalAgentUsage>("""{"providers":[{"id":"codex","name":"Codex","account":"default","accounts":["default"],"status":"ok","windows":[{"label":"5h","used":0}]}]}""");
+        Assert.Equal(0d, Assert.Single(Assert.Single(usage.Providers).Windows).Used);
+    }
+
     // MARK: Permission modes
 
     [Fact]

@@ -128,7 +128,7 @@ public sealed partial class AccountSettingsPage : UserControl
     internal static PersonPicture Avatar(AccountSummary summary, D1VPalette p)
     {
         var picture = new PersonPicture { Width = 40, Height = 40, Initials = summary.Initials };
-        if (summary.PictureUrl is { } url) picture.ProfilePicture = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(url));
+        ProfileAvatar.SetSource(picture, summary.PictureUrl);
         if (!summary.IsSignedIn) picture.Initials = "";
         AutomationProperties.SetName(picture, summary.AccessibleText);
         return picture;

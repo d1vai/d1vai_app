@@ -34,8 +34,12 @@ public sealed class InspectorTabStrip : D1VControl
     /// <summary>A "+" flyout entry was chosen (its id).</summary>
     public event EventHandler<TextEventArgs>? TabAdded;
 
-    public InspectorTabStrip()
+    public InspectorTabStrip() : this(true) { }
+
+    // A workbench handles Ctrl+W once at the window, including when focus is outside the strip.
+    public InspectorTabStrip(bool registerCloseShortcut)
     {
+        if (!registerCloseShortcut) return;
         var close = new KeyboardAccelerator { Key = VirtualKey.W, Modifiers = VirtualKeyModifiers.Control };
         close.Invoked += (_, e) =>
         {

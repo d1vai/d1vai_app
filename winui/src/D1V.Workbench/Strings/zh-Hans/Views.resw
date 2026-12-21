@@ -272,4 +272,32 @@
   <data name="Review_Undo" xml:space="preserve"><value>撤销改动</value></data>
   <data name="Review_Confirm" xml:space="preserve"><value>将撤销此文件显示的 {0} 次改动。新建文件将保留为空文件。</value></data>
   <data name="Review_Failed" xml:space="preserve"><value>无法安全撤销，请检查路径和后续修改。</value></data>
+  <data name="AgentUsage" xml:space="preserve"><value>本地智能体用量</value></data>
+  <data name="AgentRefresh" xml:space="preserve"><value>刷新用量</value></data>
+  <data name="AgentDefault" xml:space="preserve"><value>系统默认</value></data>
+  <data name="AgentDenied" xml:space="preserve"><value>访问受限，请检查登录状态</value></data>
+  <data name="AgentUnavailable" xml:space="preserve"><value>暂时无法获取用量</value></data>
+  <data name="AgentMissing" xml:space="preserve"><value>未找到命令行工具</value></data>
+  <data name="AgentAuth" xml:space="preserve"><value>未读取到登录信息</value></data>
+  <data name="AgentDetail" xml:space="preserve"><value>本地智能体会收到会话历史。用量由供应商提供。</value></data>
+  <data name="Usage_Title" xml:space="preserve"><value>模型用量</value></data>
+  <data name="Usage_SeeAll" xml:space="preserve"><value>查看全部</value></data>
+  <data name="Usage_FiveHours" xml:space="preserve"><value>5 小时用量</value></data>
+  <data name="Usage_Weekly" xml:space="preserve"><value>每周用量</value></data>
+  <data name="Usage_Login" xml:space="preserve"><value>在终端登录</value></data>
+  <data name="Usage_RunCommand" xml:space="preserve"><value>运行命令</value></data>
+  <data name="Usage_Terminal" xml:space="preserve"><value>渠道终端</value></data>
+  <data name="Usage_Close" xml:space="preserve"><value>关闭</value></data>
+  <data name="Usage_CheckQuota" xml:space="preserve"><value>查询额度</value></data>
+  <data name="Usage_AgyUnavailable" xml:space="preserve"><value>查询额度需要安装 agy 1.5.22 或更新版本并登录。</value></data>
+  <data name="Usage_AgyCode" xml:space="preserve"><value>如果 Google 显示授权码，请在 agy 提示时粘贴到终端。</value></data>
+  <data name="Usage_Antigravity" xml:space="preserve"><value>Antigravity</value></data>
+  <data name="Usage_Cursor" xml:space="preserve"><value>Cursor</value></data>
+  <data name="Menu_ArchiveProject" xml:space="preserve"><value>归档项目</value></data>
+  <data name="Menu_NoArchivedProjects" xml:space="preserve"><value>没有归档项目</value></data>
+  <data name="Menu_CloseSession" xml:space="preserve"><value>关闭会话</value></data>
+  <data name="ReopenClosed" xml:space="preserve"><value>重新打开已关闭的会话</value></data>
+  <data name="AllModels" xml:space="preserve"><value>全部模型</value></data>
+  <data name="ModelSearch" xml:space="preserve"><value>搜索模型和渠道</value></data>
+  <data name="ModelsEmpty" xml:space="preserve"><value>没有匹配的模型</value></data>
 </root>

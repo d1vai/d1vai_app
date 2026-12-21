@@ -83,6 +83,10 @@ public sealed class SidebarModel : INotifyPropertyChanged, IDisposable
     private readonly LocalAgentStore _store;
     private readonly ISettingsStore _settings;
     private SidebarCollapseState _collapse;
+    private const string ArchivedKey = "workbench.sidebar.archivedProjects";
+    private readonly HashSet<string> _archived;
+    private const string ClosedKey = "workbench.sidebar.closedSessions";
+    private readonly HashSet<string> _closed = new(StringComparer.Ordinal);
     private string _query = "";
     private string? _renamingId;
     private IReadOnlyList<SidebarRow> _rows = [];
@@ -95,6 +99,14 @@ public sealed class SidebarModel : INotifyPropertyChanged, IDisposable
         _store = store;
         _settings = settings;
         _collapse = SidebarCollapseState.FromStorage(settings.Get(SidebarCollapseState.StorageKey));
+        try
+        {
+            _archived = new(System.Text.Json.JsonSerializer.Deserialize<string[]>(settings.Get(ArchivedKey) ?? "[]") ?? [],
+                StringComparer.OrdinalIgnoreCase);
+        }
+        catch (System.Text.Json.JsonException) { _archived = new(StringComparer.OrdinalIgnoreCase); }
+        try { _closed.UnionWith(System.Text.Json.JsonSerializer.Deserialize<string[]>(settings.Get(ClosedKey) ?? "[]") ?? []); }
+        catch (System.Text.Json.JsonException) { }
         _store.PropertyChanged += OnStoreChanged;
     }
 
@@ -155,7 +167,7 @@ public sealed class SidebarModel : INotifyPropertyChanged, IDisposable
         var sessions = _store.Sessions;
         var query = _query.Trim();
         var searching = query.Length > 0;
-        _groups = SessionSidebarModel.Groups(sessions, query);
+        _groups = SessionSidebarModel.Groups(sessions.Where(s => !_closed.Contains(s.Id)), query).Where(g => !_archived.Contains(g.Folder)).ToArray();
 
         // The selected session is revealed once when it changes (a click in a nested list, Ctrl+Tab, a toast).
         if (_store.SelectedSessionId is { } selected && selected != _revealedFor && !searching)
@@ -251,6 +263,47 @@ public sealed class SidebarModel : INotifyPropertyChanged, IDisposable
 
     // MARK: Collapse
 
+    public IReadOnlyList<string> ArchivedFolders => _archived.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray();
+
+    public bool ArchiveFolder(string folder)
+    {
+        if (_archived.Add(folder)) SaveArchived();
+        return _store.SelectedSessionId is { } id && _store.Session(id) is { } selected
+            && string.Equals(SessionSidebarModel.NormalizedFolder(selected.Folder), folder, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public void RestoreFolder(string folder)
+    {
+        if (_archived.Remove(folder)) SaveArchived();
+    }
+
+    private void SaveArchived()
+    {
+        _settings.Set(ArchivedKey, System.Text.Json.JsonSerializer.Serialize(ArchivedFolders));
+        Invalidate();
+    }
+
+    public bool IsClosed(string id) => _closed.Contains(id);
+
+    public IEnumerable<LocalSessionInfo> ClosedSessions => _store.Sessions.Where(s => _closed.Contains(s.Id)
+        && !_archived.Contains(SessionSidebarModel.NormalizedFolder(s.Folder)));
+
+    private void SaveClosed()
+    {
+        _settings.Set(ClosedKey, System.Text.Json.JsonSerializer.Serialize(_closed.ToArray()));
+        Invalidate();
+    }
+
+    public string? CloseView(string id, bool hide = true)
+    {
+        if (hide && _closed.Add(id)) SaveClosed();
+        var order = _order.Where(candidate => _store.Session(candidate) is { } session &&
+            !_archived.Contains(SessionSidebarModel.NormalizedFolder(session.Folder))).ToList();
+        var index = order.IndexOf(id);
+        return order.Skip(index + 1).FirstOrDefault(candidate => !_closed.Contains(candidate))
+            ?? order.Take(Math.Max(0, index)).Reverse().FirstOrDefault(candidate => !_closed.Contains(candidate));
+    }
+
     public void SetFolderExpanded(string folder, bool expanded)
     {
         if (IsSearching) return;
@@ -284,6 +337,7 @@ public sealed class SidebarModel : INotifyPropertyChanged, IDisposable
 
     public void Select(string sessionId)
     {
+        if (_closed.Remove(sessionId)) SaveClosed();
         _store.SelectedSessionId = sessionId;
     }
 

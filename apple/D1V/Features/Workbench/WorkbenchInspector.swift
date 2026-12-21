@@ -113,10 +113,7 @@ struct InspectorTabStrip: View {
                 InspectorTab(pane: pane, isSelected: tabs.selected == pane) {
                     tabStore.select(pane, in: session.id)
                 } close: {
-                    if pane == .simulator {
-                        tabStore.dismissSimulator(in: session.id, through: store.transcript(for: session.id).items.last?.seq ?? 0)
-                    }
-                    tabStore.close(pane, in: session.id)
+                    tabStore.closeTab(pane, in: session.id, store: store)
                 }
             }
             Button {

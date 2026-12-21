@@ -172,25 +172,34 @@ actor ProjectArtwork {
         guard !Task.isCancelled, let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0, size <= 4_194_304,
               let data = try? Data(contentsOf: url), !Task.isCancelled else { return nil }
         if url.pathExtension.lowercased() == "svg" {
-            guard size <= 65536, let xml = String(data: data, encoding: .utf8)?.lowercased(),
-                  xml.contains("<svg"), !["<!entity", "<script", "<image", "<foreignobject", "@import", "<!doctype"].contains(where: xml.contains),
-                  xml.range(of: #"(href\s*=\s*|url\(\s*)["']?[^#"'\s]"#, options: .regularExpression) == nil,
-                  let image = NSImage(data: data), image.size.width > 0, image.size.height > 0,
-                  let ctx = CGContext(data: nil, width: 48, height: 48, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-            let scale = 48 / max(image.size.width, image.size.height)
-            let w = image.size.width * scale, h = image.size.height * scale
-            NSGraphicsContext.saveGraphicsState()
-            defer { NSGraphicsContext.restoreGraphicsState() }
-            NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
-            image.draw(in: CGRect(x: (48-w)/2, y: (48-h)/2, width: w, height: h))
-            return ctx.makeImage()
+            guard size <= 65_536 else { return nil }
+            return AvatarSVG.render(data, pixels: 48)
         }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         return CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 48,
             kCGImageSourceShouldCacheImmediately: true
         ] as CFDictionary)
+    }
+}
+
+/// Decode self-contained SVGs without a web view or access to external resources.
+enum AvatarSVG {
+    static func render(_ data: Data, pixels: Int) -> CGImage? {
+        guard data.count <= 524_288, let xml = String(data: data, encoding: .utf8)?.lowercased(),
+              xml.contains("<svg"), !["<!entity", "<script", "<image", "<foreignobject", "@import", "<!doctype"].contains(where: xml.contains),
+              xml.range(of: #"(href\s*=\s*|url\(\s*)["']?[^#"'\s]"#, options: .regularExpression) == nil,
+              let image = NSImage(data: data), image.size.width > 0, image.size.height > 0,
+              let ctx = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let side = CGFloat(pixels)
+        let scale = side / max(image.size.width, image.size.height)
+        let w = image.size.width * scale, h = image.size.height * scale
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        image.draw(in: CGRect(x: (side - w)/2, y: (side - h)/2, width: w, height: h))
+        return ctx.makeImage()
     }
 }
 #endif
