@@ -30,36 +30,14 @@ migrate_working_dir/
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
-/build/
-/coverage/
-docs/store-assets-v2/
-docs/store-assets-v2-zh/
-docs/store-assets-v3/
 docs/readme-assets-zh/
 docs/readme-assets/iphone-6.5/
-docs/app-store-review/macos/local-assets/
-docs/localized-screenshots/
 
 # Symbolication related
 app.*.symbols
 
 # Obfuscation related
 app.*.map.json
-
-# Android Studio will place build artifacts here
-/android/app/debug
-/android/app/profile
-/android/app/release
-
-# Local compile-time env files for Flutter `--dart-define-from-file`
-.env/*
-!.env/
-!.env/*.example.json
-
-# Local signing materials and filing backups
-/secrets/
-/android/key.properties
-/local-backups/
 
 # Native SwiftUI client (apple/)
 apple/build/
@@ -70,9 +48,8 @@ xcuserdata/
 *.dmg
 apple/D1V.xcodeproj/
 
-# Local tool state and unused third-party checkout
+# Local tool state
 .claude/
-third_party/nativeapi-flutter/
 
 # Signing material never goes into this public repository.
 *.p12
@@ -84,3 +61,35 @@ third_party/nativeapi-flutter/
 *.provisionprofile
 *.jks
 *.keystore
+
+# The Flutter app moved to flutter/, which has its own .gitignore. Checkouts from before the move
+# still hold ignored files at the former paths, some of them secrets: keep those ignored.
+/.env/
+/android/.gradle/
+/android/app/debug
+/android/app/profile
+/android/app/release
+/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+/android/gradle/wrapper/gradle-wrapper.jar
+/android/gradlew
+/android/gradlew.bat
+/android/key.properties
+/android/local.properties
+/build/
+/coverage/
+/docs/app-store-review/macos/local-assets/
+/docs/localized-screenshots/
+/docs/store-assets-v2/
+/docs/store-assets-v2-zh/
+/docs/store-assets-v3/
+/ios/.symlinks/
+/ios/Flutter/
+/ios/Pods/
+/ios/Runner/GeneratedPluginRegistrant.*
+/local-backups/
+/macos/Flutter/
+/macos/Pods/
+/secrets/
+/third_party/flutter_monaco/
+/third_party/nativeapi-flutter/
+/windows/flutter/

@@ -1,0 +1,30 @@
+# Rules for the Flutter app. General rules (signing material, .dart_tool/, logs)
+# are in the .gitignore at the repository root.
+
+# Build output
+/build/
+/coverage/
+/dist/
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Local compile-time env files for Flutter `--dart-define-from-file`
+.env/*
+!.env/
+!.env/*.example.json
+
+# Local signing materials and filing backups
+/secrets/
+/android/key.properties
+/local-backups/
+
+# Generated store assets
+/docs/store-assets-v2/
+/docs/store-assets-v2-zh/
+/docs/store-assets-v3/
+/docs/app-store-review/macos/local-assets/
+/docs/localized-screenshots/
+
+# Unused third-party checkout
+/third_party/nativeapi-flutter/

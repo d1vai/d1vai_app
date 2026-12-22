@@ -1,6 +1,6 @@
 name: Windows native app (winui)
 
-# The WinUI 3 app in winui/ (not the legacy Flutter build in windows-release.yml).
+# The WinUI 3 app in winui/ (not the legacy Flutter runner in flutter/windows/).
 # Pull requests and pushes: restore, build, build d1vd from d1v-cli at a pinned commit, run every
 # unit test and the headless self-check, for x64 and ARM64. No secrets are used or needed.
 # Manual release runs publish explicitly labelled unsigned preview installers after all checks pass.
