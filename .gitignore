@@ -73,3 +73,14 @@ apple/D1V.xcodeproj/
 # Local tool state and unused third-party checkout
 .claude/
 third_party/nativeapi-flutter/
+
+# Signing material never goes into this public repository.
+*.p12
+*.pfx
+*.p8
+*.pem
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.jks
+*.keystore
