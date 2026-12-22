@@ -6,6 +6,7 @@ struct SimulatorPreview: View {
     let sessionID: LocalSessionID
     let transcript: LocalTranscript
     let tabs: InspectorTabs
+    var working = false
     private var store: InspectorTabStore { .shared }
     @State private var trigger: UInt64?
     @State private var target: String?
@@ -14,8 +15,34 @@ struct SimulatorPreview: View {
     static func isSimulatorCommand(_ command: String) -> Bool {
         let text = command.lowercased()
         return text.contains("simctl ") || text.contains("ios simulator") ||
-            text.contains("iphonesimulator") || text.contains("run-ios") ||
-            text.contains("expo run:ios")
+            text.contains("iphonesimulator") || startsSimulator(text)
+    }
+
+    /// Commands after which a simulator runs without anything more from us.
+    private static func startsSimulator(_ text: String) -> Bool {
+        ["run-ios", "expo run:ios", "expo start --ios", "tauri ios dev", "cap run ios",
+         "open -a simulator", "simctl boot"].contains { text.contains($0) } ||
+            (text.contains("flutter run") && (text.contains("iphone") || text.contains("-d ios")))
+    }
+
+    /// Whether the command puts an app on a simulator, which is worth showing the panel for;
+    /// one that only asks which there are is not.
+    static func showsApp(_ command: String) -> Bool {
+        let text = command.lowercased()
+        guard isSimulatorCommand(text) else { return false }
+        return startsSimulator(text) || text.contains("xcodebuild") ||
+            ["simctl install", "simctl launch", "simctl openurl", "simctl io "].contains { text.contains($0) }
+    }
+
+    /// The simulator to start for `command`, when none runs and the command starts none: the
+    /// one it names, else the newest iPhone Pro.
+    static func deviceToBoot(_ command: String, devices: [SimulatorBridge.Device]) -> SimulatorBridge.Device? {
+        let text = command.lowercased()
+        guard showsApp(text), !startsSimulator(text), !devices.contains(where: { $0.state == "Booted" }) else { return nil }
+        let phones = devices.filter { $0.name.hasPrefix("iPhone") }
+        return targetID(command).flatMap { id in devices.first { $0.id.caseInsensitiveCompare(id) == .orderedSame } }
+            ?? devices.first { text.contains("name=\($0.name.lowercased())'") || text.contains("name=\($0.name.lowercased()),") }
+            ?? phones.last { $0.name.hasSuffix(" Pro") } ?? phones.last
     }
 
     static func targetID(_ command: String) -> String? {
@@ -47,7 +74,18 @@ struct SimulatorPreview: View {
             }
             trigger = last?.seq
             if let last, case .tool(let call) = last.kind {
-                target = Self.targetID(call.arguments["command"]?.stringValue ?? "")
+                let command = call.arguments["command"]?.stringValue ?? ""
+                target = Self.targetID(command)
+                // While the agent works on an iOS app, the side panel opens by itself: once, and
+                // never again after the user has closed it.
+                if working, tabs.dismissedSimulator == nil, !tabs.tabs.contains(.simulator), Self.showsApp(command) {
+                    store.open(.simulator, in: sessionID)
+                    Task {
+                        guard let devices = try? await SimulatorBridge.devices(),
+                              let device = Self.deviceToBoot(command, devices: devices) else { return }
+                        _ = try? await SimulatorBridge.run(["simctl", "boot", device.id])
+                    }
+                }
             }
         }
     }

@@ -339,7 +339,8 @@ struct WorkbenchSessionView: View {
                 .id(session.id)
                 .overlay(alignment: .bottomTrailing) {
                     if let tabs {
-                        InspectorPreviewStack(id: session.id, transcript: transcript, tabs: tabs)
+                        InspectorPreviewStack(id: session.id, transcript: transcript, tabs: tabs,
+                                              working: store.isWorking(session.id))
                             .id(session.id)
                     }
                 }

@@ -79,6 +79,7 @@ struct InspectorPreviewStack: View {
     let id: LocalSessionID
     let transcript: LocalTranscript
     let tabs: InspectorTabs
+    var working = false
     @State private var contentHeight: CGFloat = 0
 
     var body: some View {
@@ -86,7 +87,7 @@ struct InspectorPreviewStack: View {
             ScrollView {
                 VStack(alignment: .trailing, spacing: 8) {
                     if !tabs.tabs.contains(.simulator) {
-                        SimulatorPreview(sessionID: id, transcript: transcript, tabs: tabs)
+                        SimulatorPreview(sessionID: id, transcript: transcript, tabs: tabs, working: working)
                     }
                     ForEach(tabs.minimized.filter { $0 != .simulator }) { pane in
                         PanePreview(id: id, pane: pane)

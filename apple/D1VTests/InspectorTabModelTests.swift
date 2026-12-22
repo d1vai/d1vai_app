@@ -35,6 +35,23 @@ final class InspectorTabModelTests: XCTestCase {
         XCTAssertTrue(tabs.tabs.contains(.sideChat))
     }
 
+    func testSimulatorPanelOpensForAppsAndStartsADeviceOnlyWhenNothingElseWill() {
+        let phone = SimulatorBridge.Device(udid: UUID().uuidString, name: "iPhone 17 Pro", state: "Shutdown")
+        let other = SimulatorBridge.Device(udid: UUID().uuidString, name: "iPhone 17 Pro Max", state: "Shutdown")
+        let devices = [phone, other]
+        let build = "xcodebuild -scheme Demo -sdk iphonesimulator build"
+        XCTAssertTrue(SimulatorPreview.showsApp(build))
+        XCTAssertFalse(SimulatorPreview.showsApp("xcrun simctl list devices"))
+        XCTAssertTrue(SimulatorPreview.showsApp("flutter run -d \"iPhone 17 Pro\""))
+        XCTAssertFalse(SimulatorPreview.showsApp("flutter run -d chrome"))
+        XCTAssertEqual(SimulatorPreview.deviceToBoot(build, devices: devices), phone)
+        XCTAssertEqual(SimulatorPreview.deviceToBoot("xcodebuild -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build",
+                                                      devices: devices), other)
+        XCTAssertNil(SimulatorPreview.deviceToBoot("npx expo run:ios", devices: devices))
+        let running = SimulatorBridge.Device(udid: UUID().uuidString, name: "iPhone 16", state: "Booted")
+        XCTAssertNil(SimulatorPreview.deviceToBoot(build, devices: devices + [running]))
+    }
+
     func testSimulatorMapsTouchesToPointsInsideTheSelectedDisplay() {
         let center = CGPoint(x: 0.5, y: 0.5)
         XCTAssertEqual(SimulatorBridge.gesture(from: center, to: center, swipe: false, rotation: 3),
