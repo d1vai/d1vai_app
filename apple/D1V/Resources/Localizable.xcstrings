@@ -3,6 +3,12 @@
   "strings" : {
     "Click content that cannot be read in “%@”": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"点击“%@”中无法识别的内容"}}}},
     "Unnamed button": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"未命名的按钮"}}}},
+    "Check for Updates": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"检查更新"}}}},
+    "Checking for updates…": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"正在检查更新…"}}}},
+    "Downloading D1V %@…": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"正在下载 D1V %@…"}}}},
+    "D1V is up to date.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"D1V 已是最新版本。"}}}},
+    "Could not get the update. Check your connection and try again.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"无法获取更新，请检查网络后重试。"}}}},
+    "D1V %@ is ready to install.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"D1V %@ 已可安装。"}}}},
     "Allow this action once?": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"允许执行本次操作吗？"}}}},
     "Sign In Again": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"重新登录"}}}},
     "Checked too often. Try again in a few minutes.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"查询太频繁，请过几分钟再试。"}}}},

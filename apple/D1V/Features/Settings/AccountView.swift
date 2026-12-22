@@ -366,6 +366,10 @@ struct LanguageRow: View {
 
 /// Version and legal links.
 struct AboutView: View {
+    #if os(macOS) && DIRECT_DISTRIBUTION
+    @Environment(AppEnvironment.self) private var environment
+    #endif
+
     var body: some View {
         Form {
             Section {
@@ -380,6 +384,9 @@ struct AboutView: View {
                     Text("Version \(AboutView.version)")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                    #if os(macOS) && DIRECT_DISTRIBUTION
+                    UpdateCheckButton(store: environment.localAgent)
+                    #endif
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, DS.Spacing.s)

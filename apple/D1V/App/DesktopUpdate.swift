@@ -53,19 +53,40 @@ enum MacInstaller {
     static let arch = "x64"
     #endif
 
-    static func fetch() async throws -> Staged? {
+    /// A newer version for this Mac.
+    struct Found: Sendable {
+        let version: String
+        let asset: DesktopFeed.Asset
+        let mandatory: Bool
+    }
+
+    /// Asks the server; nil when this is the newest version.
+    static func find() async throws -> Found? {
         let endpoint = URL(string: "https://api.d1v.ai/api/desktop/updates/macos")!
-        let (data, response) = try await URLSession.shared.data(from: endpoint)
-        guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 262144 else { return nil }
-        let feed = try JSONDecoder().decode(DesktopFeed.self, from: data)
-        guard let asset = feed.offer(current: version, arch: arch) else { return nil }
+        let request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 262144 else { throw URLError(.badServerResponse) }
+        return try found(in: JSONDecoder().decode(DesktopFeed.self, from: data), current: version, arch: arch)
+    }
+
+    static func found(in feed: DesktopFeed, current: String, arch: String) throws -> Found? {
+        if let asset = feed.offer(current: current, arch: arch) {
+            return Found(version: feed.version, asset: asset, mandatory: feed.forceUpdate == true)
+        }
+        // Newer, but without a usable installer: that is not "up to date".
+        if DesktopFeed.newer(feed.version, than: current) { throw URLError(.resourceUnavailable) }
+        return nil
+    }
+
+    static func download(_ found: Found) async throws -> Staged {
+        let asset = found.asset
         let (file, download) = try await URLSession.shared.download(from: asset.url)
         defer { try? FileManager.default.removeItem(at: file) }
         guard (download as? HTTPURLResponse)?.statusCode == 200, download.url?.scheme == "https",
               try matches(file, asset) else { throw CocoaError(.fileReadCorruptFile) }
         try Task.checkCancellation()
-        var next = try stage(file, version: feed.version, target: installed)
-        next.mandatory = feed.forceUpdate == true
+        var next = try stage(file, version: found.version, target: installed)
+        next.mandatory = found.mandatory
         return next
     }
 
@@ -180,7 +201,40 @@ enum MacInstaller {
     var required = false
     var confirm = false
     var failed = false
+    /// What the last check came to, for the button in Settings › About.
+    enum Check: Equatable {
+        case idle, checking
+        case downloading(String)
+        case upToDate, failed
+    }
+    private(set) var state: Check = .idle
     private var checking = false
+    /// The user asked: say how it went. Background checks stay quiet about it.
+    private var asked = false
+
+    func check(asked: Bool = false,
+               find: () async throws -> MacInstaller.Found? = MacInstaller.find,
+               download: (MacInstaller.Found) async throws -> MacInstaller.Staged = MacInstaller.download) async {
+        if asked { self.asked = true }
+        guard ready == nil, !checking else { return }
+        checking = true
+        state = .checking
+        var outcome = Check.upToDate
+        do {
+            if let found = try await find() {
+                state = .downloading(found.version)
+                ready = try await download(found)
+                required = found.mandatory
+                outcome = .idle
+            }
+        } catch {
+            NSLog("D1V update: %@", error.localizedDescription)
+            outcome = .failed
+        }
+        state = self.asked ? outcome : .idle
+        self.asked = false
+        checking = false
+    }
 
     func monitor() async {
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
@@ -190,15 +244,7 @@ enum MacInstaller {
                 self.ready = nil
                 waiting = false
             }
-            if ready == nil && !checking {
-                checking = true
-                do {
-                    ready = try await MacInstaller.fetch()
-                    required = ready?.mandatory == true
-                }
-                catch { NSLog("D1V update: %@", error.localizedDescription) }
-                checking = false
-            }
+            await check()
             do { try await Task.sleep(for: .seconds(4 * 3600)) } catch { return }
         }
     }
@@ -218,6 +264,63 @@ enum MacInstaller {
             } catch {
                 failed = true
             }
+        }
+    }
+}
+
+/// Settings › About: checks for a new version now, and installs the one that is ready.
+struct UpdateCheckButton: View {
+    let store: LocalAgentStore
+    @Environment(\.openWindow) private var openWindow
+    @State private var updates = UpdateCenter.shared
+
+    var body: some View {
+        VStack(spacing: DS.Spacing.xs) {
+            if let release = updates.ready {
+                Button("Relaunch to update") {
+                    // The question about running work belongs to the main window.
+                    if UpdateWork(store).busy { openWindow(id: "main") }
+                    updates.install(store: store)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(updates.installing || updates.waiting)
+                Text("D1V \(release.version) is ready to install.").foregroundStyle(.secondary)
+            } else {
+                Button("Check for Updates") { Task { await updates.check(asked: true) } }
+                    .disabled(working)
+                status
+            }
+        }
+        .font(.subheadline)
+    }
+
+    private var working: Bool {
+        switch updates.state {
+        case .checking, .downloading: true
+        case .idle, .upToDate, .failed: false
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        switch updates.state {
+        case .idle:
+            EmptyView()
+        case .checking:
+            progress(Text("Checking for updates…"))
+        case .downloading(let version):
+            progress(Text("Downloading D1V \(version)…"))
+        case .upToDate:
+            Label("D1V is up to date.", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+        case .failed:
+            Label("Could not get the update. Check your connection and try again.", systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func progress(_ text: Text) -> some View {
+        HStack(spacing: DS.Spacing.xs) {
+            ProgressView().controlSize(.small)
+            text.foregroundStyle(.secondary)
         }
     }
 }

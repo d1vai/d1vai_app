@@ -32,6 +32,38 @@ final class DesktopUpdateTests: XCTestCase {
         XCTAssertFalse(try MacInstaller.matches(url, asset))
     }
 
+    private func feed(_ version: String, arch: String = "arm64", mandatory: Bool = false) -> DesktopFeed {
+        DesktopFeed(schema: 1, product: "d1v-macos", version: version, installers: [DesktopFeed.Asset(
+            arch: arch, size: 3, sha256: String(repeating: "a", count: 64),
+            url: URL(string: "https://github.com/d1vai/d1vai_app/releases/download/v\(version)/D1V.dmg")!)], forceUpdate: mandatory)
+    }
+
+    func testFindsANewerVersionAndNeverCallsAMissingInstallerUpToDate() throws {
+        XCTAssertEqual(try MacInstaller.found(in: feed("2.1.0", mandatory: true), current: "2.0.6", arch: "arm64")?.mandatory, true)
+        XCTAssertNil(try MacInstaller.found(in: feed("2.0.6"), current: "2.0.6", arch: "arm64"))
+        XCTAssertThrowsError(try MacInstaller.found(in: feed("2.1.0"), current: "2.0.6", arch: "x64"))
+    }
+
+    @MainActor func testAManualCheckSaysHowItWentAndABackgroundOneStaysQuiet() async throws {
+        let updates = UpdateCenter()
+        await updates.check(asked: true, find: { nil })
+        XCTAssertEqual(updates.state, .upToDate)
+        await updates.check(asked: true, find: { throw URLError(.notConnectedToInternet) })
+        XCTAssertEqual(updates.state, .failed)
+        await updates.check(find: { throw URLError(.notConnectedToInternet) })
+        XCTAssertEqual(updates.state, .idle)
+
+        let found = try XCTUnwrap(MacInstaller.found(in: feed("9.0.0", mandatory: true), current: "2.0.6", arch: "arm64"))
+        await updates.check(asked: true, find: { found }, download: { found in
+            let state = await updates.state
+            XCTAssertEqual(state, .downloading("9.0.0"))
+            return MacInstaller.Staged(version: found.version, bundle: URL(fileURLWithPath: "/nonexistent"), mandatory: found.mandatory)
+        })
+        XCTAssertEqual(updates.ready?.version, "9.0.0")
+        XCTAssertTrue(updates.required)
+        XCTAssertEqual(updates.state, .idle)
+    }
+
     func testSignedBundleInDiskImage() throws {
         guard let path = ProcessInfo.processInfo.environment["D1V_TEST_DMG"] else {
             throw XCTSkip("Requires a disk image with a notarized D1V build")
