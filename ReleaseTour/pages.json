@@ -1,10 +1,18 @@
 [
   {
-    "title": "Permission setup stays responsive",
-    "zhTitle": "设置权限时可继续使用工作台",
-    "body": "The first-time system access guide opens in a separate window. You can close it and continue working.",
-    "zhBody": "首次启用绕过权限时，系统权限引导会在独立窗口中打开。关闭引导后即可继续工作。",
-    "symbol": "lock.shield",
-    "glyph": "EA18"
+    "title": "Rewind files too",
+    "zhTitle": "回退时可以恢复文件",
+    "body": "Rewind to an earlier message and choose the conversation, the files or both. You see what will change first. Files changed by something else are left alone, and changes made by shell commands are not undone.",
+    "zhBody": "回到之前的某条消息时，可以选择只回退对话、只恢复文件，或两者一起，并先预览结果。被其他程序改过的文件会保留原样，命令行造成的改动不会撤销。",
+    "symbol": "arrow.counterclockwise",
+    "glyph": "E7A7"
+  },
+  {
+    "title": "Tools from MCP servers",
+    "zhTitle": "支持 MCP 服务",
+    "body": "Local agents can use the servers in your project's .mcp.json. A server starts only after you allow it, and D1V asks again when its definition changes.",
+    "zhBody": "本地 agent 可以使用项目 .mcp.json 里的服务。服务要你允许后才会启动，定义改动后会重新询问。",
+    "symbol": "puzzlepiece.extension",
+    "glyph": "EA86"
   }
 ]
