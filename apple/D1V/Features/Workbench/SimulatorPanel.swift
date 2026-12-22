@@ -199,8 +199,15 @@ struct SimulatorPanel: View {
                 Spacer()
             }
             if image != nil && connection == nil {
-                Text("Preview only. Simulator controls unavailable.").font(.caption).foregroundStyle(.secondary)
-                Button("Retry") { feed.retry() }
+                if feed.isConnecting {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("Connecting simulator controls…").font(.caption).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("Preview only. Simulator controls unavailable.").font(.caption).foregroundStyle(.secondary)
+                    Button("Retry") { feed.retry() }
+                }
             }
             if let problem {
                 Text(verbatim: problem).font(.caption).foregroundStyle(.secondary)

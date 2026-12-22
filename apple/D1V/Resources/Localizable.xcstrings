@@ -5384,6 +5384,22 @@
         }
       }
     },
+    "Connecting simulator controls…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting simulator controls…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在连接模拟器控制…"
+          }
+        }
+      }
+    },
     "Connecting to the local agent…" : {
       "localizations" : {
         "en" : {

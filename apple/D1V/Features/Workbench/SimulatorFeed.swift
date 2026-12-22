@@ -13,6 +13,10 @@ final class SimulatorFeed {
     private(set) var rotation: UInt8 = 0
     private(set) var image: NSImage?
     private(set) var loading = true
+    /// Tries since the controls were last connected. They cannot connect until iOS has
+    /// finished starting, and a busy Mac can drop them.
+    private(set) var attempts = 0
+    var isConnecting: Bool { connection == nil && attempts < 30 }
     var problem: String?
 
     @ObservationIgnored private var presenter: UUID?
@@ -85,6 +89,7 @@ final class SimulatorFeed {
         image = nil
         connection = nil
         problem = nil
+        attempts = 0
         loading = true
         capture = Task { await watch(id) }
     }
@@ -125,28 +130,9 @@ final class SimulatorFeed {
     private func watch(_ id: String?) async {
         // The helper resolves the target from its own device set. Populate the
         // complete chooser later, without putting simctl on the first-frame path.
-        let initialMode = compact
-        if let child = try? await SimulatorBridge.Connection(id, compact: initialMode) {
-            var first = true
-            for await frame in child.frames() {
-                guard !Task.isCancelled, id == nil || id == frame.device.id else { return }
-                if first {
-                    first = false
-                    selected = frame.device.id
-                    UserDefaults.standard.set(frame.device.id, forKey: deviceKey)
-                    if device?.state != "Booted" { devices = [frame.device] }
-                    connection = child
-                    if initialMode != compact { child.send(compact ? "compact" : "full") }
-                    refreshList()
-                }
-                rotation = frame.rotation
-                image = NSImage(cgImage: frame.image, size: .zero)
-                loading = false
-            }
-        }
+        await stream(id)
         guard !Task.isCancelled else { return }
-        connection = nil
-        // Older runtimes may only support simctl screenshots.
+        // Until the controls connect, or on older runtimes, simctl screenshots.
         let list = (try? await SimulatorBridge.devices()) ?? []
         guard !Task.isCancelled else { return }
         devices = list
@@ -157,7 +143,13 @@ final class SimulatorFeed {
         selected = candidate?.id ?? (compact ? nil : list.first { $0.id == id }?.id ?? (booted.isEmpty ? list.first?.id : nil))
         refreshList()
         guard let candidate else { image = nil; loading = false; return }
+        var next = ContinuousClock.now
         while !Task.isCancelled {
+            if ContinuousClock.now >= next {
+                await stream(candidate.id)
+                guard !Task.isCancelled else { return }
+                next = .now + .seconds(isConnecting ? 2 : 15)
+            }
             do {
                 let data = try await SimulatorBridge.screenshot(candidate.id)
                 guard !Task.isCancelled else { return }
@@ -167,13 +159,41 @@ final class SimulatorFeed {
                 try await Task.sleep(for: .milliseconds(compact ? 1500 : 550))
             } catch {
                 guard !Task.isCancelled else { return }
-                image = nil
                 loading = false
-                problem = String(localized: "Could not read the simulator screen.")
-                if !compact { return }
-                try? await Task.sleep(for: .seconds(4))
+                // The screen is not readable either while iOS starts.
+                if !isConnecting {
+                    image = nil
+                    problem = String(localized: "Could not read the simulator screen.")
+                }
+                try? await Task.sleep(for: .seconds(isConnecting ? 1 : 4))
             }
         }
+    }
+
+    /// Shows the live screen, with controls, for as long as the helper runs.
+    private func stream(_ id: String?) async {
+        attempts += 1
+        let initialMode = compact
+        guard let child = try? await SimulatorBridge.Connection(id, compact: initialMode) else { return }
+        var first = true
+        for await frame in child.frames() {
+            guard !Task.isCancelled, id == nil || id == frame.device.id else { return }
+            if first {
+                first = false
+                attempts = 0
+                problem = nil
+                selected = frame.device.id
+                UserDefaults.standard.set(frame.device.id, forKey: deviceKey)
+                if device?.state != "Booted" { devices = [frame.device] }
+                connection = child
+                if initialMode != compact { child.send(compact ? "compact" : "full") }
+                refreshList()
+            }
+            rotation = frame.rotation
+            image = NSImage(cgImage: frame.image, size: .zero)
+            loading = false
+        }
+        if !Task.isCancelled { connection = nil }
     }
 }
 #endif

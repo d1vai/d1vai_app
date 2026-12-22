@@ -22,6 +22,62 @@ final class SimulatorInteractionTests: XCTestCase {
         }
     }
 
+    /// While iOS starts, or when the helper stops, the panel falls back to screenshots. The
+    /// controls must come back without anyone pressing Retry.
+    func testControlsConnectOnceTheDeviceIsReady() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let id = UUID().uuidString, session = UUID().uuidString
+        let original = (SimulatorBridge.xcrun, SimulatorBridge.helper)
+        defer {
+            (SimulatorBridge.xcrun, SimulatorBridge.helper) = original
+            UserDefaults.standard.removeObject(forKey: "simulator.device." + session)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        func script(_ name: String, _ body: String) throws -> URL {
+            let url = folder.appendingPathComponent(name)
+            try ("#!/bin/sh\n" + body).write(to: url, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+            return url
+        }
+        let device = #"{"udid":"\#(id)","name":"Phone","state":"Booted"}"#
+        let list = #"{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-27-0":[\#(device)]}}"#
+        // One black pixel per frame: size 9, no rotation, 1 by 1.
+        let frame = #"\000\000\000\011\000\000\001\000\001\000\000\000\377"#
+        // Not ready the first two times. The third stops after a moment, as after a failed tap.
+        let helper = try script("helper", """
+        echo try >> '\(folder.path)/tries'
+        n=$(wc -l < '\(folder.path)/tries')
+        [ $n -lt 3 ] && exit 6
+        printf '\\000\\000\\000\\\(String(device.utf8.count, radix: 8))%s' '\(device)'
+        printf '\(frame)'
+        [ $n -eq 3 ] && { sleep 1; exit 5; }
+        cat > /dev/null
+        """)
+        SimulatorBridge.xcrun = try script("xcrun", """
+        [ "$2" = list ] && { printf '%s' '\(list)'; exit 0; }
+        exit 1
+        """).path
+        SimulatorBridge.helper = helper
+
+        let feed = SimulatorFeed(), token = UUID()
+        feed.attach(token, session: session, target: id, compact: false)
+        defer { feed.detach(token, background: true) }
+        func wait(_ what: String, _ condition: () -> Bool) async throws {
+            let deadline = ContinuousClock.now + .seconds(30)
+            while !condition() {
+                guard ContinuousClock.now < deadline else { return XCTFail(what) }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        try await wait("no controls after the device was ready") { feed.connection != nil }
+        let first = feed.connection
+        try await wait("the helper stopping went unnoticed") { feed.connection !== first }
+        try await wait("no controls after the helper stopped") { feed.connection != nil }
+        XCTAssertNil(feed.problem)
+        XCTAssertEqual(feed.selected, id)
+    }
+
     func testLiveHandoff() async throws {
         guard let id = ProcessInfo.processInfo.environment["D1V_SIM_QA"] else {
             throw XCTSkip("Requires a dedicated D1V-Interaction-QA simulator")

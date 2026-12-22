@@ -11,7 +11,14 @@ enum SimulatorBridge {
         var id: String { udid }
     }
 
-    static func run(_ arguments: [String], executable: String = "/usr/bin/xcrun") async throws -> Data {
+    /// Replaced by tests.
+    static var xcrun: String { get { tools.xcrun } set { tools.xcrun = newValue } }
+    static var helper: URL { get { tools.helper } set { tools.helper = newValue } }
+    nonisolated(unsafe) private static var tools = (
+        xcrun: "/usr/bin/xcrun",
+        helper: Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/d1v-ios-sim"))
+
+    static func run(_ arguments: [String], executable: String = xcrun) async throws -> Data {
         try await Task.detached(priority: .utility) {
             let process = Process()
             let pipe = Pipe()
@@ -85,7 +92,7 @@ enum SimulatorBridge {
         init(_ id: String?, compact: Bool) async throws {
             let path = try await SimulatorBridge.run(["-p"], executable: "/usr/bin/xcode-select")
             try Task.checkCancellation()
-            process.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/d1v-ios-sim")
+            process.executableURL = SimulatorBridge.helper
             process.arguments = [id ?? "auto", String(decoding: path, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines),
                                  compact ? "compact" : "full"]
             // The device may shut down between isRunning and a write.
