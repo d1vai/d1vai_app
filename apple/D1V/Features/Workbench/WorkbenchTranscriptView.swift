@@ -673,7 +673,7 @@ struct ApprovalCard: View {
             }
             if let decision = entry.decision {
                 Label {
-                    Text(verbatim: LocalAgentStyle.decisionTitle(decision))
+                    Text(verbatim: decision == .allowOnce && entry.approval.isLasting ? String(localized: "Allowed") : LocalAgentStyle.decisionTitle(decision))
                 } icon: {
                     Image(systemName: decision.allows ? "checkmark.circle.fill" : "xmark.circle.fill")
                         .foregroundStyle(decision.allows ? WorkbenchTheme.Status.success : WorkbenchTheme.Status.failure)
@@ -697,7 +697,7 @@ struct ApprovalCard: View {
 
     private var buttons: some View {
         HStack(spacing: 8) {
-            Button("Allow Once") { respond(.allowOnce, nil) }
+            Button(entry.approval.isLasting ? "Allow" : "Allow Once") { respond(.allowOnce, nil) }
                 .buttonStyle(WorkbenchFilledButtonStyle())
                 // Return belongs to the note field while it is open.
                 .keyboardShortcut(composingNote ? nil : .defaultAction)

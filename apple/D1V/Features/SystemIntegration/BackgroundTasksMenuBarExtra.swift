@@ -145,7 +145,7 @@ private struct MenuBarApprovalRow: View {
                 Button("Reject", role: .destructive) {
                     center.respond(approvalId: pending.id, in: pending.sessionId, with: .reject)
                 }
-                Button("Allow Once") {
+                Button(pending.approval.isLasting ? "Allow" : "Allow Once") {
                     center.respond(approvalId: pending.id, in: pending.sessionId, with: .allowOnce)
                 }
                 .keyboardShortcut(.defaultAction)

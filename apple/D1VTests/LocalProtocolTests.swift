@@ -228,6 +228,14 @@ final class LocalProtocolTests: XCTestCase {
         XCTAssertEqual(try roundTrip([LocalToolStatus].self, #"["ok","error","denied","interrupted"]"#), [.ok, .error, .denied, .interrupted])
     }
 
+    /// A project's MCP server is allowed until its definition changes; one of its tools is not.
+    func testOnlyAnMCPServerApprovalIsLasting() throws {
+        let json = #"{"id":"apr_1","call_id":"","tool":"mcp","summary":"Use it?","subject":".mcp.json","local_only":true}"#
+        XCTAssertTrue(try JSONDecoder().decode(LocalApproval.self, from: Data(json.utf8)).isLasting)
+        XCTAssertFalse(LocalApproval(id: "a", callId: "c", tool: "mcp__db__query", summary: "", subject: "").isLasting)
+        XCTAssertFalse(LocalApproval(id: "a", callId: "c", tool: "shell", summary: "", subject: "").isLasting)
+    }
+
     func testApprovalEvents() throws {
         let requested = try roundTrip(LocalEvent.self, event("""
         "type":"approval_requested","turn_id":"t1","approval":{"id":"a1","call_id":"c1","tool":"edit_file","summary":"Edit x","subject":"src/x.ts",

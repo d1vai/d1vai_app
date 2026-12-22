@@ -1011,6 +1011,10 @@ public struct LocalApproval: Codable, Equatable, Identifiable, Sendable {
     /// True when a remote user may not answer and it must be confirmed on this Mac.
     public var localOnly: Bool
 
+    /// Allowing a project's MCP server holds until its definition changes, so it is not "once".
+    /// (Calls of an MCP tool carry the tool's own name, `mcp__server__tool`.)
+    public var isLasting: Bool { tool == "mcp" }
+
     public init(id: String, callId: String, tool: String, summary: String, subject: String, diff: String? = nil,
                 grantPattern: String? = nil, localOnly: Bool = false) {
         self.id = id
