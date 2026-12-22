@@ -6,11 +6,11 @@
 
 The Mac app takes 26 MB on disk. The other desktop AI apps we measured take 373 MB to 1.6 GB.
 
-[**Mac, Apple silicon**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.5/D1V-AppleSilicon.dmg) ·
-[**Mac, Intel**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.5/D1V-Intel.dmg) ·
+[**Mac, Apple silicon**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.6/D1V-AppleSilicon.dmg) ·
+[**Mac, Intel**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.6/D1V-Intel.dmg) ·
 [**Windows preview**](https://github.com/d1vai/d1vai_app/releases/tag/windows-v2.0.1) ·
 [**iPhone and iPad**](https://apps.apple.com/us/app/d1v-ai-coding-workspace/id6760222863) ·
-[**Android**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.5/D1V.apk)
+[**Android**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.6/D1V.apk)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -70,10 +70,10 @@ Method and raw numbers:
 
 | Platform | Client | Local agent sessions | Status |
 |---|---|---|---|
-| macOS 14 or later | SwiftUI, `apple/` | Yes | Released: [v2.0.5](https://github.com/d1vai/d1vai_app/releases/tag/v2.0.5), Apple silicon and Intel |
+| macOS 14 or later | SwiftUI, `apple/` | Yes | Released: [v2.0.6](https://github.com/d1vai/d1vai_app/releases/tag/v2.0.6), Apple silicon and Intel |
 | Windows 10 2004 or later | WinUI 3, `winui/` | Yes | [Unsigned preview 2.0.1](https://github.com/d1vai/d1vai_app/releases/tag/windows-v2.0.1), x64 and ARM64 |
 | iOS and iPadOS 17 or later | SwiftUI, `apple/` | No, cloud projects | [App Store](https://apps.apple.com/us/app/d1v-ai-coding-workspace/id6760222863) |
-| Android | Flutter, `flutter/` | No, cloud projects | [APK](https://github.com/d1vai/d1vai_app/releases/download/v2.0.5/D1V.apk) in the v2.0.5 release |
+| Android | Flutter, `flutter/` | No, cloud projects | [APK](https://github.com/d1vai/d1vai_app/releases/download/v2.0.6/D1V.apk) in the v2.0.6 release |
 | Linux | None | In a terminal, with [d1v-cli](https://github.com/d1vai/d1v-cli) | No desktop app |
 
 Windows may show a SmartScreen warning because the preview is not signed. It does not update

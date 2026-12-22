@@ -6,11 +6,11 @@
 
 Mac 版安装后只占 26 MB。我们测过的其他桌面 AI 应用在 373 MB 到 1.6 GB 之间。
 
-[**Mac（Apple 芯片）**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.5/D1V-AppleSilicon.dmg) ·
-[**Mac（Intel）**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.5/D1V-Intel.dmg) ·
+[**Mac（Apple 芯片）**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.6/D1V-AppleSilicon.dmg) ·
+[**Mac（Intel）**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.6/D1V-Intel.dmg) ·
 [**Windows 预览版**](https://github.com/d1vai/d1vai_app/releases/tag/windows-v2.0.1) ·
 [**iPhone 和 iPad**](https://apps.apple.com/us/app/d1v-ai-coding-workspace/id6760222863) ·
-[**Android**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.5/D1V.apk)
+[**Android**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.6/D1V.apk)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -66,10 +66,10 @@ D1V 冷启动到出现第一个窗口用了 1.8 秒（只测了一次）。守�
 
 | 平台 | 客户端 | 本地 Agent 会话 | 状态 |
 |---|---|---|---|
-| macOS 14 及以上 | SwiftUI，`apple/` | 支持 | 已发布：[v2.0.5](https://github.com/d1vai/d1vai_app/releases/tag/v2.0.5)，Apple 芯片和 Intel |
+| macOS 14 及以上 | SwiftUI，`apple/` | 支持 | 已发布：[v2.0.6](https://github.com/d1vai/d1vai_app/releases/tag/v2.0.6)，Apple 芯片和 Intel |
 | Windows 10 2004 及以上 | WinUI 3，`winui/` | 支持 | [未签名预览版 2.0.1](https://github.com/d1vai/d1vai_app/releases/tag/windows-v2.0.1)，x64 和 ARM64 |
 | iOS 和 iPadOS 17 及以上 | SwiftUI，`apple/` | 不支持，使用云端项目 | [App Store](https://apps.apple.com/us/app/d1v-ai-coding-workspace/id6760222863) |
-| Android | Flutter，`flutter/` | 不支持，使用云端项目 | v2.0.5 发布页里的 [APK](https://github.com/d1vai/d1vai_app/releases/download/v2.0.5/D1V.apk) |
+| Android | Flutter，`flutter/` | 不支持，使用云端项目 | v2.0.6 发布页里的 [APK](https://github.com/d1vai/d1vai_app/releases/download/v2.0.6/D1V.apk) |
 | Linux | 无 | 在终端里用 [d1v-cli](https://github.com/d1vai/d1v-cli) | 没有桌面应用 |
 
 Windows 预览版没有签名，系统可能弹出 SmartScreen 警告。它不会自动更新，云端页面和登录目前还是占位。
