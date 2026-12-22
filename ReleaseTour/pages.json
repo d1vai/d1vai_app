@@ -1,18 +1,18 @@
 [
   {
-    "title": "Rewind files too",
-    "zhTitle": "回退时可以恢复文件",
-    "body": "Rewind to an earlier message and choose the conversation, the files or both. You see what will change first. Files changed by something else are left alone, and changes made by shell commands are not undone.",
-    "zhBody": "回到之前的某条消息时，可以选择只回退对话、只恢复文件，或两者一起，并先预览结果。被其他程序改过的文件会保留原样，命令行造成的改动不会撤销。",
-    "symbol": "arrow.counterclockwise",
-    "glyph": "E7A7"
+    "title": "The local agent starts by itself",
+    "zhTitle": "本地 agent 自动启动",
+    "body": "On a new Mac the sidebar could stay on “Starting the local agent…” forever. D1V now starts it when you sign in, and says why with a Try Again button if it can’t.",
+    "zhBody": "在新 Mac 上，侧边栏可能一直停在“正在启动本地 agent…”。现在登录后会自动启动；如果启动失败，会说明原因并提供重试。",
+    "symbol": "bolt.fill",
+    "glyph": "E945"
   },
   {
-    "title": "Tools from MCP servers",
-    "zhTitle": "支持 MCP 服务",
-    "body": "Local agents can use the servers in your project's .mcp.json. A server starts only after you allow it, and D1V asks again when its definition changes.",
-    "zhBody": "本地 agent 可以使用项目 .mcp.json 里的服务。服务要你允许后才会启动，定义改动后会重新询问。",
-    "symbol": "puzzlepiece.extension",
-    "glyph": "EA86"
+    "title": "Usage for every agent",
+    "zhTitle": "每个 agent 的用量",
+    "body": "Click the rings at the bottom of the sidebar to see the 5-hour and 7-day limits of Claude Code and Codex, and your CodeBuddy credits. Sign-ins stay open while you confirm in the browser.",
+    "zhBody": "点击侧边栏底部的圆环，查看 Claude Code 和 Codex 的 5 小时与 7 天用量，以及 CodeBuddy 剩余积分。去浏览器确认登录时，登录窗口不会再消失。",
+    "symbol": "chart.pie",
+    "glyph": "EB05"
   }
 ]
