@@ -71,6 +71,11 @@ final class NewSessionOptionsTests: XCTestCase {
         XCTAssertEqual(try agent("opencode", "no_plan").login, .opencode)
         XCTAssertEqual(try agent("codebuddy", "unavailable").login, .codebuddy)
         XCTAssertNil(try agent("codebuddy", "ok", windows: #"[{"label":"credits","used":0.14,"left":2097.01,"total":2100}]"#).login)
+        // Under the message field it is offered only when nothing can be sent without it.
+        for (status, required) in ["ok": false, "unavailable": false, "rate_limited": false,
+                                   "no_credentials": true, "denied": true, "not_installed": true] {
+            XCTAssertEqual(try agent("codebuddy", status).requiresSignIn, required, status)
+        }
         XCTAssertEqual(try agent("claude", "not_installed").login, .claude)
         XCTAssertNil(try agent("opencode", "signed_in").login)
         XCTAssertEqual(try agent("claude", "unavailable").login, .claude)
@@ -106,6 +111,28 @@ final class NewSessionOptionsTests: XCTestCase {
             try shell.run()
             shell.waitUntilExit()
             XCTAssertEqual(shell.terminationStatus, 0, login.rawValue)
+        }
+    }
+
+    /// Codex may exist only inside the ChatGPT app: the sign-in runs the copy the daemon found.
+    func testSignInRunsTheCommandTheDaemonFound() throws {
+        let agent = try decode(AgentUsage.self, #"{"id":"codex","name":"","status":"no_credentials","account":"default","accounts":["default"],"windows":[],"command_dir":"/x y"}"#)
+        XCTAssertEqual(agent.commandDir, "/x y")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("it's \(UUID().uuidString) $HOME")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let codex = folder.appendingPathComponent("codex")
+        try "#!/bin/sh\necho \"found $1\"\n".write(to: codex, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: codex.path)
+        for installing in [false, true] {
+            let shell = Process(), output = Pipe()
+            shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
+            shell.arguments = ["-f", "-c", ProviderLogin.codex.command(installing: installing, foundIn: folder.path)]
+            shell.environment = ["PATH": "/usr/bin:/bin"]
+            shell.standardOutput = output
+            try shell.run()
+            shell.waitUntilExit()
+            XCTAssertEqual(String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self), "found login\n")
         }
     }
 

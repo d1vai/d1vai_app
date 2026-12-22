@@ -57,6 +57,14 @@ struct AgentUsage: Decodable, Identifiable, Sendable {
     /// The services it is signed in to, by its own ids (OpenCode works with any of them).
     var connected: [String]?
     var week: Week?
+    /// Where the daemon found its command. A terminal's PATH may not have it: the ChatGPT app,
+    /// for one, brings Codex along inside itself.
+    var commandDir: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, status, account, accounts, windows, connected, week
+        case commandDir = "command_dir"
+    }
 
     var isInstalled: Bool { status != "not_installed" }
     /// It works, but there is no limit to show.
@@ -69,6 +77,9 @@ struct AgentUsage: Decodable, Identifiable, Sendable {
         return ProviderLogin(rawValue: id)
     }
 
+    /// It cannot answer until the user signs in. Usage that could not be read says nothing about
+    /// that, so `unavailable` does not count.
+    var requiresSignIn: Bool { ["not_installed", "no_credentials", "denied"].contains(status) }
     /// There is a login, but it did not get the usage.
     var needsNewLogin: Bool { ["denied", "unavailable", "rate_limited"].contains(status) }
     /// The numbers are from before: the provider did not answer this time.
@@ -185,7 +196,8 @@ final class AgentUsageCenter {
         terminal?.close()
         self.login = login
         endsWithUsage = !providers.contains { $0.id == login.rawValue && !$0.windows.isEmpty }
-        terminal = LocalTerminal(cwd: NSHomeDirectory(), command: login.command(installing: installing))
+        terminal = LocalTerminal(cwd: NSHomeDirectory(), command: login.command(
+            installing: installing, foundIn: providers.first { $0.id == login.rawValue }?.commandDir))
     }
 
     func endSignIn() {

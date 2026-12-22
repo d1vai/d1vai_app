@@ -225,8 +225,14 @@ enum ProviderLogin: String, Identifiable {
         return URL(string: address)!
     }
 
-    // These commands are fixed app values. Provider responses never supply shell input.
-    func command(installing: Bool = false) -> String {
+    // These commands are fixed app values. Provider responses never supply shell input: `folder`
+    // is where the daemon found the command, and is only ever quoted into PATH.
+    func command(installing: Bool = false, foundIn folder: String? = nil) -> String {
+        let path = folder.map { "PATH=\"$PATH\":'\($0.replacingOccurrences(of: "'", with: "'\\''"))'\n" } ?? ""
+        return path + script(installing: installing)
+    }
+
+    private func script(installing: Bool) -> String {
         guard installing else { return signIn }
         let install = "curl -fsSL \(installer.absoluteString) | bash"
         // Codex's installer would otherwise ask to start Codex, before it is signed in.
@@ -244,11 +250,7 @@ enum ProviderLogin: String, Identifiable {
 
     private var signIn: String {
         switch self {
-        case .codex:
-            """
-            if command -v codex >/dev/null; then exec codex login; fi
-            exec /Applications/Codex.app/Contents/Resources/codex login
-            """
+        case .codex: "exec codex login"
         case .claude: "exec claude auth login"
         case .copilot: "exec copilot"
         case .opencode: "exec opencode auth login"

@@ -18,7 +18,7 @@ struct WorkbenchComposer: View {
     var body: some View {
         let state = state
         VStack(alignment: .leading, spacing: 8) {
-            if session.provider == "agent:codebuddy" {
+            if needsCodeBuddyLogin {
                 Button {
                     center.openCodeBuddyLogin(for: session.id)
                 } label: {
@@ -94,6 +94,16 @@ struct WorkbenchComposer: View {
             }
             state.requestFocus()
         }
+        // A turn may have ended because the sign-in expired.
+        .onChange(of: isRunning) { _, running in
+            if !running, usesCodeBuddy { Task { await AgentUsageCenter.shared.refresh(store) } }
+        }
+    }
+
+    private var usesCodeBuddy: Bool { session.provider == "agent:codebuddy" }
+
+    private var needsCodeBuddyLogin: Bool {
+        usesCodeBuddy && AgentUsageCenter.shared.providers.contains { $0.id == "codebuddy" && $0.requiresSignIn }
     }
 
     /// About eight lines; taller drafts scroll.
