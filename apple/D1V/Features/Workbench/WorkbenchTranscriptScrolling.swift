@@ -86,7 +86,7 @@ extension View {
 
 /// macOS 14: reads the position from the `NSScrollView` around the transcript, and live
 /// scrolling (trackpad gestures) from its notifications.
-private struct LegacyScrollProbe: NSViewRepresentable {
+fileprivate struct LegacyScrollProbe: NSViewRepresentable {
     @Binding var follow: TranscriptFollow
     @Binding var userIsScrolling: Bool
 
@@ -159,6 +159,82 @@ private struct LegacyScrollProbe: NSViewRepresentable {
 
         deinit { observers.forEach(NotificationCenter.default.removeObserver) }
     }
+}
+
+/// Keeps what the reader sees where it is while rows are added above it. SwiftUI leaves the
+/// offset from the top alone, which would move the whole conversation down by their height.
+@MainActor
+final class TranscriptPlace {
+    fileprivate weak var scrollView: NSScrollView?
+    private var observers: [NSObjectProtocol] = []
+    /// From the top of the visible part to the end of the content.
+    private var fromEnd: CGFloat = 0
+    /// Rows were asked for and have not been laid out yet, however long that takes.
+    private var isWaiting = false
+    private var until = ContinuousClock.now
+
+    /// Call right before adding the rows.
+    func keep() {
+        guard let scrollView, let document = scrollView.documentView else { return }
+        fromEnd = document.frame.height - scrollView.contentView.bounds.minY
+        isWaiting = true
+    }
+
+    fileprivate func attach(to scrollView: NSScrollView?) {
+        guard let scrollView, scrollView !== self.scrollView, let document = scrollView.documentView else { return }
+        observers.forEach(NotificationCenter.default.removeObserver)
+        self.scrollView = scrollView
+        document.postsFrameChangedNotifications = true
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        let center = NotificationCenter.default
+        observers = [
+            // Posted while the layout runs, so nothing is drawn at the wrong place first.
+            center.addObserver(forName: NSView.frameDidChangeNotification, object: document, queue: nil) { [weak self] _ in
+                MainActor.assumeIsolated { self?.restore() }
+            },
+            // The reader went on scrolling: keep the new place.
+            center.addObserver(forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: nil) { [weak self] _ in
+                MainActor.assumeIsolated { self?.moved() }
+            },
+        ]
+        height = document.frame.height
+    }
+
+    private var height: CGFloat = 0
+
+    private func moved() {
+        guard let scrollView, let document = scrollView.documentView, document.frame.height == height else { return }
+        fromEnd = height - scrollView.contentView.bounds.minY
+    }
+
+    private func restore() {
+        guard let scrollView, let document = scrollView.documentView else { return }
+        defer { height = document.frame.height }
+        guard isWaiting || .now < until, document.frame.height != height else { return }
+        if isWaiting {
+            isWaiting = false
+            // Text in the new rows can take another layout to get its height.
+            until = .now + .milliseconds(250)
+        }
+        let clip = scrollView.contentView
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: max(0, document.frame.height - fromEnd)))
+        scrollView.reflectScrolledClipView(clip)
+    }
+
+    deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+}
+
+/// Tells `place` which scroll view it is in; goes behind the scrolled content.
+struct TranscriptPlaceProbe: NSViewRepresentable {
+    let place: TranscriptPlace
+
+    func makeNSView(context: Context) -> NSView {
+        let view = LegacyScrollProbe.ProbeView()
+        view.onWindow = { [weak place] in place?.attach(to: $0.enclosingScrollView) }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 /// Shown over the bottom of a detached transcript: scrolls to the latest row and follows again.

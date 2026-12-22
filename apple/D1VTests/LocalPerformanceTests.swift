@@ -510,6 +510,8 @@ final class LocalPerformanceTests: XCTestCase {
         let events = PerfFixtures.events(count: rows)
         for event in events { store.apply(.event(event)) }
         store.apply(.event(LocalEvent(sessionId: "s1", seq: UInt64(events.count + 1), at: 0, body: .turnStarted(turnId: "t_live"))))
+        // Without this only the loading placeholder would be measured.
+        store.transcriptStates["s1"]?.markLoaded()
         let router = AppRouter()
         func root() -> some View {
             WorkbenchSessionView(store: store, session: session)

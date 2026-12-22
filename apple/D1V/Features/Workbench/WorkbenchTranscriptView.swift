@@ -13,6 +13,7 @@ struct WorkbenchTranscriptView: View {
     @State private var userIsScrolling = false
 
     @State private var showProgress = false
+    @State private var place = TranscriptPlace()
 
     var body: some View {
         if store.isLoaded(session.id) {
@@ -47,7 +48,8 @@ struct WorkbenchTranscriptView: View {
                             .padding(.top, 60)
                     }
                     // Reads the rows itself, so live text streaming in does not evaluate or diff them.
-                    TranscriptItemRows(store: store, sessionId: session.id, before: transcript.hasEarlier ? transcript.firstHeldSeq : nil)
+                    TranscriptItemRows(store: store, sessionId: session.id, before: transcript.hasEarlier ? transcript.firstHeldSeq : nil,
+                                       isFollowing: follow.isFollowing, place: place)
                     ForEach(transcript.live) { stream in
                         LiveStreamRow(stream: stream, since: transcript.runningTurnStartedAt)
                             .padding(.leading, stream.key.agentPath.count > 1 ? 22 : 0)
@@ -69,8 +71,9 @@ struct WorkbenchTranscriptView: View {
                 .padding(.bottom, DS.Spacing.l)
                 .frame(maxWidth: .infinity)
                 .transcriptFollowProbe($follow, userIsScrolling: $userIsScrolling)
+                .background(TranscriptPlaceProbe(place: place))
             }
-            // Opens at the end, and keeps the reader's place when rows are added above.
+            // Opens at the end, and stays there as rows change. Away from it, `place` holds on.
             .defaultScrollAnchor(.bottom)
             .trackingTranscriptFollow($follow, userIsScrolling: $userIsScrolling)
             // Off the toolbar's edge and clipped: scrolled text never shows through under the
@@ -116,6 +119,31 @@ struct WorkbenchTranscriptView: View {
 
 }
 
+/// Which rows of a conversation are drawn: the latest ones, and more as the reader scrolls up.
+/// It is held by the first row drawn, so rows added at the end or the front never move it.
+struct TranscriptWindow {
+    static let batch = 12
+    /// More than this while the reader is at the end: the oldest go.
+    static let limit = 60
+
+    private var first: LocalTranscriptSegment.ID?
+
+    func start(in ids: [LocalTranscriptSegment.ID]) -> Int {
+        // Ids go up. Earlier rows can join the first one, which then has a lower id.
+        first.flatMap { first in ids.lastIndex { $0 <= first } } ?? max(0, ids.count - Self.batch)
+    }
+
+    mutating func extend(in ids: [LocalTranscriptSegment.ID]) {
+        let start = max(0, start(in: ids) - Self.batch)
+        first = ids.indices.contains(start) ? ids[start] : nil
+    }
+
+    mutating func trim(in ids: [LocalTranscriptSegment.ID]) {
+        let start = ids.count - start(in: ids) > Self.limit ? ids.count - Self.batch : start(in: ids)
+        first = ids.indices.contains(start) ? ids[start] : nil
+    }
+}
+
 /// The transcript's rows. Observes only the rows (`LocalAgentStore.transcriptItems`), not the
 /// live text, so its body runs when events arrive rather than on every delta.
 private struct TranscriptItemRows: View {
@@ -123,6 +151,10 @@ private struct TranscriptItemRows: View {
     let sessionId: LocalSessionID
 
     let before: UInt64?
+    /// The reader is at the end, so rows far above it can go.
+    let isFollowing: Bool
+    let place: TranscriptPlace
+    @State private var window = TranscriptWindow()
     @State private var hover = TurnHoverState()
     @Environment(AppRouter.self) private var router
 
@@ -137,31 +169,48 @@ private struct TranscriptItemRows: View {
         }?.seq
         // Which finished answer each row belongs to: pointing at any of them shows its actions.
         let endSeqs = LocalTurnAnswer.endSeqs(for: items)
-        // A bottom-anchored LazyVStack can initially realize only the transparent end
-        // marker, especially with tall Markdown rows. Give the viewport real heights
-        // immediately and virtualize only the prefix, including its pagination trigger.
-        let tail = segments.suffix(12)
-        let prefix = segments.dropLast(tail.count)
-        if before != nil || !prefix.isEmpty {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                if let before {
-                    Group {
-                        if let error = store.transcriptStates[sessionId]?.earlierError {
-                            Button("Retry") { store.loadEarlier(sessionId) }.help(error)
-                        } else {
-                            ProgressView().controlSize(.small)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 32)
-                    .task(id: before) {
-                        do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
-                        store.loadEarlier(sessionId)
-                    }
+        // Every row here has its real height. A LazyVStack guesses the heights of rows it has not
+        // drawn, and each new guess moved the bottom-anchored viewport, which drew other rows
+        // and changed the guess again: the conversation kept scrolling by itself.
+        let start = window.start(in: segments.map(\.id))
+        if start > 0 || before != nil {
+            Group {
+                if start == 0, let error = store.transcriptStates[sessionId]?.earlierError {
+                    Button("Retry") { store.loadEarlier(sessionId) }.help(error)
+                } else {
+                    ProgressView().controlSize(.small)
                 }
-                rows(prefix, items: items, endSeqs: endSeqs, latest: latestTurnEndSeq, running: runningTurnId)
+            }
+            .frame(maxWidth: .infinity, minHeight: 32)
+            // Near enough to scroll into view: the rows above are added before it does.
+            .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY > -600 } action: { isNear = $0 }
+            .task(id: isNear ? EarlierRows(start: start, before: before) : nil) {
+                guard isNear else { return }
+                if start > 0 {
+                    place.keep()
+                    window.extend(in: segments.map(\.id))
+                } else {
+                    do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+                    store.loadEarlier(sessionId)
+                }
             }
         }
-        rows(tail, items: items, endSeqs: endSeqs, latest: latestTurnEndSeq, running: runningTurnId)
+        VStack(alignment: .leading, spacing: 16) {
+            rows(segments[start...], items: items, endSeqs: endSeqs, latest: latestTurnEndSeq, running: runningTurnId)
+        }
+        // Also at first, which pins the first row: from then on new rows push none out above
+        // a reader who scrolled up.
+        .onChange(of: segments.count, initial: true) { _, _ in
+            if isFollowing { window.trim(in: segments.map(\.id)) }
+        }
+    }
+
+    @State private var isNear = false
+
+    /// What asks for more rows: again after each batch, while the top is still near.
+    private struct EarlierRows: Hashable {
+        let start: Int
+        let before: UInt64?
     }
 
     private func rows(_ segments: ArraySlice<LocalTranscriptSegment>, items: [LocalTranscriptItem],

@@ -221,7 +221,8 @@ private struct SideChatTranscript: View {
         let segments = transcript.segments.filter { items[$0.range.lowerBound].seq > hiddenThrough && !items[$0.range.lowerBound].isFromSubagent }
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                // Not lazy: guessed row heights and the bottom anchor keep moving each other.
+                VStack(alignment: .leading, spacing: 14) {
                     ForEach(segments) { segment in
                         let first = items[segment.range.lowerBound]
                         if segment.isStepGroup {

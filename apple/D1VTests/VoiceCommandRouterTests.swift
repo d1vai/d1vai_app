@@ -518,9 +518,11 @@ final class VoiceCommandRouterTests: XCTestCase {
         XCTAssertEqual(index.find("计算器")?.bundleId, "com.apple.calculator")
         XCTAssertEqual(index.find("系统设置")?.bundleId, "com.apple.systempreferences")
         XCTAssertEqual(index.find("访达")?.bundleId, "com.apple.finder")
-        let lookup = ContinuousClock.now
-        for _ in 0..<1_000 { _ = index.find("一个不存在的应用名字") }
-        XCTAssertLessThan(ContinuousClock.now - lookup, .seconds(1))
+        // The best of three: one run also measures the tests running beside it.
+        let lookups = (0..<3).map { _ in
+            ContinuousClock().measure { for _ in 0..<1_000 { _ = index.find("一个不存在的应用名字") } }
+        }
+        XCTAssertLessThan(lookups.min()!, .seconds(1))
     }
 
     func testCommonMishearingsOfOneWordCommandsStillRun() {

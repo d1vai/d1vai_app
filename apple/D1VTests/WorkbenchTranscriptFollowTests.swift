@@ -111,6 +111,87 @@ final class WorkbenchTranscriptFollowTests: XCTestCase {
         XCTAssertTrue(model.follow.isFollowing, "rows added under a reader at the end keep it following")
     }
 
+    // MARK: Rows added while scrolling up
+
+    func testWindowGrowsUpwardsAndStaysOnItsFirstRow() {
+        var ids = (1...40).map { UInt64($0 * 2) }
+        var window = TranscriptWindow()
+        XCTAssertEqual(window.start(in: ids), 28)
+        window.extend(in: ids)
+        XCTAssertEqual(window.start(in: ids), 16)
+        ids.append(82)
+        XCTAssertEqual(window.start(in: ids), 16, "a new row at the end drops none at the top")
+        ids.insert(contentsOf: [0, 1], at: 0)
+        XCTAssertEqual(ids[window.start(in: ids)], 34, "an earlier page changes nothing on screen")
+        ids[18] = 33
+        XCTAssertEqual(ids[window.start(in: ids)], 33, "the first row took earlier steps in")
+        window.trim(in: ids)
+        XCTAssertEqual(ids[window.start(in: ids)], 33, "few rows: all stay")
+        ids += (50...100).map { UInt64($0 * 2) }
+        window.trim(in: ids)
+        XCTAssertEqual(ids.count - window.start(in: ids), TranscriptWindow.batch)
+        XCTAssertEqual(TranscriptWindow().start(in: []), 0)
+    }
+
+    /// Scrolling up through rows of very different heights moves by exactly what the wheel said,
+    /// also when rows are added above, and nothing moves once the wheel stops.
+    @MainActor
+    func testScrollingUpNeverMovesByItself() async throws {
+        let store = LocalAgentStore.scripted { ScriptedLocalTransport() }
+        let session = LocalSessionInfo(id: "s1", title: "x", cwd: "/tmp", state: .idle, model: "m", color: 1, lastSeq: 0, createdAt: 0, updatedAt: 0)
+        store.apply(.sessionChanged(session))
+        var seq: UInt64 = 0
+        func add(_ body: LocalEventBody) {
+            seq += 1
+            store.apply(.event(LocalEvent(sessionId: "s1", seq: seq, at: LocalMillis(seq), body: body)))
+        }
+        for turn in 0..<14 {
+            add(.message(source: .user, text: "Question \(turn)"))
+            add(.turnStarted(turnId: "t\(turn)"))
+            let lines = turn % 3 == 0 ? 40 : 2
+            add(.assistantText(turnId: "t\(turn)", text: (0..<lines).map { "- Point \($0) of answer \(turn), long enough to wrap onto a second line here." }.joined(separator: "\n")))
+            add(.turnFinished(turnId: "t\(turn)", outcome: .completed, wrapUp: nil, usage: LocalUsage()))
+        }
+        store.transcriptStates["s1"]?.markLoaded()
+        let host = ComposerViewHost(WorkbenchSessionView(store: store, session: session), size: NSSize(width: 460, height: 700))
+        defer { host.close() }
+        try await Task.sleep(for: .milliseconds(200))
+        let scroll = try XCTUnwrap(host.views(NSScrollView.self).max { $0.frame.height < $1.frame.height })
+        let height = { scroll.documentView?.frame.height ?? 0 }
+        let fromEnd = { height() - scroll.contentView.bounds.minY }
+        XCTAssertEqual(fromEnd(), scroll.contentView.bounds.height, accuracy: 1, "opens at the end")
+
+        let first = height()
+        var expected = fromEnd()
+        var addedBelow = false
+        while expected + 90 < height() {
+            if !addedBelow, expected > first / 2 {
+                // A new question while reading further up: only the end gets longer.
+                addedBelow = true
+                let before = (offset: scroll.contentView.bounds.minY, height: height())
+                add(.message(source: .user, text: "One more question"))
+                try await Task.sleep(for: .milliseconds(200))
+                XCTAssertGreaterThan(height(), before.height, "no row above was dropped for it")
+                XCTAssertEqual(scroll.contentView.bounds.minY, before.offset, accuracy: 1)
+                expected = fromEnd()
+            }
+            let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 90, wheel2: 0, wheel3: 0))
+            scroll.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)))
+            expected += 90
+            // The wheel takes effect with the next frame.
+            let deadline = ContinuousClock.now + .seconds(1)
+            while abs(fromEnd() - expected) > 1, .now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+            for _ in 0..<4 {
+                try await Task.sleep(for: .milliseconds(10))
+                guard abs(fromEnd() - expected) <= 1 else {
+                    return XCTFail("moved by itself: \(fromEnd()) from the end, not \(expected), of \(height())")
+                }
+            }
+        }
+        XCTAssertTrue(addedBelow)
+        XCTAssertGreaterThan(height(), first + 500, "the rows above were added on the way")
+    }
+
     // MARK: Live thinking preview
 
     func testPreviewTailKeepsTheLastLines() {
