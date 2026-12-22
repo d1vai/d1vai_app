@@ -1,26 +1,26 @@
 [
   {
-    "title": "Google Antigravity",
-    "zhTitle": "支持 Google Antigravity",
-    "body": "Pick Antigravity and its Gemini, Claude or GPT models for a session. It works in your folder as itself, and asks you in D1V before it changes files or runs commands.",
-    "zhBody": "会话里可以选择 Antigravity，以及你账号可用的 Gemini、Claude 或 GPT 模型。它以完整 agent 的方式在你的文件夹里工作，改文件、运行命令前会在 D1V 里征求你同意。",
-    "symbol": "sparkles",
-    "glyph": "E945"
+    "title": "Codex limits with only ChatGPT installed",
+    "zhTitle": "只装了 ChatGPT 也能看 Codex 额度",
+    "body": "D1V now finds the Codex that comes inside the ChatGPT app. See your 5-hour and 7-day limits, and sign in, without installing Codex separately.",
+    "zhBody": "D1V 会找到 ChatGPT 应用里自带的 Codex。不用另外安装 Codex，就能查看 5 小时和 7 天额度，也能登录。",
+    "symbol": "gauge.with.dots.needle.50percent",
+    "glyph": "EC4A"
   },
   {
-    "title": "Install and sign in from D1V",
-    "zhTitle": "在 D1V 里安装并登录",
-    "body": "An agent that is not on your Mac now has an Install and Sign In button in Settings, Model Providers. If usage can’t be read, sign in again from the same place.",
-    "zhBody": "没安装的 agent，在“设置 > 模型服务商”里可以一键安装并登录。取不到用量时，也能在同一处重新登录。",
-    "symbol": "arrow.down.circle",
-    "glyph": "E896"
+    "title": "A failed message stays in the past",
+    "zhTitle": "失败的消息不再影响下一条",
+    "body": "When a message fails without an answer, the agent no longer takes it up again with your next one. Send it again when you still want it done.",
+    "zhBody": "一条消息失败、没有得到回答时，agent 不会在你发下一条时又去做它。还需要的话，重新发送即可。",
+    "symbol": "arrow.uturn.forward",
+    "glyph": "E7A6"
   },
   {
-    "title": "OpenCode with any sign-in",
-    "zhTitle": "OpenCode 任意方式登录",
-    "body": "OpenCode no longer needs a Go plan to show as signed in. See what it is connected to and the tokens it used in the last 7 days.",
-    "zhBody": "OpenCode 不再要求 Go 套餐，用任何方式登录都会显示已登录，并列出已连接的服务和近 7 天用量。",
-    "symbol": "chart.pie",
-    "glyph": "EB05"
+    "title": "CodeBuddy sign-in only when needed",
+    "zhTitle": "CodeBuddy 只在需要时提示登录",
+    "body": "The sign-in button under the message box now appears only when CodeBuddy is signed out, and goes away once you are signed in.",
+    "zhBody": "输入框上的登录按钮只在 CodeBuddy 未登录时出现，登录后自动消失。",
+    "symbol": "person.crop.circle.badge.checkmark",
+    "glyph": "E8FA"
   }
 ]
