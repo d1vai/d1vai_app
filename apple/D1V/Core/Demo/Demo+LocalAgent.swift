@@ -1071,6 +1071,7 @@ private struct DemoAgentUsage: Encodable {
         let used: Double
         var left: Double?
         var total: Double?
+        var group: String?
     }
     let id, name: String
     var status = "ok"
@@ -1083,8 +1084,10 @@ private struct DemoAgentUsage: Encodable {
 
     /// `-demoNoAgents YES`: a Mac without any agent.
     static var all: [DemoAgentUsage] {
-        guard UserDefaults.standard.bool(forKey: "demoNoAgents") else { return installed }
-        return installed.map { DemoAgentUsage(id: $0.id, name: $0.name, status: "not_installed") }
+        guard UserDefaults.standard.string(forKey: "demoNoAgents") != nil else { return installed }
+        // `-demoNoAgents unavailable`: agents whose usage cannot be read.
+        let status = UserDefaults.standard.string(forKey: "demoNoAgents") ?? ""
+        return installed.map { DemoAgentUsage(id: $0.id, name: $0.name, status: status == "YES" ? "not_installed" : status) }
     }
 
     private static let installed = [
@@ -1093,6 +1096,10 @@ private struct DemoAgentUsage: Encodable {
         DemoAgentUsage(id: "copilot", name: "GitHub Copilot", windows: [Window(label: "AI", used: 1)]),
         DemoAgentUsage(id: "opencode", name: "OpenCode", status: "signed_in", connected: ["groq", "opencode"], week: Week(tokens: 29_399_723, cost: 0.42)),
         DemoAgentUsage(id: "codebuddy", name: "CodeBuddy · WorkBuddy", windows: [Window(label: "credits", used: 0.14, left: 2097.01, total: 2100)]),
+        DemoAgentUsage(id: "antigravity", name: "Google Antigravity", windows: [
+            Window(label: "5h", used: 12, group: "Gemini"), Window(label: "7d", used: 38, group: "Gemini"),
+            Window(label: "5h", used: 0, group: "Claude and GPT"), Window(label: "7d", used: 64, group: "Claude and GPT"),
+        ]),
     ]
 }
 #endif

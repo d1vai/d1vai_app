@@ -6,6 +6,8 @@ struct AgentUsage: Decodable, Identifiable, Sendable {
     struct Window: Decodable, Sendable {
         let label: String
         let used: Double
+        /// The models the limit is for, where an agent has separate limits for groups of models.
+        var group: String?
         /// Credits, where the provider counts them.
         var left: Double?
         var total: Double?
@@ -25,7 +27,7 @@ struct AgentUsage: Decodable, Identifiable, Sendable {
             switch label {
             case "AI": Text("Premium requests")
             case "credits": Text("Credits")
-            default: Text(verbatim: label)
+            default: Text(verbatim: group.map { "\($0) · \(label)" } ?? label)
             }
         }
 
@@ -60,13 +62,19 @@ struct AgentUsage: Decodable, Identifiable, Sendable {
     /// It works, but there is no limit to show.
     var isSignedIn: Bool { status == "signed_in" }
 
-    /// The sign-in to offer: only where there is no usage and signing in could change that.
-    /// An agent that is not installed is installed first.
+    /// The sign-in to offer wherever there is no usage to show. An agent that is not installed
+    /// is installed first.
     var login: ProviderLogin? {
-        guard windows.isEmpty else { return nil }
-        guard id == "codebuddy" || ["denied", "no_credentials", "no_plan", "not_installed"].contains(status) else { return nil }
+        guard windows.isEmpty, !isSignedIn else { return nil }
         return ProviderLogin(rawValue: id)
     }
+
+    /// There is a login, but it did not get the usage.
+    var needsNewLogin: Bool { ["denied", "unavailable", "rate_limited"].contains(status) }
+    /// The numbers are from before: the provider did not answer this time.
+    var isStale: Bool { !windows.isEmpty && status != "ok" }
+
+    var signInTitle: LocalizedStringKey { needsNewLogin ? "Sign In Again" : "Sign In" }
 
     /// Under the agent's name when it has no limits to show.
     var detail: Text {
@@ -81,12 +89,25 @@ struct AgentUsage: Decodable, Identifiable, Sendable {
         case "not_installed": "CLI not found"
         case "no_credentials": "No readable login"
         case "no_plan": "This account has no OpenCode Go plan"
+        case "rate_limited": "Checked too often. Try again in a few minutes."
         default: "Usage unavailable"
         }
     }
 
-    /// The rings, outside in: the longer limit around the shorter one, as in the sidebar.
-    var rings: [Double?] { windows.prefix(2).reversed().map(\.fraction) }
+    /// The rings, outside in: the longer limit around the shorter one, as in the sidebar. With
+    /// several groups of models, those of the first one, which is the provider's own.
+    var rings: [Double?] { windows.filter { $0.group == windows.first?.group }.prefix(2).reversed().map(\.fraction) }
+
+    /// One line per group of models, when there is more than one: "Gemini: 5h 10%, 7d 40%".
+    var groupLines: [String] {
+        var groups: [String] = []
+        for group in windows.compactMap(\.group) where !groups.contains(group) { groups.append(group) }
+        guard groups.count > 1 else { return [] }
+        return groups.map { group in
+            let limits = windows.filter { $0.group == group }.map { "\($0.label) \($0.percent)" }
+            return "\(group): \(limits.joined(separator: ", "))"
+        }
+    }
 
     /// A little use does not read as none.
     static func percent(_ fraction: Double?) -> String {
@@ -187,6 +208,7 @@ struct AgentIcon: View {
         case "copilot": Image("Provider-githubcopilot").resizable().scaledToFit()
         case "opencode": Image("Provider-opencode").resizable().scaledToFit()
         case "codebuddy": Image("Provider-codebuddy").resizable().scaledToFit().foregroundStyle(.blue)
+        case "antigravity": Image("Provider-antigravity").resizable().scaledToFit().foregroundStyle(Self.tint(id))
         default: Image(systemName: fallback)
         }
     }
@@ -198,6 +220,7 @@ struct AgentIcon: View {
         case "codex": Color(red: 0.10, green: 0.66, blue: 0.53)
         case "copilot": Color(red: 0.56, green: 0.42, blue: 0.94)
         case "opencode": Color(red: 0.55, green: 0.57, blue: 0.62)
+        case "antigravity": Color(red: 0.26, green: 0.52, blue: 0.96)
         default: Color(red: 0.12, green: 0.59, blue: 0.94)
         }
     }
@@ -294,18 +317,19 @@ struct AgentUsageSection: View {
                     } label: { Text(verbatim: agent.account) }
                         .fixedSize()
                 } else {
-                    (agent.windows.first?.creditsLeft ?? Text("System default")).font(.caption).foregroundStyle(.secondary)
+                    (agent.isStale ? Text("Could not update. These are the last numbers.")
+                        : agent.windows.first?.creditsLeft ?? Text("System default")).font(.caption).foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 8)
             if let login = agent.login {
                 Button { center.signIn(login, installing: !agent.isInstalled) } label: {
-                    if agent.isInstalled { Label("Sign In", systemImage: "terminal") }
+                    if agent.isInstalled { Label(agent.signInTitle, systemImage: "terminal") }
                     else { Label("Install and Sign In", systemImage: "arrow.down.circle") }
                 }
                 .fixedSize()
                 .disabled(center.login == login && center.terminal?.hasExited == false)
-                .help(agent.isInstalled ? Text("Sign In") : Text("Runs the official installer: \(login.installer.absoluteString)"))
+                .help(agent.isInstalled ? Text(agent.signInTitle) : Text("Runs the official installer: \(login.installer.absoluteString)"))
             } else if agent.isSignedIn {
                 agent.week?.text.foregroundStyle(.secondary).monospacedDigit()
                 if let login = ProviderLogin(rawValue: agent.id) {
@@ -448,7 +472,12 @@ struct LocalUsageRings: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: agent.name).font(.callout.weight(.medium))
                 Group {
-                    if let window = agent.windows.first {
+                    if !agent.groupLines.isEmpty {
+                        VStack(alignment: .leading, spacing: 1) {
+                            ForEach(agent.groupLines, id: \.self) { Text(verbatim: $0) }
+                        }
+                        .monospacedDigit()
+                    } else if let window = agent.windows.first {
                         window.creditsLeft ?? window.title
                     } else if agent.isSignedIn, let week = agent.week {
                         week.text
@@ -463,7 +492,7 @@ struct LocalUsageRings: View {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary).help(agent.detail)
             } else if agent.windows.isEmpty {
                 signInButton(agent)
-            } else {
+            } else if agent.groupLines.isEmpty {
                 Text(verbatim: agent.windows.map(\.percent).joined(separator: " · "))
                     .font(.callout.weight(.medium)).monospacedDigit()
             }
@@ -473,7 +502,7 @@ struct LocalUsageRings: View {
     @ViewBuilder
     private func signInButton(_ agent: AgentUsage) -> some View {
         if let login = agent.login {
-            Button(agent.isInstalled ? "Sign In" : "Install") {
+            Button(agent.isInstalled ? agent.signInTitle : "Install") {
                 center.signIn(login, installing: !agent.isInstalled)
                 open()
             }

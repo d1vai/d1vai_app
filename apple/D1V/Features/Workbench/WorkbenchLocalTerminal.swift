@@ -35,7 +35,7 @@ final class LocalTerminal: LocalProcessTerminalViewDelegate {
         let shell = command == nil ? Self.loginShell : "/bin/zsh"
         view.startProcess(executable: shell,
                           args: command.map {
-                              ["-lic", "export PATH=\"$PATH:$HOME/.local/bin:$HOME/.opencode/bin:/opt/homebrew/bin:/usr/local/bin\"\n" + $0]
+                              ["-lic", "export PATH=\"$PATH:$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.gemini/bin:/opt/homebrew/bin:/usr/local/bin\"\n" + $0]
                           } ?? [],
                           environment: Self.environment(),
                           execName: "-" + (shell as NSString).lastPathComponent,
@@ -204,12 +204,12 @@ private struct LocalTerminalHost: NSViewRepresentable {
 }
 
 enum ProviderLogin: String, Identifiable {
-    case codex, claude, copilot, opencode, codebuddy
+    case codex, claude, copilot, opencode, codebuddy, antigravity
 
     var id: Self { self }
 
     /// The name of its command.
-    private var executable: String { rawValue }
+    private var executable: String { self == .antigravity ? "agy" : rawValue }
 
     /// The vendor's own installer. All of them put a self-contained binary in the home folder,
     /// where the daemon looks, and need neither npm nor administrator rights.
@@ -220,6 +220,7 @@ enum ProviderLogin: String, Identifiable {
         case .copilot: "https://gh.io/copilot-install"
         case .opencode: "https://opencode.ai/install"
         case .codebuddy: "https://www.codebuddy.cn/cli/install.sh"
+        case .antigravity: "https://antigravity.google/cli/install.sh"
         }
         return URL(string: address)!
     }
@@ -251,6 +252,7 @@ enum ProviderLogin: String, Identifiable {
         case .claude: "exec claude auth login"
         case .copilot: "exec copilot"
         case .opencode: "exec opencode auth login"
+        case .antigravity: "exec agy login"
         case .codebuddy:
             """
             if command -v codebuddy >/dev/null; then exec codebuddy; fi

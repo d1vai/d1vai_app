@@ -73,15 +73,32 @@ final class NewSessionOptionsTests: XCTestCase {
         XCTAssertNil(try agent("codebuddy", "ok", windows: #"[{"label":"credits","used":0.14,"left":2097.01,"total":2100}]"#).login)
         XCTAssertEqual(try agent("claude", "not_installed").login, .claude)
         XCTAssertNil(try agent("opencode", "signed_in").login)
-        XCTAssertNil(try agent("claude", "unavailable").login)
+        XCTAssertEqual(try agent("claude", "unavailable").login, .claude)
+        XCTAssertTrue(try agent("claude", "rate_limited").needsNewLogin)
+        XCTAssertFalse(try agent("claude", "no_credentials").needsNewLogin)
+        let earlier = try agent("claude", "rate_limited", windows: #"[{"label":"5h","used":8}]"#)
+        XCTAssertNil(earlier.login)
+        XCTAssertTrue(earlier.isStale)
+    }
+
+    func testAntigravityShowsEachGroupOfModels() throws {
+        func agent(_ windows: String) throws -> AgentUsage {
+            try decode(AgentUsage.self, #"{"id":"antigravity","name":"A","status":"ok","account":"default","accounts":["default"],"windows":[\#(windows)]}"#)
+        }
+        let gemini = #"{"label":"5h","group":"Gemini","used":10},{"label":"7d","group":"Gemini","used":40}"#
+        let paid = try agent(gemini + #",{"label":"7d","group":"Claude and GPT","used":100}"#)
+        XCTAssertEqual(paid.rings, [0.4, 0.1])
+        XCTAssertEqual(paid.groupLines.count, 2)
+        XCTAssertTrue(paid.groupLines[1].hasPrefix("Claude and GPT: 7d "))
+        XCTAssertEqual(try agent(gemini).groupLines, [])
     }
 
     /// A shell must accept the command, and it installs only when the agent is missing.
     func testInstallCommandsAreValidShell() throws {
-        for login in [ProviderLogin.codex, .claude, .copilot, .opencode, .codebuddy] {
+        for login in [ProviderLogin.codex, .claude, .copilot, .opencode, .codebuddy, .antigravity] {
             XCTAssertFalse(login.command().contains("curl"))
             let command = login.command(installing: true)
-            XCTAssertTrue(command.contains("command -v \(login.rawValue)"))
+            XCTAssertTrue(command.contains("command -v \(login == .antigravity ? "agy" : login.rawValue)"))
             XCTAssertTrue(command.contains("curl -fsSL https://"))
             let shell = Process()
             shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
