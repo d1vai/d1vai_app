@@ -9,6 +9,9 @@
 # Use --changed or names while working, and the full run before a commit. The measurements
 # (LocalPerformanceTests) have no pass mark; run beside other tests they are slow and wrong.
 #
+# The tests run in the background: the copy of D1V they start takes neither the focus nor the
+# screen (see AppDelegate.applicationWillFinishLaunching).
+#
 # Options:
 #   --workers N   test processes at once (default 3)
 #   --no-ios      leave out the iOS Simulator build
@@ -79,7 +82,8 @@ if [[ ${#NAMES[@]} -gt 0 ]]; then printf 'Selected: %s\n' "${NAMES[*]}"; fi
 mkdir -p "${LOGS}"
 step() { printf '%4d s  %s\n' "${SECONDS}" "$*"; }
 SETTINGS=(D1V_DISTRIBUTION_FLAGS=DIRECT_DISTRIBUTION
-          D1V_MACOS_ENTITLEMENTS=D1V/Resources/D1V-macOS-Direct.entitlements)
+          D1V_MACOS_ENTITLEMENTS=D1V/Resources/D1V-macOS-Direct.entitlements
+          INFOPLIST_KEY_LSUIElement=YES) # start in the background: no Dock icon, never in front
 MAC=(-project D1V.xcodeproj -scheme D1V -destination 'platform=macOS,arch=arm64' -derivedDataPath "${DERIVED}")
 
 # Runs a command into its log and shows only what matters of it.

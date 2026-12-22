@@ -163,6 +163,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    #if DEBUG
+    /// The unit tests run inside the app. They must not disturb whoever is using the Mac: the test
+    /// copy never comes to the front, has no Dock icon, and its windows are transparent. They are
+    /// still ordered in and laid out, as the tests of real views need.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil else { return }
+        NSApp.setActivationPolicy(.prohibited)
+        for name in [NSWindow.didUpdateNotification, NSWindow.didChangeOcclusionStateNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { note in
+                MainActor.assumeIsolated {
+                    guard let window = note.object as? NSWindow, window.alphaValue != 0 else { return }
+                    window.alphaValue = 0
+                    window.ignoresMouseEvents = true
+                }
+            }
+        }
+    }
+    #endif
+
     /// Launching must end with the main window on screen, also when it was closed at the last
     /// quit (the closed state is remembered) and the app was not started as a login item.
     func applicationDidFinishLaunching(_ notification: Notification) {

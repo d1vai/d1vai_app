@@ -54,6 +54,9 @@ apple/scripts/test.sh              # before a commit: everything, and the iOS Si
 
 - The full run splits the tests over several processes and runs `LocalPerformanceTests` alone
   afterwards: it only prints measurements, and they are wrong while other tests use the CPU.
+- The tests stay in the background: the copy of D1V they run in never takes the focus, has no Dock
+  icon and keeps its windows transparent, so the Mac can be used meanwhile. Run them with the
+  script; from Xcode the icon shows in the Dock for a moment.
 - `--changed` is a guess from type names. It does not replace the full run.
 - Logs are in `apple/build/test-logs/`.
 - Run the full tests and the packaging script in the background and go on with other work. Commit
