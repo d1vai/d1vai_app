@@ -124,6 +124,18 @@ enum LocalAgentStyle {
         }
     }
 
+    /// Why the local agent is not connected, once that is more than a start taking its time;
+    /// nil while it is still starting.
+    static func startFailure(_ problem: LocalDaemonLauncher.LaunchError?, connection: LocalConnectionState) -> String? {
+        if let problem { return launchProblemDescription(problem) }
+        switch connection {
+        case .incompatible: return connectionTitle(connection)
+        // It accepts connections but does not complete the handshake.
+        case .reconnecting(let attempt) where attempt >= 4: return launchProblemDescription(.socketTimeout)
+        default: return nil
+        }
+    }
+
     /// Selects the daemon's log in Finder.
     static func revealDaemonLog() {
         let log = LocalDaemonPaths.log()
@@ -157,13 +169,15 @@ struct LocalAgentConnectingView: View {
     /// milliseconds does not flash a placeholder.
     @State private var visible = false
 
+    private var failure: String? { LocalAgentStyle.startFailure(store.launchProblem, connection: store.connection) }
+
     var body: some View {
         Group {
-            if let problem = store.launchProblem {
+            if let failure {
                 ContentUnavailableView {
                     Label("The Local Agent Couldn’t Start", systemImage: "exclamationmark.triangle")
                 } description: {
-                    Text(verbatim: LocalAgentStyle.launchProblemDescription(problem))
+                    Text(verbatim: failure)
                 } actions: {
                     HStack {
                         Button("Try Again") { store.retryLaunch() }
@@ -191,7 +205,7 @@ struct LocalAgentConnectingView: View {
                 .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: store.launchProblem)
+        .animation(.easeOut(duration: 0.2), value: failure)
         .onAppear {
             withAnimation(.easeOut(duration: 0.25).delay(0.3)) { visible = true }
         }
@@ -203,8 +217,12 @@ struct LocalAgentConnectingRow: View {
     let store: LocalAgentStore
 
     var body: some View {
-        if store.launchProblem != nil {
-            Label("Local agent couldn’t start", systemImage: "exclamationmark.triangle")
+        if let failure = LocalAgentStyle.startFailure(store.launchProblem, connection: store.connection) {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Local agent couldn’t start", systemImage: "exclamationmark.triangle")
+                Button("Try Again") { store.retryLaunch() }.controlSize(.small)
+            }
+            .help(Text(verbatim: failure))
         } else {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)

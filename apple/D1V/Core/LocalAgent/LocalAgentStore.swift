@@ -306,7 +306,7 @@ public final class LocalAgentStore {
     // MARK: Connection
 
     /// Connects (once). With `launchDaemon`, a daemon that is not running is started; without
-    /// it, the store only attaches to one that is already up (used for the sidebar badge).
+    /// it, the store only attaches to one that is already up (used by the menu bar and intents).
     public func connect(launchDaemon: Bool) {
         let newlyAllowed = launchDaemon && launchPolicy?.mayLaunch == false
         if launchDaemon { launchPolicy?.mayLaunch = true }

@@ -256,8 +256,9 @@ struct SidebarRootView: View {
         .onAppear { router.sheet = nil }
         #if os(macOS)
         .task {
-            // Attach to a daemon that is already running, for the badge; the workbench starts one.
-            if LocalWorkbench.isAvailable { environment.localAgent.connect(launchDaemon: false) }
+            // The sidebar lists this Mac's sessions on every page, so it starts the daemon itself:
+            // on a new Mac none is running, and waiting for one would show "Starting…" forever.
+            if LocalWorkbench.isAvailable { environment.localAgent.connect(launchDaemon: true) }
         }
         #endif
     }

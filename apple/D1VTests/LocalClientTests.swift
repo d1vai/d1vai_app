@@ -449,6 +449,29 @@ final class LocalTransportTests: XCTestCase {
         XCTAssertTrue(LocalAgentStyle.launchProblemDescription(.exitedEarly(executable: "/a/d1vd", status: 256)).contains("/a/d1vd"))
     }
 
+    /// "Starting the local agent…" must not stay up when it is not starting.
+    func testAStartThatFailsIsNotShownAsStarting() {
+        XCTAssertNil(LocalAgentStyle.startFailure(nil, connection: .connecting))
+        XCTAssertNil(LocalAgentStyle.startFailure(nil, connection: .reconnecting(attempt: 1)))
+        XCTAssertNotNil(LocalAgentStyle.startFailure(nil, connection: .reconnecting(attempt: 4)))
+        XCTAssertNotNil(LocalAgentStyle.startFailure(nil, connection: .incompatible(daemonProtocol: 2)))
+        XCTAssertNotNil(LocalAgentStyle.startFailure(.notInstalled, connection: .reconnecting(attempt: 1)))
+    }
+
+    /// A store that first only attached starts the daemon once a caller asks for it.
+    @MainActor
+    func testConnectStartsTheDaemonAfterOnlyAttaching() async throws {
+        let store = LocalAgentStore.live(socketPath: NSTemporaryDirectory() + "none-\(UUID().uuidString.prefix(6)).sock")
+        defer { store.disconnect() }
+        try XCTSkipIf(LocalDaemonLauncher.command() != nil, "would start this Mac's own daemon")
+        store.connect(launchDaemon: false)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(store.launchProblem)
+        store.connect(launchDaemon: true)
+        for _ in 0..<50 where store.launchProblem == nil { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(store.launchProblem, .notInstalled)
+    }
+
     func testUnixSocketPathTooLong() async {
         let path = "/tmp/" + String(repeating: "x", count: 120)
         do {
