@@ -124,16 +124,52 @@ final class NewSessionOptionsTests: XCTestCase {
         let codex = folder.appendingPathComponent("codex")
         try "#!/bin/sh\necho \"found $1\"\n".write(to: codex, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: codex.path)
+        // A broken copy the user's own PATH finds first.
+        let broken = folder.appendingPathComponent("broken")
+        try FileManager.default.createDirectory(at: broken, withIntermediateDirectories: true)
+        try "#!/bin/sh\necho broken\nexit 1\n".write(to: broken.appendingPathComponent("codex"), atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: broken.appendingPathComponent("codex").path)
         for installing in [false, true] {
             let shell = Process(), output = Pipe()
             shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
             shell.arguments = ["-f", "-c", ProviderLogin.codex.command(installing: installing, foundIn: folder.path)]
-            shell.environment = ["PATH": "/usr/bin:/bin"]
+            shell.environment = ["PATH": broken.path + ":/usr/bin:/bin"]
             shell.standardOutput = output
             try shell.run()
             shell.waitUntilExit()
             XCTAssertEqual(String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self), "found login\n")
         }
+
+        // Only the broken copy: it is replaced, and the new one signs in. `curl` stands in for
+        // the download and hands over a script that installs a working copy.
+        let home = folder.appendingPathComponent("home")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try """
+        #!/bin/sh
+        echo 'mkdir -p "$HOME/.local/bin"; cp "$NEW_CODEX" "$HOME/.local/bin/codex"'
+        """.write(to: broken.appendingPathComponent("curl"), atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: broken.appendingPathComponent("curl").path)
+        let shell = Process(), output = Pipe()
+        shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        shell.arguments = ["-f", "-c", ProviderLogin.codex.command(installing: true)]
+        shell.environment = ["PATH": broken.path + ":/usr/bin:/bin", "HOME": home.path, "NEW_CODEX": codex.path]
+        shell.standardOutput = output
+        try shell.run()
+        shell.waitUntilExit()
+        let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        XCTAssertTrue(printed.hasSuffix("found login\n"), printed)
+        XCTAssertFalse(printed.contains("broken\n"), printed)
+    }
+
+    /// The sidebar's popover lists what is on this Mac; the rest is in Settings.
+    @MainActor
+    func testTheUsageCardLeavesOutAgentsThatAreNotInstalled() throws {
+        func agent(_ id: String, _ status: String) throws -> AgentUsage {
+            try decode(AgentUsage.self, #"{"id":"\#(id)","name":"","status":"\#(status)","account":"default","accounts":["default"],"windows":[]}"#)
+        }
+        let agents = try [agent("codex", "ok"), agent("claude", "not_installed"), agent("copilot", "no_credentials"), agent("opencode", "not_installed")]
+        XCTAssertEqual(LocalUsageCard.tiles(agents).map(\.id), ["codex"])
+        XCTAssertEqual(LocalUsageCard.rows(agents).map(\.id), ["copilot"], "signed out is still installed")
     }
 
     func testALittleUsageDoesNotReadAsNone() {

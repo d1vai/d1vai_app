@@ -11862,6 +11862,22 @@
         }
       }
     },
+    "No local agents are installed yet. Choose See all to install one." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No local agents are installed yet. Choose See all to install one."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有安装本地智能体。点“查看全部”安装。"
+          }
+        }
+      }
+    },
     "No Matching Sessions" : {
       "localizations" : {
         "en" : {

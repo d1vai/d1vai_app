@@ -395,8 +395,6 @@ struct LocalUsageRings: View {
 
     // Resolve a concrete color before handing it to any AppKit-backed progress control.
     private static let usageBlue = Color(red: 0.12, green: 0.59, blue: 0.94)
-    /// The agents most people have, with two limits each: they get a tile with large rings.
-    private static let featured = ["claude", "codex"]
 
     var body: some View {
         let average = AgentUsage.averages(center.providers)
@@ -413,12 +411,42 @@ struct LocalUsageRings: View {
         .help(Text("Model usage"))
         .accessibilityLabel(Text("Model usage"))
         .popover(isPresented: $showUsage, arrowEdge: .bottom) {
-            card(average).frame(width: 340).padding(16)
+            LocalUsageCard(providers: center.providers, loading: center.loading) { login in
+                center.signIn(login)
+                open()
+            } openSettings: { open() }
         }
         .task(id: store.connection.isConnected) { await center.refresh(store) }
     }
 
-    private func card(_ average: (short: Double?, week: Double?)) -> some View {
+    private func open() {
+        showUsage = false
+        openSettings()
+    }
+}
+
+/// The popover of the sidebar's rings: the agents on this Mac and their limits. Agents that are not
+/// installed are left to Settings, which "See all" opens; the card is as tall as what it lists.
+struct LocalUsageCard: View {
+    let providers: [AgentUsage]
+    let loading: Bool
+    let signIn: (ProviderLogin) -> Void
+    let openSettings: () -> Void
+
+    /// The agents most people have, with two limits each: they get a tile with large rings.
+    private static let featured = ["claude", "codex"]
+
+    static func tiles(_ providers: [AgentUsage]) -> [AgentUsage] {
+        featured.compactMap { id in providers.first { $0.id == id && $0.isInstalled } }
+    }
+
+    static func rows(_ providers: [AgentUsage]) -> [AgentUsage] {
+        providers.filter { $0.isInstalled && !featured.contains($0.id) }
+    }
+
+    var body: some View {
+        let average = AgentUsage.averages(providers)
+        let tiles = Self.tiles(providers), rows = Self.rows(providers)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -429,23 +457,53 @@ struct LocalUsageRings: View {
                     }
                 }
                 Spacer()
-                if center.loading { ProgressView().controlSize(.small) }
-                Button { open() } label: { Label("See all", systemImage: "arrow.up.right") }
+                if loading { ProgressView().controlSize(.small) }
+                Button(action: openSettings) { Label("See all", systemImage: "arrow.up.right") }
                     .buttonStyle(.bordered)
             }
-            if center.providers.isEmpty {
-                if !center.loading { Text("Usage unavailable").font(.caption).foregroundStyle(.secondary) }
+            if providers.isEmpty {
+                if !loading { Text("Usage unavailable").font(.caption).foregroundStyle(.secondary) }
+            } else if tiles.isEmpty, rows.isEmpty {
+                Text("No local agents are installed yet. Choose See all to install one.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
-                let tiles = Self.featured.compactMap { id in center.providers.first { $0.id == id } }
-                HStack(alignment: .top, spacing: 10) {
-                    ForEach(tiles) { tile($0) }
+                if tiles.count == 1 {
+                    wideTile(tiles[0])
+                } else if !tiles.isEmpty {
+                    HStack(alignment: .top, spacing: 10) {
+                        ForEach(tiles) { tile($0) }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                VStack(spacing: 10) {
-                    ForEach(center.providers.filter { !Self.featured.contains($0.id) }) { row($0) }
+                if !rows.isEmpty {
+                    VStack(spacing: 10) {
+                        ForEach(rows) { row($0) }
+                    }
                 }
             }
         }
+        .frame(width: 340)
+        .padding(16)
+    }
+
+    /// The only tile: across the card, instead of half of it beside a gap.
+    private func wideTile(_ agent: AgentUsage) -> some View {
+        HStack(spacing: 14) {
+            AgentGauge(agent: agent, size: 64)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: agent.name).font(.callout.weight(.semibold)).lineLimit(1)
+                if agent.windows.isEmpty {
+                    agent.detail.font(.caption).foregroundStyle(.secondary)
+                } else {
+                    limits(agent)
+                }
+            }
+            Spacer(minLength: 0)
+            if agent.windows.isEmpty { signInButton(agent) }
+        }
+        .padding(12)
+        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private func tile(_ agent: AgentUsage) -> some View {
@@ -456,26 +514,30 @@ struct LocalUsageRings: View {
                 agent.detail.font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 signInButton(agent)
             } else {
-                HStack(spacing: 12) {
-                    ForEach(agent.windows.indices, id: \.self) { index in
-                        let window = agent.windows[index]
-                        HStack(spacing: 4) {
-                            // The outer ring is the lighter one.
-                            Circle().fill(AgentIcon.tint(agent.id).opacity(index == 0 ? 1 : 0.55)).frame(width: 6, height: 6)
-                            window.title.foregroundStyle(.secondary)
-                            Text(verbatim: window.percent).monospacedDigit().fontWeight(.medium)
-                        }
-                        .fixedSize()
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-                .font(.caption)
+                limits(agent)
             }
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func limits(_ agent: AgentUsage) -> some View {
+        HStack(spacing: 12) {
+            ForEach(agent.windows.indices, id: \.self) { index in
+                let window = agent.windows[index]
+                HStack(spacing: 4) {
+                    // The outer ring is the lighter one.
+                    Circle().fill(AgentIcon.tint(agent.id).opacity(index == 0 ? 1 : 0.55)).frame(width: 6, height: 6)
+                    window.title.foregroundStyle(.secondary)
+                    Text(verbatim: window.percent).monospacedDigit().fontWeight(.medium)
+                }
+                .fixedSize()
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .font(.caption)
     }
 
     private func row(_ agent: AgentUsage) -> some View {
@@ -514,18 +576,10 @@ struct LocalUsageRings: View {
     @ViewBuilder
     private func signInButton(_ agent: AgentUsage) -> some View {
         if let login = agent.login {
-            Button(agent.isInstalled ? agent.signInTitle : "Install") {
-                center.signIn(login, installing: !agent.isInstalled)
-                open()
-            }
+            Button(agent.signInTitle) { signIn(login) }
             .controlSize(.small)
             .fixedSize()
         }
-    }
-
-    private func open() {
-        showUsage = false
-        openSettings()
     }
 }
 #endif

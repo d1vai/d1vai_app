@@ -226,22 +226,27 @@ enum ProviderLogin: String, Identifiable {
     }
 
     // These commands are fixed app values. Provider responses never supply shell input: `folder`
-    // is where the daemon found the command, and is only ever quoted into PATH.
+    // is where the daemon found the command, and is only ever quoted into PATH. It goes
+    // first: a broken copy elsewhere on PATH, which the daemon passed over, must not run instead.
     func command(installing: Bool = false, foundIn folder: String? = nil) -> String {
-        let path = folder.map { "PATH=\"$PATH\":'\($0.replacingOccurrences(of: "'", with: "'\\''"))'\n" } ?? ""
+        let path = folder.map { "PATH='\($0.replacingOccurrences(of: "'", with: "'\\''"))':\"$PATH\"\n" } ?? ""
         return path + script(installing: installing)
     }
 
     private func script(installing: Bool) -> String {
         guard installing else { return signIn }
         let install = "curl -fsSL \(installer.absoluteString) | bash"
+        // npm can leave a `codex` behind that only fails. It counts as missing, and the new one,
+        // in the home folder like every installer's, goes before it.
+        let missing = "! command -v \(executable) >/dev/null" + (self == .codex ? " || ! codex --version >/dev/null 2>&1" : "")
         // Codex's installer would otherwise ask to start Codex, before it is signed in.
         return """
-        if ! command -v \(executable) >/dev/null; then
+        if \(missing); then
             set -o pipefail
             printf '%s\\n' '$ \(install)'
             export CODEX_NON_INTERACTIVE=1
             \(install) || exit 1
+            PATH="$HOME/.local/bin:$PATH"
             rehash
         fi
         \(signIn)
