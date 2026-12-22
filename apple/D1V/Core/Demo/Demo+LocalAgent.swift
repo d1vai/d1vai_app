@@ -1100,6 +1100,8 @@ private struct DemoAgentUsage: Encodable {
             Window(label: "5h", used: 12, group: "Gemini"), Window(label: "7d", used: 38, group: "Gemini"),
             Window(label: "5h", used: 0, group: "Claude and GPT"), Window(label: "7d", used: 64, group: "Claude and GPT"),
         ]),
+        DemoAgentUsage(id: "dsh", name: "DeepSeek Harness", status: "signed_in"),
+        DemoAgentUsage(id: "mcode", name: "MiniMax Code", status: "not_installed"),
     ]
 }
 #endif

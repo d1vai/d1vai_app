@@ -221,6 +221,8 @@ struct AgentIcon: View {
         case "opencode": Image("Provider-opencode").resizable().scaledToFit()
         case "codebuddy": Image("Provider-codebuddy").resizable().scaledToFit().foregroundStyle(.blue)
         case "antigravity": Image("Provider-antigravity").resizable().scaledToFit().foregroundStyle(Self.tint(id))
+        case "dsh": Image("Provider-dsh").resizable().scaledToFit().foregroundStyle(Self.tint(id))
+        case "mcode": Image("Provider-mcode").resizable().scaledToFit().foregroundStyle(Self.tint(id))
         default: Image(systemName: fallback)
         }
     }
@@ -233,6 +235,8 @@ struct AgentIcon: View {
         case "copilot": Color(red: 0.56, green: 0.42, blue: 0.94)
         case "opencode": Color(red: 0.55, green: 0.57, blue: 0.62)
         case "antigravity": Color(red: 0.26, green: 0.52, blue: 0.96)
+        case "dsh": Color(red: 0.30, green: 0.42, blue: 1.00)
+        case "mcode": Color(red: 0.91, green: 0.27, blue: 0.38)
         default: Color(red: 0.12, green: 0.59, blue: 0.94)
         }
     }
@@ -341,7 +345,7 @@ struct AgentUsageSection: View {
                 }
                 .fixedSize()
                 .disabled(center.login == login && center.terminal?.hasExited == false)
-                .help(agent.isInstalled ? Text(agent.signInTitle) : Text("Runs the official installer: \(login.installer.absoluteString)"))
+                .help(agent.isInstalled ? Text(agent.signInTitle) : Text("Runs the official installer: \(login.installer)"))
             } else if agent.isSignedIn {
                 agent.week?.text.foregroundStyle(.secondary).monospacedDigit()
                 if let login = ProviderLogin(rawValue: agent.id) {

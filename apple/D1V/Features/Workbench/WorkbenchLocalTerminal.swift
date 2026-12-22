@@ -204,16 +204,17 @@ private struct LocalTerminalHost: NSViewRepresentable {
 }
 
 enum ProviderLogin: String, Identifiable {
-    case codex, claude, copilot, opencode, codebuddy, antigravity
+    case codex, claude, copilot, opencode, codebuddy, antigravity, dsh, mcode
 
     var id: Self { self }
 
     /// The name of its command.
     private var executable: String { self == .antigravity ? "agy" : rawValue }
 
-    /// The vendor's own installer. All of them put a self-contained binary in the home folder,
-    /// where the daemon looks, and need neither npm nor administrator rights.
-    var installer: URL {
+    /// The vendor's own way to install it. The scripts put their command in the home folder, where
+    /// the daemon looks, without administrator rights. DeepSeek only publishes an npm package,
+    /// beside the desktop app that brings the command along.
+    var installer: String {
         let address = switch self {
         case .codex: "https://chatgpt.com/codex/install.sh"
         case .claude: "https://claude.ai/install.sh"
@@ -221,8 +222,10 @@ enum ProviderLogin: String, Identifiable {
         case .opencode: "https://opencode.ai/install"
         case .codebuddy: "https://www.codebuddy.cn/cli/install.sh"
         case .antigravity: "https://antigravity.google/cli/install.sh"
+        case .mcode: "https://filecdn.minimax.chat/public/install.sh"
+        case .dsh: ""
         }
-        return URL(string: address)!
+        return self == .dsh ? "npm install -g @deepseek-ai/dsh" : "curl -fsSL \(address) | bash"
     }
 
     // These commands are fixed app values. Provider responses never supply shell input: `folder`
@@ -235,18 +238,25 @@ enum ProviderLogin: String, Identifiable {
 
     private func script(installing: Bool) -> String {
         guard installing else { return signIn }
-        let install = "curl -fsSL \(installer.absoluteString) | bash"
+        let install = installer
+        let needsNode = self == .dsh ? """
+
+            if ! command -v npm >/dev/null; then
+                printf '%s\\n' 'DeepSeek Harness needs Node.js (https://nodejs.org), or its desktop app.'
+                exit 1
+            fi
+        """ : ""
         // npm can leave a `codex` behind that only fails. It counts as missing, and the new one,
         // in the home folder like every installer's, goes before it.
         let missing = "! command -v \(executable) >/dev/null" + (self == .codex ? " || ! codex --version >/dev/null 2>&1" : "")
         // Codex's installer would otherwise ask to start Codex, before it is signed in.
         return """
-        if \(missing); then
+        if \(missing); then\(needsNode)
             set -o pipefail
             printf '%s\\n' '$ \(install)'
             export CODEX_NON_INTERACTIVE=1
             \(install) || exit 1
-            PATH="$HOME/.local/bin:$PATH"
+            PATH="$HOME/.local/bin:$HOME/.minimax-code/bin:$PATH"
             rehash
         fi
         \(signIn)
@@ -260,6 +270,21 @@ enum ProviderLogin: String, Identifiable {
         case .copilot: "exec copilot"
         case .opencode: "exec opencode auth login"
         case .antigravity: "exec agy login"
+        // It has no sign-in command: its own page in the browser has one, and takes API keys.
+        case .dsh:
+            """
+            printf '%s\\n' 'Sign in or add an API key under Settings > Models in the page that opens. Then close this terminal.'
+            exec dsh web
+            """
+        // Accounts of the two sites are separate.
+        case .mcode:
+            """
+            printf '%s\\n' '1) minimaxi.com (China)' '2) minimax.io (Global)'
+            printf '%s' 'Account [1/2]: '
+            read -r site
+            if [ "$site" = 2 ]; then exec mcode login --region global; fi
+            exec mcode login
+            """
         case .codebuddy:
             """
             if command -v codebuddy >/dev/null; then exec codebuddy; fi
