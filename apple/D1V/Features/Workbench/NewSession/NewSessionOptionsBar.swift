@@ -66,7 +66,7 @@ struct NewSessionOptionsBar: View {
     // MARK: Where
 
     private var placeMenu: some View {
-        Menu {
+        SessionOptionMenu(title: placeTitle) {
             Button {
                 draft.place = .thisMac
             } label: {
@@ -92,21 +92,16 @@ struct NewSessionOptionsBar: View {
                     .disabled(cloudGate.isBlocked)
                 }
             }
-        } label: {
-            switch draft.place {
-            case .thisMac:
-                Label("This Mac", systemImage: "laptopcomputer")
-            case .cloud(let project):
-                Label {
-                    Text(verbatim: project.name)
-                } icon: {
-                    Image(systemName: "cloud")
-                }
-            }
+        } icon: {
+            Image(systemName: isThisMac ? "laptopcomputer" : "cloud")
         }
-        .sessionOptionMenuStyle()
         .help(Text("Where the session runs"))
         .accessibilityLabel(Text("Where"))
+    }
+
+    private var placeTitle: String {
+        if case .cloud(let project) = draft.place { return project.name }
+        return String(localized: "This Mac")
     }
 
     private var isThisMac: Bool {
@@ -117,7 +112,7 @@ struct NewSessionOptionsBar: View {
     // MARK: Folder
 
     private var folderMenu: some View {
-        Menu {
+        SessionOptionMenu(title: draft.folder.map { ($0 as NSString).lastPathComponent } ?? String(localized: "Choose Folder")) {
             Section("Recent Folders") {
                 if draft.recents.isEmpty { Text("No recent folders") }
                 ForEach(draft.recents, id: \.self) { path in
@@ -135,14 +130,9 @@ struct NewSessionOptionsBar: View {
             }
             Divider()
             Button("Choose Folder…", action: chooseFolder)
-        } label: {
-            Label {
-                Text(verbatim: draft.folder.map { ($0 as NSString).lastPathComponent } ?? String(localized: "Choose Folder"))
-            } icon: {
-                Image(systemName: "folder")
-            }
+        } icon: {
+            Image(systemName: "folder")
         }
-        .sessionOptionMenuStyle()
         .help(Text(verbatim: draft.folder.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? String(localized: "Choose the folder the agent works in")))
         .accessibilityLabel(Text("Folder"))
         .accessibilityValue(Text(verbatim: draft.folder ?? ""))
@@ -169,7 +159,7 @@ struct NewSessionOptionsBar: View {
     /// The environment option: the folder's own `.env`, a new environment (the default for a
     /// folder without one), an existing project (picked in a searchable list) or none.
     private var environmentMenu: some View {
-        Menu {
+        SessionOptionMenu(title: environmentTitle) {
             if center.supportsEnv == false {
                 Text("This version of the local agent cannot read environments.")
             } else {
@@ -212,18 +202,13 @@ struct NewSessionOptionsBar: View {
                     }
                 }
             }
-        } label: {
-            Label {
-                Text(verbatim: environmentTitle)
-            } icon: {
-                if draft.envProgress != nil {
-                    ProgressView().controlSize(.mini)
-                } else {
-                    Image(systemName: environmentIcon)
-                }
+        } icon: {
+            if draft.envProgress != nil {
+                ProgressView().controlSize(.mini)
+            } else {
+                Image(systemName: environmentIcon)
             }
         }
-        .sessionOptionMenuStyle()
         .disabled(draft.folder == nil || draft.envProgress != nil)
         .help(Text(verbatim: environmentHelp))
         .accessibilityLabel(Text("Environment"))
@@ -295,6 +280,7 @@ struct NewSessionOptionsBar: View {
         @Bindable var draft = draft
         return Toggle(isOn: $draft.worktree) {
             Label("Worktree", systemImage: "arrow.triangle.branch")
+                .foregroundStyle(.secondary)
         }
         .toggleStyle(.checkbox)
         .disabled(!draft.isGitRepository)

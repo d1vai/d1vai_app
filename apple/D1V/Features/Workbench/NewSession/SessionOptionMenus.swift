@@ -40,7 +40,8 @@ struct PermissionModeMenu: View {
     let onPick: (LocalPermissionPreset) -> Void
 
     var body: some View {
-        Menu {
+        SessionOptionMenu(title: PermissionPresetStyle.title(preset),
+                          tint: preset == .fullAccess ? AnyShapeStyle(WorkbenchTheme.Status.waiting) : AnyShapeStyle(.secondary)) {
             ForEach(LocalPermissionPreset.offered, id: \.self) { option in
                 Button {
                     onPick(option)
@@ -56,15 +57,9 @@ struct PermissionModeMenu: View {
                 .accessibilityHint(Text(verbatim: PermissionPresetStyle.detail(option)))
                 .accessibilityAddTraits(option == preset ? .isSelected : [])
             }
-        } label: {
-            Label {
-                Text(verbatim: PermissionPresetStyle.title(preset))
-            } icon: {
-                Image(systemName: PermissionPresetStyle.systemImage(preset))
-            }
-            .foregroundStyle(preset == .fullAccess ? AnyShapeStyle(WorkbenchTheme.Status.waiting) : AnyShapeStyle(.secondary))
+        } icon: {
+            Image(systemName: PermissionPresetStyle.systemImage(preset))
         }
-        .sessionOptionMenuStyle()
         .help(Text(verbatim: PermissionPresetStyle.detail(preset)))
         .accessibilityLabel(Text("Permission Mode"))
         .accessibilityValue(Text(verbatim: PermissionPresetStyle.title(preset)))
@@ -93,11 +88,7 @@ struct ModelEffortMenu: View {
                 showing = true
                 onOpen()
             } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "cpu")
-                    Text(verbatim: title(catalog)).lineLimit(1).truncationMode(.middle)
-                    Image(systemName: "chevron.down").font(.caption2)
-                }.foregroundStyle(.secondary).contentShape(Rectangle())
+                SessionOptionLabel(title: title(catalog)) { Image(systemName: "cpu") }
             }
             .buttonStyle(.plain)
             .popover(isPresented: $showing, arrowEdge: .top) {
@@ -128,13 +119,7 @@ struct ModelEffortMenu: View {
             .accessibilityLabel(Text("Model"))
             .accessibilityValue(Text(verbatim: title(catalog)))
         } else if let fallbackModel {
-            Label {
-                Text(verbatim: fallbackModel)
-            } icon: {
-                Image(systemName: "cpu")
-            }
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
+            SessionOptionLabel(title: fallbackModel, isMenu: false) { Image(systemName: "cpu") }
             .help(Text("Model"))
             .accessibilityLabel(Text("Model"))
             .accessibilityValue(Text(verbatim: fallbackModel))
@@ -407,16 +392,45 @@ private struct ModelBrowser<Footer: View>: View {
     }
 }
 
-extension View {
-    /// The look of an option menu in the composer bars: borderless and never wrapping. The
-    /// font comes from the bar.
-    func sessionOptionMenuStyle() -> some View {
-        self
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.visible)
+/// What every option in the composer bars shows: icon, title and chevron, drawn here so that
+/// they all match. The font comes from the bar.
+struct SessionOptionLabel<Icon: View>: View {
+    let title: String
+    var tint = AnyShapeStyle(.secondary)
+    var isMenu = true
+    @ViewBuilder let icon: () -> Icon
+
+    var body: some View {
+        HStack(spacing: 5) {
+            icon()
+            Text(verbatim: title).lineLimit(1).truncationMode(.middle)
+            if isMenu { Image(systemName: "chevron.down").font(.caption2) }
+        }
+        .foregroundStyle(tint)
+        .contentShape(Rectangle())
+    }
+}
+
+/// An option menu of the composer bars, looking like the model button: the system's borderless
+/// menu style draws its own font, icon size and arrow, so this one is a plain button.
+struct SessionOptionMenu<Content: View, Icon: View>: View {
+    let title: String
+    var tint = AnyShapeStyle(.secondary)
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let icon: () -> Icon
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Menu(content: content) { SessionOptionLabel(title: title, tint: tint, icon: icon) }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
             .fixedSize()
     }
+}
 
+extension View {
     /// The confirmation shown the first time the user picks Bypass Permissions.
     func bypassPermissionsConfirmation(isPresented: Binding<Bool>, onConfirm: @escaping () -> Void) -> some View {
         alert(Text("Allow Bypass Permissions?"), isPresented: isPresented) {
