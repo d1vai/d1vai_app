@@ -237,6 +237,19 @@ final class ComposerNSTextView: NSTextView {
         insertText(NSAttributedString(string: text, attributes: typingAttributes), replacementRange: selectedRange())
     }
 
+    /// A text view that imports no graphics turns Paste off when the clipboard holds only a
+    /// picture, and with the menu item off Cmd+V does nothing.
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        let pastes: [Selector] = [#selector(paste(_:)), #selector(pasteAsPlainText(_:)), #selector(pasteAsRichText(_:))]
+        if let action = item.action, pastes.contains(action), isEditable,
+           ComposerPasteboard.hasAttachments(handler?.composerPasteboard ?? .general) { return true }
+        return super.validateUserInterfaceItem(item)
+    }
+
+    override func pasteAsPlainText(_ sender: Any?) {
+        paste(sender)
+    }
+
     override func pasteAsRichText(_ sender: Any?) {
         paste(sender)
     }

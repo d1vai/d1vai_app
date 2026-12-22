@@ -784,6 +784,9 @@ final class ComposerViewDrivingTests: XCTestCase {
         // An image.
         pasteboard.clearContents()
         pasteboard.setData(ComposerFixtures.png(width: 3000, height: 1500), forType: .png)
+        // Cmd+V goes through the Edit menu, which first asks whether Paste applies.
+        let menuItem = NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        XCTAssertTrue(textView.validateUserInterfaceItem(menuItem), "Paste is on with only a picture on the clipboard")
         textView.paste(nil)
         XCTAssertEqual(state.attachments.map(\.kind), [.image])
         await eventually("image not encoded") { state.attachments.first?.isReady == true }
