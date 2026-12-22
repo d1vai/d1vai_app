@@ -138,6 +138,23 @@ public class SessionSidebarModelTests
     }
 
     [Fact]
+    public void ClosingGoesToTheNextSessionInTheListAcrossProjects()
+    {
+        // On screen: shop (a, b), docs (d), cli (c).
+        var groups = SessionSidebarModel.Groups(_sessions).ToArray();
+        string? Next(string id, string[]? collapsed = null, string[]? gone = null) =>
+            SessionSidebarModel.AfterClosing(id, groups, new SidebarCollapseState(collapsed ?? []), isGone: candidate => gone?.Contains(candidate) == true);
+        Assert.Equal("b", Next("a")); // hidden children are skipped
+        Assert.Equal("d", Next("b")); // into the next project
+        Assert.Equal("d", Next("c")); // nothing below: up
+        Assert.Equal("c", Next("b", ["/w/docs"])); // a session on screen comes first
+        Assert.Equal("d", Next("b", ["/w/docs", "/w/cli"])); // all collapsed below: the next project, not back up
+        Assert.Equal("c", Next("d", ["/w/docs"])); // its own project is collapsed: from where it is, not from the top
+        Assert.Equal("d", Next("a", gone: ["a1", "a2", "b"]));
+        Assert.Null(Next("a", gone: ["a1", "a2", "b", "c", "d"]));
+    }
+
+    [Fact]
     public void KeyboardTargets()
     {
         string[] order = ["a", "b", "d", "c"];

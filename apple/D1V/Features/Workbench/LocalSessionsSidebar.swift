@@ -52,15 +52,12 @@ enum LocalSessionActions {
         let defaults = UserDefaults.standard
         let hidden = ArchivedSidebarProjects.paths(defaults.string(forKey: ArchivedSidebarProjects.key) ?? "")
         let groups = SessionSidebarModel.groups(sessions: VoiceSession.listed(store.sessions).filter { $0.id == id || !closed.contains($0.id) }, query: query)
-            .filter { !hidden.contains($0.folder) }
+        let gone = Set(groups.filter { hidden.contains($0.folder) }.flatMap(SessionSidebarModel.allIds))
         let collapse = SidebarCollapseState(storage: defaults.string(forKey: SidebarCollapseState.storageKey) ?? "")
-        let order = SessionSidebarModel.visibleOrder(groups, collapse: collapse, expandAll: !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        if let index = order.firstIndex(of: id) {
-            store.selectedSessionId = order.dropFirst(index + 1).first { !closed.contains($0) }
-                ?? order.prefix(index).reversed().first { !closed.contains($0) }
-        } else {
-            store.selectedSessionId = order.first { !closed.contains($0) }
-        }
+        // A next session in a collapsed project is revealed by the sidebar when it is selected.
+        store.selectedSessionId = SessionSidebarModel.afterClosing(
+            id, in: groups, collapse: collapse, expandAll: !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            isGone: { gone.contains($0) || closed.contains($0) })
     }
 
     /// Selects a session and shows it in the main window's detail.

@@ -190,6 +190,25 @@ public static class SessionSidebarModel
         return order;
     }
 
+    /// <summary>
+    /// The session to show after <paramref name="id"/> closes: the next one down the list, across projects.
+    /// A session on screen is preferred to one in a collapsed project or parent; only when nothing is left
+    /// below does it go up. <paramref name="groups"/> still contains the session.
+    /// </summary>
+    /// <param name="isGone">Marks sessions that are not to be picked.</param>
+    public static string? AfterClosing(string id, IReadOnlyList<SessionSidebarGroup> groups, SidebarCollapseState collapse,
+        bool expandAll = false, Func<string, bool>? isGone = null)
+    {
+        var all = groups.SelectMany(group => AllIds(group)).ToList();
+        var visible = VisibleOrder(groups, collapse, expandAll).ToHashSet(StringComparer.Ordinal);
+        var index = all.IndexOf(id);
+        bool Stays(string candidate) => isGone is null || !isGone(candidate);
+        var below = all.Skip(index + 1).Where(Stays).ToList();
+        var above = Enumerable.Reverse(all.Take(Math.Max(0, index))).Where(Stays).ToList();
+        return below.FirstOrDefault(visible.Contains) ?? below.FirstOrDefault()
+            ?? above.FirstOrDefault(visible.Contains) ?? above.FirstOrDefault();
+    }
+
     /// <summary>The session ids of a group and everything nested in it.</summary>
     public static ValueList<string> AllIds(SessionSidebarGroup group)
     {

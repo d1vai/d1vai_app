@@ -152,6 +152,20 @@ enum SessionSidebarModel {
         return order
     }
 
+    /// The session to show after `id` closes: the next one down the list, across projects. A
+    /// session on screen is preferred to one in a collapsed project or parent; only when nothing
+    /// is left below does it go up. `groups` still contains `id`, `isGone` marks sessions that
+    /// are not to be picked.
+    static func afterClosing(_ id: LocalSessionID, in groups: [SessionSidebarGroup], collapse: SidebarCollapseState,
+                             expandAll: Bool = false, isGone: (LocalSessionID) -> Bool = { _ in false }) -> LocalSessionID? {
+        let all = groups.flatMap(allIds)
+        let visible = Set(visibleOrder(groups, collapse: collapse, expandAll: expandAll))
+        let index = all.firstIndex(of: id)
+        let below = all[(index.map { $0 + 1 } ?? 0)...].filter { !isGone($0) }
+        let above = all[..<(index ?? 0)].reversed().filter { !isGone($0) }
+        return below.first(where: visible.contains) ?? below.first ?? above.first(where: visible.contains) ?? above.first
+    }
+
     /// The session ids of a group and everything nested in it.
     static func allIds(_ group: SessionSidebarGroup) -> [LocalSessionID] {
         func ids(_ nodes: [SessionSidebarNode]) -> [LocalSessionID] { nodes.flatMap { [$0.id] + ids($0.children) } }

@@ -297,11 +297,10 @@ public sealed class SidebarModel : INotifyPropertyChanged, IDisposable
     public string? CloseView(string id, bool hide = true)
     {
         if (hide && _closed.Add(id)) SaveClosed();
-        var order = _order.Where(candidate => _store.Session(candidate) is { } session &&
-            !_archived.Contains(SessionSidebarModel.NormalizedFolder(session.Folder))).ToList();
-        var index = order.IndexOf(id);
-        return order.Skip(index + 1).FirstOrDefault(candidate => !_closed.Contains(candidate))
-            ?? order.Take(Math.Max(0, index)).Reverse().FirstOrDefault(candidate => !_closed.Contains(candidate));
+        // The sidebar reveals a next session in a collapsed project when it is selected.
+        return SessionSidebarModel.AfterClosing(id, _groups, _collapse, IsSearching, candidate =>
+            _closed.Contains(candidate) || _store.Session(candidate) is not { } session
+            || _archived.Contains(SessionSidebarModel.NormalizedFolder(session.Folder)));
     }
 
     public void SetFolderExpanded(string folder, bool expanded)

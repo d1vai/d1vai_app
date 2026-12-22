@@ -116,6 +116,27 @@ final class SessionSidebarModelTests: XCTestCase {
         XCTAssertEqual(SessionSidebarModel.folderTitle("/"), "/")
     }
 
+    // MARK: Closing
+
+    /// Order on screen: shop (a, b), docs (d), cli (c).
+    func testClosingGoesToTheNextSessionInTheListAcrossProjects() {
+        let groups = SessionSidebarModel.groups(sessions: sessions)
+        func next(_ id: String, collapsed: Set<String> = [], expanded: Set<String> = [], gone: Set<String> = []) -> String? {
+            SessionSidebarModel.afterClosing(id, in: groups, collapse: SidebarCollapseState(collapsedFolders: collapsed, expandedSessions: expanded),
+                                             isGone: gone.contains)
+        }
+        XCTAssertEqual(next("a"), "b", "hidden children are skipped")
+        XCTAssertEqual(next("a", expanded: ["a"]), "a1")
+        XCTAssertEqual(next("b"), "d", "into the next project")
+        XCTAssertEqual(next("c"), "d", "nothing below: up")
+        XCTAssertEqual(next("b", collapsed: ["/w/docs"]), "c", "a session on screen comes first")
+        XCTAssertEqual(next("b", collapsed: ["/w/docs", "/w/cli"]), "d", "all collapsed below: the next project, not back up")
+        XCTAssertEqual(next("d", collapsed: ["/w/docs"]), "c", "its own project is collapsed: from where it is, not from the top")
+        XCTAssertEqual(next("a", gone: ["a1", "a2", "b"]), "d", "the whole project is put away")
+        XCTAssertNil(next("a", gone: ["a1", "a2", "b", "c", "d"]))
+        XCTAssertEqual(next("missing"), "a")
+    }
+
     // MARK: Visible order and keyboard
 
     func testVisibleOrderFollowsCollapseState() {
