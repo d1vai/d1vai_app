@@ -1,189 +1,145 @@
-# d1vai_app
+<div align="center">
 
-<p align="center">
-  <strong>AI-native mobile workspace for builders, operators, and modern product teams.</strong>
-</p>
+# D1V
 
-<p align="center">
-  Official Flutter client for <code>d1v.ai</code>. Create projects, import repositories, chat with AI, inspect files, monitor deployments, and manage operations from your phone.
-</p>
+**A small native coding-agent app for Mac, Windows and iPhone.**
 
-<p align="center">
-  <a href="https://www.d1v.ai">Website</a> ·
-  <a href="https://github.com/d1vai/d1vai_app/releases">Downloads</a> ·
-  <a href="https://www.d1v.ai/docs/overview">Docs</a> ·
-  <a href="./docs/DEVELOPER_GUIDE.md">Developer Guide</a> ·
-  <a href="./README.zh-CN.md">中文介绍</a>
-</p>
+The Mac app takes 26 MB on disk. The other desktop AI apps we measured take 373 MB to 1.6 GB.
 
-<p align="center">
-  <a href="https://github.com/d1vai/d1vai_app/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-black.svg"></a>
-  <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white">
-  <img alt="Dart" src="https://img.shields.io/badge/Dart-3.10+-0175C2?logo=dart&logoColor=white">
-  <img alt="Platforms" src="https://img.shields.io/badge/platform-iOS%20%7C%20Android-111827">
-  <img alt="Status" src="https://img.shields.io/badge/status-open%20source-16a34a">
-</p>
+[**Mac, Apple silicon**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.2/D1V-AppleSilicon.dmg) ·
+[**Mac, Intel**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.2/D1V-Intel.dmg) ·
+[**Windows preview**](https://github.com/d1vai/d1vai_app/releases/tag/windows-v2.0.1) ·
+[**iPhone and iPad**](https://apps.apple.com/us/app/d1v-ai-coding-workspace/id6760222863) ·
+[**Android**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.2/D1V.apk)
 
-<p align="center">
-  <img src="./docs/readme-assets/app-overview.png" alt="d1v.ai mobile app overview" width="360">
-</p>
+[English](README.md) | [简体中文](README.zh-CN.md)
 
----
+<img src="docs/readme-assets/mac-workbench.png" alt="D1V for Mac: sessions grouped by project on the left, an edit waiting for approval in the middle, and the Changes panel on the right" width="100%">
 
-## What It Is
+<sub>D1V for Mac with demo data.</sub>
 
-`d1vai_app` is not a notification shell or a thin AI chat wrapper. It is a serious mobile surface for AI-assisted building and operational control.
+</div>
 
-The app brings the core `d1v.ai` workflow into a mobile-native format:
+On Mac and Windows, D1V runs coding-agent sessions on your computer. You pick a folder and a
+model, and the agent reads, edits and runs commands there, asking for approval according to
+the permission level you set.
 
-- create new AI projects
-- import GitHub repositories or local archives
-- continue project conversations with AI
-- inspect code, files, preview state, and deployment context
-- manage account, billing, usage, settings, docs, and community surfaces
+- **Sessions outlive the window.** They run in `d1vd`, a Rust daemon from
+  [d1v-cli](https://github.com/d1vai/d1v-cli) that ships inside the app and keeps working
+  after you close it.
+- **Any model.** Use your own key with a service that speaks the OpenAI or Anthropic API, or
+  a local server such as Ollama or LM Studio. Local models need no D1V account.
+- **Native code.** SwiftUI on Mac, iPhone and iPad; WinUI 3 on Windows.
+- **The work in one window.** Changes, files, a terminal and background tasks sit beside the
+  conversation.
 
-## Why d1v.ai Mobile Is Different
+On iPhone and iPad, D1V works with your cloud projects on [d1v.ai](https://www.d1v.ai) and
+needs an account. It does not run local sessions.
 
-- Workflow-first, not chat-first
-  The product is built around end-to-end project work, not just prompting.
-- Operationally useful away from desktop
-  You can inspect previews, deployments, analytics, files, and account state from one mobile control plane.
-- Connected to real project surfaces
-  GitHub import, workspace state, billing flows, and project detail views are part of the app, not bolted-on links.
-- Built as a production client
-  Authentication, onboarding, diagnostics, theme support, internationalization, and settings are all treated as first-class product areas.
+## Performance
 
-## Product Preview
+Measured on one machine (Apple M4, 24 GB, macOS 27.2, 2026-12-22).
 
-<table>
-  <tr>
-    <td align="center" width="33%">
-      <img src="./docs/readme-assets/projects-screen.png" alt="d1v.ai projects screen" width="220"><br>
-      <strong>Projects</strong><br>
-      Import repositories, manage active work, and jump into project chat.
-    </td>
-    <td align="center" width="33%">
-      <img src="./docs/readme-assets/community-screen.png" alt="d1v.ai community screen" width="220"><br>
-      <strong>Community</strong><br>
-      Browse published work, share builds, and track creator activity.
-    </td>
-    <td align="center" width="33%">
-      <img src="./docs/readme-assets/docs-screen.png" alt="d1v.ai docs screen" width="220"><br>
-      <strong>Docs</strong><br>
-      Search product guidance, workflows, and implementation references in-app.
-    </td>
-  </tr>
-</table>
-
-## D1V for Mac
-
-The repository also holds the native macOS app (`apple/`). It is written in SwiftUI
-and runs coding-agent sessions on your Mac through `d1vd`, the Rust daemon from
-[d1v-cli](https://github.com/d1vai/d1v-cli), which ships inside the app. We measured
-it beside other desktop AI apps and coding agents on one machine (Apple M4, 24 GB,
-macOS 27.2, 2026-12-22).
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./docs/readme-assets/bench/apps-dark.svg">
-  <img alt="Download size and memory of D1V, OpenCode, Claude, WorkBuddy and ChatGPT desktop apps" src="./docs/readme-assets/bench/apps-light.svg" width="100%">
-</picture>
-
-| App | Download size | Memory, one window | Processes |
+| App | Installed size | Memory | Processes |
 |---|---:|---:|---:|
-| **D1V 2.0.2** | **26 MB** | **109 MB** | 2 |
+| **D1V 2.0.2** | **26 MB** | 109 MB | 2 |
 | OpenCode | 373 MB | 87 MB | 2 |
 | Claude | 736 MB | 1.9 GB | 20 |
 | WorkBuddy | 1.0 GB | 1.7 GB | 12 |
 | ChatGPT | 1.6 GB | 1.2 GB | 18 |
 
-D1V was measured right after launch: 1.8 s from a cold start to its first window.
-The other apps were already running, so their memory is a snapshot, not a
-like-for-like comparison. D1V's daemon, which keeps working after the window
-closes, uses 4 MB and no CPU while idle.
+**The memory column is not a like-for-like comparison.** D1V was measured right after launch
+with one window. The other apps were already running with their own history, so their figures
+are snapshots.
+
+D1V showed its first window 1.8 s after a cold launch (one run). Its daemon uses 4 MB of
+memory and no CPU while idle.
+
+The next chart compares the agent inside D1V with other coding agents. Every agent talked to
+the same scripted local model, so it shows each agent's own overhead, not answer quality.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./docs/readme-assets/bench/agents-dark.svg">
-  <img alt="Time to answer one question, peak memory, fixed request size and long-session resume for d1vd, Claude Code, Codex, pi, OpenCode and CodeBuddy" src="./docs/readme-assets/bench/agents-light.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme-assets/bench/agents-dark.svg">
+  <img alt="Time to answer one question, peak memory, fixed request size and long-session resume for d1vd, Claude Code, Codex, pi, OpenCode and CodeBuddy" src="docs/readme-assets/bench/agents-light.svg" width="100%">
 </picture>
 
-The agent comparison uses a scripted local model, so it shows each agent's own
-overhead, not answer quality. Method and raw numbers:
+Method and raw numbers:
 [d1v-cli bench/RESULTS.md](https://github.com/d1vai/d1v-cli/blob/main/bench/RESULTS.md).
 
-## What You Can Do
+## Platforms
 
-### Build
+| Platform | Client | Local agent sessions | Status |
+|---|---|---|---|
+| macOS 14 or later | SwiftUI, `apple/` | Yes | Released: [v2.0.2](https://github.com/d1vai/d1vai_app/releases/tag/v2.0.2), Apple silicon and Intel |
+| Windows 10 2004 or later | WinUI 3, `winui/` | Yes | [Unsigned preview 2.0.1](https://github.com/d1vai/d1vai_app/releases/tag/windows-v2.0.1), x64 and ARM64 |
+| iOS and iPadOS 17 or later | SwiftUI, `apple/` | No, cloud projects | [App Store](https://apps.apple.com/us/app/d1v-ai-coding-workspace/id6760222863) |
+| Android | Flutter, `flutter/` | No, cloud projects | [APK](https://github.com/d1vai/d1vai_app/releases/download/v2.0.2/D1V.apk) in the v2.0.2 release |
+| Linux | None | In a terminal, with [d1v-cli](https://github.com/d1vai/d1v-cli) | No desktop app |
 
-Start a new project from a prompt, import an existing codebase, or continue work from a mobile chat session without dropping out of the product flow.
+Windows may show a SmartScreen warning because the preview is not signed. It does not update
+itself, and its cloud pages and sign-in are still placeholders.
 
-### Inspect
+## Build from source
 
-Open project files, review structured outputs, read generated code, and keep workspace state visible while you are away from desktop.
+### Mac
 
-### Operate
+You need Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and Rust 1.95 or later.
+Clone [d1v-cli](https://github.com/d1vai/d1v-cli) beside this repository, build the daemon,
+then the app:
 
-Track deployment state, preview readiness, analytics, usage, wallet activity, and project health from a single mobile control surface.
+```bash
+(cd ../d1v-cli && cargo build -p d1v-daemon --bin d1vd)
 
-### Collaborate
+cd apple
+xcodegen generate
+xcodebuild -project D1V.xcodeproj -scheme D1V -configuration Debug \
+  -destination 'platform=macOS' -derivedDataPath build/dev \
+  D1V_DISTRIBUTION_FLAGS=DIRECT_DISTRIBUTION \
+  D1V_MACOS_ENTITLEMENTS=D1V/Resources/D1V-macOS-Direct.entitlements \
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= build
 
-Use AI as part of the working session, not as an isolated chatbot. Project context, model switching, session continuity, and action flows all live inside the same app.
+D1V_DAEMON_BIN="$PWD/../../d1v-cli/target/debug/d1vd" \
+  build/dev/Build/Products/Debug/D1V.app/Contents/MacOS/D1V
+```
 
-### Manage
+The two `D1V_` build settings turn on local sessions, which the sandboxed App Store variant
+does not have. The signing settings let you build without the project's Apple team.
 
-Handle authentication, onboarding, invitations, GitHub integration, account settings, docs, and community participation in one place.
+### iPhone and iPad
 
-## Use Cases
+From `apple/`, after `xcodegen generate`:
 
-- A founder checks whether a preview deployment is ready while traveling and jumps into the project chat to unblock the next step.
-- A product engineer reviews generated code and project files from mobile before handing work back to desktop.
-- An operator watches usage, billing, and deployment state without opening multiple internal tools.
-- An AI-native team uses the app as a portable control plane for remote workspaces and active projects.
+```bash
+xcodebuild -project D1V.xcodeproj -scheme D1V -destination 'generic/platform=iOS Simulator' build
+```
 
-## 3-Minute Tour
+### Windows
 
-1. Sign in and connect your workspace or GitHub integration.
-2. Create a project from a prompt or import an existing repository.
-3. Open the project chat to continue building with AI.
-4. Inspect files, code, preview state, and deployment context.
-5. Monitor analytics, usage, billing, and account settings from the same app.
+You need the .NET 9 SDK and Rust with the MSVC toolchain. From `winui\`, with `d1v-cli`
+beside this repository:
 
-## Why Open Source This App
+```powershell
+cargo build --release -p d1v-daemon --bin d1vd --manifest-path ..\..\d1v-cli\Cargo.toml
+scripts\build.ps1 -Configuration Release -Daemon ..\..\d1v-cli\target\release\d1vd.exe
+```
 
-This repository is useful beyond the product itself.
+ARM64 needs extra setup. See [winui/README.md](winui/README.md) for that, for tests and for
+packaging.
 
-- It shows how to structure a production Flutter app around AI-native workflows instead of isolated chat screens.
-- It demonstrates a mobile control-plane pattern for remote workspaces, project operations, and deployment visibility.
-- It provides practical reference material for authentication, onboarding, GitHub import flows, diagnostics, and multi-surface app architecture.
+## Flutter client
 
-If you are evaluating Flutter architecture, AI product UX, or mobile operational tooling, this codebase is meant to be readable, practical, and extensible.
+The older Flutter client is in [`flutter/`](flutter/README.md). It is kept there temporarily,
+until the native clients cover its platforms.
 
-## Designed For
+## More
 
-- Founders shipping from anywhere
-- Product engineers who want fast operational visibility on mobile
-- AI-native teams building with remote workspaces
-- Builders who want a polished mobile control surface instead of raw internal tooling
+- [d1v-cli](https://github.com/d1vai/d1v-cli): the daemon and the `d1v` command line
+- [Windows app guide](winui/README.md)
+- [Working rules for contributors and agents](AGENTS.md)
+- [d1v.ai documentation](https://www.d1v.ai/docs/overview)
+- [All releases](https://github.com/d1vai/d1vai_app/releases)
+- [Issues](https://github.com/d1vai/d1vai_app/issues)
 
-## Status
+## Licence
 
-- Active codebase with ongoing feature work
-- Open-source Flutter client under the MIT License
-- Built for iOS and Android
-- Internationalized from the start, with multilingual support throughout the app
-
-## Roadmap Direction
-
-Current areas that matter most in this client:
-
-- stronger mobile project workflows and import flows
-- deeper AI session continuity and code/file handling
-- better deployment, analytics, and operational visibility
-- continued UX refinement across billing, settings, docs, and community surfaces
-
-## Quick Links
-
-- [Website](https://www.d1v.ai)
-- [Latest Releases](https://github.com/d1vai/d1vai_app/releases)
-- [Developer Guide](./docs/DEVELOPER_GUIDE.md)
-- [Chinese README](./README.zh-CN.md)
-- [License](./LICENSE)
+[MIT](LICENSE)
