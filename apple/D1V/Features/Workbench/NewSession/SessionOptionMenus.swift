@@ -361,11 +361,7 @@ private struct ModelBrowser<Footer: View>: View {
             Image("BrandLogo").resizable().scaledToFit()
         } else {
         switch id {
-        case "agent:codex": Image("Provider-openai").resizable().scaledToFit()
-        case "agent:claude": Image("Provider-claude").resizable().scaledToFit().foregroundStyle(Color(red: 0.85, green: 0.45, blue: 0.30))
-        case "agent:copilot": Image("Provider-githubcopilot").resizable().scaledToFit()
-        case "agent:opencode": Image("Provider-opencode").resizable().scaledToFit()
-        case "agent:codebuddy": Image("Provider-codebuddy").resizable().scaledToFit().foregroundStyle(.blue)
+        case let id? where id.hasPrefix("agent:"): AgentIcon(id: String(id.dropFirst("agent:".count)), fallback: fallback)
         default: Image(systemName: fallback)
         }
         }

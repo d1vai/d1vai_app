@@ -43,11 +43,10 @@ struct WorkbenchInspector: View {
         case .changes: ChangesPane(store: store, session: session, changes: store.transcriptChanges(for: session.id)).id(session.id)
         // Closing the tab leaves the shell running: reopening it shows the same one.
         case .terminal:
-            if ComposerCenter.shared.providerLoginSession == session.id {
-                ProviderLoginTerminal(login: .codebuddy) {
-                    ComposerCenter.shared.closeProviderLogin(for: session.id)
-                }
-                .id(session.id)
+            // The session's own shell returns when the sign-in ends.
+            if ComposerCenter.shared.providerLoginSession == session.id,
+               AgentUsageCenter.shared.login == .codebuddy, let terminal = AgentUsageCenter.shared.terminal {
+                ProviderLoginTerminal(login: .codebuddy, terminal: terminal, store: store)
             } else {
                 LocalTerminalPane(sessionId: session.id, cwd: session.cwd)
             }

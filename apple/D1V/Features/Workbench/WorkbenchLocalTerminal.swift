@@ -235,56 +235,52 @@ enum ProviderLogin: String, Identifiable {
     var usesSlashLogin: Bool { self == .codebuddy || self == .copilot }
 }
 
+/// The sign-in terminal of the Model Providers page. `AgentUsageCenter` owns the process, so a
+/// sign-in that sends the user to the browser is still there, code and all, when they come back.
 struct ProviderLoginTerminal: View {
     let login: ProviderLogin
-    let close: () -> Void
-    @Environment(\.scenePhase) private var scenePhase
+    let terminal: LocalTerminal
+    let store: LocalAgentStore
     @Environment(\.colorScheme) private var colorScheme
-    @State private var terminal: LocalTerminal?
+
+    private var center: AgentUsageCenter { .shared }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("Sign In", systemImage: "terminal").font(.headline)
+                AgentIcon(id: login.rawValue).frame(width: 16, height: 16)
+                Text("Sign In").font(.headline)
                 Spacer()
-                if login == .codebuddy, terminal?.hasExited == true {
-                    Button("Install and Sign In") {
-                        terminal = LocalTerminal(cwd: NSHomeDirectory(), command: ProviderLogin.installCodeBuddy)
+                if terminal.hasExited {
+                    if login == .codebuddy {
+                        Button("Install and Sign In") { center.signIn(login, command: ProviderLogin.installCodeBuddy) }
+                    } else {
+                        Button("Restart Shell") { center.signIn(login) }
                     }
                 }
-                Button("Close", systemImage: "xmark", action: close)
+                Button("Close", systemImage: "xmark") { center.endSignIn() }
                     .labelStyle(.iconOnly)
             }
-            if login.usesSlashLogin {
+            if login.usesSlashLogin, !terminal.hasExited {
                 HStack {
                     Text("Enter /login at the CLI prompt.").font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    if let terminal, !terminal.hasExited {
-                        Button("/login") { terminal.view.send(data: Array("/login".utf8)[...]) }
-                            .help(Text("Enter /login at the CLI prompt."))
-                    }
+                    Button("/login") { terminal.view.send(data: Array("/login".utf8)[...]) }
+                        .help(Text("Enter /login at the CLI prompt."))
                 }
             }
-            if let terminal {
-                LocalTerminalHost(terminal: terminal, dark: colorScheme == .dark)
-                    .id(ObjectIdentifier(terminal))
-                if terminal.hasExited && login != .codebuddy {
-                    Button("Restart Shell") { terminal.restart() }
-                }
-            }
+            LocalTerminalHost(terminal: terminal, dark: colorScheme == .dark)
+                .id(ObjectIdentifier(terminal))
         }
         .padding(12)
-        .onAppear {
-            terminal = LocalTerminal(cwd: NSHomeDirectory(), command: login.command)
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { NewSessionCenter.shared.invalidateCatalogs() }
-        }
-        .onDisappear {
-            NewSessionCenter.shared.invalidateCatalogs()
-            terminal?.close()
-            terminal = nil
-        }
+        // Back from the browser, or the command finished: see whether the sign-in worked.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in check() }
+        .onChange(of: terminal.hasExited) { _, exited in if exited { check() } }
+    }
+
+    private func check() {
+        NewSessionCenter.shared.invalidateCatalogs()
+        Task { await center.refresh(store) }
     }
 }
 

@@ -47,15 +47,38 @@ final class NewSessionOptionsTests: XCTestCase {
         XCTAssertEqual(target, ["provider": "agent:opencode", "model": "deepseek/chat"])
     }
 
-    func testLocalUsageAggregationWeightsWindowLengthAndSkipsPayAsYouGo() {
-        let entries: [(String, Double, Double)] = [
-            ("5h", 40, 30), ("7d", 80, 30), ("14d", 100, 30), ("AI", 100, 0)
-        ]
-        let short = entries.filter { $0.0 == "5h" }.map(\.1).reduce(0,+) / 1
-        let weekWeight = 5.0 / 7.0
-        let weekly = (80 * weekWeight + 100 * weekWeight) / (2 * weekWeight)
-        XCTAssertEqual(short, 40)
-        XCTAssertEqual(weekly, 90)
+    func testUsageAveragesCountEachAgentOncePerLimitAndSkipOtherQuotas() throws {
+        let agents = try decode([AgentUsage].self, """
+        [{"id":"codex","name":"Codex","status":"ok","account":"default","accounts":["default"],
+          "windows":[{"label":"5h","used":0},{"label":"7d","used":80}]},
+         {"id":"opencode","name":"OpenCode","status":"ok","account":"default","accounts":["default"],
+          "windows":[{"label":"5h","used":40},{"label":"30d","used":100}]},
+         {"id":"copilot","name":"Copilot","status":"ok","account":"default","accounts":["default"],
+          "windows":[{"label":"AI","used":100}]}]
+        """)
+        let average = AgentUsage.averages(agents)
+        XCTAssertEqual(average.short ?? -1, 0.2, accuracy: 0.0001)
+        XCTAssertEqual(average.week ?? -1, 0.9, accuracy: 0.0001)
+        XCTAssertNil(AgentUsage.averages([]).short)
+        // The longer limit is the outer ring.
+        XCTAssertEqual(agents[0].rings, [0.8, 0])
+    }
+
+    func testUsageOffersSignInOnlyWhereItCouldHelp() throws {
+        func agent(_ id: String, _ status: String, windows: String = "[]") throws -> AgentUsage {
+            try decode(AgentUsage.self, #"{"id":"\#(id)","name":"","status":"\#(status)","account":"default","accounts":["default"],"windows":\#(windows)}"#)
+        }
+        XCTAssertEqual(try agent("opencode", "no_plan").login, .opencode)
+        XCTAssertEqual(try agent("codebuddy", "unavailable").login, .codebuddy)
+        XCTAssertNil(try agent("codebuddy", "ok", windows: #"[{"label":"credits","used":0.14,"left":2097.01,"total":2100}]"#).login)
+        XCTAssertNil(try agent("claude", "not_installed").login)
+        XCTAssertNil(try agent("claude", "unavailable").login)
+    }
+
+    func testALittleUsageDoesNotReadAsNone() {
+        XCTAssertEqual(AgentUsage.percent(0.0014), "<1%")
+        XCTAssertEqual(AgentUsage.percent(0), 0.formatted(.percent))
+        XCTAssertEqual(AgentUsage.percent(nil), "—")
     }
 
     private var defaults: UserDefaults!

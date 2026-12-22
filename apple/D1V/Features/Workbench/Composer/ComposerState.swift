@@ -242,11 +242,8 @@ final class ComposerCenter {
 
     func openCodeBuddyLogin(for sessionId: LocalSessionID) {
         providerLoginSession = sessionId
+        AgentUsageCenter.shared.signIn(.codebuddy)
         showPane(.terminal, for: sessionId)
-    }
-
-    func closeProviderLogin(for sessionId: LocalSessionID) {
-        if providerLoginSession == sessionId { providerLoginSession = nil }
     }
 
     func showPane(_ pane: WorkbenchInspector.Pane, for sessionId: LocalSessionID) {

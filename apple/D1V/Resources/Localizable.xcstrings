@@ -1,6 +1,11 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Premium requests": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"高级请求"}}}},
+    "Credits": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"积分"}}}},
+    "%@ of %@ credits left": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"剩余 %1$@ / %2$@ 积分"}}}},
+    "This account has no OpenCode Go plan": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"此账号未开通 OpenCode Go"}}}},
+    "Average: 5h %@, 7d %@": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"平均：5h %1$@，7d %2$@"}}}},
     "Saving sends this as your latest message and restarts from here. If the agent changed files, you choose first whether they go back too.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"保存后会作为最新消息发送，并从这里重新开始。如果智能体改动过文件，会先让你选择是否一起恢复。"}}}},
     "Checking which files can go back…": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"正在检查哪些文件可以恢复…"}}}},
     "Files could not be checked: %@": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"无法检查文件：%@"}}}},

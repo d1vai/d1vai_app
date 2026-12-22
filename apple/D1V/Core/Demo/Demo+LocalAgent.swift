@@ -593,6 +593,8 @@ public final class DemoLocalDaemon: @unchecked Sendable {
                 self.emit(ref.sessionId, .compacted(throughSeq: through, summary: "The conversation so far, summarized: Apple Pay was added to checkout and the payment tests pass."))
             }
             return reply(LocalEmpty())
+        case "usage.list":
+            return reply(["providers": DemoAgentUsage.all])
         default:
             return fail(.methodNotFound, method)
         }
@@ -1061,5 +1063,27 @@ extension LocalEvent {
     static func number(_ drafts: inout [Draft], sessionId: LocalSessionID) -> [LocalEvent] {
         drafts.enumerated().map { LocalEvent(sessionId: sessionId, seq: UInt64($0.offset + 1), at: $0.element.at, agentPath: $0.element.agentPath, body: $0.element.body) }
     }
+}
+/// Usage of the local agents in demo mode: two limits, one limit, credits, and a missing plan.
+private struct DemoAgentUsage: Encodable {
+    struct Window: Encodable {
+        let label: String
+        let used: Double
+        var left: Double?
+        var total: Double?
+    }
+    let id, name: String
+    var status = "ok"
+    var account = "default"
+    var accounts = ["default"]
+    var windows: [Window] = []
+
+    static let all = [
+        DemoAgentUsage(id: "codex", name: "Codex · ChatGPT", windows: [Window(label: "5h", used: 0), Window(label: "7d", used: 79)]),
+        DemoAgentUsage(id: "claude", name: "Claude Code", windows: [Window(label: "5h", used: 81), Window(label: "7d", used: 89)]),
+        DemoAgentUsage(id: "copilot", name: "GitHub Copilot", windows: [Window(label: "AI", used: 1)]),
+        DemoAgentUsage(id: "opencode", name: "OpenCode Go", status: "no_plan"),
+        DemoAgentUsage(id: "codebuddy", name: "CodeBuddy · WorkBuddy", windows: [Window(label: "credits", used: 0.14, left: 2097.01, total: 2100)]),
+    ]
 }
 #endif

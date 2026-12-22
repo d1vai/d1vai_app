@@ -173,7 +173,6 @@ struct SidebarRootView: View {
     @Environment(\.cloudAvailability) private var cloudAvailability
     @State private var footerHovering = false
     @State private var showsAccountMenu = false
-    @State private var showsLocalSettings = false
     #if os(macOS)
     @State private var localSidebar = LocalSidebarState()
     #endif
@@ -228,17 +227,12 @@ struct SidebarRootView: View {
                     HStack(spacing: 12) {
                         accountFooter
                         LocalUsageRings(store: environment.localAgent) {
+                            // A page, not a popover: a popover closes when a sign-in opens the browser.
                             SettingsTabRequest.providers()
-                            showsLocalSettings = true
+                            router.open(.settings)
                         }
                     }
                     .padding(.horizontal, DS.Spacing.s)
-                    .popover(isPresented: $showsLocalSettings, arrowEdge: .bottom) {
-                        SettingsView()
-                            .environment(environment)
-                            .frame(width: 760, height: 560)
-                            .onExitCommand { showsLocalSettings = false }
-                    }
                 } else { accountFooter }
                 #else
                 accountFooter
