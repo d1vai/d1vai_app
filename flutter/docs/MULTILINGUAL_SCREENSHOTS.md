@@ -1,5 +1,7 @@
 # Navigation and Localized Screenshots
 
+Paths and commands are relative to `flutter/`.
+
 ## Bottom navigation
 
 The mobile bottom tab bar contains four pages:
@@ -33,7 +35,7 @@ core captures for each supported locale:
 Regenerate them with:
 
 ```sh
-../.venv/bin/python tool/capture_store_screens.py \
+../../.venv/bin/python tool/capture_store_screens.py \
   --all-languages --skip-chat-seed --fast --content-wait-seconds 10 \
   --output-dir docs/localized-screenshots
 ```

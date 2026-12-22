@@ -2,10 +2,12 @@
 
 set -eu
 
-REPO_ROOT="${CI_PRIMARY_REPOSITORY_PATH:-${CI_WORKSPACE:-$(cd "$(dirname "$0")/../.." && pwd)}}"
+REPO_ROOT="${CI_PRIMARY_REPOSITORY_PATH:-${CI_WORKSPACE:-$(cd "$(dirname "$0")/../../.." && pwd)}}"
+# The Flutter app lives in flutter/ of the repository.
+APP_ROOT="${REPO_ROOT}/flutter"
 FLUTTER_ROOT="${HOME}/flutter"
-GENERATED_XCCONFIG="${REPO_ROOT}/ios/Flutter/Generated.xcconfig"
-FLUTTER_EXPORT_ENV="${REPO_ROOT}/ios/Flutter/flutter_export_environment.sh"
+GENERATED_XCCONFIG="${APP_ROOT}/ios/Flutter/Generated.xcconfig"
+FLUTTER_EXPORT_ENV="${APP_ROOT}/ios/Flutter/flutter_export_environment.sh"
 
 encode_define() {
   printf '%s' "$1" | base64 | tr -d '\n'
@@ -70,7 +72,7 @@ if ! command -v flutter >/dev/null 2>&1; then
   export PATH="${FLUTTER_ROOT}/bin:${PATH}"
 fi
 
-cd "${REPO_ROOT}"
+cd "${APP_ROOT}"
 
 flutter config --no-analytics
 flutter --version

@@ -2,7 +2,7 @@
 
 The native Windows version of the D1V app: a WinUI 3 workbench for the local agent. It talks to the
 same local daemon (`d1vd`, built from `../../d1v-cli`) as the macOS app in `../apple`, over a named
-pipe instead of a Unix socket. `../windows/` is the old Flutter runner and is not part of this.
+pipe instead of a Unix socket. `../flutter/windows/` is the old Flutter runner and is not part of this.
 
 This file is the single entry point: layout, prerequisites, build, run, demo, tests, end-to-end
 run, packaging, where the daemon comes from, how it differs from the Mac app, and what is missing.

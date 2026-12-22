@@ -18,7 +18,9 @@ from selenium.webdriver.chrome.options import Options
 
 APP_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = APP_ROOT.parent
-DEFAULT_OUTPUT_DIR = APP_ROOT / "docs" / "readme-assets"
+# The parent d1v_sever checkout, which holds backend_admin/ and .venv/.
+SERVER_ROOT = REPO_ROOT.parent
+DEFAULT_OUTPUT_DIR = REPO_ROOT / "docs" / "readme-assets"
 DEFAULT_APP_URL = "http://localhost:7357"
 DEFAULT_API_BASE = "https://api.d1v.ai"
 DEFAULT_PROJECT_ID = "africa_client_dev_system_rtyv8h2741"
@@ -34,8 +36,8 @@ SUPPORTED_LANGUAGE_KEYS = (
     "sv", "cs", "he", "uk", "da", "nb", "fi", "ro", "hu", "el", "bg",
     "fa", "bn", "ms", "fil",
 )
-MINT_TOKEN_SCRIPT = REPO_ROOT / "backend_admin" / "tools" / "mint_user_token.py"
-ROOT_VENV_PYTHON = REPO_ROOT / ".venv" / "bin" / "python"
+MINT_TOKEN_SCRIPT = SERVER_ROOT / "backend_admin" / "tools" / "mint_user_token.py"
+ROOT_VENV_PYTHON = SERVER_ROOT / ".venv" / "bin" / "python"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -164,7 +166,7 @@ def mint_auth_token(email: str) -> str:
             "--hours",
             "24",
         ],
-        cwd=str(REPO_ROOT),
+        cwd=str(SERVER_ROOT),
         text=True,
     )
     token = output.strip().splitlines()[-1].strip()

@@ -1,6 +1,7 @@
 # flutter-monaco
 
-Local third-party editor checkout used directly by `d1vai_app` during development.
+Local third-party editor checkout used directly by the Flutter app during development.
+Paths and commands are relative to `flutter/`.
 
 ## Source Repositories
 
@@ -12,7 +13,7 @@ Local third-party editor checkout used directly by `d1vai_app` during developmen
 
 - `d1vai_app` depends on `flutter_monaco` through a local path dependency:
   - `third_party/flutter_monaco`
-- `third_party/flutter_monaco` is tracked in `d1vai_app` as a Git submodule.
+- `third_party/flutter_monaco` is tracked in `d1vai_app` as a Git submodule (`flutter/third_party/flutter_monaco` from the repository root).
 - Local development should edit that checkout directly.
 - CI checks out Git submodules before `flutter pub get`.
 
@@ -20,7 +21,7 @@ Local third-party editor checkout used directly by `d1vai_app` during developmen
 
 1. Make Monaco changes under `third_party/flutter_monaco`.
 2. Commit and push those changes to `d1vai/flutter_monaco`.
-3. Run `flutter pub get` in `d1vai_app` so `pubspec.lock` records the local package state.
+3. Run `flutter pub get` in `flutter/` so `pubspec.lock` records the local package state.
 4. Commit the app-side integration changes in `d1vai_app`.
 
 ## Sync Command

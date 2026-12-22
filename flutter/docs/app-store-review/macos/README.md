@@ -14,7 +14,7 @@
 - `local-assets/screenshots/1440x900/*.png`
 - `local-assets/screenshots/2880x1800/*.png`
 
-生成命令：
+生成命令（在 `flutter/` 目录运行）：
 
 ```bash
 bash tool/generate_macos_review_assets.sh

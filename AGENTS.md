@@ -1,7 +1,12 @@
 # Agent instructions: d1vai_app
 
 The native app lives in `apple/` (SwiftUI, XcodeGen, one codebase for iOS, iPadOS and macOS).
-The Flutter app at the repository root is the older client.
+The native Windows app lives in `winui/` (WinUI 3).
+
+The older Flutter client lives in `flutter/`. This is a temporary arrangement: it stays only until
+the native clients cover its platforms (the Android APK is still built from it). New desktop and
+iOS work goes in `apple/` and `winui/`. Run every `flutter` and `tool/` command from `flutter/`;
+see `flutter/README.md`.
 
 ## Ship every macOS change to this Mac
 

@@ -35,6 +35,10 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        # The Flutter app lives in flutter/. `uses:` steps ignore this and take repository paths.
+        working-directory: flutter
     env:
       PUBLISH_RELEASE: ${{ inputs.publish_release && 'true' || 'false' }}
       STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
@@ -76,7 +80,7 @@ jobs:
           if [ "${#missing[@]}" -eq 0 ]; then
             keystore_path="${RUNNER_TEMP}/android-upload-keystore.jks"
             printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${keystore_path}"
-            # android/app/build.gradle.kts signs the release build type with
+            # flutter/android/app/build.gradle.kts signs the release build type with
             # this file when it exists. It is git-ignored.
             {
               printf 'storeFile=%s\n' "${keystore_path}"
@@ -247,7 +251,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.signing.outputs.artifact_name }}
-          path: dist/*.apk
+          path: flutter/dist/*.apk
           if-no-files-found: error
           retention-days: 30
 

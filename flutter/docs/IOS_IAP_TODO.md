@@ -2,6 +2,8 @@
 
 This document describes the remaining work required to complete Apple In-App Purchase for iOS.
 
+Paths are relative to `flutter/`.
+
 ## Current Client Status
 
 The Flutter client now has:

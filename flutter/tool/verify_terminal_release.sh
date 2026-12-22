@@ -46,7 +46,7 @@ shell_files=(
 )
 
 workflow_files=(
-  .github/workflows/terminal-production-e2e.yml
+  ../.github/workflows/terminal-production-e2e.yml
 )
 
 for required_file in \

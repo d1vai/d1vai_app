@@ -126,7 +126,7 @@ export class DeveloperAvatarGenerator {
 #### Flutter 版本实现（Dart）
 
 ```dart
-// d1vai_app/lib/core/avatar_generator.dart
+// d1vai_app/flutter/lib/core/avatar_generator.dart
 class DeveloperAvatarGenerator {
   String generateAvatar(
     String username, {

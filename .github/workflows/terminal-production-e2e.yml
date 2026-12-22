@@ -66,14 +66,17 @@ jobs:
         run: flutter config --enable-macos-desktop
 
       - name: Install dependencies
+        working-directory: flutter
         run: flutter pub get
 
       - name: Verify production launcher contract
+        working-directory: flutter
         shell: bash
         run: |
           bash -n tool/run_terminal_production_e2e.sh
           bash tool/test_run_terminal_production_e2e.sh
 
       - name: Run full Flutter production terminal matrix
+        working-directory: flutter
         shell: bash
         run: bash tool/run_terminal_production_e2e.sh macos

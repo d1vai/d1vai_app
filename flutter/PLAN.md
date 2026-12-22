@@ -1,6 +1,6 @@
 # Desktop Project Editor Plan
 
-源计划已迁移到 [docs/PLAN.md](/Users/apple/project/d1v_sever/d1vai_app/docs/PLAN.md)。
+源计划已迁移到 [docs/PLAN.md](docs/PLAN.md)。
 
 当前执行中的里程碑：`M1. 跨平台多窗口基础架构`
 

@@ -3,7 +3,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SRC_DIR="${ROOT_DIR}/docs/readme-assets"
+REPO_DIR="$(cd "${ROOT_DIR}/.." && pwd)"
+SRC_DIR="${REPO_DIR}/docs/readme-assets"
 OUT_ROOT="${ROOT_DIR}/docs/app-store-review/macos/local-assets/screenshots"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TMP_DIR}"' EXIT

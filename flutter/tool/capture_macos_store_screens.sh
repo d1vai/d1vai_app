@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_ROOT="${ROOT_DIR}/docs/store-assets-v3/app-store/macos/screenshots"
 TMP_ROOT="$(mktemp -d)"
-PYTHON_BIN="${PYTHON_BIN:-${ROOT_DIR}/../.venv/bin/python}"
+PYTHON_BIN="${PYTHON_BIN:-${ROOT_DIR}/../../.venv/bin/python}"
 trap 'rm -rf "${TMP_ROOT}"' EXIT
 
 if [[ ! -x "${PYTHON_BIN}" ]]; then

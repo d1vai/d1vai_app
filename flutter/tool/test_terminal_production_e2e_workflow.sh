@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 workflow="${repo_root}/.github/workflows/terminal-production-e2e.yml"
 
 if [[ ! -f "${workflow}" ]]; then
@@ -70,6 +70,8 @@ end
 
 launcher_command = "bash tool/run_terminal_production_e2e.sh macos"
 fail "workflow must invoke the secret-safe launcher exactly once" unless runs.count { |run| run == launcher_command } == 1
+launcher = steps.find { |step| step["run"] == launcher_command }
+fail "workflow must run the launcher in flutter/" unless launcher["working-directory"] == "flutter"
 RUBY
 
 echo "terminal production E2E workflow checks passed"

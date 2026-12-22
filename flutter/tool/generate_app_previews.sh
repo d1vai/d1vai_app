@@ -3,7 +3,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SRC_DIR="${ROOT_DIR}/docs/readme-assets/iphone-6.5"
+REPO_DIR="$(cd "${ROOT_DIR}/.." && pwd)"
+SRC_DIR="${REPO_DIR}/docs/readme-assets/iphone-6.5"
 OUT_DIR="${ROOT_DIR}/docs/store-assets-v2/app-store/iphone-6.5/app-previews"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TMP_DIR}"' EXIT

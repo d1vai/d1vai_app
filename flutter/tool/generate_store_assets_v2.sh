@@ -3,6 +3,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_DIR="$(cd "${ROOT_DIR}/.." && pwd)"
 LANGUAGE="${1:-en}"
 
 case "${LANGUAGE}" in
@@ -14,7 +15,7 @@ case "${LANGUAGE}" in
 esac
 
 if [[ "${LANGUAGE}" == "zh" ]]; then
-  SRC_DIR="${ROOT_DIR}/docs/readme-assets-zh"
+  SRC_DIR="${REPO_DIR}/docs/readme-assets-zh"
   OUT_DIR="${ROOT_DIR}/docs/store-assets-v2-zh"
   DISPLAY_FONT="${ROOT_DIR}/assets/fonts/SmileySans-Oblique.ttf"
   BODY_FONT="/System/Library/Fonts/Hiragino Sans GB.ttc"
@@ -39,7 +40,7 @@ if [[ "${LANGUAGE}" == "zh" ]]; then
     "04-chat|chat-with-ai-screen.png|AI 对话|贴着上下文执行"
   )
 else
-  SRC_DIR="${ROOT_DIR}/docs/readme-assets"
+  SRC_DIR="${REPO_DIR}/docs/readme-assets"
   OUT_DIR="${ROOT_DIR}/docs/store-assets-v2"
   DISPLAY_FONT="/System/Library/Fonts/Avenir Next.ttc"
   BODY_FONT="/System/Library/Fonts/SFNS.ttf"

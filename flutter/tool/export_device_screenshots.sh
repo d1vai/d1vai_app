@@ -45,6 +45,6 @@ for device in "${devices[@]}"; do
   done
 done
 
-"${ROOT_DIR}/../.venv/bin/python" "${ROOT_DIR}/tool/generate_watch_companion_mockups.py"
+"${ROOT_DIR}/../../.venv/bin/python" "${ROOT_DIR}/tool/generate_watch_companion_mockups.py"
 
 echo "Exported iPhone/iPad captures and dedicated Watch companion mockups for $(find "${SOURCE_DIR}" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ') locales."

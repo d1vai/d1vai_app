@@ -3,7 +3,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ASSET_DIR="${ROOT_DIR}/docs/readme-assets"
+REPO_DIR="$(cd "${ROOT_DIR}/.." && pwd)"
+ASSET_DIR="${REPO_DIR}/docs/readme-assets"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TMP_DIR}"' EXIT
 

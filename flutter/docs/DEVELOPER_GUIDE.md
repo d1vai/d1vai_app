@@ -4,6 +4,11 @@
 
 `d1vai_app` 是 `d1v.ai` 的 Flutter 移动客户端，面向移动端使用场景，提供登录、项目管理、AI 聊天、部署与实时分析、文档与社区、订单与账户设置等能力。
 
+The app lives in `flutter/`, temporarily: see [`flutter/README.md`](../README.md). Every path and
+command below is relative to that folder.
+
+本应用暂时放在 `flutter/` 目录，说明见 [`flutter/README.md`](../README.md)。下文的路径和命令都相对于该目录。
+
 ## Feature Overview
 
 - Authentication and account

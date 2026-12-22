@@ -1,7 +1,7 @@
 name: Build macOS DMG Release
 
 # Manual only: the macOS and iOS apps are now the native project under apple/,
-# and this workflow builds the legacy Flutter desktop app.
+# and this workflow builds the legacy Flutter desktop app in flutter/.
 on:
   workflow_dispatch:
 
@@ -15,6 +15,10 @@ concurrency:
 jobs:
   build-and-release:
     runs-on: macos-latest
+    defaults:
+      run:
+        # The Flutter app lives in flutter/. `uses:` steps ignore this and take repository paths.
+        working-directory: flutter
     env:
       AMPLITUDE_API_KEY: ${{ secrets.AMPLITUDE_API_KEY }}
       APPLE_SIGNING_CERT_BASE64: ${{ secrets.APPLE_SIGNING_CERT_BASE64 }}
@@ -337,14 +341,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.meta.outputs.dmg_name }}
-          path: build/macos/${{ steps.meta.outputs.dmg_name }}
+          path: flutter/build/macos/${{ steps.meta.outputs.dmg_name }}
 
       - name: Upload notarization diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: notarization-diagnostics-${{ steps.meta.outputs.short_sha }}
-          path: build/macos/notary
+          path: flutter/build/macos/notary
           if-no-files-found: ignore
 
       - name: Publish GitHub release
@@ -373,7 +377,7 @@ jobs:
             - This release is generated automatically by GitHub Actions.
             - The `.app` bundle is signed before packaging.
             - The outer `.dmg` container is signed, notarized, and stapled for standard Gatekeeper-friendly distribution.
-          files: build/macos/${{ steps.meta.outputs.dmg_name }}
+          files: flutter/build/macos/${{ steps.meta.outputs.dmg_name }}
 
       - name: Cleanup temporary keychain
         if: always()
