@@ -46,16 +46,19 @@ apple/scripts/build_dmg_apple_silicon.sh --install              # also the dmg, 
 
 ## Checks before that
 
-From `apple/`:
-
 ```bash
-xcodegen generate
-TEST_RUNNER_D1VD_BIN=<d1v-cli>/target/debug/d1vd xcodebuild test -project D1V.xcodeproj -scheme D1V \
-  -destination 'platform=macOS,arch=arm64' \
-  D1V_DISTRIBUTION_FLAGS=DIRECT_DISTRIBUTION D1V_MACOS_ENTITLEMENTS=D1V/Resources/D1V-macOS-Direct.entitlements \
-  -skip-testing:D1VTests/StoreKitFlowTests
-xcodebuild -project D1V.xcodeproj -scheme D1V -destination 'generic/platform=iOS Simulator' build
+apple/scripts/test.sh --changed    # while working: only test classes that mention the changed code
+apple/scripts/test.sh NAME...      # only these: Class or Class/testMethod
+apple/scripts/test.sh              # before a commit: everything, and the iOS Simulator build
 ```
+
+- The full run splits the tests over several processes and runs `LocalPerformanceTests` alone
+  afterwards: it only prints measurements, and they are wrong while other tests use the CPU.
+- `--changed` is a guess from type names. It does not replace the full run.
+- Logs are in `apple/build/test-logs/`.
+- Run the full tests and the packaging script in the background and go on with other work. Commit
+  first, so the packaging script can reuse its `d1vd`, and build without `--install`; install with
+  `--install-only` once D1V is idle.
 
 New user-facing strings get a Simplified Chinese entry in `apple/D1V/Resources/Localizable.xcstrings`.
 Commit messages in this repository are in English.
