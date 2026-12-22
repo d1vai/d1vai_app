@@ -1102,6 +1102,7 @@ private struct DemoAgentUsage: Encodable {
         ]),
         DemoAgentUsage(id: "dsh", name: "DeepSeek Harness", status: "signed_in"),
         DemoAgentUsage(id: "mcode", name: "MiniMax Code", status: "not_installed"),
+        DemoAgentUsage(id: "zcode", name: "ZCode", status: "signed_in"),
     ]
 }
 #endif

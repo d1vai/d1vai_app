@@ -204,7 +204,7 @@ private struct LocalTerminalHost: NSViewRepresentable {
 }
 
 enum ProviderLogin: String, Identifiable {
-    case codex, claude, copilot, opencode, codebuddy, antigravity, dsh, mcode
+    case codex, claude, copilot, opencode, codebuddy, antigravity, dsh, mcode, zcode
 
     var id: Self { self }
 
@@ -213,8 +213,9 @@ enum ProviderLogin: String, Identifiable {
 
     /// The vendor's own way to install it. The scripts put their command in the home folder, where
     /// the daemon looks, without administrator rights. DeepSeek only publishes an npm package,
-    /// beside the desktop app that brings the command along.
+    /// beside the desktop app that brings the command along. ZCode only comes as an app.
     var installer: String {
+        if self == .zcode { return "https://zcode.z.ai" }
         let address = switch self {
         case .codex: "https://chatgpt.com/codex/install.sh"
         case .claude: "https://claude.ai/install.sh"
@@ -223,7 +224,7 @@ enum ProviderLogin: String, Identifiable {
         case .codebuddy: "https://www.codebuddy.cn/cli/install.sh"
         case .antigravity: "https://antigravity.google/cli/install.sh"
         case .mcode: "https://filecdn.minimax.chat/public/install.sh"
-        case .dsh: ""
+        case .dsh, .zcode: ""
         }
         return self == .dsh ? "npm install -g @deepseek-ai/dsh" : "curl -fsSL \(address) | bash"
     }
@@ -237,7 +238,7 @@ enum ProviderLogin: String, Identifiable {
     }
 
     private func script(installing: Bool) -> String {
-        guard installing else { return signIn }
+        guard installing, self != .zcode else { return signIn }
         let install = installer
         let needsNode = self == .dsh ? """
 
@@ -248,10 +249,14 @@ enum ProviderLogin: String, Identifiable {
         """ : ""
         // npm can leave a `codex` behind that only fails. It counts as missing, and the new one,
         // in the home folder like every installer's, goes before it.
+        let appOnly = self == .mcode ? """
+
+            printf '%s\\n' 'The MiniMax Code desktop app does not include this command, so it is installed beside it.'
+        """ : ""
         let missing = "! command -v \(executable) >/dev/null" + (self == .codex ? " || ! codex --version >/dev/null 2>&1" : "")
         // Codex's installer would otherwise ask to start Codex, before it is signed in.
         return """
-        if \(missing); then\(needsNode)
+        if \(missing); then\(needsNode)\(appOnly)
             set -o pipefail
             printf '%s\\n' '$ \(install)'
             export CODEX_NON_INTERACTIVE=1
@@ -284,6 +289,17 @@ enum ProviderLogin: String, Identifiable {
             read -r site
             if [ "$site" = 2 ]; then exec mcode login --region global; fi
             exec mcode login
+            """
+        // D1V can use the models it has an API key for, which are set up in the app.
+        case .zcode:
+            """
+            if [ -d /Applications/ZCode.app ] || [ -d "$HOME/Applications/ZCode.app" ]; then
+                printf '%s\\n' 'In the settings of ZCode, add a model provider with an API key. D1V uses its models.'
+                printf '%s\\n' 'The plans of a Z.ai or BigModel account only work in ZCode itself.'
+                exec open -a ZCode
+            fi
+            printf '%s\\n' 'Install ZCode from the page that opens (\(installer)).'
+            exec open \(installer)
             """
         case .codebuddy:
             """

@@ -223,6 +223,7 @@ struct AgentIcon: View {
         case "antigravity": Image("Provider-antigravity").resizable().scaledToFit().foregroundStyle(Self.tint(id))
         case "dsh": Image("Provider-dsh").resizable().scaledToFit().foregroundStyle(Self.tint(id))
         case "mcode": Image("Provider-mcode").resizable().scaledToFit().foregroundStyle(Self.tint(id))
+        case "zcode": Image("Provider-zcode").resizable().scaledToFit().foregroundStyle(Self.tint(id))
         default: Image(systemName: fallback)
         }
     }
@@ -237,6 +238,7 @@ struct AgentIcon: View {
         case "antigravity": Color(red: 0.26, green: 0.52, blue: 0.96)
         case "dsh": Color(red: 0.30, green: 0.42, blue: 1.00)
         case "mcode": Color(red: 0.91, green: 0.27, blue: 0.38)
+        case "zcode": .primary
         default: Color(red: 0.12, green: 0.59, blue: 0.94)
         }
     }

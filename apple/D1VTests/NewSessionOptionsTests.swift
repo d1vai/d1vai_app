@@ -100,11 +100,16 @@ final class NewSessionOptionsTests: XCTestCase {
 
     /// A shell must accept the command, and it installs only when the agent is missing.
     func testInstallCommandsAreValidShell() throws {
-        for login in [ProviderLogin.codex, .claude, .copilot, .opencode, .codebuddy, .antigravity, .dsh, .mcode] {
+        for login in [ProviderLogin.codex, .claude, .copilot, .opencode, .codebuddy, .antigravity, .dsh, .mcode, .zcode] {
             XCTAssertFalse(login.command().contains("curl"))
             let command = login.command(installing: true)
-            XCTAssertTrue(command.contains("command -v \(login == .antigravity ? "agy" : login.rawValue)"))
-            XCTAssertTrue(command.contains(login == .dsh ? "npm install -g @deepseek-ai/dsh" : "curl -fsSL https://"))
+            if login == .zcode {
+                // Only an app: its page is opened, nothing is installed from here.
+                XCTAssertTrue(command.contains("open -a ZCode") && command.contains("open https://zcode.z.ai"))
+            } else {
+                XCTAssertTrue(command.contains("command -v \(login == .antigravity ? "agy" : login.rawValue)"))
+                XCTAssertTrue(command.contains(login == .dsh ? "npm install -g @deepseek-ai/dsh" : "curl -fsSL https://"))
+            }
             let shell = Process()
             shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
             shell.arguments = ["-n", "-c", command]
