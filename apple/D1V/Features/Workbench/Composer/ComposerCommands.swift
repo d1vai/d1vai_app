@@ -163,6 +163,9 @@ enum ComposerTranscriptExport {
                     lines.append("- [\(item.status == .completed ? "x" : " ")] \(item.content)")
                 }
                 lines.append("")
+            case .filesRestored(let restored):
+                lines.append("> \(FileRestoreText.done(restored.report))")
+                lines.append("")
             case .reasoning, .approval, .taskNote:
                 continue
             }

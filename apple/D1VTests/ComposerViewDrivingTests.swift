@@ -1638,5 +1638,43 @@ extension ComposerViewDrivingTests {
         XCTAssertFalse(userMessages(id).contains(edited))
         await view.snapshot("rewind/06-after-rewind.png")
     }
+
+    /// With files that can go back, the confirmation lists them and offers the three choices.
+    func testRewindOffersFilesAndSaysWhatStays() async throws {
+        let alwaysVisible = TurnHoverState.alwaysVisible
+        TurnHoverState.alwaysVisible = true
+        defer { TurnHoverState.alwaysVisible = alwaysVisible }
+        let id = DemoLocalDaemon.docsSession
+        let composer = try await open(id)
+        let original = "Fix the broken links in the docs and tell me what's left."
+        daemon.setFileRewind(LocalFileRestoreReport(
+            files: [LocalFileRestore(path: "/repo/docs/guide.md", action: .restore), LocalFileRestore(path: "/repo/docs/new.md", action: .delete)],
+            skipped: [LocalFileSkip(path: "/repo/docs/mine.md", reason: .changedSince)], shellCommands: 2))
+
+        await view.click(try await action("Rewind", under: original))
+        await eventually("no confirmation") { self.view.window.attachedSheet != nil }
+        let sheet = try XCTUnwrap(view.window.attachedSheet)
+        func texts() -> [String] { view.elements(in: sheet.contentView).map(\.text) }
+        await eventually("files not listed") { await self.view.settle(); return texts().contains { $0.contains("guide.md") } }
+        XCTAssertTrue(texts().contains { $0.contains(FileRestoreText.reason(LocalFileSkip(path: "", reason: .changedSince))) }, "\(texts())")
+        XCTAssertTrue(texts().contains { $0.contains(FileRestoreText.unrecorded(LocalFileRestoreReport(shellCommands: 2))!) }, "\(texts())")
+        await compositeSnapshot("rewind/07-files-confirmation.png", over: [sheet])
+
+        let files = try XCTUnwrap(view.elements(in: sheet.contentView).first { $0.text.hasPrefix(RewindOptions.title(.files)) }, "\(texts())")
+        if !files.press() { await view.click(at: NSPoint(x: files.frame.midX, y: files.frame.midY), in: sheet) }
+        await view.settle()
+        let confirm = try XCTUnwrap(view.elements(in: sheet.contentView).first { $0.text == String(localized: "Rewind") }, "\(texts())")
+        if !confirm.press() { await view.click(at: NSPoint(x: confirm.frame.midX, y: confirm.frame.midY), in: sheet) }
+        await eventually("not rewound") {
+            self.daemon.receivedParams(LocalMethod.sessionsRewind, as: LocalSessionsRewindParams.self).map(\.restore) == [.files]
+        }
+        await eventually("no row") {
+            self.store.transcriptItems(for: id).contains { if case .filesRestored = $0.kind { return true } else { return false } }
+        }
+        XCTAssertTrue(userMessages(id).contains(original), "the conversation stays")
+        XCTAssertEqual(composer.string, "", "and the message is not put back")
+        await view.settle()
+        await view.snapshot("rewind/08-files-restored-row.png")
+    }
 }
 #endif

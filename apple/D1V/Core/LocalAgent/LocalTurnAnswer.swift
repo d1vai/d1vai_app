@@ -17,7 +17,7 @@ public enum LocalTurnAnswer {
             case .message(let source, _) where source != .system:
                 // What the turn was asked: above it is the previous turn, or nothing.
                 end = nil
-            case .compacted:
+            case .compacted, .filesRestored:
                 end = nil
             default:
                 result[index] = end

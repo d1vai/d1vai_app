@@ -3,7 +3,7 @@ import Foundation
 
 // Wire types of the composer features: attachments and mentions on `sessions.send` and on the
 // `message` event, `files.search`, custom slash commands (`commands.list`, `commands.expand`),
-// `sessions.fork`, side questions (`sessions.side`), `sessions.compact` and `sessions.rewind`.
+// `sessions.fork`, side questions (`sessions.side`), and `sessions.compact`.
 //
 // Everything is additive. A daemon that predates a method answers `method_not_found`
 // (`Error.isMethodNotFound`); the composer then hides the feature.
@@ -454,38 +454,9 @@ public struct LocalSessionsSendResult: Codable, Equatable, Sendable {
     }
 }
 
-// MARK: - Rewind
-
-extension LocalMethod {
-    /// Params: `LocalSessionsRewindParams`; result: the appended `rewound` `LocalEvent`.
-    /// `conflict` while a turn runs or waits, `invalid_params` for a point it cannot reach.
-    public static let sessionsRewind = "sessions.rewind"
-}
-
-/// `sessions.rewind`: the conversation goes back to the state right after event `throughSeq`.
-public struct LocalSessionsRewindParams: Codable, Equatable, Sendable {
-    public var sessionId: LocalSessionID
-    public var throughSeq: UInt64
-
-    public init(sessionId: LocalSessionID, throughSeq: UInt64) {
-        self.sessionId = sessionId
-        self.throughSeq = throughSeq
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case sessionId = "session_id"
-        case throughSeq = "through_seq"
-    }
-}
-
 // MARK: - Client
 
 extension LocalClient {
-    /// Returns the `rewound` event the daemon appended.
-    public func rewindSession(_ params: LocalSessionsRewindParams) async throws -> LocalEvent {
-        try await call(LocalMethod.sessionsRewind, params)
-    }
-
     public func listInbox(_ sessionId: LocalSessionID) async throws -> [LocalInboxEntry] {
         try await call(LocalMethod.inboxList, LocalSessionRef(sessionId: sessionId), as: LocalInboxListResult.self).items
     }

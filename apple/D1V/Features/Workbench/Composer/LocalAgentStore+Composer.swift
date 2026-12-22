@@ -58,13 +58,22 @@ extension LocalAgentStore {
         return session
     }
 
-    /// Takes the session's conversation back to just after event `throughSeq`. The returned
-    /// `rewound` event is applied at once (it also arrives as a notification; the copy that comes
-    /// second is dropped by its seq), so the rows go before the call returns.
-    func rewindSession(_ sessionId: LocalSessionID, throughSeq: UInt64) async throws {
-        let event = try await client.rewindSession(LocalSessionsRewindParams(sessionId: sessionId, throughSeq: throughSeq))
-        guard event.sessionId == sessionId else { return }
-        apply(.event(event))
+    /// Takes the session back to just after event `throughSeq`: its conversation, the files it
+    /// changed, or both. The returned event is applied at once (it also arrives as a notification;
+    /// the copy that comes second is dropped by its seq), so the rows go before the call returns.
+    /// Returns what happened to files, nil when they were not touched.
+    @discardableResult
+    func rewindSession(_ sessionId: LocalSessionID, throughSeq: UInt64, scope: LocalRewindScope = .conversation) async throws -> LocalFileRestoreReport? {
+        // Left out for the conversation alone: the shape every daemon knows.
+        let params = LocalSessionsRewindParams(sessionId: sessionId, throughSeq: throughSeq, restore: scope == .conversation ? nil : scope)
+        let result = try await client.rewindSession(params)
+        if result.event.sessionId == sessionId { apply(.event(result.event)) }
+        return result.files
+    }
+
+    /// What rewinding to just after `throughSeq` would do to files. Changes nothing.
+    func previewRewind(_ sessionId: LocalSessionID, throughSeq: UInt64) async throws -> LocalSessionsRewindPreview {
+        try await client.previewRewind(LocalSessionsRewindPreviewParams(sessionId: sessionId, throughSeq: throughSeq))
     }
 
     func compactSession(_ sessionId: LocalSessionID) async throws {

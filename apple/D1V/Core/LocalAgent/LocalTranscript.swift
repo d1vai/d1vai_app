@@ -122,6 +122,8 @@ public struct LocalTranscriptItem: Identifiable, Equatable, Sendable {
         case plan(LocalTodoList)
         /// History up to `throughSeq` is summarized for the model.
         case compacted(throughSeq: UInt64, summary: String)
+        /// The user took files back to an earlier point.
+        case filesRestored(LocalFilesRestored)
         case taskNote(taskId: LocalTaskID, text: String)
         case error(message: String)
     }
@@ -833,6 +835,8 @@ public struct LocalTranscript: Equatable, Sendable {
         case let .rewound(throughSeq):
             // No row: the undone part simply goes, as in the Claude app.
             rewind(through: throughSeq)
+        case let .filesRestored(restored):
+            append(event, .filesRestored(restored))
         case let .taskNote(taskId, text):
             // A subagent's report arrives twice: as this note and as the message that wakes
             // the parent. The message is the one shown (as a background-result row).

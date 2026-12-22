@@ -823,6 +823,8 @@ public enum LocalEventBody: Codable, Equatable, Sendable {
     /// `sessions.rewind`: the conversation went back to the state right after event `throughSeq`.
     /// Every event with a seq between `throughSeq` and this event's own is no longer in effect.
     case rewound(throughSeq: UInt64)
+    /// `sessions.rewind` with files: files went back; the conversation is not affected by this event.
+    case filesRestored(LocalFilesRestored)
     /// A background task started by this session changed state.
     case taskNote(taskId: LocalTaskID, text: String)
     case turnFinished(turnId: LocalTurnID, outcome: LocalTurnOutcome, wrapUp: LocalWrapUp?, usage: LocalUsage)
@@ -856,6 +858,7 @@ public enum LocalEventBody: Codable, Equatable, Sendable {
         case .todo: return "todo"
         case .compacted: return "compacted"
         case .rewound: return "rewound"
+        case .filesRestored: return "files_restored"
         case .taskNote: return "task_note"
         case .turnFinished: return "turn_finished"
         case .error: return "error"
@@ -904,6 +907,8 @@ public enum LocalEventBody: Codable, Equatable, Sendable {
             self = .compacted(throughSeq: try c.decode(UInt64.self, forKey: .throughSeq), summary: try c.decode(String.self, forKey: .summary))
         case "rewound":
             self = .rewound(throughSeq: try c.decode(UInt64.self, forKey: .throughSeq))
+        case "files_restored":
+            self = .filesRestored(try LocalFilesRestored(from: decoder))
         case "task_note":
             self = .taskNote(taskId: try c.decode(String.self, forKey: .taskId), text: try c.decode(String.self, forKey: .text))
         case "turn_finished":
@@ -961,6 +966,8 @@ public enum LocalEventBody: Codable, Equatable, Sendable {
             try c.encode(summary, forKey: .summary)
         case let .rewound(throughSeq):
             try c.encode(throughSeq, forKey: .throughSeq)
+        case let .filesRestored(restored):
+            try restored.encode(to: encoder)
         case let .taskNote(taskId, text):
             try c.encode(taskId, forKey: .taskId)
             try c.encode(text, forKey: .text)

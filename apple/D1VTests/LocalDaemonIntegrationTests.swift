@@ -246,6 +246,11 @@ final class LocalDaemonIntegrationTests: XCTestCase {
         XCTAssertFalse(page.events.isEmpty)
         XCTAssertFalse(page.events.contains { if case .unknown = $0.body { return true } else { return false } })
 
+        // The command's file is not recorded: a rewind says a command ran and offers no file.
+        let preview = try await client.previewRewind(LocalSessionsRewindPreviewParams(sessionId: session.id, throughSeq: 0))
+        XCTAssertTrue(preview.conversation)
+        XCTAssertEqual(preview.files, LocalFileRestoreReport(shellCommands: 1))
+
         try await client.updateSession(LocalSessionsUpdateParams(sessionId: session.id, title: "Renamed", emoji: "🐛"))
         let renamed = try await client.listSessions()
         XCTAssertEqual(renamed.first?.title, "Renamed")
@@ -256,6 +261,94 @@ final class LocalDaemonIntegrationTests: XCTestCase {
         try await client.archive(session.id)
         let remaining = try await client.listSessions()
         XCTAssertTrue(remaining.isEmpty)
+        await client.stop()
+    }
+
+    /// Rewinding files against a real daemon: the preview names the file, the rewind puts its
+    /// content back and keeps the conversation, and rewinding to before the restore undoes it.
+    func testFilesGoBackAndTheRestoreCanBeUndone() async throws {
+        guard let daemon = ProcessInfo.processInfo.environment["D1VD_BIN"], FileManager.default.isExecutableFile(atPath: daemon) else {
+            throw XCTSkip("Set D1VD_BIN to a built d1vd to run this test.")
+        }
+        root = URL(fileURLWithPath: "/tmp/d1v-ir-\(UUID().uuidString.prefix(8))")
+        let project = root.appendingPathComponent("project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let file = project.appendingPathComponent("a.txt")
+        try "old\n".write(to: file, atomically: true, encoding: .utf8)
+
+        // The same model, asking to read the file and then to edit it instead of a shell command.
+        let editModel = Self.fakeModel.replacingOccurrences(of: "class Handler(", with: #"""
+        def ask(name, args):
+            return [{"choices": [{"index": 0, "delta": {"role": "assistant", "tool_calls": [{"index": 0, "id": "call_" + name, "type": "function",
+                      "function": {"name": name, "arguments": json.dumps(args)}}]}}]},
+                    {"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 9, "completion_tokens": 3}}]
+        replies[0:1] = [ask("read", {"path": "a.txt"}), ask("edit", {"path": "a.txt", "old_string": "old", "new_string": "new"})]
+        class Handler(
+        """#)
+        let (_, modelOutput) = try spawn("/usr/bin/python3", ["-c", editModel])
+        var portText = ""
+        while !portText.contains("\n") {
+            let chunk = modelOutput.fileHandleForReading.availableData
+            guard !chunk.isEmpty else { break }
+            portText += String(decoding: chunk, as: UTF8.self)
+        }
+        let port = try XCTUnwrap(Int(portText.trimmingCharacters(in: .whitespacesAndNewlines)))
+        let providers: [String: Any] = [
+            "default": "fake",
+            "profiles": [["id": "fake", "name": "Fake", "base_url": "http://127.0.0.1:\(port)/v1", "api_key": "k", "models": ["fake-model"]]],
+        ]
+        try JSONSerialization.data(withJSONObject: providers).write(to: root.appendingPathComponent("providers.json"))
+        _ = try spawn(daemon, [], environment: ["D1V_LOCAL_HOME": root.path, "D1V_LOCAL_MODEL": "fake-model"])
+        let socket = root.appendingPathComponent("run/d1vd.sock").path
+        for _ in 0..<100 where !UnixSocketTransport.isListening(path: socket) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let client = LocalClient(connector: { try await UnixSocketTransport.connect(path: socket) }, clientVersion: "test")
+        let events = Recorder()
+        let pump = Task {
+            for await note in client.notifications { await events.add(note) }
+        }
+        defer { pump.cancel() }
+        await client.start()
+        _ = try await events.first { note -> Bool? in
+            if case .connection(.connected) = note { return true }
+            return nil
+        }
+        let session = try await client.createSession(LocalSessionsCreateParams(cwd: project.path, title: "Rewind", preset: .acceptEdits))
+        try await client.subscribe(sessionId: session.id)
+        try await client.send(LocalSessionsSendParams(sessionId: session.id, text: "edit the file"))
+        _ = try await events.first { note -> Bool? in
+            if case .event(let event) = note, case .turnFinished = event.body { return true }
+            return nil
+        }
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "new\n")
+        // The turn's last event comes just before the session is idle again.
+        for _ in 0..<100 {
+            if try await client.getSession(session.id).session.state == .idle { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+
+        let preview = try await client.previewRewind(LocalSessionsRewindPreviewParams(sessionId: session.id, throughSeq: 0))
+        XCTAssertEqual(preview.files.files.map(\.action), [.restore])
+        XCTAssertEqual(preview.files.files.first.map { FileRestoreText.shown($0.path, in: project.path) }, "a.txt")
+        XCTAssertFalse(preview.files.hasUnrecorded)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "new\n", "a preview changes nothing")
+
+        let result = try await client.rewindSession(LocalSessionsRewindParams(sessionId: session.id, throughSeq: 0, restore: .files))
+        XCTAssertEqual(result.files, preview.files)
+        guard case .filesRestored(let restored) = result.event.body else { return XCTFail("\(result.event.body)") }
+        XCTAssertFalse(restored.conversation)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "old\n")
+
+        let undone = try await client.rewindSession(LocalSessionsRewindParams(sessionId: session.id, throughSeq: result.event.seq - 1, restore: .files))
+        XCTAssertEqual(undone.files?.files.count, 1)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "new\n")
+
+        // The conversation alone, in the shape every daemon knows: files stay.
+        let plain = try await client.rewindSession(LocalSessionsRewindParams(sessionId: session.id, throughSeq: 0))
+        XCTAssertEqual(plain.event.body, .rewound(throughSeq: 0))
+        XCTAssertNil(plain.files)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "new\n")
         await client.stop()
     }
 

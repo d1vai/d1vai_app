@@ -194,9 +194,9 @@ enum TurnActionSymbol {
 /// One of the user's messages with its actions, shown while the pointer is over it: when it was
 /// sent, fork from here, rewind, edit and copy. Fork, rewind and edit wait for the agent to finish.
 ///
-/// Rewind takes the conversation back to just before the message (after a confirmation) and puts
-/// the message into the message field. Edit turns the bubble into a field; saving rewinds the same
-/// way and sends the edited text as the newest message, with the message's attachments and the
+/// Rewind takes the conversation, the files the agent changed, or both back to just before the
+/// message (`RewindSheet` asks which) and puts the message into the message field. Edit turns the
+/// bubble into a field; saving rewinds the same way and sends the edited text as the newest message, with the message's attachments and the
 /// mentions still named in the text.
 struct UserMessageRow<Bubble: View>: View {
     let store: LocalAgentStore
@@ -208,7 +208,8 @@ struct UserMessageRow<Bubble: View>: View {
     @State private var hovered = false
     @State private var copied = false
     @State private var busy = false
-    @State private var confirmingRewind = false
+    /// What the open confirmation offers; nil while none is open.
+    @State private var confirming: RewindOptions?
     @State private var editing = false
     @State private var draft = ""
     @State private var editError: String?
@@ -220,7 +221,7 @@ struct UserMessageRow<Bubble: View>: View {
                 editor
             } else {
                 bubble()
-                let visible = hovered || busy || confirmingRewind || TurnHoverState.alwaysVisible
+                let visible = hovered || busy || confirming != nil || TurnHoverState.alwaysVisible
                 actions
                     .environment(\.actionTooltipsActive, visible)
                     .opacity(visible ? 1 : 0)
@@ -234,11 +235,16 @@ struct UserMessageRow<Bubble: View>: View {
         .onHover { hovered = $0 }
         // The line of actions takes room only under the pointer's message, not between rows.
         .padding(.bottom, editing ? 0 : -10)
-        .confirmationDialog(Text("Rewind to before this message?"), isPresented: $confirmingRewind) {
-            Button("Rewind", role: .destructive) { rewind() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The conversation goes back to just before this message, and the message is put back in the message field. Files the agent changed stay as they are.")
+        .sheet(item: $confirming) { options in
+            RewindSheet(options: options, folder: store.session(sessionId)?.cwd) { scope in
+                confirming = nil
+                switch options.purpose {
+                case .rewind: rewind(scope)
+                case .edit: sendEdit(scope)
+                }
+            } onCancel: {
+                confirming = nil
+            }
         }
     }
 
@@ -276,8 +282,10 @@ struct UserMessageRow<Bubble: View>: View {
                 TurnActionButton(systemImage: TurnActionSymbol.rewind, title: Text("Rewind"),
                                  detail: working
                                      ? Text("Rewind is unavailable while the agent is working")
+                                     : restoresFiles
+                                     ? Text("Goes back to before this message. You choose what goes back first.")
                                      : Text("Goes back to before this message and puts it in the message field. Files stay as they are.")) {
-                    confirmingRewind = true
+                    confirmRewind()
                 }
                 .disabled(working || busy || !connected)
                 TurnActionButton(systemImage: TurnActionSymbol.edit, title: Text("Edit"),
@@ -336,7 +344,9 @@ struct UserMessageRow<Bubble: View>: View {
                     .foregroundStyle(.red)
             }
             HStack(spacing: 8) {
-                Text("Saving sends this as your latest message and restarts from here.")
+                (restoresFiles
+                    ? Text("Saving sends this as your latest message and restarts from here. If the agent changed files, you choose first whether they go back too.")
+                    : Text("Saving sends this as your latest message and restarts from here. Files the agent changed stay as they are."))
                     .font(WorkbenchTheme.Fonts.caption)
                     .foregroundStyle(WorkbenchTheme.tertiaryText)
                     .lineLimit(2)
@@ -371,27 +381,50 @@ struct UserMessageRow<Bubble: View>: View {
         editError = nil
     }
 
-    /// Rewinds to before the message, then sends the edited text as the newest message. If the
-    /// send fails after the rewind, the text goes to the message field so nothing is lost.
+    /// Saves the edit: when files can go back too, the user is asked first what goes back;
+    /// otherwise the conversation goes back at once.
     private func saveEdit() {
         guard !busy, canRewind, !store.isWorking(sessionId), store.connection.isConnected else { return }
-        let edited = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !editedText.isEmpty || !(item.extras?.attachments ?? []).isEmpty else { return }
+        guard restoresFiles else { return sendEdit(.conversation) }
+        busy = true
+        editError = nil
+        Task {
+            let files = await checkFiles()
+            busy = false
+            guard editing else { return }
+            switch files {
+            case .known(let report) where report.files.isEmpty && report.skipped.isEmpty: sendEdit(.conversation)
+            case .unsupported: sendEdit(.conversation)
+            case let files: confirming = RewindOptions(purpose: .edit, files: files)
+            }
+        }
+    }
+
+    private var editedText: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Rewinds to before the message, then sends the edited text as the newest message. If the
+    /// send fails after the rewind, the text goes to the message field so nothing is lost.
+    private func sendEdit(_ scope: LocalRewindScope) {
+        guard !busy, canRewind, !store.isWorking(sessionId), store.connection.isConnected else { return }
+        let edited = editedText
         let attachments = item.extras?.attachments ?? []
-        guard !edited.isEmpty || !attachments.isEmpty else { return }
         // A mention travels with the message only while its `@label` is still in the text.
         let mentions = (item.extras?.mentions ?? []).filter { edited.contains("@" + $0.label) }
         busy = true
         let center = ComposerCenter.shared
         Task {
             defer { busy = false }
+            let report: LocalFileRestoreReport?
             do {
-                try await store.rewindSession(sessionId, throughSeq: item.seq - 1)
+                report = try await store.rewindSession(sessionId, throughSeq: item.seq - 1, scope: scope)
             } catch {
                 if center.noteFailure(error, method: LocalMethod.sessionsRewind) { editing = false }
                 editError = LocalAgentStore.message(for: error)
                 return
             }
             editing = false
+            noteIgnoredFiles(scope, report)
             do {
                 try await store.sendMessage(edited, attachments: attachments, mentions: mentions, to: sessionId)
             } catch {
@@ -404,7 +437,38 @@ struct UserMessageRow<Bubble: View>: View {
 
     // MARK: Rewind and fork
 
-    private func rewind() {
+    /// Whether this daemon may restore files; false once it said it does not know the preview.
+    private var restoresFiles: Bool { ComposerCenter.shared.supports(LocalMethod.sessionsRewindPreview) }
+
+    /// Asks the daemon what going back to before this message would do to files.
+    private func checkFiles() async -> RewindOptions.Files {
+        guard restoresFiles else { return .unsupported }
+        do {
+            return .known(try await store.previewRewind(sessionId, throughSeq: item.seq - 1).files)
+        } catch {
+            if ComposerCenter.shared.noteFailure(error, method: LocalMethod.sessionsRewindPreview) { return .unsupported }
+            return .failed(LocalAgentStore.message(for: error))
+        }
+    }
+
+    /// Opens the confirmation at once and fills in the files when the daemon has checked them.
+    private func confirmRewind() {
+        confirming = RewindOptions(purpose: .rewind, files: restoresFiles ? .checking : .unsupported)
+        guard restoresFiles else { return }
+        Task {
+            let files = await checkFiles()
+            if confirming?.files == .checking { confirming?.files = files }
+        }
+    }
+
+    /// A daemon that ignored the request for files rewound the conversation only: say so.
+    private func noteIgnoredFiles(_ scope: LocalRewindScope, _ report: LocalFileRestoreReport?) {
+        guard scope.includesFiles, report == nil else { return }
+        ComposerCenter.shared.state(for: sessionId, store: store).error =
+            String(localized: "Only the conversation went back. This version of the local agent cannot restore files.")
+    }
+
+    private func rewind(_ scope: LocalRewindScope) {
         guard !busy, canRewind, store.connection.isConnected else { return }
         busy = true
         let center = ComposerCenter.shared
@@ -413,10 +477,13 @@ struct UserMessageRow<Bubble: View>: View {
         Task {
             defer { busy = false }
             do {
-                try await store.rewindSession(sessionId, throughSeq: item.seq - 1)
-                // Before any draft the user has started, as "Cancel and edit" does.
-                composer.restoreCancelled(LocalInboxEntry(id: "", text: text, attachments: extras?.attachments ?? [],
-                                                          mentions: extras?.mentions ?? []))
+                let report = try await store.rewindSession(sessionId, throughSeq: item.seq - 1, scope: scope)
+                if scope.includesConversation {
+                    // Before any draft the user has started, as "Cancel and edit" does.
+                    composer.restoreCancelled(LocalInboxEntry(id: "", text: text, attachments: extras?.attachments ?? [],
+                                                              mentions: extras?.mentions ?? []))
+                }
+                noteIgnoredFiles(scope, report)
             } catch {
                 center.noteFailure(error, method: LocalMethod.sessionsRewind)
                 composer.error = LocalAgentStore.message(for: error)

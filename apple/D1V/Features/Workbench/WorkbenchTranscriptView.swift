@@ -303,6 +303,8 @@ struct TranscriptItemContent: View {
             StepListCard(list: list, isLive: list.endedAt == nil && list.turnId == runningTurnId)
         case let .compacted(_, summary):
             CompactionMarker(summary: summary)
+        case .filesRestored(let restored):
+            FilesRestoredRow(store: store, sessionId: sessionId, seq: item.seq, restored: restored, canUndo: hover != nil)
         case let .taskNote(taskId, text):
             TaskNoteRow(text: text, task: store.board[taskId]) {
                 store.selectedTaskId = taskId

@@ -42,15 +42,22 @@ public final class DemoLocalDaemon: @unchecked Sendable {
     /// False plays a daemon that predates the inbox methods: they answer `method_not_found` and
     /// every message is answered at once, as before.
     private let supportsInbox: Bool
+    /// False plays a daemon that can only rewind the conversation: no `sessions.rewind_preview`,
+    /// and `restore` is ignored.
+    private let supportsFileRewind: Bool
+    /// What a preview answers, and a rewind with files then reports.
+    private var fileRewind: LocalFileRestoreReport
 
     /// `stepDelay` paces the scripted agent; `tickInterval` nil turns resource ticks off (tests);
     /// `titleDelay` is how long a generated title takes.
     public init(stepDelay: TimeInterval = 0.35, tickInterval: TimeInterval? = 2, titleDelay: TimeInterval = 1.5,
-                supportsInbox: Bool = true) {
+                supportsInbox: Bool = true, supportsFileRewind: Bool = true, fileRewind: LocalFileRestoreReport = LocalFileRestoreReport()) {
         self.stepDelay = stepDelay
         self.tickInterval = tickInterval
         self.titleDelay = titleDelay
         self.supportsInbox = supportsInbox
+        self.supportsFileRewind = supportsFileRewind
+        self.fileRewind = fileRewind
         seed(now: Self.now())
     }
 
@@ -70,6 +77,9 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         }
         return transport
     }
+
+    /// Changes what a rewind reports about files (tests).
+    func setFileRewind(_ report: LocalFileRestoreReport) { queue.sync { fileRewind = report } }
 
     /// Drops every connection, like a daemon restart; clients reconnect.
     public func dropConnections() {
@@ -562,9 +572,19 @@ public final class DemoLocalDaemon: @unchecked Sendable {
             }
             let log = events[rewind.sessionId] ?? []
             guard rewind.throughSeq < UInt64(log.count) else { return fail(.invalidParams, "nothing to rewind: the log ends at \(log.count)") }
-            emit(rewind.sessionId, .rewound(throughSeq: rewind.throughSeq))
-            guard let appended = events[rewind.sessionId]?.last else { return fail(.internal, "not appended") }
-            return reply(appended)
+            let scope = supportsFileRewind ? rewind.restore ?? .conversation : .conversation
+            if scope == .files, fileRewind.files.isEmpty { return fail(.invalidParams, "no file can be restored") }
+            if scope.includesConversation { emit(rewind.sessionId, .rewound(throughSeq: rewind.throughSeq)) }
+            if scope.includesFiles, !fileRewind.files.isEmpty || !fileRewind.skipped.isEmpty {
+                emit(rewind.sessionId, .filesRestored(LocalFilesRestored(restoreId: "restore_\(log.count)", throughSeq: rewind.throughSeq,
+                                                                         conversation: scope == .both, report: fileRewind)))
+            }
+            guard let appended = events[rewind.sessionId]?.dropFirst(log.count).first else { return fail(.internal, "not appended") }
+            return reply(LocalSessionsRewindResult(event: appended, files: scope.includesFiles ? fileRewind : nil))
+        case LocalMethod.sessionsRewindPreview where supportsFileRewind:
+            guard let preview = params(LocalSessionsRewindPreviewParams.self) else { return fail(.invalidParams, "through_seq is required") }
+            guard sessions.contains(where: { $0.id == preview.sessionId }) else { return fail(.notFound, "no such session") }
+            return reply(LocalSessionsRewindPreview(throughSeq: preview.throughSeq, files: fileRewind))
         case LocalMethod.sessionsCompact:
             guard let ref = params(LocalSessionRef.self), sessions.contains(where: { $0.id == ref.sessionId }) else { return fail(.notFound, "no such session") }
             let through = UInt64(events[ref.sessionId]?.count ?? 0)
