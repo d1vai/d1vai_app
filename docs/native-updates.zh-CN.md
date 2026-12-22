@@ -19,6 +19,8 @@ python scripts/desktop_release.py windows 2.0.1 --thumbprint CERT_THUMBPRINT --a
 - 默认 `forceUpdate: false`。加 `--force-update` 后，客户端在安装包校验完成后弹出必需更新提示，仍可等待正在执行的工作完成。此字段控制已启用自动更新的客户端交互，不能强制离线用户联网。
 - 默认全球走 Storage。需要海外 GitHub 分流时，先用原有打包脚本生成安装包并上传到对应 GitHub 稳定标签 macos-vX.Y.Z 或 windows-vX.Y.Z。再使用 `--no-build --github` 发布同一批包。脚本匿名下载逐个核对 SHA-256。Cloudflare 的 CF-IPCountry 为 CN 时只返回 Storage 链接，其他地区返回已核验的 GitHub 链接。
 - Mac 文件为 D1V-AppleSilicon.dmg、D1V-Intel.dmg，Windows 为 D1V-Setup-x64.exe、D1V-Setup-arm64.exe。不能使用 --app-only 分发。稳定通道启用时要求两个架构齐全。
+- 官网 `/download/mac` 对中国大陆访客使用写死的 Storage 链接。每次激活稳定版后，把脚本输出的两个链接更新到 d1vai 仓库的 `app/routes/download_.mac.ts` 并推送，否则大陆用户仍会下载到旧版。
+- 发布前用空的 `D1V_LOCAL_HOME` 启动一次应用。开发机上的 d1vd 常驻，只有全新目录才能发现首次启动的问题。
 - 隔离测试可加 `--channel preview-<32位小写十六进制随机串> --arch arm64`，仅向带相应 channel 查询参数的测试构建提供更新。预览通道隔离推送范围，文件仍可公开下载。
 - 激活前可备份宿主机原清单。回滚时原子恢复原清单，已下载的包仍可能安装。已升级用户需要更高版本的修复包。
 
