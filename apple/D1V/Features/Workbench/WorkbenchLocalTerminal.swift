@@ -208,8 +208,40 @@ enum ProviderLogin: String, Identifiable {
 
     var id: Self { self }
 
+    /// The name of its command.
+    private var executable: String { rawValue }
+
+    /// The vendor's own installer. All of them put a self-contained binary in the home folder,
+    /// where the daemon looks, and need neither npm nor administrator rights.
+    var installer: URL {
+        let address = switch self {
+        case .codex: "https://chatgpt.com/codex/install.sh"
+        case .claude: "https://claude.ai/install.sh"
+        case .copilot: "https://gh.io/copilot-install"
+        case .opencode: "https://opencode.ai/install"
+        case .codebuddy: "https://www.codebuddy.cn/cli/install.sh"
+        }
+        return URL(string: address)!
+    }
+
     // These commands are fixed app values. Provider responses never supply shell input.
-    var command: String {
+    func command(installing: Bool = false) -> String {
+        guard installing else { return signIn }
+        let install = "curl -fsSL \(installer.absoluteString) | bash"
+        // Codex's installer would otherwise ask to start Codex, before it is signed in.
+        return """
+        if ! command -v \(executable) >/dev/null; then
+            set -o pipefail
+            printf '%s\\n' '$ \(install)'
+            export CODEX_NON_INTERACTIVE=1
+            \(install) || exit 1
+            rehash
+        fi
+        \(signIn)
+        """
+    }
+
+    private var signIn: String {
         switch self {
         case .codex:
             """
@@ -226,11 +258,6 @@ enum ProviderLogin: String, Identifiable {
             """
         }
     }
-
-    static let installCodeBuddy = """
-    npm install --global --prefix "$HOME/.local" @tencent-ai/codebuddy-code &&
-        exec "$HOME/.local/bin/codebuddy"
-    """
 
     var usesSlashLogin: Bool { self == .codebuddy || self == .copilot }
 }
@@ -253,9 +280,9 @@ struct ProviderLoginTerminal: View {
                 Spacer()
                 if terminal.hasExited {
                     if login == .codebuddy {
-                        Button("Install and Sign In") { center.signIn(login, command: ProviderLogin.installCodeBuddy) }
+                        Button("Install and Sign In") { center.signIn(login, installing: true) }
                     } else {
-                        Button("Restart Shell") { center.signIn(login) }
+                        Button("Try Again") { center.signIn(login, installing: true) }
                     }
                 }
                 Button("Close", systemImage: "xmark") { center.endSignIn() }
@@ -274,7 +301,14 @@ struct ProviderLoginTerminal: View {
         }
         .padding(12)
         // Back from the browser, or the command finished: see whether the sign-in worked.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in check() }
+        // The command can take a few seconds to notice, so look twice.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            check()
+            Task {
+                try? await Task.sleep(for: .seconds(5))
+                if center.login == login { check() }
+            }
+        }
         .onChange(of: terminal.hasExited) { _, exited in if exited { check() } }
     }
 

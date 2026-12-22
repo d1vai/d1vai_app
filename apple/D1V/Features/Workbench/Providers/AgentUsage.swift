@@ -38,15 +38,41 @@ struct AgentUsage: Decodable, Identifiable, Sendable {
         }
     }
 
+    /// What the agent recorded on this Mac in the last 7 days, where its provider sets no limits.
+    struct Week: Decodable, Sendable {
+        let tokens, cost: Double
+
+        var text: Text {
+            let count = tokens.formatted(.number.notation(.compactName).precision(.significantDigits(1...3)))
+            guard cost >= 0.01 else { return Text("\(count) tokens in 7 days") }
+            return Text("\(count) tokens, \(cost.formatted(.currency(code: "USD"))) in 7 days")
+        }
+    }
+
     let id, name, status, account: String
     let accounts: [String]
     let windows: [Window]
+    /// The services it is signed in to, by its own ids (OpenCode works with any of them).
+    var connected: [String]?
+    var week: Week?
+
+    var isInstalled: Bool { status != "not_installed" }
+    /// It works, but there is no limit to show.
+    var isSignedIn: Bool { status == "signed_in" }
 
     /// The sign-in to offer: only where there is no usage and signing in could change that.
+    /// An agent that is not installed is installed first.
     var login: ProviderLogin? {
-        guard windows.isEmpty, status != "not_installed" else { return nil }
-        guard id == "codebuddy" || ["denied", "no_credentials", "no_plan"].contains(status) else { return nil }
+        guard windows.isEmpty else { return nil }
+        guard id == "codebuddy" || ["denied", "no_credentials", "no_plan", "not_installed"].contains(status) else { return nil }
         return ProviderLogin(rawValue: id)
+    }
+
+    /// Under the agent's name when it has no limits to show.
+    var detail: Text {
+        guard isSignedIn else { return Text(reason) }
+        let names = (connected ?? []).map { $0 == "opencode" ? "OpenCode" : $0 == "opencode-go" ? "OpenCode Go" : $0 }
+        return names.isEmpty ? Text("Signed in") : Text("Signed in: \(names.formatted(.list(type: .and, width: .narrow)))")
     }
 
     var reason: LocalizedStringKey {
@@ -92,6 +118,8 @@ final class AgentUsageCenter {
     private(set) var failed = false
     private(set) var login: ProviderLogin?
     private(set) var terminal: LocalTerminal?
+    /// Something changed while a refresh was running, so its answer may already be old.
+    private var refreshAgain = false
 
     /// Whether usage showing up means the sign-in worked: not when it was there before.
     private var endsWithUsage = false
@@ -101,9 +129,19 @@ final class AgentUsageCenter {
     /// Reads usage again, after switching an agent's account when one is given. Keeps the last
     /// numbers when it fails.
     func refresh(_ store: LocalAgentStore, switching id: String? = nil, to account: String? = nil) async {
-        guard !loading, store.connection.isConnected else { return }
+        guard store.connection.isConnected else { return }
+        guard !loading else {
+            if id == nil { refreshAgain = true }
+            return
+        }
         loading = true
-        defer { loading = false }
+        defer {
+            loading = false
+            if refreshAgain {
+                refreshAgain = false
+                Task { await refresh(store) }
+            }
+        }
         do {
             if let id, let account {
                 _ = try await store.client.call("account.switch", ["id": id, "account": account], as: LocalEmpty.self)
@@ -114,16 +152,19 @@ final class AgentUsageCenter {
             failed = true
         }
         // Signed in: the usage takes the place of the sign-in.
-        if let login, endsWithUsage, providers.contains(where: { $0.id == login.rawValue && !$0.windows.isEmpty }) { endSignIn() }
+        guard let login, let agent = providers.first(where: { $0.id == login.rawValue }) else { return }
+        let finished = terminal?.exitCode == .some(.some(0)) && agent.isSignedIn
+        if finished || (endsWithUsage && !agent.windows.isEmpty) { endSignIn() }
     }
 
-    /// Starts a sign-in, or returns to the one already running for that agent.
-    func signIn(_ login: ProviderLogin, command: String? = nil) {
+    /// Starts a sign-in, or returns to the one already running for that agent. With `installing`,
+    /// the agent's own installer runs first when its command is missing.
+    func signIn(_ login: ProviderLogin, installing: Bool = false) {
         if self.login == login, terminal?.hasExited == false { return }
         terminal?.close()
         self.login = login
         endsWithUsage = !providers.contains { $0.id == login.rawValue && !$0.windows.isEmpty }
-        terminal = LocalTerminal(cwd: NSHomeDirectory(), command: command ?? login.command)
+        terminal = LocalTerminal(cwd: NSHomeDirectory(), command: login.command(installing: installing))
     }
 
     func endSignIn() {
@@ -244,7 +285,7 @@ struct AgentUsageSection: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: agent.name)
                 if agent.windows.isEmpty {
-                    Text(agent.reason).font(.caption).foregroundStyle(.secondary)
+                    agent.detail.font(.caption).foregroundStyle(.secondary)
                 } else if agent.accounts.count > 1 {
                     Menu {
                         ForEach(agent.accounts, id: \.self) { account in
@@ -258,9 +299,21 @@ struct AgentUsageSection: View {
             }
             Spacer(minLength: 8)
             if let login = agent.login {
-                Button { center.signIn(login) } label: { Label("Sign In", systemImage: "terminal") }
-                    .fixedSize()
-                    .disabled(center.login == login && center.terminal?.hasExited == false)
+                Button { center.signIn(login, installing: !agent.isInstalled) } label: {
+                    if agent.isInstalled { Label("Sign In", systemImage: "terminal") }
+                    else { Label("Install and Sign In", systemImage: "arrow.down.circle") }
+                }
+                .fixedSize()
+                .disabled(center.login == login && center.terminal?.hasExited == false)
+                .help(agent.isInstalled ? Text("Sign In") : Text("Runs the official installer: \(login.installer.absoluteString)"))
+            } else if agent.isSignedIn {
+                agent.week?.text.foregroundStyle(.secondary).monospacedDigit()
+                if let login = ProviderLogin(rawValue: agent.id) {
+                    Button { center.signIn(login) } label: { Label("Add Sign-In", systemImage: "plus") }
+                        .labelStyle(.iconOnly)
+                        .help(Text("Add Sign-In"))
+                        .disabled(center.login == login && center.terminal?.hasExited == false)
+                }
             } else {
                 Grid(horizontalSpacing: 8, verticalSpacing: 4) {
                     ForEach(agent.windows.indices, id: \.self) { index in
@@ -364,7 +417,7 @@ struct LocalUsageRings: View {
             AgentGauge(agent: agent, size: 76)
             Text(verbatim: agent.name).font(.callout.weight(.semibold)).lineLimit(1)
             if agent.windows.isEmpty {
-                Text(agent.reason).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                agent.detail.font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 signInButton(agent)
             } else {
                 HStack(spacing: 12) {
@@ -397,14 +450,18 @@ struct LocalUsageRings: View {
                 Group {
                     if let window = agent.windows.first {
                         window.creditsLeft ?? window.title
+                    } else if agent.isSignedIn, let week = agent.week {
+                        week.text
                     } else {
-                        Text(agent.reason)
+                        agent.detail
                     }
                 }
                 .font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
-            if agent.windows.isEmpty {
+            if agent.isSignedIn {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary).help(agent.detail)
+            } else if agent.windows.isEmpty {
                 signInButton(agent)
             } else {
                 Text(verbatim: agent.windows.map(\.percent).joined(separator: " · "))
@@ -416,8 +473,8 @@ struct LocalUsageRings: View {
     @ViewBuilder
     private func signInButton(_ agent: AgentUsage) -> some View {
         if let login = agent.login {
-            Button("Sign In") {
-                center.signIn(login)
+            Button(agent.isInstalled ? "Sign In" : "Install") {
+                center.signIn(login, installing: !agent.isInstalled)
                 open()
             }
             .controlSize(.small)

@@ -1077,12 +1077,21 @@ private struct DemoAgentUsage: Encodable {
     var account = "default"
     var accounts = ["default"]
     var windows: [Window] = []
+    struct Week: Encodable { let tokens, cost: Double }
+    var connected: [String]?
+    var week: Week?
 
-    static let all = [
+    /// `-demoNoAgents YES`: a Mac without any agent.
+    static var all: [DemoAgentUsage] {
+        guard UserDefaults.standard.bool(forKey: "demoNoAgents") else { return installed }
+        return installed.map { DemoAgentUsage(id: $0.id, name: $0.name, status: "not_installed") }
+    }
+
+    private static let installed = [
         DemoAgentUsage(id: "codex", name: "Codex · ChatGPT", windows: [Window(label: "5h", used: 0), Window(label: "7d", used: 79)]),
         DemoAgentUsage(id: "claude", name: "Claude Code", windows: [Window(label: "5h", used: 81), Window(label: "7d", used: 89)]),
         DemoAgentUsage(id: "copilot", name: "GitHub Copilot", windows: [Window(label: "AI", used: 1)]),
-        DemoAgentUsage(id: "opencode", name: "OpenCode Go", status: "no_plan"),
+        DemoAgentUsage(id: "opencode", name: "OpenCode", status: "signed_in", connected: ["groq", "opencode"], week: Week(tokens: 29_399_723, cost: 0.42)),
         DemoAgentUsage(id: "codebuddy", name: "CodeBuddy · WorkBuddy", windows: [Window(label: "credits", used: 0.14, left: 2097.01, total: 2100)]),
     ]
 }

@@ -71,8 +71,25 @@ final class NewSessionOptionsTests: XCTestCase {
         XCTAssertEqual(try agent("opencode", "no_plan").login, .opencode)
         XCTAssertEqual(try agent("codebuddy", "unavailable").login, .codebuddy)
         XCTAssertNil(try agent("codebuddy", "ok", windows: #"[{"label":"credits","used":0.14,"left":2097.01,"total":2100}]"#).login)
-        XCTAssertNil(try agent("claude", "not_installed").login)
+        XCTAssertEqual(try agent("claude", "not_installed").login, .claude)
+        XCTAssertNil(try agent("opencode", "signed_in").login)
         XCTAssertNil(try agent("claude", "unavailable").login)
+    }
+
+    /// A shell must accept the command, and it installs only when the agent is missing.
+    func testInstallCommandsAreValidShell() throws {
+        for login in [ProviderLogin.codex, .claude, .copilot, .opencode, .codebuddy] {
+            XCTAssertFalse(login.command().contains("curl"))
+            let command = login.command(installing: true)
+            XCTAssertTrue(command.contains("command -v \(login.rawValue)"))
+            XCTAssertTrue(command.contains("curl -fsSL https://"))
+            let shell = Process()
+            shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
+            shell.arguments = ["-n", "-c", command]
+            try shell.run()
+            shell.waitUntilExit()
+            XCTAssertEqual(shell.terminationStatus, 0, login.rawValue)
+        }
     }
 
     func testALittleUsageDoesNotReadAsNone() {

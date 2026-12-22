@@ -1,6 +1,13 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ tokens in 7 days": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"近 7 天 %@ tokens"}}}},
+    "%@ tokens, %@ in 7 days": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"近 7 天 %1$@ tokens，%2$@"}}}},
+    "Signed in": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"已登录"}}}},
+    "Signed in: %@": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"已登录：%@"}}}},
+    "Add Sign-In": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"添加登录"}}}},
+    "Install": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"安装"}}}},
+    "Runs the official installer: %@": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"运行官方安装程序：%@"}}}},
     "Premium requests": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"高级请求"}}}},
     "Credits": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"积分"}}}},
     "%@ of %@ credits left": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"剩余 %1$@ / %2$@ 积分"}}}},
