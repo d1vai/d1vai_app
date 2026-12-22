@@ -24,15 +24,31 @@ struct EmailSignInSheet: View {
     @FocusState private var focus: Field?
 
     var body: some View {
+        container
+            .disabled(isWorking)
+            .interactiveDismissDisabled(isWorking)
+            .errorAlert("Couldn't Sign In", message: $errorMessage)
+            .onAppear { focus = .email }
+    }
+
+    private var steps: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.l) {
+            switch step {
+            case .email: emailStep
+            case .code: codeStep
+            case .password: passwordStep
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var container: some View {
+        #if os(macOS)
+        SignInCard("Sign In with Email") { steps }
+        #else
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: DS.Spacing.l) {
-                    switch step {
-                    case .email: emailStep
-                    case .code: codeStep
-                    case .password: passwordStep
-                    }
-                }
+                steps
                 .frame(maxWidth: DS.readableWidth)
                 .padding(.horizontal, DS.Spacing.xl)
                 .padding(.vertical, DS.Spacing.l)
@@ -41,24 +57,16 @@ struct EmailSignInSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .background(Color.groupedBackground)
             .navigationTitle("Sign In with Email")
-            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
-            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
             }
         }
-        .disabled(isWorking)
-        .interactiveDismissDisabled(isWorking)
-        .errorAlert("Couldn't Sign In", message: $errorMessage)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        #if os(macOS)
-        .frame(width: 420, height: 340)
         #endif
-        .onAppear { focus = .email }
     }
 
     // MARK: - Steps

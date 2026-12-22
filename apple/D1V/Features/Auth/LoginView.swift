@@ -1,8 +1,8 @@
 import AuthenticationServices
 import SwiftUI
 
-/// Sign-in screen. Two choices up front: Apple and email (which opens a sheet with the fields).
-/// Google, GitHub and Microsoft sit behind "Other Sign-In Options".
+/// Sign-in screen. Two choices up front: Apple and Google. Email, GitHub and Microsoft sit behind
+/// "Other Sign-In Options"; email opens a sheet with its fields.
 struct LoginView: View {
     private enum Sheet: String, Identifiable {
         case email, otherOptions
@@ -78,7 +78,9 @@ struct LoginView: View {
             case .email:
                 EmailSignInSheet()
             case .otherOptions:
-                OtherSignInOptionsSheet { provider in
+                OtherSignInOptionsSheet {
+                    self.sheet = .email
+                } onSelect: { provider in
                     self.sheet = nil
                     run { try await auth.signIn(with: provider) }
                 }
@@ -126,20 +128,23 @@ struct LoginView: View {
         VStack(spacing: DS.Spacing.m) {
             appleButton
             Button {
-                sheet = .email
+                run { try await auth.signIn(with: .google) }
             } label: {
-                Label("Continue with Email", systemImage: "envelope.fill")
+                SignInLabel(.google)
             }
             .buttonStyle(LoginButtonStyle(kind: .secondary))
 
-            Button("Other Sign-In Options") {
+            Button {
                 sheet = .otherOptions
+            } label: {
+                Text("Other Sign-In Options")
+                    .font(.subheadline.weight(.medium))
+                    .padding(.vertical, DS.Spacing.s)
+                    .padding(.horizontal, DS.Spacing.m)
+                    .contentShape(Rectangle())
             }
-            .font(.subheadline.weight(.medium))
             .buttonStyle(.plain)
-            .foregroundStyle(.tint)
-            .padding(.vertical, DS.Spacing.s)
-            .contentShape(Rectangle())
+            .foregroundStyle(.secondary)
         }
     }
 
@@ -164,7 +169,7 @@ struct LoginView: View {
         Button {
             run { try await auth.signIn(with: .apple) }
         } label: {
-            Label("Continue with \(OAuthProvider.apple.displayName)", systemImage: "apple.logo")
+            SignInLabel(.apple)
         }
         .buttonStyle(LoginButtonStyle(kind: .apple))
         #endif
@@ -188,22 +193,21 @@ struct LoginView: View {
     }
 }
 
-/// Google, GitHub and Microsoft, shown only when asked for.
-private struct OtherSignInOptionsSheet: View {
+/// Email, GitHub and Microsoft, shown only when asked for.
+struct OtherSignInOptionsSheet: View {
+    #if os(iOS)
     @Environment(\.dismiss) private var dismiss
+    #endif
+    let onEmail: () -> Void
     let onSelect: (OAuthProvider) -> Void
 
     var body: some View {
+        #if os(macOS)
+        SignInCard("Other Sign-In Options") { options }
+        #else
         NavigationStack {
-            VStack(spacing: DS.Spacing.m) {
-                ForEach([OAuthProvider.google, .github, .microsoft]) { provider in
-                    Button {
-                        onSelect(provider)
-                    } label: {
-                        Label("Continue with \(provider.displayName)", systemImage: Self.symbol(for: provider))
-                    }
-                    .buttonStyle(LoginButtonStyle(kind: .secondary))
-                }
+            VStack(spacing: 0) {
+                options
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: DS.readableWidth)
@@ -212,9 +216,7 @@ private struct OtherSignInOptionsSheet: View {
             .frame(maxWidth: .infinity)
             .background(Color.groupedBackground)
             .navigationTitle("Other Sign-In Options")
-            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
-            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -223,18 +225,104 @@ private struct OtherSignInOptionsSheet: View {
         }
         .presentationDetents([.height(300)])
         .presentationDragIndicator(.visible)
-        #if os(macOS)
-        .frame(width: 400, height: 280)
         #endif
     }
 
-    private static func symbol(for provider: OAuthProvider) -> String {
-        switch provider {
-        case .google: return "g.circle.fill"
-        case .github: return "chevron.left.forwardslash.chevron.right"
-        case .microsoft: return "square.grid.2x2.fill"
-        case .apple: return "apple.logo"
+    private var options: some View {
+        VStack(spacing: DS.Spacing.m) {
+            Button(action: onEmail) { SignInLabel(nil, aligned: true) }
+            ForEach([OAuthProvider.github, .microsoft]) { provider in
+                Button { onSelect(provider) } label: { SignInLabel(provider, aligned: true) }
+            }
         }
+        .buttonStyle(LoginButtonStyle(kind: .secondary))
+    }
+}
+
+#if os(macOS)
+/// The sheets of the sign-in screen on the Mac: a small card sized by its content. A navigation
+/// title and a button bar would take more room than what they frame.
+struct SignInCard<Content: View>: View {
+    @Environment(\.dismiss) private var dismiss
+    let title: LocalizedStringKey
+    let content: Content
+
+    init(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(spacing: DS.Spacing.l) {
+            Text(title)
+                .font(.title3.weight(.semibold))
+                .padding(.bottom, DS.Spacing.xs)
+            content
+            Button(role: .cancel) {
+                dismiss()
+            } label: {
+                Text("Cancel")
+                    .font(.subheadline.weight(.medium))
+                    .padding(.vertical, DS.Spacing.xs)
+                    .padding(.horizontal, DS.Spacing.m)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .keyboardShortcut(.cancelAction)
+        }
+        .padding(DS.Spacing.xl)
+        .frame(width: 360)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Color.groupedBackground)
+    }
+}
+#endif
+
+/// Logo and title of a sign-in button; no provider means email. The logos are the companies' own
+/// marks, in their own colors (GitHub's is one color and follows the text).
+struct SignInLabel: View {
+    let provider: OAuthProvider?
+    /// Puts the logo at the leading edge, so the logos of stacked buttons line up.
+    let aligned: Bool
+
+    init(_ provider: OAuthProvider?, aligned: Bool = false) {
+        self.provider = provider
+        self.aligned = aligned
+    }
+
+    var body: some View {
+        if aligned {
+            title
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .leading) { logo }
+                .padding(.horizontal, DS.Spacing.l)
+        } else {
+            HStack(spacing: DS.Spacing.s) {
+                logo
+                title
+            }
+        }
+    }
+
+    private var title: Text {
+        provider.map { Text("Continue with \($0.displayName)") } ?? Text("Continue with Email")
+    }
+
+    @ViewBuilder
+    private var logo: some View {
+        Group {
+            switch provider {
+            case .apple: Image(systemName: "apple.logo").resizable()
+            case .google: Image("SignIn-google").resizable()
+            case .github: Image("SignIn-github").resizable()
+            case .microsoft: Image("SignIn-microsoft").resizable()
+            case nil: Image(systemName: "envelope.fill").resizable()
+            }
+        }
+        .scaledToFit()
+        .frame(width: 18, height: 18)
+        .accessibilityHidden(true)
     }
 }
 
@@ -255,9 +343,13 @@ struct LoginButtonStyle: ButtonStyle {
     static let height: CGFloat = 40
     #endif
 
+    private static let shape = Capsule(style: .circular)
+
     var kind: Kind
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var colorScheme
+
+    @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -265,15 +357,18 @@ struct LoginButtonStyle: ButtonStyle {
             .foregroundStyle(foreground)
             .frame(maxWidth: .infinity)
             .frame(height: Self.height)
-            .background(background, in: Capsule())
+            .background(background, in: Self.shape)
             .overlay {
                 if kind == .secondary {
-                    Capsule().strokeBorder(.quaternary)
+                    Self.shape.strokeBorder(.primary.opacity(0.12))
                 }
             }
-            .contentShape(Capsule())
+            .overlay { Self.shape.fill(.primary.opacity(hovering && isEnabled ? 0.06 : 0)).allowsHitTesting(false) }
+            .contentShape(Self.shape)
+            .onHover { hovering = $0 }
             .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .animation(.easeOut(duration: 0.12), value: hovering)
     }
 
     private var foreground: Color {
@@ -287,7 +382,8 @@ struct LoginButtonStyle: ButtonStyle {
     private var background: Color {
         switch kind {
         case .primary: return .accentColor
-        case .secondary: return .cardBackground
+        // In dark mode the card color is the page's own: lift the button off it.
+        case .secondary: return colorScheme == .dark ? .white.opacity(0.08) : .cardBackground
         case .apple: return colorScheme == .dark ? .white : .black
         }
     }
