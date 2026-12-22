@@ -134,6 +134,19 @@ final class SystemIntegrationCenter {
                                          enabled: SystemIntegrationSettings.bool(SystemIntegrationSettings.notifications))
     }
 
+    /// A question of computer use, answerable on the notification while D1V is out of sight.
+    func announce(_ confirmation: ComputerUseActivityCenter.Confirmation, sessionId: LocalSessionID) {
+        guard isEnabled, SystemNotificationPolicy.shouldNotify(.approval, sessionId: sessionId, context: notificationContext) else { return }
+        notifications.post([SystemNotificationRequest(
+            identifier: SystemNotificationPolicy.approvalIdentifier(confirmation.approvalId),
+            payload: SystemNotificationPayload(kind: .approval, sessionId: sessionId, approvalId: confirmation.approvalId),
+            title: String(localized: "Allow this action once?"), subtitle: confirmation.appName, body: confirmation.action)])
+    }
+
+    func withdraw(_ confirmation: ComputerUseActivityCenter.Confirmation) {
+        notifications.remove([SystemNotificationPolicy.approvalIdentifier(confirmation.approvalId)])
+    }
+
     /// Applies the settings: titler on or off, Spotlight cleared when turned off.
     func settingsChanged() {
         guard isEnabled else { return }
@@ -252,6 +265,8 @@ final class SystemIntegrationCenter {
     private func handle(_ response: SystemNotificationResponse) {
         switch response {
         case .openSession(let sessionId): openSession(sessionId)
+        case let .respond(_, approvalId, decision, _) where approvalId.hasPrefix(ComputerUseActivityCenter.Confirmation.prefix):
+            ComputerUseActivityCenter.shared.answer(approvalId: approvalId, allow: decision == .allowOnce)
         case let .respond(sessionId, approvalId, decision, feedback):
             respond(approvalId: approvalId, in: sessionId, with: decision, feedback: feedback)
         case .none: break

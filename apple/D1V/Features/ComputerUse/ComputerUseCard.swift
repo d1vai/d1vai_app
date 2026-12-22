@@ -33,6 +33,9 @@ struct ComputerUseCard: View {
             if let permission = run?.missingPermission, !permission.isGranted {
                 PermissionBanner(permission: permission)
             }
+            if active, let confirmation = run?.confirmation {
+                ConfirmationBanner(confirmation: confirmation)
+            }
             if let image = run?.firstShot {
                 picture(image, active: active)
             }
@@ -53,7 +56,7 @@ struct ComputerUseCard: View {
             AppIcon(bundleId: run?.bundleId, name: name)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    if run?.isWaiting == true, active {
+                    if run?.isWaiting == true || run?.confirmation != nil, active {
                         Text(verbatim: "✋")
                     } else if active {
                         ComputerUsePulse()
@@ -63,7 +66,7 @@ struct ComputerUseCard: View {
                         .foregroundStyle(WorkbenchTheme.text)
                 }
                 Group {
-                    if active, run?.isWaiting == true {
+                    if active, run?.isWaiting == true || run?.confirmation != nil {
                         Text("Waiting for you")
                     } else if active, let label = run?.label, !label.isEmpty {
                         Text(verbatim: label)
@@ -148,6 +151,32 @@ private struct AppIcon: View {
             return app.icon
         }
         return nil
+    }
+}
+
+/// A step that sends, deletes or pays, waiting for the user's word.
+private struct ConfirmationBanner: View {
+    let confirmation: ComputerUseActivityCenter.Confirmation
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "hand.raised")
+                .foregroundStyle(ComputerUseStyle.accent)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Allow this action once?")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(WorkbenchTheme.text)
+                Text(verbatim: "\(confirmation.appName) · \(confirmation.action)")
+                    .font(.system(size: 12))
+                    .foregroundStyle(WorkbenchTheme.secondaryText)
+                    .lineLimit(3)
+                    .textSelection(.enabled)
+            }
+            Spacer(minLength: 6)
+            ComputerUseConfirmationButtons(confirmation: confirmation)
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(ComputerUseStyle.accent.opacity(0.1)))
     }
 }
 

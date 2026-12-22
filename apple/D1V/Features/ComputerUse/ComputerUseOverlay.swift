@@ -63,6 +63,7 @@ final class ComputerUseOverlayController {
             guard let model = pairs[run.id]?.model else { continue }
             if model.label != run.label { model.label = run.label }
             if model.waiting != run.isWaiting { model.waiting = run.isWaiting }
+            if model.confirmation != run.confirmation { model.confirmation = run.confirmation }
         }
     }
 
@@ -158,6 +159,7 @@ final class PillModel {
     var label: String
     var marker: Marker?
     var waiting: Bool
+    var confirmation: ComputerUseActivityCenter.Confirmation?
     @ObservationIgnored var stop: () -> Void = {}
     @ObservationIgnored var open: () -> Void = {}
 
@@ -169,14 +171,15 @@ final class PillModel {
     }
 }
 
-/// The orange halo: a thin line on the window's edge with a soft glow outside it, breathing
-/// slowly so it reads as "in progress" without drawing the eye like a blink.
+/// Where the agent is acting right now, inside the halo.
 struct Marker: Identifiable {
     let id = UUID()
     let position: CGPoint
     let typing: Bool
 }
 
+/// The orange halo: a thin line on the window's edge with a soft glow outside it, breathing
+/// slowly so it reads as "in progress" without drawing the eye like a blink.
 struct HaloView: View {
     let model: PillModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -226,12 +229,37 @@ struct HaloView: View {
     }
 }
 
+/// The two answers to a confirmation, on the pill and on the card.
+struct ComputerUseConfirmationButtons: View {
+    let confirmation: ComputerUseActivityCenter.Confirmation
+
+    var body: some View {
+        Button("Reject") { ComputerUseActivityCenter.shared.answer(confirmation.id, allow: false) }
+            .controlSize(.small)
+        Button("Allow Once") { ComputerUseActivityCenter.shared.answer(confirmation.id, allow: true) }
+            .controlSize(.small)
+            .buttonStyle(.borderedProminent)
+            .tint(ComputerUseStyle.accent)
+    }
+}
+
 struct PillView: View {
     let model: PillModel
 
     var body: some View {
         HStack(spacing: 8) {
-            if model.waiting {
+            if let confirmation = model.confirmation {
+                Text(verbatim: "✋")
+                Text("Allow this action once?")
+                    .fontWeight(.medium)
+                Text(verbatim: confirmation.action)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 220, alignment: .leading)
+                    .help(confirmation.action)
+                ComputerUseConfirmationButtons(confirmation: confirmation)
+            } else if model.waiting {
                 Text(verbatim: "✋")
                 Text("Waiting for you in D1V")
                     .fontWeight(.medium)

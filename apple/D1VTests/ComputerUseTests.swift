@@ -174,5 +174,60 @@ final class ComputerUseTests: XCTestCase {
         XCTAssertEqual(LocalStepGroup.Step.computerTitle(step("computer_request_access", ["apps": .array(["Notes", "Maps"])]), running: false),
                        "Asked to use Notes, Maps")
     }
+
+    // MARK: Confirmations
+
+    @MainActor private func startRun(_ session: String) -> UUID {
+        ComputerUseActivityCenter.shared.step(session: session, appName: "Mail", bundleId: nil, pid: 1, label: "", windowID: nil).id
+    }
+
+    @MainActor private func question(_ session: String) async throws -> ComputerUseActivityCenter.Confirmation {
+        for _ in 0..<100 {
+            if let open = ComputerUseActivityCenter.shared.runs[session]?.last?.confirmation { return open }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        throw ComputerUseError.failed("no question appeared")
+    }
+
+    @MainActor func testAConfirmationIsAnsweredOnceWithoutBlockingTheApp() async throws {
+        let center = ComputerUseActivityCenter.shared
+        for allow in [true, false] {
+            let session = "confirm-\(allow)-\(UUID())"
+            let run = startRun(session)
+            async let result = center.confirm("Delete", run: run, within: .seconds(20))
+            // Reaching this line at all means the main actor goes on while the question is open.
+            let open = try await question(session)
+            XCTAssertEqual(open.action, "Delete")
+            center.answer(approvalId: open.approvalId, allow: allow)
+            center.answer(open.id, allow: true)
+            let answer = await result
+            XCTAssertEqual(answer, allow)
+            XCTAssertNil(center.runs[session]?.last?.confirmation)
+        }
+    }
+
+    @MainActor func testAConfirmationLapsesAndEndsWithItsRun() async throws {
+        let center = ComputerUseActivityCenter.shared
+        let late = "late-\(UUID())"
+        let lateRun = startRun(late)
+        async let lapsed = center.confirm("Pay", run: lateRun, within: .milliseconds(150))
+        let expired = try await question(late)
+        let timedOut = await lapsed
+        XCTAssertFalse(timedOut)
+        center.answer(expired.id, allow: true) // too late: nothing to resume
+        let ended = "ended-\(UUID())"
+        let endedRun = startRun(ended)
+        async let stopped = center.confirm("Send", run: endedRun, within: .seconds(20))
+        _ = try await question(ended)
+        center.stop(ended)
+        let answer = await stopped
+        XCTAssertFalse(answer)
+        let after = await center.confirm("Send", run: endedRun, within: .seconds(20))
+        XCTAssertFalse(after, "a run that ended asks nothing")
+    }
+
+    func testQuestionsLapseBeforeTheDaemonGivesUp() {
+        XCTAssertLessThanOrEqual(ComputerUseProvider.callBudget, .seconds(105), "the daemon waits 120 s")
+    }
 }
 #endif

@@ -1,6 +1,8 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Click content that cannot be read in “%@”": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"点击“%@”中无法识别的内容"}}}},
+    "Unnamed button": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"未命名的按钮"}}}},
     "Allow this action once?": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"允许执行本次操作吗？"}}}},
     "Sign In Again": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"重新登录"}}}},
     "Checked too often. Try again in a few minutes.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"查询太频繁，请过几分钟再试。"}}}},

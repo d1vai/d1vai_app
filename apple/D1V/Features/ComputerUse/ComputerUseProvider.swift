@@ -177,7 +177,12 @@ final class ComputerUseProvider {
                                    image: shot.jpeg.base64EncodedString(), imageMime: "image/jpeg")
     }
 
+    /// The daemon gives up on a call after 120 s. Questions to the user lapse and new actions stop
+    /// before that, so nothing happens after the agent was told the call failed.
+    static let callBudget: Duration = .seconds(100)
+
     private static func act(_ call: LocalProviderCall) async throws -> LocalProviderResult {
+        let deadline = ContinuousClock.now + callBudget
         let actions = try ComputerAction.parse(call.arguments)
         let window = call.arguments["window"]?.stringValue
         var target: ComputerUseDriver.AppTarget
@@ -193,10 +198,20 @@ final class ComputerUseProvider {
         }
         let run = await begin(call, target, label: actions[0].label(target: nil), window: window)
         var lines: [String] = []
+        /// What was done so far, and why the rest was not: the model must not repeat the first part.
+        func stopped(at index: Int, _ reason: String, ok: Bool = false) -> LocalProviderResult {
+            let rest = actions.count - index
+            if actions.count == 1 { return LocalProviderResult(ok: ok, output: (lines + [reason]).joined(separator: "\n")) }
+            let note = rest > 0 ? " Actions \(index + 1) to \(actions.count) were not run." : ""
+            return LocalProviderResult(ok: ok, output: (lines + [reason + note]).joined(separator: "\n"))
+        }
         for (index, action) in actions.enumerated() {
-            await MainActor.run { ComputerUseActivityCenter.shared.setLabel(action.label(target: nil), run: run.id) }
+            ComputerUseActivityCenter.shared.setLabel(action.label(target: nil), run: run.id)
+            guard ComputerUseActivityCenter.shared.active(run.id), !Task.isCancelled else {
+                return stopped(at: index, "Stopped by the user.")
+            }
+            guard ContinuousClock.now < deadline else { return stopped(at: index, "Out of time for one call.") }
             do {
-                guard ComputerUseActivityCenter.shared.active(run.id) else { throw CancellationError() }
                 let current = target
                 let result = try await ControlScope.$indicate.withValue({ point, typing in
                     Task { @MainActor in ComputerUseActivityCenter.shared.indicate(run.id, point, typing) }
@@ -204,13 +219,9 @@ final class ComputerUseProvider {
                     do {
                         return try await driver.perform(action, on: current, window: window)
                     } catch let prompt as ConfirmationRequired {
-                        let alert = NSAlert()
-                        alert.messageText = String(localized: "Allow this action once?")
-                        alert.informativeText = current.name + " · " + (window ?? "") + "\n" + String(prompt.action.prefix(240))
-                        alert.addButton(withTitle: String(localized: "Cancel"))
-                        alert.addButton(withTitle: String(localized: "Allow Once"))
-                        guard alert.runModal() == .alertSecondButtonReturn, ComputerUseActivityCenter.shared.active(run.id) else {
-                            throw ComputerUseError.refused("Action not approved.")
+                        let allowed = await ComputerUseActivityCenter.shared.confirm(prompt.action, run: run.id, within: deadline - .now)
+                        guard allowed, ComputerUseActivityCenter.shared.active(run.id) else {
+                            throw ComputerUseError.refused("The user did not allow “\(prompt.action)”. Do not try it another way; ask them.")
                         }
                         return try await ControlScope.$approved.withValue(prompt.identity) {
                             try await driver.perform(action, on: current, window: window)
@@ -218,20 +229,20 @@ final class ComputerUseProvider {
                     }
                 }
                 if let name = result.targetName {
-                    let label = action.label(target: name)
-                    await MainActor.run { ComputerUseActivityCenter.shared.setLabel(label, run: run.id) }
-                }
-                if index + 1 < actions.count, result.state == .unconfirmed {
-                    throw ComputerUseError.failed(result.output + " Remaining actions paused. Take a fresh snapshot.")
+                    ComputerUseActivityCenter.shared.setLabel(action.label(target: name), run: run.id)
                 }
                 lines.append(actions.count == 1 ? result.output : "\(index + 1). \(result.output)")
+                if index + 1 < actions.count, result.state == .unconfirmed {
+                    return stopped(at: index + 1, "Paused: take a computer_snapshot to see whether that worked.", ok: true)
+                }
                 if action.kind == .launch, let fresh = ComputerUseDriver.running(target.bundleId ?? target.name) { target = fresh }
             } catch let error as ComputerUseError {
-                if actions.count > 1 { lines.append("\(index + 1). Failed: \(error.message) (the remaining \(actions.count - index - 1) were not run)") }
-                else { lines.append(error.message) }
-                return LocalProviderResult(ok: false, output: lines.joined(separator: "\n"))
+                if actions.count == 1 { return stopped(at: index, error.message) }
+                lines.append("\(index + 1). Failed: \(error.message)")
+                return stopped(at: index + 1, "Stopped at the failure.")
+            } catch is CancellationError {
+                return stopped(at: index, "Stopped by the user.")
             }
-            try Task.checkCancellation()
         }
         lines.append("Take a new computer_snapshot to see the result.")
         return LocalProviderResult(ok: true, output: lines.joined(separator: "\n"))

@@ -44,6 +44,14 @@ apple/scripts/build_dmg_apple_silicon.sh --install              # also the dmg, 
   `--install-only` installs the last build later.
 - `apple/build/` is git-ignored. Never commit DMGs, archives or signing material.
 
+## Computer use lives in its own package
+
+Reading and operating other Mac apps is [d1vai/MacControl](https://github.com/d1vai/MacControl),
+pinned by version in `apple/project.yml`. Only the tools, the grants, the confirmations and the UI are
+here (`D1V/Features/ComputerUse`, `D1V/Core/LocalAgent/ComputerUse`). To change the driver, work in a
+checkout of that repository, run `swift test` and `bash Bench/run.sh` there, tag a release, then raise
+`exactVersion`. For a local try, point `path:` at the checkout and do not commit that.
+
 ## Checks before that
 
 ```bash

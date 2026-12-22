@@ -12,8 +12,11 @@ options:
   groupSortPosition: top
 
 packages:
+  # Operates other Mac apps in the background. Developed in its own repository; to try local
+  # changes, replace both lines with `path: <checkout>`.
   MacControl:
-    path: MacControl
+    url: https://github.com/d1vai/MacControl
+    exactVersion: "0.1.1"
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm
     # Pinned: later releases add a build-tool plugin that command-line builds refuse without

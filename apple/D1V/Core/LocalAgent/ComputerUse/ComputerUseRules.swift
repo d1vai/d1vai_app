@@ -87,8 +87,10 @@ extension ComputerUseRules {
             Acts in an app window in the background: one action, or up to 20 in `actions` (run in order, stopping at the \
             first failure). Actions:
             - click / double_click: `ref` from computer_snapshot (preferred), or `x`,`y` in screenshot pixels.
-            - type: `text`, into `ref` (inserted at its caret) or into the focused element. Never into password fields.
-            - set_value: replace the value of `ref` (text fields, sliders, checkboxes with "1"/"0").
+            - type: `text`, into `ref` (at its caret, or at the end of a one-line field) or into the focused element, \
+            replacing any selected text. Never into password fields.
+            - set_value: replace the value of `ref` (text fields, sliders, checkboxes with "1"/"0"), or choose an item of a \
+            pop-up or menu button by its title.
             - copy: returns the selected text of the focused field (the user's clipboard is never used).
             - press: `keys`, a key or chord, e.g. "return", "delete", "cmd+a", "cmd+z", "cmd+s". The app stays in the \
             background, so prefer click on a `ref`, set_value and menu. Editing keys (select all, copy, cut, delete, \
@@ -99,8 +101,9 @@ extension ComputerUseRules {
             - menu: `menu`, a path in the app's menu bar, e.g. ["File", "New Note"].
             - launch: start the app (in the background) if it is not running.
             - wait: `ms`, at most 5000.
-            Avoid right_click and pop-ups, which can capture the user's keyboard. If the user is using the app, pause. \
-            An unconfirmed action stops a batch. Re-read with computer_snapshot before continuing. Never blindly repeat it.
+            There is no right_click: use menu. Do not click pop-ups: use set_value. If the user is using the app, the action \
+            waits a moment, then is refused. The user is asked before sending, deleting or paying. \
+            An unconfirmed action pauses a batch. Re-read with computer_snapshot before continuing. Never blindly repeat it.
             """,
             parameters: .object([
                 "type": "object",

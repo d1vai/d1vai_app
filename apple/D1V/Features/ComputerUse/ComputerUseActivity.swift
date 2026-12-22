@@ -26,6 +26,8 @@ final class ComputerUseActivityCenter {
         var windowID: CGWindowID?
         var isActive = true
         var isWaiting = false
+        /// A step the user has to allow; the card, the pill and a notification offer it.
+        var confirmation: Confirmation?
         /// A permission is missing; the card offers to open System Settings.
         var missingPermission: ComputerUsePermission?
 
@@ -33,12 +35,28 @@ final class ComputerUseActivityCenter {
             lhs.id == rhs.id && lhs.lastAt == rhs.lastAt && lhs.label == rhs.label && lhs.steps == rhs.steps
                 && lhs.isActive == rhs.isActive && lhs.isWaiting == rhs.isWaiting && lhs.windowID == rhs.windowID
                 && (lhs.firstShot == nil) == (rhs.firstShot == nil) && lhs.missingPermission == rhs.missingPermission
+                && lhs.confirmation == rhs.confirmation
         }
+    }
+
+    /// One question: may the agent do this, once? It lapses at `deadline`, before the daemon
+    /// gives up on the call, so an answer can never set off an action nobody waits for.
+    struct Confirmation: Identifiable, Equatable {
+        let id = UUID()
+        let runId: UUID
+        let appName: String
+        let action: String
+        let deadline: Date
+
+        /// The id its notification carries in place of a daemon approval's.
+        var approvalId: String { Self.prefix + id.uuidString }
+        static let prefix = "computer-use."
     }
 
     private(set) var runs: [LocalSessionID: [Run]] = [:]
     @ObservationIgnored private let overlay = ComputerUseOverlayController()
     @ObservationIgnored private static let runsPerSession = 20
+    @ObservationIgnored private var waiting: [UUID: (confirmation: Confirmation, answer: CheckedContinuation<Bool, Never>)] = [:]
 
     private init() {
         overlay.onStop = { [weak self] sessionId in self?.stop(sessionId) }
@@ -74,6 +92,43 @@ final class ComputerUseActivityCenter {
 
     func active(_ id: UUID) -> Bool {
         runs.values.contains { $0.last?.id == id && $0.last?.isActive == true }
+    }
+
+    // MARK: Confirmations
+
+    /// Asks the user to allow one action. False when they decline, the turn ends or time runs out.
+    func confirm(_ action: String, run id: UUID, within limit: Duration) async -> Bool {
+        guard limit > .zero, let run = activeRuns.first(where: { $0.id == id }), waiting[id] == nil else { return false }
+        let confirmation = Confirmation(runId: id, appName: run.appName, action: String(action.prefix(240)),
+                                        deadline: Date().addingTimeInterval(limit / .seconds(1)))
+        let lapse = Task { [weak self] in
+            try? await Task.sleep(for: limit)
+            guard !Task.isCancelled else { return }
+            self?.answer(confirmation.id, allow: false)
+        }
+        defer { lapse.cancel() }
+        SystemIntegrationCenter.shared.announce(confirmation, sessionId: run.sessionId)
+        return await withCheckedContinuation { continuation in
+            waiting[id] = (confirmation, continuation)
+            update(run: id) { $0.confirmation = confirmation }
+            syncOverlay()
+        }
+    }
+
+    /// The user's answer. Late or repeated answers do nothing.
+    func answer(_ confirmationId: UUID, allow: Bool) {
+        guard let entry = waiting.first(where: { $0.value.confirmation.id == confirmationId }) else { return }
+        waiting[entry.key] = nil
+        update(run: entry.key) { $0.confirmation = nil }
+        syncOverlay()
+        SystemIntegrationCenter.shared.withdraw(entry.value.confirmation)
+        entry.value.answer.resume(returning: allow && Date() < entry.value.confirmation.deadline)
+    }
+
+    /// An answer given on the notification.
+    func answer(approvalId: String, allow: Bool) {
+        guard let id = UUID(uuidString: String(approvalId.dropFirst(Confirmation.prefix.count))) else { return }
+        answer(id, allow: allow)
     }
 
     func indicate(_ id: UUID, _ point: CGPoint, _ typing: Bool) {
@@ -164,6 +219,9 @@ final class ComputerUseActivityCenter {
     }
 
     private func syncOverlay() {
+        // A run that ended takes its open question with it.
+        let ended = waiting.values.map(\.confirmation).filter { !active($0.runId) }
+        for confirmation in ended { answer(confirmation.id, allow: false) }
         overlay.sync(activeRuns)
     }
 }
