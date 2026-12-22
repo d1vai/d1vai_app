@@ -12,6 +12,8 @@ options:
   groupSortPosition: top
 
 packages:
+  MacControl:
+    path: MacControl
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm
     # Pinned: later releases add a build-tool plugin that command-line builds refuse without
@@ -90,6 +92,7 @@ targets:
           # StoreKit test configuration: used by the Debug run action and the tests, never shipped.
           - "Resources/*.storekit"
     dependencies:
+      - package: MacControl
       - package: SwiftTerm
     settings:
       configs:

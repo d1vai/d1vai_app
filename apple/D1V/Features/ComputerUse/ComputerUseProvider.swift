@@ -46,7 +46,10 @@ final class ComputerUseProvider {
                 switch note {
                 case .sessionChanged(let session):
                     ComputerUseActivityCenter.shared.sessionChanged(session)
-                    if session.state == .archived { await ComputerUseProvider.grants.forget(session.id) }
+                    if session.state == .archived {
+                        await ComputerUseProvider.grants.forget(session.id)
+                        await ComputerUseProvider.driver.forget(session.id)
+                    }
                 case .connection(let state) where !state.isConnected:
                     ComputerUseActivityCenter.shared.endAll()
                 default:
@@ -59,6 +62,10 @@ final class ComputerUseProvider {
     // MARK: Calls
 
     nonisolated static func answer(_ call: LocalProviderCall) async -> LocalProviderResult {
+        await ControlScope.$session.withValue(call.sessionId) { await handle(call) }
+    }
+
+    nonisolated private static func handle(_ call: LocalProviderCall) async -> LocalProviderResult {
         do {
             switch call.tool {
             case ComputerUseRules.listApps: return try await listApps(call)
@@ -140,7 +147,8 @@ final class ComputerUseProvider {
         let target = try await grantedTarget(call)
         let window = call.arguments["window"]?.stringValue
         _ = await begin(call, target, label: String(localized: "Reading the window"), window: window)
-        let result = try await driver.snapshot(target, window: window, query: call.arguments["query"]?.stringValue)
+        let result = try await driver.snapshot(target, window: window, query: call.arguments["query"]?.stringValue,
+                                               full: call.arguments["full"]?.boolValue == true)
         var output = ComputerUseRules.wrap(app: target.name, text: result.text)
         var image: String?
         if call.arguments["screenshot"]?.boolValue == true {
@@ -188,10 +196,33 @@ final class ComputerUseProvider {
         for (index, action) in actions.enumerated() {
             await MainActor.run { ComputerUseActivityCenter.shared.setLabel(action.label(target: nil), run: run.id) }
             do {
-                let result = try await driver.perform(action, on: target, window: window)
+                guard ComputerUseActivityCenter.shared.active(run.id) else { throw CancellationError() }
+                let current = target
+                let result = try await ControlScope.$indicate.withValue({ point, typing in
+                    Task { @MainActor in ComputerUseActivityCenter.shared.indicate(run.id, point, typing) }
+                }) {
+                    do {
+                        return try await driver.perform(action, on: current, window: window)
+                    } catch let prompt as ConfirmationRequired {
+                        let alert = NSAlert()
+                        alert.messageText = String(localized: "Allow this action once?")
+                        alert.informativeText = current.name + " · " + (window ?? "") + "\n" + String(prompt.action.prefix(240))
+                        alert.addButton(withTitle: String(localized: "Cancel"))
+                        alert.addButton(withTitle: String(localized: "Allow Once"))
+                        guard alert.runModal() == .alertSecondButtonReturn, ComputerUseActivityCenter.shared.active(run.id) else {
+                            throw ComputerUseError.refused("Action not approved.")
+                        }
+                        return try await ControlScope.$approved.withValue(prompt.identity) {
+                            try await driver.perform(action, on: current, window: window)
+                        }
+                    }
+                }
                 if let name = result.targetName {
                     let label = action.label(target: name)
                     await MainActor.run { ComputerUseActivityCenter.shared.setLabel(label, run: run.id) }
+                }
+                if index + 1 < actions.count, result.state == .unconfirmed {
+                    throw ComputerUseError.failed(result.output + " Remaining actions paused. Take a fresh snapshot.")
                 }
                 lines.append(actions.count == 1 ? result.output : "\(index + 1). \(result.output)")
                 if action.kind == .launch, let fresh = ComputerUseDriver.running(target.bundleId ?? target.name) { target = fresh }
@@ -200,8 +231,7 @@ final class ComputerUseProvider {
                 else { lines.append(error.message) }
                 return LocalProviderResult(ok: false, output: lines.joined(separator: "\n"))
             }
-            // Give the app a moment to react before the next step reads or acts.
-            if index < actions.count - 1 { try? await Task.sleep(for: .milliseconds(60)) }
+            try Task.checkCancellation()
         }
         lines.append("Take a new computer_snapshot to see the result.")
         return LocalProviderResult(ok: true, output: lines.joined(separator: "\n"))

@@ -66,6 +66,14 @@ final class ComputerUseOverlayController {
         }
     }
 
+    func indicate(_ id: UUID, _ point: CGPoint, _ typing: Bool) {
+        guard let pair = pairs[id], pair.halo.isVisible else { return }
+        let height = NSScreen.screens.first?.frame.height ?? 0
+        let local = pair.halo.convertPoint(fromScreen: CGPoint(x: point.x, y: height - point.y))
+        guard local.x >= 0, local.y >= 0, local.x < pair.halo.frame.width, local.y < pair.halo.frame.height else { return }
+        pair.model.marker = Marker(position: CGPoint(x: local.x, y: pair.halo.frame.height - local.y), typing: typing)
+    }
+
     // MARK: Layout
 
     private func layout() {
@@ -112,8 +120,8 @@ final class ComputerUseOverlayController {
 
     private func makePair(for run: ComputerUseActivityCenter.Run) -> Pair {
         let halo = Self.panel(interactive: false)
-        halo.contentView = NSHostingView(rootView: HaloView())
         let model = PillModel(sessionId: run.sessionId, appName: run.appName, label: run.label, waiting: run.isWaiting)
+        halo.contentView = NSHostingView(rootView: HaloView(model: model))
         model.stop = { [weak self] in self?.onStop?(run.sessionId) }
         model.open = { [weak self] in self?.onOpen?(run.sessionId) }
         let pill = Self.panel(interactive: true)
@@ -148,6 +156,7 @@ final class PillModel {
     let sessionId: LocalSessionID
     let appName: String
     var label: String
+    var marker: Marker?
     var waiting: Bool
     @ObservationIgnored var stop: () -> Void = {}
     @ObservationIgnored var open: () -> Void = {}
@@ -162,7 +171,21 @@ final class PillModel {
 
 /// The orange halo: a thin line on the window's edge with a soft glow outside it, breathing
 /// slowly so it reads as "in progress" without drawing the eye like a blink.
+struct Marker: Identifiable {
+    let id = UUID()
+    let position: CGPoint
+    let typing: Bool
+}
+
 struct HaloView: View {
+    let model: PillModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = false
+    @State private var position: CGPoint = .zero
+    private var tint: Color {
+        let palette: [Color] = [.orange, .cyan, .pink, .purple, .mint]
+        return palette[Int(model.sessionId.hashValue.magnitude % UInt(palette.count))]
+    }
     static let spread: CGFloat = 10
     @State private var breathe = false
 
@@ -177,6 +200,25 @@ struct HaloView: View {
                 .strokeBorder(ComputerUseStyle.accent.opacity(breathe ? 1 : 0.8), lineWidth: 2.5)
         }
         .padding(Self.spread - 2.5)
+        .overlay {
+            if let marker = model.marker {
+                ZStack {
+                    Circle().stroke(tint, lineWidth: 2).frame(width: 32, height: 32)
+                        .scaleEffect(visible || reduceMotion ? 1 : 0.45)
+                    Image(systemName: marker.typing ? "text.cursor" : "cursorarrow")
+                        .font(.system(size: 18, weight: .bold)).foregroundStyle(tint)
+                        .shadow(color: .black.opacity(0.65), radius: 2)
+                }
+                .position(position)
+                .opacity(visible ? 1 : 0)
+                .task(id: marker.id) {
+                    withAnimation(reduceMotion || !visible ? nil : .easeOut(duration: 0.12)) { position = marker.position }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) { visible = true }
+                    do { try await Task.sleep(for: .milliseconds(720)) } catch { return }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { visible = false }
+                }
+            }
+        }
             .allowsHitTesting(false)
             .onAppear {
                 withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { breathe = true }

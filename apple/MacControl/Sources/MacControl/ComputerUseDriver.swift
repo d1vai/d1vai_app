@@ -16,22 +16,54 @@ import ScreenCaptureKit
 ///
 /// Only public API. Calls are serialized by the actor: Accessibility answers one request at a
 /// time per app anyway, and refs from one snapshot must not race with the next.
-actor ComputerUseDriver {
-    struct AppTarget: Sendable {
-        let pid: pid_t
-        let name: String
-        let bundleId: String?
+public actor ComputerUseDriver {
+    public init() {}
+    public struct AppTarget: Sendable {
+        public let pid: pid_t
+        public let name: String
+        public let bundleId: String?
+
+        public init(pid: pid_t, name: String, bundleId: String?) {
+            self.pid = pid
+            self.name = name
+            self.bundleId = bundleId
+        }
     }
 
-    struct WindowInfo: Sendable {
-        let title: String
-        let frame: CGRect
+    public struct WindowInfo: Sendable {
+        public let title: String
+        public let frame: CGRect
         /// The CoreGraphics window number, once known (for events and the overlay).
-        var windowID: CGWindowID?
+        public var windowID: CGWindowID?
     }
 
-    /// Refs of the latest snapshots, per app: "e12" → element.
-    private var refs: [pid_t: [String: AXUIElement]] = [:]
+    private struct Snapshot {
+        let session: String
+        let pid: pid_t
+        let window: AXUIElement
+        let refs: [String: AXUIElement]
+        let outline: String?
+    }
+    private var snapshots: [Snapshot] = []
+    private var prepared: [pid_t: Date] = [:]
+
+    public func forget(_ session: String) {
+        snapshots.removeAll { $0.session == session }
+    }
+
+    private func enableWebTree(_ pid: pid_t) -> Bool {
+        guard let app = NSRunningApplication(processIdentifier: pid), let date = app.launchDate,
+              prepared[pid] != date, let url = app.bundleURL else { return false }
+        if prepared.count >= 64 { prepared.removeAll() }
+        prepared[pid] = date
+        guard FileManager.default.fileExists(atPath: url.appendingPathComponent("Contents/Frameworks/Electron Framework.framework").path) else { return false }
+        let ax = appElement(pid)
+        if AXUIElementSetAttributeValue(ax, "AXManualAccessibility" as CFString, kCFBooleanTrue) != .success {
+            return AXUIElementSetAttributeValue(ax, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) == .success
+        }
+        return true
+    }
+
     private var nextRef = 1
     private var contentCache: (at: ContinuousClock.Instant, content: SCShareableContent)?
 
@@ -40,15 +72,15 @@ actor ComputerUseDriver {
 
     // MARK: Permissions
 
-    nonisolated static var hasAccessibility: Bool { AXIsProcessTrusted() }
-    nonisolated static var hasScreenRecording: Bool { CGPreflightScreenCaptureAccess() }
+    public nonisolated static var hasAccessibility: Bool { AXIsProcessTrusted() }
+    public nonisolated static var hasScreenRecording: Bool { CGPreflightScreenCaptureAccess() }
 
-    static let accessibilityMissing = """
+    public static let accessibilityMissing = """
         D1V does not have Accessibility permission, which computer use needs. Ask the user to turn on D1V in \
         System Settings › Privacy & Security › Accessibility (D1V Settings › Local Workbench › Computer Use has a \
         button for it), then try again.
         """
-    static let screenRecordingMissing = """
+    public static let screenRecordingMissing = """
         D1V does not have Screen Recording permission, so it cannot take pictures of windows. Use computer_snapshot \
         (the outline does not need it), or ask the user to turn on D1V in System Settings › Privacy & Security › \
         Screen & System Audio Recording.
@@ -56,14 +88,14 @@ actor ComputerUseDriver {
 
     // MARK: Apps
 
-    struct AppListing: Sendable {
-        let target: AppTarget
-        let windows: [String]
-        let isHidden: Bool
-        let isActive: Bool
+    public struct AppListing: Sendable {
+        public let target: AppTarget
+        public let windows: [String]
+        public let isHidden: Bool
+        public let isActive: Bool
     }
 
-    func runningApps() -> [AppListing] {
+    public func runningApps() -> [AppListing] {
         NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular && !$0.isTerminated }
             .map { app in
@@ -74,7 +106,7 @@ actor ComputerUseDriver {
     }
 
     /// A running app by name or bundle id.
-    nonisolated static func running(_ name: String) -> AppTarget? {
+    public nonisolated static func running(_ name: String) -> AppTarget? {
         let wanted = name.trimmingCharacters(in: .whitespaces).lowercased()
         // Asked fresh: the workspace's list is updated on the main run loop and can lag a launch.
         let fresh = { (bundleId: String) in
@@ -97,7 +129,7 @@ actor ComputerUseDriver {
     }
 
     /// An installed app by name or bundle id: (display name, bundle id, url).
-    nonisolated static func installed(_ name: String) -> (name: String, bundleId: String?, url: URL)? {
+    public nonisolated static func installed(_ name: String) -> (name: String, bundleId: String?, url: URL)? {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: trimmed) {
             return (FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: ""), Bundle(url: url)?.bundleIdentifier, url)
@@ -114,7 +146,7 @@ actor ComputerUseDriver {
         return nil
     }
 
-    func launch(_ name: String) async throws -> AppTarget {
+    public func launch(_ name: String) async throws -> AppTarget {
         if let running = Self.running(name) { return running }
         guard let app = Self.installed(name) else { throw ComputerUseError.failed("No app named “\(name)” is installed.") }
         let configuration = NSWorkspace.OpenConfiguration()
@@ -172,7 +204,7 @@ actor ComputerUseDriver {
         return CGRect(origin: point, size: extent)
     }
 
-    func windowInfo(_ target: AppTarget, window selector: String?) async throws -> WindowInfo {
+    public func windowInfo(_ target: AppTarget, window selector: String?) async throws -> WindowInfo {
         try requireAccessibility()
         let window = try self.window(of: target.pid, named: selector)
         guard let frame = frame(of: window), frame.width > 1, frame.height > 1 else {
@@ -190,15 +222,34 @@ actor ComputerUseDriver {
         kAXPlaceholderValueAttribute, kAXEnabledAttribute, kAXFocusedAttribute, kAXSelectedAttribute, kAXChildrenAttribute,
     ] as CFArray
 
-    func snapshot(_ target: AppTarget, window selector: String?, query: String?) throws -> (text: String, window: String, frame: CGRect) {
+    public func snapshot(_ target: AppTarget, window selector: String?, query: String?, full: Bool = true) async throws -> (text: String, window: String, frame: CGRect) {
         try requireAccessibility()
+        let cold = enableWebTree(target.pid)
+        let deadline = ContinuousClock.now + Self.timeBudget
+        var delay = 40
+        while true {
+            try Task.checkCancellation()
+            if let result = try readTree(target, selector, query, full, deadline, cold && delay <= 320 && ContinuousClock.now < deadline) {
+                return result
+            }
+            try await Task.sleep(for: .milliseconds(delay))
+            delay *= 2
+        }
+    }
+
+    private func readTree(_ target: AppTarget, _ selector: String?, _ query: String?, _ full: Bool,
+                          _ deadline: ContinuousClock.Instant, _ warming: Bool) throws -> (String, String, CGRect)? {
         let window = try self.window(of: target.pid, named: selector)
         let windowTitle = title(of: window)
         let frame = frame(of: window) ?? .zero
         var table: [String: AXUIElement] = [:]
         var nodes: [ComputerNode] = []
         var truncated = false
-        let deadline = ContinuousClock.now + Self.timeBudget
+        let session = ControlScope.session
+        let index = snapshots.firstIndex { $0.pid == target.pid && $0.session == session && CFEqual($0.window, window) }
+        let prior = index.map { snapshots[$0] }
+        var known: [AXUIElement: String] = [:]
+        for (key, value) in prior?.refs ?? [:] { known[value] = key }
         // Depth-first, children in order.
         var stack: [(AXUIElement, Int)] = [(window, 0)]
         while let (element, depth) = stack.popLast() {
@@ -220,8 +271,13 @@ actor ComputerUseDriver {
                                     placeholder: Self.string(values[5]), enabled: Self.bool(values[6]) ?? true,
                                     focused: Self.bool(values[7]) ?? false, selected: Self.bool(values[8]) ?? false)
             if ComputerNode.actionableRoles.contains(role) || node.isSecure {
-                let ref = "e\(nextRef)"
-                nextRef += 1
+                let ref: String
+                if let stable = known.removeValue(forKey: element) {
+                    ref = stable
+                } else {
+                    ref = "e\(nextRef)"
+                    nextRef += 1
+                }
                 node.ref = ref
                 table[ref] = element
             }
@@ -232,14 +288,19 @@ actor ComputerUseDriver {
                 for child in children.reversed() { stack.append((child, childDepth)) }
             }
         }
-        // The newest snapshot's refs replace the older ones of this app.
-        refs[target.pid] = table
+        if warming && !truncated && !nodes.contains(where: { $0.depth > 1 && $0.isShown && $0.role != "AXWebArea" }) { return nil }
         let text = ComputerOutline.format(app: target.name, window: windowTitle, size: frame.size, nodes: nodes, query: query, truncatedAtNodes: truncated)
-        return (text, windowTitle, frame)
+        if let index { snapshots.remove(at: index) }
+        if snapshots.count >= 12 { snapshots.removeFirst() }
+        let complete = query == nil && !truncated && !text.contains("more element(s) not shown")
+        snapshots.append(Snapshot(session: session, pid: target.pid, window: window, refs: table, outline: complete ? text : nil))
+        return (full || !complete ? text : BackgroundPolicy.changes(from: prior?.outline, to: text), windowTitle, frame)
     }
 
     private func element(_ ref: String, pid: pid_t) throws -> AXUIElement {
-        guard let element = refs[pid]?[ref] else {
+        guard let snapshot = snapshots.last(where: { $0.session == ControlScope.session && $0.pid == pid && $0.refs[ref] != nil }),
+              let element = snapshot.refs[ref], let owner: AXUIElement = attribute(element, kAXWindowAttribute),
+              CFEqual(owner, snapshot.window) else {
             throw ComputerUseError.invalid("Unknown ref \(ref); take a new computer_snapshot of this app first.")
         }
         return element
@@ -262,11 +323,14 @@ actor ComputerUseDriver {
                 + abs(window.frame.width - frame.width) + abs(window.frame.height - frame.height)
                 + (window.title == title ? 0 : 20)
         }
-        return candidates.min { distance($0) < distance($1) }
+        let matches = candidates.filter { distance($0) <= ($0.title == title ? 4 : 24) }
+        if matches.count == 1 { return matches.first }
+        let exact = matches.filter { $0.title == title }
+        return exact.count == 1 ? exact.first : nil
     }
 
     /// A JPEG of the window at most `maxImageSide` pixels long, and how it maps to the screen.
-    func capture(_ target: AppTarget, window selector: String?, quality: CGFloat = 0.72,
+    public func capture(_ target: AppTarget, window selector: String?, quality: CGFloat = 0.72,
                  maxSide: CGFloat = ComputerUseRules.maxImageSide) async throws -> (jpeg: Data, geometry: ComputerImageGeometry, info: WindowInfo) {
         try requireAccessibility()
         guard Self.hasScreenRecording else { throw ComputerUseError.refused(Self.screenRecordingMissing) }
@@ -291,53 +355,96 @@ actor ComputerUseDriver {
 
     // MARK: Acting
 
+    public struct Result: Sendable {
+        public enum State: Sendable { case verified, accepted, unconfirmed }
+        public let state: State
+        public let output: String
+        public let targetName: String?
+
+        init(_ state: State, _ output: String, _ targetName: String?) {
+            self.state = state
+            self.output = output
+            self.targetName = targetName
+        }
+    }
+
     /// Runs one action; returns a line for the model and the name of the element acted on.
-    func perform(_ action: ComputerAction, on target: AppTarget, window selector: String?) async throws -> (output: String, targetName: String?) {
+    public func perform(_ action: ComputerAction, on target: AppTarget, window selector: String?) async throws -> Result {
         try requireAccessibility()
+        if action.acts && action.kind != .launch {
+            try BackgroundPolicy.check(target.pid)
+            if action.kind == .rightClick {
+                throw ComputerUseError.refused("Context menus can capture the user's keyboard. Use a menu path or set_value instead.")
+            }
+        }
+        if [.press, .copy, .type].contains(action.kind), action.ref == nil, selector != nil {
+            let requested = try window(of: target.pid, named: selector)
+            guard let focused: AXUIElement = attribute(appElement(target.pid), kAXFocusedWindowAttribute),
+                  CFEqual(requested, focused) else {
+                throw ComputerUseError.refused("The requested window does not have this app's keyboard focus.")
+            }
+        }
         switch action.kind {
         case .launch:
             let app = try await launch(target.bundleId ?? target.name)
-            return ("\(app.name) is running.", nil)
+            return Result(.accepted, "\(app.name) is running.", nil)
         case .wait:
             try await Task.sleep(for: .milliseconds(action.milliseconds))
-            return ("Waited \(action.milliseconds) ms.", nil)
+            return Result(.accepted, "Waited \(action.milliseconds) ms.", nil)
         case .menu:
-            return (try chooseMenu(action.menu, pid: target.pid), action.menu.last)
+            return Result(.accepted, try chooseMenu(action.menu, pid: target.pid), action.menu.last)
         case .press:
             guard let chord = action.keys else { throw ComputerUseError.invalid("press needs `keys`.") }
             try refuseSecureFocus(pid: target.pid)
+            let shortcut = chord.flags.contains(.maskCommand) ? menuItem(for: chord, pid: target.pid) : nil
+            if let shortcut, BackgroundPolicy.sensitive(shortcut.path) {
+                try BackgroundPolicy.requireApproval(shortcut.path, pid: target.pid, context: selector ?? "")
+            } else if [36, 76, 51, 117].contains(chord.keyCode) || (chord.flags.contains(.maskCommand) && chord.character == "x") {
+                try BackgroundPolicy.requireApproval(chord.display, pid: target.pid, context: selector ?? "")
+            }
             // An app in the background does not route keys to its first responder. Editing
             // commands go through Accessibility on the focused element, shortcuts with a menu item
             // press that item; only what has neither is sent as a key event, flagged as unsure.
             if let edited = try edit(chord, pid: target.pid, appName: target.name) { return edited }
-            if chord.flags.contains(.maskCommand), let item = menuItem(for: chord, pid: target.pid) {
+            if let item = shortcut {
                 let focused: AXUIElement? = attribute(appElement(target.pid), kAXFocusedUIElementAttribute)
                 let before: String? = focused.flatMap { attribute($0, kAXValueAttribute) }
-                if perform(kAXPressAction, on: item.element) {
+                try BackgroundPolicy.check(target.pid)
+                if try dispatch(kAXPressAction, item.element) {
                     var note = ""
                     if chord.character == "z", let focused, before != nil, (attribute(focused, kAXValueAttribute) as String?) == before {
                         note = " The text did not change, so it may not have applied; check with computer_snapshot."
                     }
-                    return ("Chose \(item.path) (\(chord.display)).\(note)", item.path)
+                    return Result(note.isEmpty ? .accepted : .unconfirmed, "Chose \(item.path) (\(chord.display)).\(note)", item.path)
                 }
             }
+            if ControlScope.approved == nil {
+                try BackgroundPolicy.requireApproval(chord.display, pid: target.pid, context: selector ?? "")
+            }
+            try BackgroundPolicy.check(target.pid)
             postKey(chord.keyCode, flags: chord.flags, pid: target.pid)
-            return ("Sent \(chord.display) as a key event. The app is in the background, so a key that is not a menu "
+            return Result(.unconfirmed, "Unconfirmed: sent \(chord.display) as a key event. The app is in the background, so a key that is not a menu "
                     + "shortcut or a text edit may not apply; check with computer_snapshot, and prefer click on a `ref`, "
                     + "set_value or menu.", nil)
         case .type:
-            return try await type(action.text ?? "", ref: action.ref, pid: target.pid)
+            return try await type(action.text ?? "", ref: action.ref, pid: target.pid, window: selector)
         case .copy:
             return try copy(cut: false, pid: target.pid, appName: target.name)
         case .setValue:
             let element = try element(action.ref ?? "", pid: target.pid)
+            try validate(element, in: window(of: target.pid, named: selector))
             let node = describe(element)
             if node.isSecure { throw ComputerUseError.refused("That is a password field; the user types passwords themselves.") }
             let text = action.text ?? ""
-            let value: CFTypeRef = Double(text).map { NSNumber(value: $0) } ?? text as CFString
+            indicate(element, typing: true)
+            let value: CFTypeRef = node.role.hasPrefix("AXText") ? text as CFString : (Double(text).map { NSNumber(value: $0) } ?? text as CFString)
+            try BackgroundPolicy.check(target.pid)
             let result = AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, value)
             guard result == .success else { throw ComputerUseError.failed("The app did not accept the value (\(result.rawValue)).") }
-            return ("Set \(node.roleName) \(node.name.map { "“\($0)” " } ?? "")to “\(ComputerAction.preview(text, limit: 60))”.", node.name)
+            guard try await observe(element, kAXValueAttribute, equals: text) else {
+                return Result(.unconfirmed, "Unconfirmed: the app accepted the value but it could not be verified. Read the window.", node.name)
+            }
+            return Result(.verified, "Verified: set \(node.roleName) \(node.name.map { "“\($0)” " } ?? "")to “\(ComputerAction.preview(text, limit: 60))”.", node.name)
         case .click, .doubleClick, .rightClick:
             return try await click(action, pid: target.pid, window: selector, appName: target.name)
         case .scroll:
@@ -345,55 +452,90 @@ actor ComputerUseDriver {
         }
     }
 
-    private func click(_ action: ComputerAction, pid: pid_t, window selector: String?, appName: String) async throws -> (output: String, targetName: String?) {
+    private func validate(_ element: AXUIElement, in window: AXUIElement) throws {
+        guard let owner: AXUIElement = attribute(element, kAXWindowAttribute), CFEqual(owner, window),
+              (attribute(element, kAXEnabledAttribute) as Bool?) != false else {
+            throw ComputerUseError.refused("Control disabled or window changed. Take a new snapshot.")
+        }
+    }
+
+    private func indicate(_ element: AXUIElement, typing: Bool) {
+        guard let show = ControlScope.indicate, let rect = frame(of: element) else { return }
+        show(CGPoint(x: rect.midX, y: rect.midY), typing)
+    }
+
+    // A timeout may mean the app already acted. Never send a second event in that case.
+    private func dispatch(_ action: String, _ element: AXUIElement) throws -> Bool {
+        switch AXUIElementPerformAction(element, action as CFString) {
+        case .success: return true
+        case .actionUnsupported, .notImplemented: return false
+        default: throw ComputerUseError.failed("Unconfirmed AX action. Check the window before retrying.")
+        }
+    }
+
+    private func observe(_ element: AXUIElement, _ key: String, equals expected: String) async throws -> Bool {
+        for delay in [0, 20, 50, 110, 220] {
+            if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
+            let value: AnyObject? = attribute(element, key)
+            if let value, Self.valueText(value) == expected { return true }
+        }
+        return false
+    }
+
+    private func click(_ action: ComputerAction, pid: pid_t, window selector: String?, appName: String) async throws -> Result {
+        let win = try window(of: pid, named: selector)
+        guard let bounds = frame(of: win) else { throw ComputerUseError.failed("Unknown window bounds.") }
+        let hit: AXUIElement?
+        var point: CGPoint?
         if let ref = action.ref {
-            let element = try element(ref, pid: pid)
-            let node = describe(element)
-            let label = "\(node.roleName)\(node.name.map { " “\($0)”" } ?? "")"
-            switch action.kind {
-            case .click:
-                if perform(kAXPressAction, on: element) { return ("Pressed \(label).", node.name) }
-                if ["AXRow", "AXCell", "AXOutlineRow"].contains(node.role),
-                   AXUIElementSetAttributeValue(element, kAXSelectedAttribute as CFString, kCFBooleanTrue) == .success {
-                    return ("Selected \(label).", node.name)
-                }
-            case .rightClick:
-                if perform(kAXShowMenuAction, on: element) { return ("Opened the menu of \(label).", node.name) }
-            case .doubleClick:
-                if perform("AXOpen", on: element) { return ("Opened \(label).", node.name) }
-            default:
-                break
+            hit = try element(ref, pid: pid)
+        } else {
+            guard let xy = action.point, let screen = ComputerImageGeometry(windowFrame: bounds).screenPoint(forImagePoint: xy) else {
+                throw ComputerUseError.invalid("Click is outside the window.")
             }
-            // No accessibility action: an event at the element's center.
-            guard let frame = frame(of: element), frame.width > 0 else {
-                throw ComputerUseError.failed("\(label) cannot be clicked: it has no action and no position.")
-            }
-            let windowID = try? await windowInfo(AppTarget(pid: pid, name: appName, bundleId: nil), window: selector).windowID
-            postClick(action.kind, at: CGPoint(x: frame.midX, y: frame.midY), pid: pid, windowID: windowID)
-            return ("Sent a click at the center of \(label) as a mouse event (it has no Accessibility action). The app is in the background, so it may not have applied; check with computer_snapshot.", node.name)
+            point = screen
+            hit = actionableElement(at: screen, pid: pid)
         }
-        guard let point = action.point else { throw ComputerUseError.invalid("click needs `ref` or `x`,`y`.") }
-        let info = try await windowInfo(AppTarget(pid: pid, name: appName, bundleId: nil), window: selector)
-        let geometry = ComputerImageGeometry(windowFrame: info.frame)
-        guard let screen = geometry.screenPoint(forImagePoint: point) else {
-            throw ComputerUseError.invalid("\(Int(point.x)),\(Int(point.y)) is outside the window (\(Int(geometry.imageSize.width))×\(Int(geometry.imageSize.height)) in screenshot pixels).")
-        }
-        // An inactive window spends a real click on activating itself, so most controls ignore
-        // it. Act on the element under the point through Accessibility when it has an action.
-        if let hit = actionableElement(at: screen, pid: pid) {
+        if let hit {
+            try validate(hit, in: win)
             let node = describe(hit)
-            let label = "\(node.roleName)\(node.name.map { " “\($0)”" } ?? "")"
-            let done: Bool
-            switch action.kind {
-            case .rightClick: done = perform(kAXShowMenuAction, on: hit)
-            case .doubleClick: done = perform("AXOpen", on: hit)
-            default: done = perform(kAXPressAction, on: hit)
+            guard !node.isSecure, !["AXMenuButton","AXPopUpButton","AXMenuBarItem","AXComboBox"].contains(node.role) else {
+                throw ComputerUseError.refused("Protected control or pop-up. Use set_value or a direct menu path.")
             }
-            if done { return ("Pressed \(label) at \(Int(point.x)),\(Int(point.y)).", node.name) }
+            let label = node.name ?? node.roleName
+            if BackgroundPolicy.sensitive(label) || (node.name == nil && node.role == "AXButton") {
+                try BackgroundPolicy.requireApproval(label, pid: pid, context: title(of: win) + (action.ref ?? "") + String(CFHash(hit)))
+            }
+            if point == nil, let rect = frame(of: hit), !rect.isEmpty { point = CGPoint(x: rect.midX, y: rect.midY) }
+            if let point { ControlScope.indicate?(point, false) }
+            let row = ["AXRow", "AXCell", "AXOutlineRow"].contains(node.role)
+            let toggle = ["AXCheckBox","AXSwitch","AXToggle"].contains(node.role)
+            let expected = toggle && (attribute(hit, kAXValueAttribute) as NSNumber?)?.boolValue == true ? "0" : "1"
+            try BackgroundPolicy.check(pid)
+            var sent = try dispatch(action.kind == .doubleClick ? "AXOpen" : kAXPressAction, hit)
+            if !sent && row && action.kind == .click {
+                let status = AXUIElementSetAttributeValue(hit, kAXSelectedAttribute as CFString, kCFBooleanTrue)
+                guard status == .success else { throw ComputerUseError.failed("Row selection unconfirmed.") }
+                sent = true
+            }
+            if sent {
+                if action.kind == .click && (row || toggle || ["AXRadioButton","AXTab"].contains(node.role)) {
+                    let key = row || node.role == "AXTab" ? kAXSelectedAttribute : kAXValueAttribute
+                    if try await observe(hit, key, equals: expected) { return Result(.verified, "Verified: \(label).", node.name) }
+                }
+                return Result(.unconfirmed, "Unconfirmed: AX accepted \(label). Check the window before retrying.", node.name)
+            }
         }
-        postClick(action.kind, at: screen, pid: pid, windowID: info.windowID)
-        return ("Sent a click at \(Int(point.x)),\(Int(point.y)) as a mouse event (nothing with an Accessibility action is "
-                + "there). The app is in the background, so it may not have applied; check with computer_snapshot.", nil)
+        guard let point, bounds.contains(point),
+              let id = try await windowInfo(AppTarget(pid: pid, name: appName, bundleId: nil), window: selector).windowID,
+              CFEqual(win, try window(of: pid, named: selector)), frame(of: win) == bounds else {
+            throw ComputerUseError.refused("No unique live window at this position.")
+        }
+        try BackgroundPolicy.requireApproval("Click (\(Int(point.x)), \(Int(point.y)))", pid: pid, context: String(id))
+        try BackgroundPolicy.check(pid)
+        ControlScope.indicate?(point, false)
+        postClick(action.kind, at: point, pid: pid, windowID: id)
+        return Result(.unconfirmed, "Unconfirmed: window event sent. Check with computer_snapshot.", nil)
     }
 
     /// The element of the app at a screen point, or its nearest ancestor a person would click.
@@ -410,12 +552,18 @@ actor ComputerUseDriver {
         return nil
     }
 
-    private func scroll(_ action: ComputerAction, pid: pid_t, window selector: String?) async throws -> (output: String, targetName: String?) {
+    private func scroll(_ action: ComputerAction, pid: pid_t, window selector: String?) async throws -> Result {
         let info = try await windowInfo(AppTarget(pid: pid, name: "", bundleId: nil), window: selector)
         var point = CGPoint(x: info.frame.midX, y: info.frame.midY)
-        if let ref = action.ref, let frame = frame(of: try element(ref, pid: pid)) {
-            point = CGPoint(x: frame.midX, y: frame.midY)
-        } else if let image = action.point, let screen = ComputerImageGeometry(windowFrame: info.frame).screenPoint(forImagePoint: image) {
+        if let ref = action.ref {
+            let e = try element(ref, pid: pid)
+            try validate(e, in: window(of: pid, named: selector))
+            guard let rect = frame(of: e) else { throw ComputerUseError.failed("Missing scroll target.") }
+            point = CGPoint(x: rect.midX, y: rect.midY)
+        } else if let image = action.point {
+            guard let screen = ComputerImageGeometry(windowFrame: info.frame).screenPoint(forImagePoint: image) else {
+                throw ComputerUseError.invalid("Scroll is outside the window.")
+            }
             point = screen
         }
         let lines = Int32(action.amount)
@@ -429,34 +577,44 @@ actor ComputerUseDriver {
             throw ComputerUseError.failed("Could not create the scroll event.")
         }
         event.location = point
-        if let windowID = info.windowID { address(event, to: windowID) }
+        guard let id = info.windowID, info.frame.contains(point),
+              frame(of: try window(of: pid, named: selector)) == info.frame else {
+            throw ComputerUseError.refused("Cannot safely address this scroll.")
+        }
+        try BackgroundPolicy.check(pid)
+        address(event, to: id)
         event.postToPid(pid)
-        return ("Scrolled \(action.direction?.rawValue ?? "down") \(action.amount) lines.", nil)
+        return Result(.unconfirmed, "Unconfirmed: requested scroll \(action.direction?.rawValue ?? "down") \(action.amount) lines.", nil)
     }
 
-    private func type(_ text: String, ref: String?, pid: pid_t) async throws -> (output: String, targetName: String?) {
-        if let ref {
-            let element = try element(ref, pid: pid)
-            let node = describe(element)
-            if node.isSecure { throw ComputerUseError.refused("That is a password field; the user types passwords themselves.") }
-            let before: String? = attribute(element, kAXValueAttribute)
-            _ = AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-            // Inserting at the caret through Accessibility works while the app is in the background.
-            if AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success {
-                let after: String? = attribute(element, kAXValueAttribute)
-                if before == nil || after != before {
-                    return ("Typed “\(ComputerAction.preview(text, limit: 60))” into \(node.roleName)\(node.name.map { " “\($0)”" } ?? "").", node.name)
-                }
-            }
-            // Some apps ignore it: type the characters, now that the element has focus.
-        }
+    private func type(_ text: String, ref: String?, pid: pid_t, window selector: String?) async throws -> Result {
         try refuseSecureFocus(pid: pid)
-        if ref == nil, let focused = focusedText(pid: pid), insert(text, into: focused) {
-            let node = describe(focused)
-            return ("Typed “\(ComputerAction.preview(text, limit: 60))” into the focused \(node.roleName)\(node.name.map { " “\($0)”" } ?? "").", node.name)
+        guard let element = try ref.map({ try self.element($0, pid: pid) }) ?? focusedText(pid: pid) else {
+            throw ComputerUseError.refused("No editable target. Use a text field ref.")
         }
+        try validate(element, in: window(of: pid, named: selector))
+        let node = describe(element)
+        guard !node.isSecure else { throw ComputerUseError.refused("Password field.") }
+        indicate(element, typing: true)
+        let before: String? = attribute(element, kAXValueAttribute)
+        let range = selection(of: element)
+        try BackgroundPolicy.check(pid)
+        let status = AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString)
+        if status == .success {
+            if let before, let range, range.location >= 0, range.length >= 0,
+               range.location <= before.utf16.count, range.length <= before.utf16.count - range.location {
+                let expected = (before as NSString).replacingCharacters(in: NSRange(location: range.location, length: range.length), with: text)
+                if try await observe(element, kAXValueAttribute, equals: expected) { return Result(.verified, "Verified text insertion.", node.name) }
+            }
+            return Result(.unconfirmed, "Unconfirmed: insertion accepted. Check the text before retrying.", node.name)
+        }
+        guard status == .attributeUnsupported || status == .notImplemented,
+              let focused: AXUIElement = attribute(appElement(pid), kAXFocusedUIElementAttribute), CFEqual(focused, element) else {
+            throw ComputerUseError.failed("Cannot verify insertion. Read the field before retrying.")
+        }
+        try BackgroundPolicy.check(pid)
         postText(text, pid: pid)
-        return ("Typed “\(ComputerAction.preview(text, limit: 60))” as key events; check with computer_snapshot that it arrived.", nil)
+        return Result(.unconfirmed, "Unconfirmed: sent text to focused field.", nil)
     }
 
     // MARK: Editing without the keyboard or the clipboard
@@ -489,7 +647,7 @@ actor ComputerUseDriver {
     }
 
     /// Copy (or cut) the selected text for the model; the user's clipboard is never touched.
-    private func copy(cut: Bool, pid: pid_t, appName: String) throws -> (output: String, targetName: String?) {
+    private func copy(cut: Bool, pid: pid_t, appName: String) throws -> Result {
         try refuseSecureFocus(pid: pid)
         guard let focused = focusedText(pid: pid) else {
             throw ComputerUseError.failed("No text field or text area has focus; click one first (or read values with computer_snapshot).")
@@ -500,13 +658,13 @@ actor ComputerUseDriver {
             throw ComputerUseError.failed("The app did not let the selection be removed.")
         }
         let verb = cut ? "Cut" : "Copied"
-        return ("\(verb) \((text as NSString).length) characters (the user's clipboard was not used; insert them with type):\n"
+        return Result(.accepted, "\(verb) \((text as NSString).length) characters (the user's clipboard was not used; insert them with type):\n"
                 + ComputerUseRules.wrap(app: appName, text: text), nil)
     }
 
     /// Editing keys done through Accessibility on the focused text: nil when the chord is not
     /// one of them or nothing editable has focus.
-    private func edit(_ chord: KeyChord, pid: pid_t, appName: String) throws -> (output: String, targetName: String?)? {
+    private func edit(_ chord: KeyChord, pid: pid_t, appName: String) throws -> Result? {
         let modifiers = chord.flags.intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl])
         if modifiers == .maskCommand, chord.character == "v" {
             throw ComputerUseError.invalid("D1V does not use the user's clipboard. Insert the text with type (at the caret) or set_value.")
@@ -519,7 +677,7 @@ actor ComputerUseDriver {
         switch chord.character {
         case "a"? where command:
             guard select(CFRange(location: 0, length: length), in: focused) else { return nil }
-            return ("Selected all the text of the focused \(role).", nil)
+            return Result(.accepted, "Selected all the text of the focused \(role).", nil)
         case "c"? where command:
             return try copy(cut: false, pid: pid, appName: appName)
         case "x"? where command:
@@ -535,12 +693,12 @@ actor ComputerUseDriver {
             var target = range
             if range.length == 0 {
                 let back = chord.keyCode == 51
-                guard back ? range.location > 0 : range.location < length else { return ("Nothing to delete there.", nil) }
+                guard back ? range.location > 0 : range.location < length else { return Result(.accepted, "Nothing to delete there.", nil) }
                 target = CFRange(location: back ? range.location - 1 : range.location, length: 1)
                 guard select(target, in: focused) else { return nil }
             }
             guard insert("", into: focused) else { return nil }
-            return ("Deleted \(target.length) character(s) in the focused \(role).", nil)
+            return Result(.accepted, "Deleted \(target.length) character(s) in the focused \(role).", nil)
         case 123 where plain, 124 where plain:
             // ← / →: collapse the selection, or move the caret by one.
             let left = chord.keyCode == 123
@@ -548,19 +706,19 @@ actor ComputerUseDriver {
                 ? (left ? range.location : range.location + range.length)
                 : max(0, min(length, range.location + (left ? -1 : 1)))
             guard select(CFRange(location: location, length: 0), in: focused) else { return nil }
-            return ("Moved the caret to \(location).", nil)
+            return Result(.accepted, "Moved the caret to \(location).", nil)
         case 126 where command, 125 where command:
             let location = chord.keyCode == 126 ? 0 : length
             guard select(CFRange(location: location, length: 0), in: focused) else { return nil }
-            return ("Moved the caret to the \(location == 0 ? "start" : "end") of the text.", nil)
+            return Result(.accepted, "Moved the caret to the \(location == 0 ? "start" : "end") of the text.", nil)
         case 36 where plain:
             // Return: a new line in a text area; the field's own action elsewhere.
             if describe(focused).role == "AXTextArea" {
                 guard insert("\n", into: focused) else { return nil }
-                return ("Inserted a new line.", nil)
+                return Result(.accepted, "Inserted a new line.", nil)
             }
             guard perform("AXConfirm", on: focused) else { return nil }
-            return ("Confirmed the focused \(role).", nil)
+            return Result(.accepted, "Confirmed the focused \(role).", nil)
         default:
             return nil
         }
@@ -588,6 +746,11 @@ actor ComputerUseDriver {
                 if (attribute(item, kAXEnabledAttribute) as Bool?) == false {
                     throw ComputerUseError.failed("\(walked.joined(separator: " › ")) is disabled right now.")
                 }
+                let label = walked.joined(separator: " › ")
+                if BackgroundPolicy.sensitive(label) {
+                    try BackgroundPolicy.requireApproval(label, pid: pid, context: title(of: item))
+                }
+                try BackgroundPolicy.check(pid)
                 guard perform(kAXPressAction, on: item) else { throw ComputerUseError.failed("\(walked.joined(separator: " › ")) did not respond.") }
                 return "Chose \(walked.joined(separator: " › "))."
             }
@@ -663,7 +826,7 @@ actor ComputerUseDriver {
         event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(windowID))
     }
 
-    private func postClick(_ kind: ComputerAction.Kind, at point: CGPoint, pid: pid_t, windowID: CGWindowID?) {
+    private func postClick(_ kind: ComputerAction.Kind, at point: CGPoint, pid: pid_t, windowID: CGWindowID) {
         let right = kind == .rightClick
         let button: CGMouseButton = right ? .right : .left
         let (down, up): (CGEventType, CGEventType) = right ? (.rightMouseDown, .rightMouseUp) : (.leftMouseDown, .leftMouseUp)
@@ -672,7 +835,7 @@ actor ComputerUseDriver {
             for type in [down, up] {
                 guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: button) else { continue }
                 event.setIntegerValueField(.mouseEventClickState, value: Int64(state))
-                if let windowID { address(event, to: windowID) }
+                address(event, to: windowID)
                 event.postToPid(pid)
             }
         }

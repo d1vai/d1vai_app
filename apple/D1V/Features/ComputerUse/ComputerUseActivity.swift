@@ -72,6 +72,14 @@ final class ComputerUseActivityCenter {
         return (run.id, true)
     }
 
+    func active(_ id: UUID) -> Bool {
+        runs.values.contains { $0.last?.id == id && $0.last?.isActive == true }
+    }
+
+    func indicate(_ id: UUID, _ point: CGPoint, _ typing: Bool) {
+        overlay.indicate(id, point, typing)
+    }
+
     func setFirstShot(_ image: NSImage, run id: UUID) {
         update(run: id) { if $0.firstShot == nil { $0.firstShot = image } }
     }
