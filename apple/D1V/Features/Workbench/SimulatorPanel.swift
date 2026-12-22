@@ -159,6 +159,10 @@ struct SimulatorPanel: View {
             if next == .background { feed.detach(token, background: true) }
             else { feed.attach(token, session: sessionID, target: target, compact: compact) }
         }
+        // A panel that opens by itself can be told it disappeared while it is being placed.
+        .onAppear {
+            if phase != .background { feed.attach(token, session: sessionID, target: target, compact: compact) }
+        }
         .onDisappear { feed.detach(token) }
         .onChange(of: selected) { zoom = 1 }
     }

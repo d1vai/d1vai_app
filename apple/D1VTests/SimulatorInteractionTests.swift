@@ -78,6 +78,21 @@ final class SimulatorInteractionTests: XCTestCase {
         XCTAssertEqual(feed.selected, id)
     }
 
+    /// The floating preview and the side panel can both show the screen for a moment.
+    func testTheScreenStaysWhileAnotherViewStillShowsIt() async throws {
+        let feed = SimulatorFeed(), panel = UUID(), preview = UUID()
+        let session = UUID().uuidString, id = UUID().uuidString
+        defer { feed.detach(panel, background: true) }
+        feed.attach(panel, session: session, target: id, compact: false)
+        feed.attach(preview, session: session, target: id, compact: true)
+        feed.detach(preview)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(feed.owner, session, "the panel was left without a screen")
+        feed.detach(panel)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertNil(feed.owner)
+    }
+
     func testLiveHandoff() async throws {
         guard let id = ProcessInfo.processInfo.environment["D1V_SIM_QA"] else {
             throw XCTSkip("Requires a dedicated D1V-Interaction-QA simulator")

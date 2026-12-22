@@ -20,6 +20,9 @@ final class SimulatorFeed {
     var problem: String?
 
     @ObservationIgnored private var presenter: UUID?
+    /// Every view that shows the screen, the latest last. The floating preview and the side
+    /// panel can both be there for a moment, in either order.
+    @ObservationIgnored private var shown: [(token: UUID, compact: Bool)] = []
     @ObservationIgnored private var compact = false
     @ObservationIgnored private var target: String?
     @ObservationIgnored private var capture: Task<Void, Never>?
@@ -30,6 +33,8 @@ final class SimulatorFeed {
 
     func attach(_ token: UUID, session: LocalSessionID, target: String?, compact: Bool) {
         release?.cancel()
+        shown.removeAll { $0.token == token }
+        shown.append((token, compact))
         if owner == session, target == nil || target == selected || target == self.target {
             presenter = token
             if self.compact != compact {
@@ -48,8 +53,17 @@ final class SimulatorFeed {
     }
 
     func detach(_ token: UUID, background: Bool = false) {
+        shown.removeAll { $0.token == token }
         guard presenter == token else { return }
         if background { stop(); return }
+        if let other = shown.last {
+            presenter = other.token
+            if compact != other.compact {
+                compact = other.compact
+                connection?.send(compact ? "compact" : "full")
+            }
+            return
+        }
         // SwiftUI can dismantle the old presentation before mounting the new one.
         release = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
