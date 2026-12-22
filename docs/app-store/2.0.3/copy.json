@@ -1,0 +1,354 @@
+{
+ "en-US": {
+  "headlines": {
+   "projects": "All your projects, one place",
+   "chat": "Build by chatting with AI",
+   "preview": "See your app live",
+   "deploy": "Ship to preview and production",
+   "data": "Browse your database",
+   "terminal": "A cloud terminal, anywhere"
+  },
+  "whatsNew": "• New Orbit app icon, light and dark\n• Smoother chat with clearer code highlighting\n• Choose the app language right in D1V\n• Fixes and polish across projects, plans and community"
+ },
+ "zh-Hans": {
+  "headlines": {
+   "projects": "所有项目，一处管理",
+   "chat": "和 AI 对话，做出应用",
+   "preview": "实时预览你的应用",
+   "deploy": "一键部署预览与生产",
+   "data": "随时查看数据库",
+   "terminal": "云端终端，随处可用"
+  },
+  "whatsNew": "• 全新 Orbit 图标，支持浅色与深色\n• 对话更流畅，代码高亮更清晰\n• 可直接在 D1V 内选择应用语言\n• 项目、套餐与社区页面的修复与打磨"
+ },
+ "zh-Hant": {
+  "headlines": {
+   "projects": "所有專案，集中管理",
+   "chat": "與 AI 對話，打造應用",
+   "preview": "即時預覽你的應用",
+   "deploy": "部署預覽與正式環境",
+   "data": "隨時檢視資料庫",
+   "terminal": "雲端終端機，隨處可用"
+  },
+  "whatsNew": "• 全新 Orbit 圖示，支援淺色與深色\n• 聊天更順暢，程式碼標示更清晰\n• 可直接在 D1V 內選擇介面語言\n• 專案、方案與社群頁面的修正與改善"
+ },
+ "ja": {
+  "headlines": {
+   "projects": "すべてのプロジェクトを一か所に",
+   "chat": "AIと会話してアプリを作る",
+   "preview": "アプリをその場でプレビュー",
+   "deploy": "プレビューと本番へデプロイ",
+   "data": "データベースを確認",
+   "terminal": "どこでもクラウドターミナル"
+  },
+  "whatsNew": "• 新しいOrbitアイコン（ライト／ダーク）\n• チャットがより滑らかに、コードの色分けも見やすく\n• アプリ内で表示言語を選択可能\n• プロジェクト、プラン、コミュニティの修正と改善"
+ },
+ "ko": {
+  "headlines": {
+   "projects": "모든 프로젝트를 한곳에서",
+   "chat": "AI와 대화하며 앱 만들기",
+   "preview": "앱을 바로 미리보기",
+   "deploy": "프리뷰와 프로덕션 배포",
+   "data": "데이터베이스 살펴보기",
+   "terminal": "어디서나 클라우드 터미널"
+  },
+  "whatsNew": "• 새로운 Orbit 앱 아이콘(라이트/다크)\n• 더 부드러운 채팅과 선명한 코드 강조\n• 앱 안에서 언어 선택\n• 프로젝트, 요금제, 커뮤니티 수정 및 개선"
+ },
+ "de-DE": {
+  "headlines": {
+   "projects": "Alle Projekte an einem Ort",
+   "chat": "Mit KI chatten und bauen",
+   "preview": "Deine App live sehen",
+   "deploy": "Preview und Produktion deployen",
+   "data": "Deine Datenbank im Blick",
+   "terminal": "Cloud-Terminal, überall"
+  },
+  "whatsNew": "• Neues Orbit-App-Symbol in Hell und Dunkel\n• Flüssigerer Chat mit klarerer Code-Hervorhebung\n• App-Sprache direkt in D1V wählen\n• Korrekturen bei Projekten, Tarifen und Community"
+ },
+ "fr-FR": {
+  "headlines": {
+   "projects": "Tous vos projets au même endroit",
+   "chat": "Créez en discutant avec l’IA",
+   "preview": "Voyez votre app en direct",
+   "deploy": "Déployez en préversion et en prod",
+   "data": "Parcourez votre base de données",
+   "terminal": "Un terminal cloud, partout"
+  },
+  "whatsNew": "• Nouvelle icône Orbit, claire et sombre\n• Chat plus fluide et code mieux coloré\n• Choisissez la langue dans D1V\n• Corrections dans les projets, offres et communauté"
+ },
+ "es-ES": {
+  "headlines": {
+   "projects": "Todos tus proyectos en un sitio",
+   "chat": "Crea conversando con la IA",
+   "preview": "Mira tu app en vivo",
+   "deploy": "Despliega a vista previa y producción",
+   "data": "Explora tu base de datos",
+   "terminal": "Terminal en la nube, donde sea"
+  },
+  "whatsNew": "• Nuevo icono Orbit, claro y oscuro\n• Chat más fluido y código mejor resaltado\n• Elige el idioma dentro de D1V\n• Correcciones en proyectos, planes y comunidad"
+ },
+ "it": {
+  "headlines": {
+   "projects": "Tutti i progetti in un posto",
+   "chat": "Crea chattando con l’IA",
+   "preview": "Guarda la tua app dal vivo",
+   "deploy": "Deploy in anteprima e produzione",
+   "data": "Esplora il tuo database",
+   "terminal": "Terminale cloud, ovunque"
+  },
+  "whatsNew": "• Nuova icona Orbit, chiara e scura\n• Chat più fluida ed evidenziazione del codice più chiara\n• Scegli la lingua direttamente in D1V\n• Correzioni a progetti, piani e community"
+ },
+ "pt-BR": {
+  "headlines": {
+   "projects": "Todos os projetos em um só lugar",
+   "chat": "Crie conversando com a IA",
+   "preview": "Veja seu app ao vivo",
+   "deploy": "Publique em prévia e produção",
+   "data": "Explore seu banco de dados",
+   "terminal": "Terminal na nuvem, onde estiver"
+  },
+  "whatsNew": "• Novo ícone Orbit, claro e escuro\n• Chat mais fluido e código com destaque mais claro\n• Escolha o idioma dentro do D1V\n• Correções em projetos, planos e comunidade"
+ },
+ "pt-PT": {
+  "headlines": {
+   "projects": "Todos os projetos num só lugar",
+   "chat": "Crie a conversar com a IA",
+   "preview": "Veja a sua app em direto",
+   "deploy": "Publique em pré-visualização e produção",
+   "data": "Explore a sua base de dados",
+   "terminal": "Terminal na nuvem, em qualquer lado"
+  },
+  "whatsNew": "• Novo ícone Orbit, claro e escuro\n• Chat mais fluido e código com destaque mais claro\n• Escolha o idioma dentro do D1V\n• Correções em projetos, planos e comunidade"
+ },
+ "nl-NL": {
+  "headlines": {
+   "projects": "Al je projecten op één plek",
+   "chat": "Bouw door te chatten met AI",
+   "preview": "Bekijk je app live",
+   "deploy": "Deploy naar preview en productie",
+   "data": "Blader door je database",
+   "terminal": "Een cloudterminal, overal"
+  },
+  "whatsNew": "• Nieuw Orbit-appicoon, licht en donker\n• Soepelere chat met duidelijkere codekleuring\n• Kies de taal direct in D1V\n• Verbeteringen in projecten, abonnementen en community"
+ },
+ "sv": {
+  "headlines": {
+   "projects": "Alla projekt på ett ställe",
+   "chat": "Bygg genom att chatta med AI",
+   "preview": "Se din app live",
+   "deploy": "Driftsätt förhandsvisning och produktion",
+   "data": "Bläddra i din databas",
+   "terminal": "Molnterminal, var som helst"
+  },
+  "whatsNew": "• Ny Orbit-appikon, ljus och mörk\n• Smidigare chatt med tydligare kodmarkering\n• Välj språk direkt i D1V\n• Rättningar i projekt, abonnemang och community"
+ },
+ "da": {
+  "headlines": {
+   "projects": "Alle projekter ét sted",
+   "chat": "Byg ved at chatte med AI",
+   "preview": "Se din app live",
+   "deploy": "Udrul til preview og produktion",
+   "data": "Gennemse din database",
+   "terminal": "Cloudterminal, overalt"
+  },
+  "whatsNew": "• Nyt Orbit-appikon, lyst og mørkt\n• Mere flydende chat med tydeligere kodefremhævning\n• Vælg sprog direkte i D1V\n• Rettelser i projekter, abonnementer og community"
+ },
+ "no": {
+  "headlines": {
+   "projects": "Alle prosjekter på ett sted",
+   "chat": "Bygg ved å chatte med AI",
+   "preview": "Se appen din live",
+   "deploy": "Rull ut til preview og produksjon",
+   "data": "Bla i databasen din",
+   "terminal": "Skyterminal, hvor som helst"
+  },
+  "whatsNew": "• Nytt Orbit-appikon, lyst og mørkt\n• Jevnere chat med tydeligere kodeutheving\n• Velg språk direkte i D1V\n• Rettelser i prosjekter, abonnementer og fellesskap"
+ },
+ "fi": {
+  "headlines": {
+   "projects": "Kaikki projektit yhdessä paikassa",
+   "chat": "Rakenna keskustelemalla tekoälyn kanssa",
+   "preview": "Näe sovelluksesi livenä",
+   "deploy": "Julkaise esikatseluun ja tuotantoon",
+   "data": "Selaa tietokantaasi",
+   "terminal": "Pilvipääte, missä vain"
+  },
+  "whatsNew": "• Uusi Orbit-kuvake, vaalea ja tumma\n• Sujuvampi keskustelu ja selkeämpi koodin korostus\n• Valitse kieli suoraan D1V:ssä\n• Korjauksia projekteihin, tilauksiin ja yhteisöön"
+ },
+ "pl": {
+  "headlines": {
+   "projects": "Wszystkie projekty w jednym miejscu",
+   "chat": "Twórz, rozmawiając z AI",
+   "preview": "Zobacz aplikację na żywo",
+   "deploy": "Wdrażaj na podgląd i produkcję",
+   "data": "Przeglądaj bazę danych",
+   "terminal": "Terminal w chmurze, wszędzie"
+  },
+  "whatsNew": "• Nowa ikona Orbit, jasna i ciemna\n• Płynniejszy czat i czytelniejsze kolorowanie kodu\n• Wybierz język bezpośrednio w D1V\n• Poprawki w projektach, planach i społeczności"
+ },
+ "cs": {
+  "headlines": {
+   "projects": "Všechny projekty na jednom místě",
+   "chat": "Tvořte chatováním s AI",
+   "preview": "Sledujte svou aplikaci živě",
+   "deploy": "Nasaďte do náhledu i produkce",
+   "data": "Procházejte databázi",
+   "terminal": "Cloudový terminál kdekoli"
+  },
+  "whatsNew": "• Nová ikona Orbit, světlá i tmavá\n• Plynulejší chat a přehlednější zvýraznění kódu\n• Jazyk si vyberete přímo v D1V\n• Opravy v projektech, tarifech a komunitě"
+ },
+ "hu": {
+  "headlines": {
+   "projects": "Minden projekt egy helyen",
+   "chat": "Építs az AI-val csevegve",
+   "preview": "Nézd meg az appot élőben",
+   "deploy": "Telepítés előnézetre és élesbe",
+   "data": "Böngészd az adatbázist",
+   "terminal": "Felhőterminál bárhol"
+  },
+  "whatsNew": "• Új Orbit ikon, világos és sötét\n• Gördülékenyebb csevegés, átláthatóbb kódkiemelés\n• A nyelv közvetlenül a D1V-ben választható\n• Javítások a projektekben, csomagokban és közösségben"
+ },
+ "ro": {
+  "headlines": {
+   "projects": "Toate proiectele într-un loc",
+   "chat": "Creează discutând cu AI",
+   "preview": "Vezi aplicația live",
+   "deploy": "Publică în previzualizare și producție",
+   "data": "Răsfoiește baza de date",
+   "terminal": "Terminal în cloud, oriunde"
+  },
+  "whatsNew": "• Pictogramă Orbit nouă, luminoasă și întunecată\n• Chat mai fluid, cu evidențiere mai clară a codului\n• Alege limba direct în D1V\n• Remedieri la proiecte, planuri și comunitate"
+ },
+ "el": {
+  "headlines": {
+   "projects": "Όλα τα έργα σε ένα σημείο",
+   "chat": "Δημιουργήστε συνομιλώντας με AI",
+   "preview": "Δείτε την εφαρμογή ζωντανά",
+   "deploy": "Ανάπτυξη σε προεπισκόπηση και παραγωγή",
+   "data": "Εξερευνήστε τη βάση δεδομένων",
+   "terminal": "Τερματικό στο cloud, παντού"
+  },
+  "whatsNew": "• Νέο εικονίδιο Orbit, ανοιχτό και σκούρο\n• Πιο ομαλή συνομιλία και καθαρότερη επισήμανση κώδικα\n• Επιλέξτε γλώσσα μέσα στο D1V\n• Διορθώσεις σε έργα, πλάνα και κοινότητα"
+ },
+ "tr": {
+  "headlines": {
+   "projects": "Tüm projeler tek yerde",
+   "chat": "Yapay zekâyla sohbet ederek geliştir",
+   "preview": "Uygulamanı canlı gör",
+   "deploy": "Önizleme ve üretime dağıt",
+   "data": "Veritabanına göz at",
+   "terminal": "Bulut terminali her yerde"
+  },
+  "whatsNew": "• Yeni Orbit simgesi, açık ve koyu\n• Daha akıcı sohbet ve daha net kod vurgulama\n• Uygulama dilini D1V içinden seç\n• Projeler, planlar ve toplulukta düzeltmeler"
+ },
+ "ru": {
+  "headlines": {
+   "projects": "Все проекты в одном месте",
+   "chat": "Создавайте в чате с ИИ",
+   "preview": "Смотрите приложение вживую",
+   "deploy": "Деплой в превью и продакшен",
+   "data": "Просматривайте базу данных",
+   "terminal": "Облачный терминал везде"
+  },
+  "whatsNew": "• Новый значок Orbit, светлый и тёмный\n• Более плавный чат и наглядная подсветка кода\n• Выбор языка прямо в D1V\n• Исправления в проектах, тарифах и сообществе"
+ },
+ "uk": {
+  "headlines": {
+   "projects": "Усі проєкти в одному місці",
+   "chat": "Створюйте в чаті зі ШІ",
+   "preview": "Бачте застосунок наживо",
+   "deploy": "Деплой у прев’ю та продакшн",
+   "data": "Переглядайте базу даних",
+   "terminal": "Хмарний термінал будь-де"
+  },
+  "whatsNew": "• Нова піктограма Orbit, світла й темна\n• Плавніший чат і чіткіше підсвічування коду\n• Вибір мови просто в D1V\n• Виправлення в проєктах, планах і спільноті"
+ },
+ "ar-SA": {
+  "headlines": {
+   "projects": "كل مشاريعك في مكان واحد",
+   "chat": "ابنِ بالمحادثة مع الذكاء الاصطناعي",
+   "preview": "شاهد تطبيقك مباشرةً",
+   "deploy": "انشر للمعاينة والإنتاج",
+   "data": "تصفّح قاعدة بياناتك",
+   "terminal": "طرفية سحابية أينما كنت"
+  },
+  "whatsNew": "• أيقونة Orbit جديدة، فاتحة وداكنة\n• محادثة أكثر سلاسة وتلوين أوضح للشيفرة\n• اختر لغة التطبيق من داخل D1V\n• إصلاحات في المشاريع والخطط والمجتمع"
+ },
+ "he": {
+  "headlines": {
+   "projects": "כל הפרויקטים במקום אחד",
+   "chat": "בונים בשיחה עם AI",
+   "preview": "רואים את האפליקציה בלייב",
+   "deploy": "פריסה לתצוגה מקדימה ולפרודקשן",
+   "data": "עיון במסד הנתונים",
+   "terminal": "מסוף בענן, בכל מקום"
+  },
+  "whatsNew": "• סמל Orbit חדש, בהיר וכהה\n• צ׳אט חלק יותר והדגשת קוד ברורה יותר\n• בחירת שפת האפליקציה בתוך D1V\n• תיקונים בפרויקטים, בתוכניות ובקהילה"
+ },
+ "hi": {
+  "headlines": {
+   "projects": "सारे प्रोजेक्ट, एक जगह",
+   "chat": "AI से चैट करके बनाएँ",
+   "preview": "अपना ऐप लाइव देखें",
+   "deploy": "प्रीव्यू और प्रोडक्शन पर डिप्लॉय",
+   "data": "अपना डेटाबेस देखें",
+   "terminal": "क्लाउड टर्मिनल, कहीं भी"
+  },
+  "whatsNew": "• नया Orbit ऐप आइकन, लाइट और डार्क\n• बेहतर चैट और साफ़ कोड हाइलाइटिंग\n• D1V के अंदर ही भाषा चुनें\n• प्रोजेक्ट, प्लान और कम्युनिटी में सुधार"
+ },
+ "bn-BD": {
+  "headlines": {
+   "projects": "সব প্রজেক্ট এক জায়গায়",
+   "chat": "AI-এর সাথে চ্যাট করে বানান",
+   "preview": "আপনার অ্যাপ লাইভ দেখুন",
+   "deploy": "প্রিভিউ ও প্রোডাকশনে ডিপ্লয়",
+   "data": "আপনার ডেটাবেস দেখুন",
+   "terminal": "ক্লাউড টার্মিনাল, যেকোনো জায়গায়"
+  },
+  "whatsNew": "• নতুন Orbit অ্যাপ আইকন, লাইট ও ডার্ক\n• আরও মসৃণ চ্যাট ও স্পষ্ট কোড হাইলাইটিং\n• D1V-এর ভেতরেই ভাষা বেছে নিন\n• প্রজেক্ট, প্ল্যান ও কমিউনিটিতে সংশোধন"
+ },
+ "th": {
+  "headlines": {
+   "projects": "ทุกโปรเจกต์ในที่เดียว",
+   "chat": "สร้างแอปด้วยการแชตกับ AI",
+   "preview": "ดูแอปของคุณแบบสด",
+   "deploy": "ดีพลอยพรีวิวและโปรดักชัน",
+   "data": "ดูฐานข้อมูลของคุณ",
+   "terminal": "เทอร์มินัลบนคลาวด์ ทุกที่"
+  },
+  "whatsNew": "• ไอคอน Orbit ใหม่ ทั้งโหมดสว่างและมืด\n• แชตลื่นไหลขึ้น ไฮไลต์โค้ดชัดเจนขึ้น\n• เลือกภาษาได้ภายใน D1V\n• แก้ไขและปรับปรุงโปรเจกต์ แพ็กเกจ และชุมชน"
+ },
+ "vi": {
+  "headlines": {
+   "projects": "Mọi dự án ở một nơi",
+   "chat": "Tạo ứng dụng bằng cách chat với AI",
+   "preview": "Xem ứng dụng chạy trực tiếp",
+   "deploy": "Triển khai bản xem trước và chính thức",
+   "data": "Duyệt cơ sở dữ liệu",
+   "terminal": "Terminal đám mây, mọi nơi"
+  },
+  "whatsNew": "• Biểu tượng Orbit mới, sáng và tối\n• Chat mượt hơn, tô màu mã rõ hơn\n• Chọn ngôn ngữ ngay trong D1V\n• Sửa lỗi ở dự án, gói và cộng đồng"
+ },
+ "id": {
+  "headlines": {
+   "projects": "Semua proyek di satu tempat",
+   "chat": "Bangun dengan mengobrol bersama AI",
+   "preview": "Lihat aplikasi Anda secara live",
+   "deploy": "Deploy ke pratinjau dan produksi",
+   "data": "Jelajahi database Anda",
+   "terminal": "Terminal cloud, di mana saja"
+  },
+  "whatsNew": "• Ikon Orbit baru, terang dan gelap\n• Chat lebih mulus dengan sorotan kode lebih jelas\n• Pilih bahasa langsung di D1V\n• Perbaikan pada proyek, paket, dan komunitas"
+ },
+ "ms": {
+  "headlines": {
+   "projects": "Semua projek di satu tempat",
+   "chat": "Bina dengan berbual bersama AI",
+   "preview": "Lihat aplikasi anda secara langsung",
+   "deploy": "Deploy ke pratonton dan produksi",
+   "data": "Layari pangkalan data anda",
+   "terminal": "Terminal awan, di mana sahaja"
+  },
+  "whatsNew": "• Ikon Orbit baharu, cerah dan gelap\n• Sembang lebih lancar dengan serlahan kod lebih jelas\n• Pilih bahasa terus dalam D1V\n• Pembaikan pada projek, pelan dan komuniti"
+ }
+}
