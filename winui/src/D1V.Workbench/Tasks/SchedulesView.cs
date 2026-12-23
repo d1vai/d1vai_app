@@ -204,7 +204,7 @@ internal sealed class ScheduleDialog : ContentDialog
         var choices = ScheduleModelChoice.Choices(spec, services.Store.Sessions);
         var model = new ComboBox
         {
-            Header = L.T("Model"), ItemsSource = choices.Select(c => c.Title).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch,
+            Header = L.T("Model"), PlaceholderText = L.T("Default"), ItemsSource = choices.Select(c => c.Title).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch,
             SelectedIndex = _draft.Model is { } current ? choices.ToList().IndexOf(current) : -1,
         };
         model.SelectionChanged += (_, _) => { if (model.SelectedIndex >= 0) _draft.Model = choices[model.SelectedIndex]; };
@@ -227,6 +227,8 @@ internal sealed class ScheduleDialog : ContentDialog
             new TextBlock { Text = L.T("Chosen now and never asked while it runs: anything beyond it is refused."), TextWrapping = TextWrapping.Wrap, Opacity = 0.65, FontSize = 12 },
             warning, error);
         form.MinWidth = 420;
+        // Room for the scroll bar, which otherwise lies over the right edge of the fields.
+        form.Margin = new Thickness(0, 0, 16, 0);
         Content = new ScrollViewer { Content = form, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Validate();
 

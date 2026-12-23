@@ -98,6 +98,7 @@ public static partial class AppServices
             Files = DemoFiles.Create(DemoCodeRoot),
             Launcher = new FakeShellLauncher(),
             Picker = new FakeFilePickerService(DemoCodeRoot + @"\bloom-cli"),
+            Drops = sp.GetRequiredService<IDropService>(),
             IsDemo = true,
             Account = demoAccount,
             OpenSignInPage = openDemoSignIn,

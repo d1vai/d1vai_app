@@ -78,6 +78,8 @@ internal static class ModelBrowser
         var list = new ListView { Height = 286, IsItemClickEnabled = true };
         var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.75 };
         var signIn = new StackPanel { Height = 286, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(channel, ViewStrings.T("ModelChannel"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(list, ViewStrings.T("NewSession_Model"));
         flyout.Content = new StackPanel { Width = 354, Spacing = 8, Children = { search, channel, list, signIn, note } };
         // Agents whose models the user wants to see all the same.
         var shown = new HashSet<string>(StringComparer.Ordinal);

@@ -51,7 +51,7 @@ public sealed record SidebarSessionRow(string Id) : SidebarRow("session:" + Id)
         get
         {
             var parts = new List<string> { LocalAgentStyle.Title(State) };
-            if (RunningTasks > 0) parts.Add(ViewStrings.TF("Sidebar_TasksRunning", RunningTasks));
+            if (RunningTasks > 0) parts.Add(ViewStrings.TF(RunningTasks == 1 ? "Sidebar_OneTaskRunning" : "Sidebar_TasksRunning", RunningTasks));
             if (Branch is { } branch) parts.Add(branch);
             return string.Join(", ", parts);
         }

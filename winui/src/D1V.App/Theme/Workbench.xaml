@@ -27,6 +27,7 @@
             <StaticResource x:Key="WorkbenchTertiaryTextBrush" ResourceKey="TextFillColorTertiaryBrush" />
             <StaticResource x:Key="WorkbenchDividerBrush" ResourceKey="DividerStrokeColorDefaultBrush" />
             <StaticResource x:Key="WorkbenchSelectedBrush" ResourceKey="SubtleFillColorSecondaryBrush" />
+            <StaticResource x:Key="WorkbenchSelectedTextBrush" ResourceKey="TextFillColorPrimaryBrush" />
             <SolidColorBrush x:Key="TerminalBackgroundBrush" Color="#FFFFFF" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
@@ -48,6 +49,7 @@
             <StaticResource x:Key="WorkbenchTertiaryTextBrush" ResourceKey="TextFillColorTertiaryBrush" />
             <StaticResource x:Key="WorkbenchDividerBrush" ResourceKey="DividerStrokeColorDefaultBrush" />
             <StaticResource x:Key="WorkbenchSelectedBrush" ResourceKey="SubtleFillColorSecondaryBrush" />
+            <StaticResource x:Key="WorkbenchSelectedTextBrush" ResourceKey="TextFillColorPrimaryBrush" />
             <SolidColorBrush x:Key="TerminalBackgroundBrush" Color="#181819" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
@@ -65,6 +67,7 @@
             <SolidColorBrush x:Key="WorkbenchTertiaryTextBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
             <SolidColorBrush x:Key="WorkbenchDividerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="WorkbenchSelectedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="WorkbenchSelectedTextBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
             <SolidColorBrush x:Key="TerminalBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>

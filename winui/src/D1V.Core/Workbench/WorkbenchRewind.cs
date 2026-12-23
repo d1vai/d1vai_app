@@ -76,8 +76,8 @@ public static class FileRestoreText
     public static string Done(LocalFileRestoreReport report)
     {
         var parts = new List<string>();
-        if (!report.Files.IsEmpty || report.Skipped.IsEmpty) parts.Add(L.T("{0} files went back", report.Files.Count));
-        if (!report.Skipped.IsEmpty) parts.Add(L.T("{0} files left as they were", report.Skipped.Count));
+        if (!report.Files.IsEmpty || report.Skipped.IsEmpty) parts.Add(report.Files.Count == 1 ? L.T("1 file went back") : L.T("{0} files went back", report.Files.Count));
+        if (!report.Skipped.IsEmpty) parts.Add(report.Skipped.Count == 1 ? L.T("1 file left as it was") : L.T("{0} files left as they were", report.Skipped.Count));
         return string.Join(" · ", parts);
     }
 

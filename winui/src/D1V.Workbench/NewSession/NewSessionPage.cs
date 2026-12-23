@@ -125,12 +125,20 @@ public sealed partial class NewSessionPage : UserControl
             Ui.Columns("*,Auto", 12, _blocker, _start));
         column.MaxWidth = 720;
         column.Padding = new Thickness(28, 24, 28, 28);
-        // Left-aligned: a centred column inside the ScrollViewer was laid out off-centre and clipped (WinAppSDK 2.7).
+        // Left-aligned and centred by margin below: HorizontalAlignment.Center inside the ScrollViewer was
+        // laid out off-centre and clipped (WinAppSDK 2.7).
         column.HorizontalAlignment = HorizontalAlignment.Left;
         var root = new Grid { AllowDrop = true, Background = p.Transparent };
         root.Children.Add(Ui.PageScroller(column));
         root.DragOver += OnDragOver;
         root.Drop += OnDrop;
+        // A width of its own, centred like the Mac's page: sized to its content, the column grew and
+        // shrank as a folder was picked or a banner appeared, and Import Sessions moved with it.
+        root.SizeChanged += (_, e) =>
+        {
+            column.Width = Math.Min(column.MaxWidth, e.NewSize.Width);
+            column.Margin = new Thickness(Math.Max(0, (e.NewSize.Width - column.Width) / 2), 0, 0, 0);
+        };
         Content = root;
 
         _refresh = new FrameCoalescer(Update);
@@ -299,7 +307,9 @@ public sealed partial class NewSessionPage : UserControl
     {
         // Model
         var catalog = _model.Catalog;
-        _modelButton.Content = _model.Model?.DisplayName ?? (catalog is null ? ViewStrings.T("NewSession_ModelLoading") : ViewStrings.T("NewSession_ModelNone"));
+        _modelButton.Content = _model.Model?.DisplayName ?? (catalog is not null ? ViewStrings.T("NewSession_ModelNone")
+            // Models are read per folder: without one (or before it is confirmed) nothing is loading.
+            : ViewStrings.T(_model.IsLoading ? "NewSession_ModelLoading" : "NewSession_Model"));
         if (_model.Provider is { } provider) ToolTipService.SetToolTip(_modelButton, provider.Name);
         _modelButton.Flyout = catalog is null ? null : ModelBrowser.Create(catalog, _model.Choice?.Provider,
             _model.Choice?.Model, _model.PickModel, catalog.Providers.Any(pr => pr.IsPai && pr.Available) ? null : _services.Entry.HostedModelsNote,

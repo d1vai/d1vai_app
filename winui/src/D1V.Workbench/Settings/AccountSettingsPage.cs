@@ -27,10 +27,8 @@ public sealed partial class AccountSettingsPage : UserControl
         _services = services;
         _model = new AccountSettingsModel(services.Entry);
         var p = Ui.Palette;
-        _body.MaxWidth = 760;
-        _body.HorizontalAlignment = HorizontalAlignment.Left;
-        _body.Padding = new Thickness(28, 24, 28, 28);
-        Content = Ui.PageScroller(_body);
+        _body.Padding = new Thickness(32, 8, 32, 32);
+        Content = Ui.SettingsScroller(_body, 824);
         PropertyChangedEventHandler changed = (_, _) => DispatcherQueue?.TryEnqueue(Update);
         Loaded += (_, _) =>
         {
@@ -48,7 +46,7 @@ public sealed partial class AccountSettingsPage : UserControl
     {
         var p = Ui.PaletteOf(this);
         _body.Children.Clear();
-        _body.Children.Add(Ui.Text(AccountStrings.T("Acct_Account"), D1VTypography.PageTitle, p.Text, D1VTypography.SemiBold));
+        _body.Children.Add(Ui.Text(AccountStrings.T("Acct_Account"), D1VTypography.PageTitle, p.Text, Microsoft.UI.Text.FontWeights.Bold));
         var summary = _model.Summary;
         if (!_model.IsSignedIn)
         {

@@ -103,7 +103,7 @@ public sealed class SessionImportDialog : ContentDialog
         _empty.Text = loading ? L.T("Looking for conversations on this PC…")
             : failure is not null ? L.T("Could not list conversations: {0}", failure)
             : shown.Count == 0 ? (_model.Query.Trim().Length > 0 ? L.T("No Matches") : L.T("{0} has no conversations on this PC.", _model.Source.Name()))
-            : _model.Updates > 0 && _model.Query.Length == 0 ? L.T("{0} imported conversations have new messages.", _model.Updates) : "";
+            : _model.Updates > 0 && _model.Query.Length == 0 ? _model.Updates == 1 ? L.T("1 imported conversation has new messages.") : L.T("{0} imported conversations have new messages.", _model.Updates) : "";
         _empty.Visibility = _empty.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         _list.Items.Clear();

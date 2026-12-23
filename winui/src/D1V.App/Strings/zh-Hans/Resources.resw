@@ -139,7 +139,7 @@
   <data name="SettingsPage_general" xml:space="preserve"><value>通用</value></data>
   <data name="SettingsPage_integrations" xml:space="preserve"><value>系统集成</value></data>
   <data name="SettingsPage_notifications" xml:space="preserve"><value>通知</value></data>
-  <data name="SettingsPage_providers" xml:space="preserve"><value>模型提供商</value></data>
+  <data name="SettingsPage_providers" xml:space="preserve"><value>模型服务商</value></data>
   <data name="Settings_FoldersSection" xml:space="preserve"><value>文件夹</value></data>
   <data name="Settings_SecuritySection" xml:space="preserve"><value>安全</value></data>
   <data name="Settings_TaskbarSection" xml:space="preserve"><value>任务栏</value></data>
@@ -261,4 +261,5 @@
   <data name="ArchivedProjectsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>恢复归档项目</value></data>
   <data name="ImportSessionsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>导入会话</value></data>
   <data name="ImportSessionsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>导入会话</value></data>
+  <data name="Page_Current" xml:space="preserve"><value>当前页面</value></data>
 </root>

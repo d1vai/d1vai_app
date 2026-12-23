@@ -638,8 +638,8 @@ internal sealed partial class SessionRowView : Grid
     private static string ChildrenText(SidebarSessionRow row)
     {
         var parts = new List<string>();
-        if (row.ForkCount > 0) parts.Add(ViewStrings.TF("Sidebar_Forks", row.ForkCount));
-        if (row.SubtaskCount > 0) parts.Add(ViewStrings.TF("Sidebar_Subtasks", row.SubtaskCount));
+        if (row.ForkCount > 0) parts.Add(ViewStrings.TF(row.ForkCount == 1 ? "Sidebar_OneFork" : "Sidebar_Forks", row.ForkCount));
+        if (row.SubtaskCount > 0) parts.Add(ViewStrings.TF(row.SubtaskCount == 1 ? "Sidebar_OneSubtask" : "Sidebar_Subtasks", row.SubtaskCount));
         return string.Join(" · ", parts);
     }
 

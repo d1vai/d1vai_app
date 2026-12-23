@@ -6,6 +6,13 @@
     Title="D1V">
 
     <Grid x:Name="Root" KeyboardAcceleratorPlacementMode="Hidden">
+        <Grid.Resources>
+            <!-- The page shown is highlighted in the sidebar, as a session is. -->
+            <Style x:Key="SidebarSelectedButtonStyle" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource WorkbenchSelectedBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource WorkbenchSelectedTextBrush}" />
+            </Style>
+        </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="48" />
             <RowDefinition Height="*" />

@@ -135,6 +135,8 @@ public sealed partial class SettingsWindow : Window
         var item = _nav.MenuItems.OfType<NavigationViewItem>().First(i => (string)i.Tag == page);
         if (!ReferenceEquals(_nav.SelectedItem, item)) _nav.SelectedItem = item;
         else Show(page);
+        // The keyboard starts on the page shown, not on the first row of the list.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => item.Focus(FocusState.Programmatic));
     }
 
     private void Show(string page)
@@ -153,10 +155,14 @@ public sealed partial class SettingsWindow : Window
             "about" => About(),
             _ => General(),
         };
-        var stack = new StackPanel { Spacing = 4, MaxWidth = 860, Padding = new Thickness(32, 8, 32, 32), HorizontalAlignment = HorizontalAlignment.Left };
+        var stack = new StackPanel { Spacing = 4, Padding = new Thickness(32, 8, 32, 32) };
         stack.Children.Add(new TextBlock { Text = Loc.Get("SettingsPage_" + page), Style = (Style)Application.Current.Resources["WorkbenchPageTitleTextStyle"], Margin = new Thickness(0, 0, 0, 16) });
         stack.Children.Add(content);
-        _nav.Content = new ScrollViewer { Content = stack, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        // As wide as the window allows up to 860, not as wide as the longest line of this page.
+        var column = new Grid();
+        column.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = 860 });
+        column.Children.Add(stack);
+        _nav.Content = new ScrollViewer { Content = column, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
     // MARK: - Building blocks
@@ -188,7 +194,6 @@ public sealed partial class SettingsWindow : Window
             {
                 Text = Loc.Get(descriptionKey), TextWrapping = TextWrapping.Wrap,
                 Style = (Style)Application.Current.Resources["WorkbenchCaptionTextStyle"],
-                Foreground = WindowChrome.ThemeResource<Brush>(_root, "WorkbenchSecondaryTextBrush"),
             });
         Grid.SetColumn(text, 1);
         card.Children.Add(text);

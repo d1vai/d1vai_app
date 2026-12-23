@@ -46,6 +46,8 @@ public sealed class CodeBlockView : D1VControl
             IsTabStop = false,
         };
 
+        WheelPassthrough.Attach(scroller);
+
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });

@@ -39,6 +39,18 @@ public static class Ui
     public static FontIcon Icon(string glyph, double size, Brush foreground) => UI.Icon(glyph, size, foreground);
 
     /// <summary>A vertically scrolling page whose content takes the viewport's width.</summary>
+    /// <summary>
+    /// A scrolling page column at the left, as wide as the window allows up to <paramref name="maxWidth"/>:
+    /// not as wide as its longest line, which made the cards' width differ by page and language.
+    /// </summary>
+    public static ScrollViewer SettingsScroller(FrameworkElement content, double maxWidth)
+    {
+        var column = new Grid();
+        column.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = maxWidth });
+        column.Children.Add(content);
+        return PageScroller(column);
+    }
+
     public static ScrollViewer PageScroller(UIElement content) => new()
     {
         Content = content,

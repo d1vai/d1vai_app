@@ -379,7 +379,10 @@ internal sealed class ApprovalRowElement : RowElement
         SetBody(_card);
         _card.Decided += (_, e) =>
         {
-            if (Row is ApprovalRow row) Model.Respond(row.Entry, CoreAdapters.Decision(e.Decision), e.Note);
+            if (Row is not ApprovalRow row) return;
+            Model.Respond(row.Entry, CoreAdapters.Decision(e.Decision), e.Note);
+            // The buttons go away with the answer: without this, focus lands on whatever comes next.
+            Owner.FocusComposer();
         };
     }
 

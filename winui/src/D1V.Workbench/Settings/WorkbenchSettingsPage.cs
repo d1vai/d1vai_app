@@ -73,7 +73,7 @@ public sealed partial class WorkbenchSettingsPage : UserControl
         var browser = Group(L.T("Browser"), null, p, new Conversation.BrowserConnectView { IsSettings = true, Connection = services.Store.Browser });
 
         var column = Ui.Column(22,
-            Ui.Text(ViewStrings.T("Settings_Title"), D1VTypography.PageTitle, p.Text, D1VTypography.SemiBold),
+            Ui.Text(ViewStrings.T("Settings_Title"), D1VTypography.PageTitle, p.Text, Microsoft.UI.Text.FontWeights.Bold),
             _hostedModels,
             Group(ViewStrings.T("AgentUsage"), ViewStrings.T("AgentDetail"), p, _usage,
                 Ui.Button(ViewStrings.T("AgentRefresh"), (_, _) => AsyncHandler.Run(() => _agents.RefreshAsync()))),
@@ -83,10 +83,8 @@ public sealed partial class WorkbenchSettingsPage : UserControl
             Group(ViewStrings.T("Grants_Title"), ViewStrings.T("Grants_Detail"), p, _grantList),
             browser,
             Group(ViewStrings.T("Settings_Offline"), ViewStrings.T("Settings_OfflineDetail"), p, offlineToggle));
-        column.MaxWidth = 760;
-        column.HorizontalAlignment = HorizontalAlignment.Left;
-        column.Padding = new Thickness(28, 24, 28, 28);
-        Content = Ui.PageScroller(column);
+        column.Padding = new Thickness(32, 8, 32, 32);
+        Content = Ui.SettingsScroller(column, 824);
 
         _refresh = new FrameCoalescer(Update);
         PropertyChangedEventHandler changed = (_, _) => _refresh.Request();

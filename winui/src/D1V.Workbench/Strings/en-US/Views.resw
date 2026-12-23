@@ -191,6 +191,9 @@
   <data name="Sidebar_BackgroundTasks" xml:space="preserve"><value>Background Tasks</value></data>
   <data name="Sidebar_BackgroundTasksRunning" xml:space="preserve"><value>Background tasks running</value></data>
   <data name="Sidebar_DropFolder" xml:space="preserve"><value>New session in this folder</value></data>
+  <data name="Sidebar_OneFork" xml:space="preserve"><value>{0} fork</value></data>
+  <data name="Sidebar_OneSubtask" xml:space="preserve"><value>{0} subtask</value></data>
+  <data name="Sidebar_OneTaskRunning" xml:space="preserve"><value>{0} background task running</value></data>
   <data name="Sidebar_Forks" xml:space="preserve"><value>{0} forks</value></data>
   <data name="Sidebar_NewSession" xml:space="preserve"><value>New Session</value></data>
   <data name="Sidebar_NewSessionHelp" xml:space="preserve"><value>New Session (Ctrl+N). Right-click to pick a folder.</value></data>
@@ -295,6 +298,7 @@ This file runs a program or follows a link when it is opened. It was written in 
   <data name="Menu_NoArchivedProjects" xml:space="preserve"><value>No archived projects</value></data>
   <data name="Menu_CloseSession" xml:space="preserve"><value>Close session</value></data>
   <data name="ReopenClosed" xml:space="preserve"><value>Reopen closed session</value></data>
+  <data name="ModelChannel" xml:space="preserve"><value>Provider</value></data>
   <data name="AllModels" xml:space="preserve"><value>All models</value></data>
   <data name="ModelSearch" xml:space="preserve"><value>Search models and providers</value></data>
   <data name="ModelsEmpty" xml:space="preserve"><value>No matching models</value></data>

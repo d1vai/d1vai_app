@@ -57,6 +57,8 @@ internal sealed class MarkdownTableView : UserControl
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             IsTabStop = false,
         };
+        WheelPassthrough.Attach(_scroller);
+
         Content = new Border
         {
             Child = _scroller,

@@ -36,6 +36,7 @@ public class SessionTasksTests
         Assert.True(summary.OffersStopAll);
         Assert.Null(SessionTaskSummary.RunningPillText(0));
         Assert.Equal("3 background tasks running", SessionTaskSummary.RunningPillText(3));
+        Assert.Equal("1 background task running", SessionTaskSummary.RunningPillText(1));
     }
 
     [Fact]

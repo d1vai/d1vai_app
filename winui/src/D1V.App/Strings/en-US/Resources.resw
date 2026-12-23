@@ -261,4 +261,5 @@
   <data name="ArchivedProjectsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Restore archived projects</value></data>
   <data name="ImportSessionsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Import Sessions</value></data>
   <data name="ImportSessionsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Import Sessions</value></data>
+  <data name="Page_Current" xml:space="preserve"><value>Current page</value></data>
 </root>

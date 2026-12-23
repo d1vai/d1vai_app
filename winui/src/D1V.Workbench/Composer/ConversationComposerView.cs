@@ -89,6 +89,10 @@ public sealed class ConversationComposerView : UserControl
             IsSpellCheckEnabled = true,
         };
         ScrollViewer.SetVerticalScrollBarVisibility(_box, ScrollBarVisibility.Auto);
+        // The rounded field is the box the user sees: no second box inside it on hover or focus.
+        _box.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
+        foreach (var key in new[] { "TextControlBackgroundPointerOver", "TextControlBackgroundFocused", "TextControlBorderBrushPointerOver", "TextControlBorderBrushFocused" })
+            _box.Resources[key] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         AutomationProperties.SetName(_box, ConversationStrings.Get("MessageField"));
         _box.PreviewKeyDown += OnPreviewKeyDown;
         _box.TextChanged += OnTextChanged;
@@ -478,7 +482,8 @@ public sealed class ConversationComposerView : UserControl
         for (var i = 0; i < menu.Items.Count; i++)
         {
             var item = menu.Items[i];
-            if (item.Section != section && item.Section.Length > 0)
+            // A menu of one section has its title already: the section header would repeat it.
+            if (item.Section != section && item.Section.Length > 0 && item.Section != menu.Title)
             {
                 section = item.Section;
                 _menuRows.Children.Add(SectionHeader(section, p));

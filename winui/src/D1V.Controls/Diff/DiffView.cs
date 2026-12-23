@@ -85,6 +85,7 @@ public sealed class DiffView : D1VControl
         Scroller.SizeChanged += (_, e) => repeater.MinWidth = Math.Max(metrics.RowWidth, e.NewSize.Width);
         var maxHeight = double.IsInfinity(MaxViewHeight) && compact ? 260 : MaxViewHeight;
         if (!double.IsInfinity(maxHeight)) Scroller.MaxHeight = maxHeight;
+        WheelPassthrough.Attach(Scroller);
 
         var copyIcon = UI.Icon(Glyph.Copy, 12, p.SecondaryText);
         var copy = UI.Ghost(copyIcon, p, minHeight: 28);
@@ -308,7 +309,8 @@ internal sealed class DiffRow : Grid
         _text.Text = line.Text.Replace("\t", "    ");
         if (line.Highlights.Count > 0)
         {
-            var highlighter = new TextHighlighter { Background = line.Kind == DiffLineKind.Added ? p.DiffAddedHighlight : p.DiffRemovedHighlight };
+            // A highlighter without a foreground paints its text black (unreadable in dark mode).
+            var highlighter = new TextHighlighter { Foreground = _text.Foreground, Background = line.Kind == DiffLineKind.Added ? p.DiffAddedHighlight : p.DiffRemovedHighlight };
             foreach (var span in line.Highlights)
             {
                 // Tabs were widened to four spaces; shift the range by the extra characters before it.

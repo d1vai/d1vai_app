@@ -65,8 +65,9 @@ internal static class ReviewSurface
         {
             var start = 0;
             var highlights = new Dictionary<DiffLineKind, TextHighlighter>();
-            var addedWords = new TextHighlighter { Background = p.DiffAddedHighlight };
-            var removedWords = new TextHighlighter { Background = p.DiffRemovedHighlight };
+            // A highlighter without a foreground paints its text black (unreadable in dark mode).
+            var addedWords = new TextHighlighter { Foreground = p.Text, Background = p.DiffAddedHighlight };
+            var removedWords = new TextHighlighter { Foreground = p.Text, Background = p.DiffRemovedHighlight };
             foreach (var line in rows)
             {
                 var brush = line.Kind switch { DiffLineKind.Added => p.DiffAddedBackground,
@@ -77,7 +78,7 @@ internal static class ReviewSurface
                 {
                     if (!highlights.TryGetValue(line.Kind, out var h))
                     {
-                        h = new TextHighlighter { Background = brush };
+                        h = new TextHighlighter { Foreground = p.Text, Background = brush };
                         highlights[line.Kind] = h;
                         block.TextHighlighters.Add(h);
                     }

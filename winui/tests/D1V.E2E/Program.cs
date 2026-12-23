@@ -150,12 +150,13 @@ public static class Program
         });
         Do("03-provider", "a keyless LAN/local provider is added in Settings > Model Providers and its model is discovered", () =>
         {
-            Ui.Click(ui.Find("Settings", ControlType.Button, exact: true));
+            OpenSettings();
             var settings = ui.Window(w => Ui.NameOf(w).Contains("Settings", StringComparison.Ordinal), what: "Settings window");
             _window = settings;
             Ui.BringToFront(settings);
             Ui.Click(ui.Find("Model Providers", ControlType.ListItem));
-            Ui.Click(ui.Find("Server on My Network", ControlType.Button));
+            // The agents' usage comes first on the page, so the LAN button starts below the fold.
+            Ui.Click(ui.FindScrolled("Server on My Network", settings, TimeSpan.FromSeconds(20)));
             Ui.SetText(ui.Find("Name", ControlType.Edit, exact: true), "Fake LAN");
             // The LAN draft starts the address with "192.168."; replace it.
             var address = ui.Find("Address", ControlType.Edit);
@@ -164,9 +165,9 @@ public static class Program
             Ui.Type(model.BaseUrl);
             Thread.Sleep(800);
             Ui.Click(ui.Find("Add", ControlType.Button, exact: true));
-            ui.Find("Fake LAN", ControlType.Text, timeout: TimeSpan.FromSeconds(30));
+            ui.FindScrolled("Fake LAN", settings, TimeSpan.FromSeconds(30));
             // The row reads "127.0.0.1:<port> · 1 model" once the daemon has listed the server's models.
-            ui.Find("1 model", timeout: TimeSpan.FromSeconds(30));
+            ui.FindScrolled("1 model", settings, TimeSpan.FromSeconds(30));
         }, closeAfter: true);
         _window = main;
 
@@ -183,11 +184,8 @@ public static class Program
                 var picker = Ui.Wait(() => Ui.All(_window!).FirstOrDefault(e => Ui.NameOf(e) == "Model" && Ui.TypeOf(e) != ControlType.Text),
                     TimeSpan.FromSeconds(15), "the model picker");
                 Ui.Click(picker);
-                // The menu groups models by provider: open the provider's submenu, then pick the model.
-                var group = ui.Find("Fake LAN", ControlType.MenuItem, timeout: TimeSpan.FromSeconds(10));
-                if (group.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out var expand)) ((ExpandCollapsePattern)expand).Expand();
-                else Ui.Click(group);
-                Ui.Click(ui.Find(FakeModelServer.ModelId, ControlType.MenuItem, timeout: TimeSpan.FromSeconds(10)));
+                // The flyout lists every provider's models; a click (not Select) picks one.
+                Ui.MouseClick(ui.Find(FakeModelServer.ModelId, ControlType.ListItem, timeout: TimeSpan.FromSeconds(10)), right: false);
             }
             Ui.TypeInto(ui.Find("First message", ControlType.Edit), "hello there");
             Ui.Click(ui.Find("Start", ControlType.Button, exact: true));
@@ -316,14 +314,14 @@ public static class Program
         Do("16-refused-home-delete", "a shell command that recursively deletes the home folder is refused without asking, in Ask mode", () =>
         {
             Send(ui, "call shell {\"command\":\"Remove-Item ~ -Recurse\"}");
-            ExpectRefusal(ui, "shell", "Remove-Item ~ -Recurse");
+            ExpectRefusal(ui, "shell");
             if (!File.Exists(Path.Combine(home, "canary.txt"))) throw new InvalidOperationException("the home folder's canary file is gone");
         });
         Do("17-refused-ssh-write", "writing into the home folder's .ssh (written as \".ssh.\") is refused", () =>
         {
             var target = Path.Combine(home, ".ssh.", "e2e").Replace("\\", "/");
             Send(ui, "call write {\"path\":\"" + target + "\",\"content\":\"x\"}");
-            ExpectRefusal(ui, "write", ".ssh./e2e");
+            ExpectRefusal(ui, "write");
             if (File.Exists(Path.Combine(home, ".ssh", "e2e"))) throw new InvalidOperationException("the file was written");
         });
         Do("18-reject-with-note", "Reject with Note sends the note to the agent and shows it on the card", () =>
@@ -624,17 +622,17 @@ public static class Program
             Ui.BringToFront(_window);
             Do("22-signed-in", "email sign-in against the fake account backend shows the account in the sidebar", () =>
             {
-                Ui.Click(ui.Find("Continue with Email", ControlType.Button, timeout: TimeSpan.FromSeconds(30)));
+                ContinueWithEmail(ui);
                 Ui.TypeInto(ui.Find("Email", ControlType.Edit, exact: true, timeout: TimeSpan.FromSeconds(10)), D1V.Core.Account.DemoAccountBackend.DemoEmail);
                 Ui.Chord(Ui.VK_RETURN);
                 Ui.TypeInto(ui.Find("Verification code", ControlType.Edit, timeout: TimeSpan.FromSeconds(20)), D1V.Core.Account.DemoAccountBackend.DemoCode);
                 Ui.Chord(Ui.VK_RETURN);
-                ui.Find("Avery · Build", timeout: TimeSpan.FromSeconds(30));
+                ui.Find("Avery", ControlType.Button, exact: true, timeout: TimeSpan.FromSeconds(30));
             });
             Do("23-session-expired", "when the backend revokes the session, the app asks to sign in again", () =>
             {
                 using (var http = new System.Net.Http.HttpClient()) http.GetStringAsync(backend.BaseUrl + "/__test/revoke").GetAwaiter().GetResult();
-                Ui.Click(ui.Find("Settings", ControlType.Button, exact: true));
+                OpenSettings();
                 var settings = ui.Window(w => Ui.NameOf(w).Contains("Settings", StringComparison.Ordinal), what: "Settings window");
                 Ui.Click(ui.Find("Account", ControlType.ListItem, exact: true, timeout: TimeSpan.FromSeconds(10)));
                 ui.Find("Your session has expired", timeout: TimeSpan.FromSeconds(30));
@@ -643,12 +641,12 @@ public static class Program
             Do("24-signed-out", "after signing in again, Sign Out (confirmed) returns to the sign-in page", () =>
             {
                 Ui.BringToFront(_window!);
-                Ui.Click(ui.Find("Continue with Email", ControlType.Button, timeout: TimeSpan.FromSeconds(30)));
+                ContinueWithEmail(ui);
                 Ui.TypeInto(ui.Find("Email", ControlType.Edit, exact: true, timeout: TimeSpan.FromSeconds(10)), D1V.Core.Account.DemoAccountBackend.DemoEmail);
                 Ui.Chord(Ui.VK_RETURN);
                 Ui.TypeInto(ui.Find("Verification code", ControlType.Edit, timeout: TimeSpan.FromSeconds(20)), D1V.Core.Account.DemoAccountBackend.DemoCode);
                 Ui.Chord(Ui.VK_RETURN);
-                Ui.Click(ui.Find("Avery, Build", ControlType.Button, timeout: TimeSpan.FromSeconds(30)));
+                Ui.Click(ui.Find("Avery", ControlType.Button, exact: true, timeout: TimeSpan.FromSeconds(30)));
                 Ui.Click(ui.Find("Sign Out", ControlType.MenuItem, timeout: TimeSpan.FromSeconds(10)));
                 Ui.Click(ui.Find("Sign Out", ControlType.Button, exact: true, timeout: TimeSpan.FromSeconds(10)));
                 ui.Find("Sign in to D1V", timeout: TimeSpan.FromSeconds(20));
@@ -666,7 +664,7 @@ public static class Program
     /// Waits for the refusal ("… a protected location"). If an approval card comes instead, rejects it
     /// (nothing runs) and fails the step.
     /// </summary>
-    private static void ExpectRefusal(Ui ui, string tool, string rowText)
+    private static void ExpectRefusal(Ui ui, string tool)
     {
         // Counted before the turn: the refusal ends the turn with the tool's "Done" line.
         var done = $"Done: the {tool} tool finished.";
@@ -678,10 +676,9 @@ public static class Program
             Ui.Click(ui.Find("Reject", ControlType.Button, exact: true));
             throw new InvalidOperationException("an approval card was offered instead of a refusal (rejected)");
         }
-        // The reason shows when the tool row is expanded.
-        var row = Ui.All(_window!).Last(e => Ui.TypeOf(e) == ControlType.Button && Ui.NameOf(e).Contains(rowText, StringComparison.Ordinal));
-        Ui.MouseClick(row, right: false);
-        ui.Find("protected location", timeout: TimeSpan.FromSeconds(10));
+        // The collapsed row says it was refused and why (a long reason is cut there, with "…").
+        Ui.WaitUntil(() => Ui.All(_window!).Any(e => Ui.TypeOf(e) == ControlType.Button && Ui.NameOf(e).StartsWith("Refused:", StringComparison.Ordinal)
+            && Ui.NameOf(e).Contains("protected locati", StringComparison.Ordinal)), TimeSpan.FromSeconds(10), "the row to say the call was refused");
     }
 
     /// <summary>A step that cannot run on this PC (for example no Pinyin keyboard); reported as SKIP.</summary>
@@ -782,6 +779,20 @@ public static class Program
         Ui.Click(ui.Find(item, ControlType.MenuItem, timeout: TimeSpan.FromSeconds(10)));
     }
 
+    /// <summary>Settings opens from the account menu or with Ctrl+, (the sidebar has no button of its own).</summary>
+    private static void OpenSettings()
+    {
+        Ui.BringToFront(_window!);
+        Ui.Chord(Ui.VK_CONTROL, 0xBC /* VK_OEM_COMMA */);
+    }
+
+    /// <summary>Email sits behind Other Sign-In Options, as on the Mac.</summary>
+    private static void ContinueWithEmail(Ui ui)
+    {
+        Ui.Click(ui.Find("Other Sign-In Options", timeout: TimeSpan.FromSeconds(30)));
+        Ui.Click(ui.Find("Continue with Email", ControlType.Button, timeout: TimeSpan.FromSeconds(10)));
+    }
+
     private static bool Do(string name, string proves, Action action, bool closeAfter = false)
     {
         // With --only, the setup steps always run (every later step needs the session).
@@ -805,7 +816,8 @@ public static class Program
         string? shot = null;
         try { if (_window is not null) shot = Ui.Capture(_window, Path.Combine(_shots, name + (error is null ? "" : "-failed") + ".png")); }
         catch (Exception e) { error ??= "screenshot: " + e.Message; }
-        if (closeAfter && _window is not null && _window.TryGetCurrentPattern(WindowPattern.Pattern, out var w))
+        // Never the main window: a step that fails before reaching its own window must not end the run.
+        if (closeAfter && _window is not null && Ui.NameOf(_window).Contains("Settings", StringComparison.Ordinal) && _window.TryGetCurrentPattern(WindowPattern.Pattern, out var w))
         {
             try { ((WindowPattern)w).Close(); } catch (Exception) { }
         }

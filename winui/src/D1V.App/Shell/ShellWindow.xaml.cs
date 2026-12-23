@@ -609,7 +609,9 @@ public sealed partial class ShellWindow : Window, IShellContext
         PanelSplitter.Visibility = expanded ? Visibility.Collapsed : SidePanel.Visibility;
         ContentLayer.Visibility = expanded || _coveredByEntry ? Visibility.Collapsed : Visibility.Visible;
         PanelColumn.Width = new GridLength(expanded ? Math.Max(0, _clientWidth - columns.Sidebar) : columns.Panel);
-        PanelHeader.Width = Math.Max(214, Math.Min(_clientWidth - 420, expanded ? _clientWidth - columns.Sidebar - 200 : columns.Panel));
+        // The tabs start at the panel's left edge: the toggle and the caption buttons after them sit over the panel too.
+        var afterTabs = TitleRightInset.Width.Value + PanelToggleButton.Width + PanelControls.Spacing + PanelControls.Padding.Right;
+        PanelHeader.Width = Math.Max(214, Math.Min(_clientWidth - 420, expanded ? _clientWidth - columns.Sidebar - 200 : columns.Panel - afterTabs));
         PanelHeader.Visibility = SidePanel.Visibility;
         var sessionPage = _page == ShellPage.Session;
         PanelToggleButton.IsEnabled = sessionPage && (expanded || columns.PanelFits);
@@ -877,6 +879,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         _page = ShellPage.Session;
         PageHost.Visibility = Visibility.Collapsed;
         PageHost.Content = null;
+        HighlightPage(ShellPage.Session, "");
         var parts = _host.CreateConversation(session, this);
         ReleaseConversation();
         TranscriptHost.Content = parts.Transcript;
@@ -933,6 +936,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         if (Kind == ShellWindowKind.Main) SessionId = null;
         PageHost.Content = content;
         PageHost.Visibility = Visibility.Visible;
+        HighlightPage(page, title);
         ReleaseConversation();
         TranscriptHost.Content = ComposerHost.Content = null;
         TranscriptHost.Visibility = ComposerHost.Visibility = Visibility.Collapsed;
@@ -948,6 +952,26 @@ public sealed partial class ShellWindow : Window, IShellContext
         SessionShown?.Invoke(this);
         DispatcherQueue.TryEnqueue(UpdateTitleBarRegions);
         if (refocus) DispatcherQueue.TryEnqueue(FocusContent);
+    }
+
+    /// <summary>The sidebar row of the page shown (none for a session, which has its own row).</summary>
+    private void HighlightPage(ShellPage page, string title)
+    {
+        var selected = page switch
+        {
+            ShellPage.NewSession => NewSessionButton,
+            ShellPage.BackgroundTasks => BackgroundTasksButton,
+            ShellPage.Cloud => title == CloudPages.Title(CloudPage.Projects) ? ProjectsButton
+                : title == CloudPages.Title(CloudPage.Community) ? CommunityButton : null,
+            _ => null,
+        };
+        var plain = (Style)Application.Current.Resources["SubtleButtonStyle"];
+        var marked = (Style)Root.Resources["SidebarSelectedButtonStyle"];
+        foreach (var button in new[] { NewSessionButton, BackgroundTasksButton, ProjectsButton, CommunityButton })
+        {
+            button.Style = button == selected ? marked : plain;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(button, button == selected ? Loc.Get("Page_Current") : "");
+        }
     }
 
     /// <summary>The daemon kept an archived session's worktree because it has changes (WorktreeKeptAlert on the Mac).</summary>

@@ -27,7 +27,8 @@ public sealed record SessionTaskSummary
     public bool IsEmpty => Running.IsEmpty && Finished.IsEmpty;
 
     /// <summary>"3 background tasks running" under the last message; null when nothing runs.</summary>
-    public static string? RunningPillText(int running) => running > 0 ? L.T("{0} background tasks running", running) : null;
+    public static string? RunningPillText(int running) =>
+        running == 1 ? L.T("1 background task running") : running > 0 ? L.T("{0} background tasks running", running) : null;
 
     /// <summary>The header of the running section: "Running 2".</summary>
     public string RunningHeader => L.T("Running {0}", Running.Count);
