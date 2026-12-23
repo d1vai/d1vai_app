@@ -98,10 +98,15 @@ case "${ARCH}" in
   *) die "Unknown --arch ${ARCH}: use arm64 or x86_64." ;;
 esac
 # One run per kind of Mac: two would write the same work folder and DerivedData. The two
-# kinds may run side by side. shlock takes over the lock of a run that no longer exists.
+# kinds may run side by side. The lock of a run that no longer exists is taken over.
 LOCK="${OUT_DIR}/.lock-${ARCH}"
 mkdir -p "${OUT_DIR}"
-shlock -f "${LOCK}" -p $$ || die "Another ${KIND} build or install is running (pid $(cat "${LOCK}" 2>/dev/null)); wait for it."
+if ! (set -C; echo $$ >"${LOCK}") 2>/dev/null; then
+  holder="$(cat "${LOCK}" 2>/dev/null || true)"
+  [[ -n "${holder}" ]] && kill -0 "${holder}" 2>/dev/null \
+    && die "Another ${KIND} build or install is running (pid ${holder}); wait for it."
+  echo $$ >"${LOCK}"
+fi
 trap 'rm -f "${LOCK}"' EXIT
 WORK_DIR="${OUT_DIR}/dmg-work-${ARCH}"
 ARCHIVE_PATH="${WORK_DIR}/${APP_NAME}-direct.xcarchive"
