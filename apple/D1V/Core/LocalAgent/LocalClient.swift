@@ -27,6 +27,10 @@ public enum LocalNotification: Equatable, Sendable {
     case taskChanged(LocalTaskInfo)
     /// A session's pending messages changed (`inbox.changed`).
     case inboxChanged(LocalInboxChanged)
+    #if os(macOS)
+    /// The scheduled tasks or their runs changed (`schedules.changed`).
+    case schedulesChanged(LocalSchedulesList)
+    #endif
     /// The connection changed state. After `.connected` the client has already re-sent its
     /// subscriptions; observers reload lists and live text (deltas are not replayed).
     case connection(LocalConnectionState)
@@ -263,6 +267,10 @@ public actor LocalClient {
             return (try? LocalParams<LocalTaskInfo>.decode(line)).map(LocalNotification.taskChanged)
         case LocalNotificationMethod.inboxChanged:
             return (try? LocalParams<LocalInboxChanged>.decode(line)).map(LocalNotification.inboxChanged)
+        #if os(macOS)
+        case "schedules.changed":
+            return (try? LocalParams<LocalSchedulesList>.decode(line)).map(LocalNotification.schedulesChanged)
+        #endif
         default:
             return .unknown(method: method)
         }
@@ -492,6 +500,10 @@ struct LocalIncomingFrame: Decodable {
                 notification = (try? c.decode(LocalTaskInfo.self, forKey: .params)).map(LocalNotification.taskChanged)
             case LocalNotificationMethod.inboxChanged:
                 notification = (try? c.decode(LocalInboxChanged.self, forKey: .params)).map(LocalNotification.inboxChanged)
+            #if os(macOS)
+            case "schedules.changed":
+                notification = (try? c.decode(LocalSchedulesList.self, forKey: .params)).map(LocalNotification.schedulesChanged)
+            #endif
             default:
                 notification = .unknown(method: method)
             }

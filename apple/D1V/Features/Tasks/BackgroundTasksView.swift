@@ -16,7 +16,35 @@ struct BackgroundTasksView: View {
     /// window is otherwise evaluated whenever the task list changes or the page appears.
     @State private var clockTick = 0
 
+    @State private var showsSchedules = false
+
     var body: some View {
+        VStack(spacing: 0) {
+            Picker("Section", selection: $showsSchedules) {
+                Text("Tasks").tag(false)
+                Text("Scheduled").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.vertical, DS.Spacing.s)
+            if showsSchedules {
+                SchedulesView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            } else {
+                board
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .sceneBackdrop(slot: .tasks)
+        .navigationTitle(Text("Background Tasks"))
+        .task { environment.localAgent.connect(launchDaemon: true) }
+        .onChange(of: environment.localAgent.schedules.draft, initial: true) { _, draft in
+            if draft != nil { showsSchedules = true }
+        }
+    }
+
+    @ViewBuilder private var board: some View {
         let store = environment.localAgent
         let sessions = store.sessions
         let _ = clockTick
@@ -66,9 +94,6 @@ struct BackgroundTasksView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .sceneBackdrop(slot: .tasks)
-        .navigationTitle(Text("Background Tasks"))
-        .task { store.connect(launchDaemon: true) }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30 * 60))

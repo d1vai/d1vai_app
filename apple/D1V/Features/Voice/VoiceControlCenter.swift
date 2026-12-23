@@ -517,6 +517,7 @@ final class VoiceControlCenter {
         // English hearings come with a usable confidence (Chinese ones are near zero even when
         // right): below this the command still runs, but the pill says what was done.
         isUnsure = picked.map(VoiceLanguageChoice.isUnsure) ?? false
+        if await schedule(transcript, released: released) { return }
         switch VoiceCommandRouter.route(transcript, context: context) {
         case .empty:
             if !continuous { hud.show(.failed, transcript: "", message: String(localized: "Didn’t catch that"), hideAfter: .milliseconds(1_200)) }
@@ -536,6 +537,33 @@ final class VoiceControlCenter {
                 await ask(request, released: released)
             }
         }
+    }
+
+    // MARK: Scheduled tasks
+
+    /// Runs a scheduled task by name, or opens the form for a new one. False for anything else.
+    private func schedule(_ transcript: String, released: ContinuousClock.Instant) async -> Bool {
+        guard let store = environment?.localAgent, store.schedules.isSupported,
+              let command = VoiceScheduleCommand.match(transcript, names: store.schedules.all.map { ($0.id, $0.name) })
+        else { return false }
+        if Self.isRehearsal {
+            report(transcript, outcome: String(describing: command), route: "Rehearsal", since: released)
+            return true
+        }
+        switch command {
+        case let .run(id, name):
+            let started = await store.schedules.run(id)
+            report(transcript, outcome: started ? String(localized: "Started “\(name)”") : store.schedules.error ?? "",
+                   route: "On this Mac", since: released, failed: !started)
+            if started {
+                hud.show(.done, transcript: transcript, message: String(localized: "Started “\(name)”"), hideAfter: .milliseconds(1_800))
+            }
+        case let .draft(rule, prompt):
+            store.schedules.draft = LocalScheduleSpec(prompt: prompt, rule: rule)
+            SystemIntegrationCenter.shared.showBackgroundTasks()
+            hud.show(.done, transcript: transcript, message: String(localized: "Choose its permissions, then save"), hideAfter: .milliseconds(2_400))
+        }
+        return true
     }
 
     // MARK: Hands-free

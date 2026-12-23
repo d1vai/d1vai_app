@@ -51,6 +51,7 @@ final class SystemIntegrationCenter {
         BypassSystemAccess.shared.start()
         notifications.install()
         notifications.onResponse = { [weak self] response in self?.handle(response) }
+        store?.schedules.onFinished = { [weak self] outcome in self?.announce(outcome) }
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.notifications.resetAuthorizationCache()
@@ -112,7 +113,10 @@ final class SystemIntegrationCenter {
             notified = next
             scheduleRefresh()
         } else {
-            notifications.post(SystemNotificationPolicy.requests(from: notified, to: next, context: notificationContext))
+            let scheduled = store?.schedules.sessions ?? []
+            notifications.post(SystemNotificationPolicy.requests(from: notified, to: next, context: notificationContext)
+                // A scheduled run announces itself, with what was refused.
+                .filter { $0.kind != .turnFinished || !scheduled.contains($0.payload.sessionId) })
             notifications.remove(SystemNotificationPolicy.resolvedApprovalIdentifiers(from: notified, to: next))
             notified = next
         }
@@ -260,6 +264,19 @@ final class SystemIntegrationCenter {
 
     func openPort(_ port: UInt16) {
         if let url = MenuBarModel.url(forPort: port) { NSWorkspace.shared.open(url) }
+    }
+
+    private func announce(_ outcome: LocalScheduleOutcome) {
+        guard let sessionId = outcome.run.sessionId, notificationContext.enabled else { return }
+        let title = outcome.run.status == .succeeded
+            ? String(localized: "Scheduled task finished") : String(localized: "Scheduled task failed")
+        let body = outcome.run.denied > 0
+            ? String(localized: "\(outcome.run.denied) operations were refused by its permissions.")
+            : String(localized: "Click to see what it did.")
+        notifications.post([SystemNotificationRequest(
+            identifier: "schedule.\(sessionId)",
+            payload: SystemNotificationPayload(kind: .turnFinished, sessionId: sessionId),
+            title: title, subtitle: outcome.name, body: body)])
     }
 
     private func handle(_ response: SystemNotificationResponse) {
