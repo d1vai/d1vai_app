@@ -105,8 +105,6 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _hasMoreHistory = true;
   DateTime? _oldestMessageAt;
   String? _currentSessionId;
-  String? _lastSessionModelId;
-  String? _lastSessionEngine;
 
   // Outbox queue (mobile-friendly message queue)
   final List<OutboxItem> _outboxItems = <OutboxItem>[];
@@ -226,6 +224,8 @@ class _ChatScreenState extends State<ChatScreen> {
       setState(() {
         _miniPreviewUrl = null;
         _miniPreviewReloadVersion = 0;
+        // 换了项目绝不续接上一个项目的会话
+        _currentSessionId = null;
       });
       unawaited(_bootstrapWorkspaceForProject(null));
       unawaited(_syncMiniPreviewUrl());
@@ -331,23 +331,22 @@ class _ChatScreenState extends State<ChatScreen> {
         activeSid.isNotEmpty;
   }
 
-  String? _normalizeSessionConfigValue(String? value) {
-    final trimmed = value?.trim();
-    return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+  /// 当前会话 id。换模型、换引擎时也带上它，由后端决定沿用旧会话，
+  /// 还是新开会话并带上之前的对话。
+  String? _continueSessionId() {
+    final sid = _currentSessionId?.trim();
+    return (sid == null || sid.isEmpty) ? null : sid;
   }
 
-  bool _canContinueCurrentSession() {
-    final sid = _normalizeSessionConfigValue(_currentSessionId);
-    if (sid == null) return false;
-    return _normalizeSessionConfigValue(_lastSessionModelId) ==
-            _normalizeSessionConfigValue(_selectedModelId) &&
-        _normalizeSessionConfigValue(_lastSessionEngine) ==
-            _normalizeSessionConfigValue(_selectedEngine);
-  }
-
-  void _rememberSessionConfig({String? modelId, String? engine}) {
-    _lastSessionModelId = _normalizeSessionConfigValue(modelId);
-    _lastSessionEngine = _normalizeSessionConfigValue(engine);
+  void _showContextHandoffNotice(ContextHandoff? handoff) {
+    final notice = handoff?.notice;
+    if (notice == null) return;
+    SnackBarHelper.showInfo(
+      _stableUiContext,
+      title: context.tr('chat', 'Chat'),
+      message: context.tr(notice.key, notice.fallback),
+      position: SnackBarPosition.top,
+    );
   }
 
   bool _isTaskIdleForQueue() {
@@ -1020,7 +1019,6 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       await _modelConfigService.setModelConfig(next, retries: 0);
       await _modelConfigService.setCachedModel(next);
-      await _resetExecuteSessionForModelSwitch();
       if (!mounted) return;
       final switchedLabel = _modelLabelFor(next);
       final loc = AppLocalizations.of(_stableUiContext);
@@ -1073,7 +1071,6 @@ class _ChatScreenState extends State<ChatScreen> {
         _engineModeStorageValue(nextMode),
       );
       await prefs.remove('project_chat_engine_mode');
-      await _resetExecuteSessionForModelSwitch();
       if (!mounted) return;
       final modeLabel = nextMode == ChatEngineMode.fast
           ? (loc?.translate('project_chat_engine_fast') ?? 'Fast')
@@ -1117,27 +1114,6 @@ class _ChatScreenState extends State<ChatScreen> {
         position: SnackBarPosition.top,
       );
     }
-  }
-
-  Future<void> _resetExecuteSessionForModelSwitch() async {
-    await _closeWebSocket(manual: true);
-    if (!mounted) {
-      _currentSessionId = null;
-      _lastSessionModelId = null;
-      _lastSessionEngine = null;
-      _sessionDone = false;
-      _sessionError = false;
-      _autoConnectDisabled = false;
-      return;
-    }
-    setState(() {
-      _currentSessionId = null;
-      _lastSessionModelId = null;
-      _lastSessionEngine = null;
-      _sessionDone = false;
-      _sessionError = false;
-      _autoConnectDisabled = false;
-    });
   }
 
   String _modelLabelFor(String modelId) {
@@ -1244,7 +1220,6 @@ class _ChatScreenState extends State<ChatScreen> {
       final nextSessionError = latestType == 'error';
 
       ChatHistoryEntry? newestWithSession;
-      ChatHistoryEntry? newestPromptForSession;
       for (final e in history) {
         final pm = payloadMap(e.payload);
         if (pm == null) continue;
@@ -1257,18 +1232,6 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       final nextSessionId =
           payloadMap(newestWithSession?.payload)?['session_id'] as String?;
-      if (nextSessionId != null && nextSessionId.isNotEmpty) {
-        for (final e in history.reversed) {
-          if ((e.messageType ?? '').trim() != 'prompt') continue;
-          final pm = payloadMap(e.payload);
-          if (pm == null) continue;
-          final sid = pm['session_id'];
-          if (sid is String && sid.trim() == nextSessionId) {
-            newestPromptForSession = e;
-            break;
-          }
-        }
-      }
 
       final hydrated = MessageParser.mergeRefreshedHistoryWithLocal(
         merged,
@@ -1289,12 +1252,6 @@ class _ChatScreenState extends State<ChatScreen> {
         _currentSessionId = (nextSessionId != null && nextSessionId.isNotEmpty)
             ? nextSessionId
             : _currentSessionId;
-        _lastSessionModelId = _normalizeSessionConfigValue(
-          payloadMap(newestPromptForSession?.payload)?['model']?.toString(),
-        );
-        _lastSessionEngine = _normalizeSessionConfigValue(
-          payloadMap(newestPromptForSession?.payload)?['engine']?.toString(),
-        );
       });
 
       ChatHistoryEntry? newestNonIgnorable;
@@ -2410,12 +2367,12 @@ class _ChatScreenState extends State<ChatScreen> {
 
     try {
       await _ensureWorkspaceReadyForSend();
-      final isNew = forceNewSession || !_canContinueCurrentSession();
+      final continueId = forceNewSession ? null : _continueSessionId();
       final response = await _chatService.executeSession(
         projectId: widget.projectId,
         prompt: prompt,
-        sessionType: isNew ? 'new' : 'continue',
-        sessionId: isNew ? null : _currentSessionId,
+        sessionType: continueId == null ? 'new' : 'continue',
+        sessionId: continueId,
         model: _selectedModelId.trim().isEmpty ? null : _selectedModelId.trim(),
         engine: _selectedEngine,
         optimisticMessage: prompt,
@@ -2430,10 +2387,7 @@ class _ChatScreenState extends State<ChatScreen> {
         _messageStatuses[tempId] = MessageStatus.sent;
         _autoConnectDisabled = false;
       });
-      _rememberSessionConfig(
-        modelId: _selectedModelId,
-        engine: _selectedEngine,
-      );
+      _showContextHandoffNotice(response.contextHandoff);
 
       await _ensureWebSocketOpen(sid);
       _signalOutbox();
@@ -2467,10 +2421,12 @@ class _ChatScreenState extends State<ChatScreen> {
 
     try {
       await _ensureWorkspaceReadyForSend();
+      final continueId = _continueSessionId();
       final response = await _chatService.executeSession(
         projectId: widget.projectId,
         prompt: prompt,
-        sessionType: 'new',
+        sessionType: continueId == null ? 'new' : 'continue',
+        sessionId: continueId,
         model: _selectedModelId.trim().isEmpty ? null : _selectedModelId.trim(),
         engine: _selectedEngine,
         optimisticMessage: prompt,
@@ -2483,10 +2439,7 @@ class _ChatScreenState extends State<ChatScreen> {
         _messageStatuses[message.id] = MessageStatus.sent;
         _autoConnectDisabled = false;
       });
-      _rememberSessionConfig(
-        modelId: _selectedModelId,
-        engine: _selectedEngine,
-      );
+      _showContextHandoffNotice(response.contextHandoff);
       await _ensureWebSocketOpen(sid);
     } catch (e) {
       if (!mounted) return;

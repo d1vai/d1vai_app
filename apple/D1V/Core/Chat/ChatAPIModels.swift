@@ -119,22 +119,61 @@ public struct ExecuteSessionRequest: Encodable, Equatable, Sendable {
     }
 }
 
+/// Set when the server started a new session that carries the earlier conversation.
+/// Reasons and modes may grow; unknown values are ignored.
+public struct ContextHandoff: Decodable, Equatable, Sendable {
+    public enum Notice: Equatable, Sendable {
+        /// The old session was gone and its conversation came along in full.
+        case carried
+        /// Older parts of the conversation were trimmed or summarized.
+        case condensed
+    }
+
+    public var reason: String?
+    public var mode: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case reason, mode
+    }
+
+    public init(reason: String? = nil, mode: String? = nil) {
+        self.reason = reason
+        self.mode = mode
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        reason = c.lenientString(.reason)
+        mode = c.lenientString(.mode)
+    }
+
+    /// What to tell the user, or `nil` when the conversation simply went on in full.
+    public var notice: Notice? {
+        if mode == "trimmed" || mode == "summarized" { return .condensed }
+        if reason == "session_expired" || reason == "session_unavailable" { return .carried }
+        return nil
+    }
+}
+
 public struct ExecuteSessionResponse: Decodable, Equatable, Sendable {
     public var sessionId: String
     public var websocketURL: String?
     public var turnId: String?
+    public var contextHandoff: ContextHandoff?
 
     private enum CodingKeys: String, CodingKey {
         case sessionId = "session_id"
         case websocketURL = "websocket_url"
         case turnId = "turn_id"
+        case contextHandoff = "context_handoff"
         case session
     }
 
-    public init(sessionId: String, websocketURL: String? = nil, turnId: String? = nil) {
+    public init(sessionId: String, websocketURL: String? = nil, turnId: String? = nil, contextHandoff: ContextHandoff? = nil) {
         self.sessionId = sessionId
         self.websocketURL = websocketURL
         self.turnId = turnId
+        self.contextHandoff = contextHandoff
     }
 
     public init(from decoder: Decoder) throws {
@@ -146,6 +185,7 @@ public struct ExecuteSessionResponse: Decodable, Equatable, Sendable {
         sessionId = id
         websocketURL = c.lenientString(.websocketURL) ?? nested?.lenientString(.websocketURL)
         turnId = c.lenientString(.turnId)
+        contextHandoff = try? c.decodeIfPresent(ContextHandoff.self, forKey: .contextHandoff)
     }
 }
 
