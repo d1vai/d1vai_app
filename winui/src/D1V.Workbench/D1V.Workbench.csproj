@@ -22,6 +22,8 @@
   <ItemGroup>
     <EmbeddedResource Include="../../../apple/D1V/Resources/Assets.xcassets/BrandLogo.imageset/orbit-day@2x.png" LogicalName="D1V.ProviderIcons.BrandLogo.png" />
     <EmbeddedResource Include="../../../apple/D1V/Resources/Assets.xcassets/Provider-*.imageset/*.svg" LogicalName="D1V.ProviderIcons.%(Filename).svg" />
+    <EmbeddedResource Include="../../../apple/D1V/Resources/Assets.xcassets/SignIn-*.imageset/*.svg" LogicalName="D1V.ProviderIcons.%(Filename).svg" />
+    <EmbeddedResource Include="Assets/SignIn-apple.svg" LogicalName="D1V.ProviderIcons.SignIn-apple.svg" />
     <EmbeddedResource Include="../../../apple/D1V/Resources/LobeIcons-LICENSE.txt" LogicalName="D1V.ProviderIcons.LICENSE.txt" />
     <!-- The sidebar, panes, settings and entry strings, read by ViewStrings without MRT (also in tests). -->
     <EmbeddedResource Include="Strings\en-US\Views.resw" LogicalName="D1V.Workbench.Strings.en-US.Views.resw" />

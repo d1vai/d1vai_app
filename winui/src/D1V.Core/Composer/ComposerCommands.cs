@@ -197,6 +197,10 @@ public static class ComposerTranscriptExport
                     lines.Add("");
                     break;
                 }
+                case LocalTranscriptKind.FilesRestored files:
+                    lines.Add($"> {Workbench.FileRestoreText.Done(files.Restored.Report)}");
+                    lines.Add("");
+                    break;
                 case LocalTranscriptKind.Compacted compacted:
                     lines.Add("> " + compacted.Summary.Replace("\n", "\n> "));
                     lines.Add("");

@@ -112,8 +112,10 @@ public sealed partial class NewSessionPage : UserControl
         _notice = new InfoBar { Severity = InfoBarSeverity.Informational, IsClosable = false };
 
         var optionsRow = Ui.Row(8, _modelButton, _effortButton, _presetButton);
+        var import = Ui.Button(Core.Localization.L.T("Import Sessions"), (_, _) => AsyncHandler.Run(() =>
+            SessionImportDialog.ShowAsync(services, navigator.ShowSession, XamlRoot, ActualTheme)));
         var column = Ui.Column(14,
-            title,
+            Ui.Columns("*,Auto", 12, title, import),
             _fromLink,
             Section(ViewStrings.T("NewSession_Folder"), _folderButton, p),
             Section(ViewStrings.T("NewSession_Environment"), _environment, p),
@@ -300,7 +302,8 @@ public sealed partial class NewSessionPage : UserControl
         _modelButton.Content = _model.Model?.DisplayName ?? (catalog is null ? ViewStrings.T("NewSession_ModelLoading") : ViewStrings.T("NewSession_ModelNone"));
         if (_model.Provider is { } provider) ToolTipService.SetToolTip(_modelButton, provider.Name);
         _modelButton.Flyout = catalog is null ? null : ModelBrowser.Create(catalog, _model.Choice?.Provider,
-            _model.Choice?.Model, _model.PickModel, catalog.Providers.Any(pr => pr.IsPai && pr.Available) ? null : _services.Entry.HostedModelsNote);
+            _model.Choice?.Model, _model.PickModel, catalog.Providers.Any(pr => pr.IsPai && pr.Available) ? null : _services.Entry.HostedModelsNote,
+            D1V.Core.Agents.AgentUsageCenter.For(_services.Store));
         _modelButton.IsEnabled = catalog is not null;
 
         // Effort

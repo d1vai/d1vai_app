@@ -15,6 +15,8 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Storage.Streams;
 using Windows.System;
 
+using D1V.Workbench.Conversation;
+
 namespace D1V.Workbench.Inspector;
 
 /// <summary>Makes the side panel's panes for a session. Terminal returns null: the shell owns the ConPTY terminal.</summary>
@@ -500,9 +502,9 @@ public sealed partial class SideChatPane : UserControl
     private readonly Grid _body;
     private readonly FrameCoalescer _refresh;
     private readonly Action? _onEmpty;
-    private LocalTranscriptState? _watched;
-    private StackPanel? _entries;
-    private ScrollViewer? _entriesScroll;
+    /// <summary>The selected side chat in the transcript's compact form: the same rows, so its approvals
+    /// can be answered here and its tool work is folded as in the main conversation.</summary>
+    private ConversationTranscriptView? _conversation;
     private TextBox? _input;
     private string? _shownSide;
     /// <summary>The question field had focus (or a question was just asked): the next field shown takes focus.</summary>
@@ -538,7 +540,6 @@ public sealed partial class SideChatPane : UserControl
             services.Store.PropertyChanged -= storeChanged;
             _model.PropertyChanged -= modelChanged;
             _model.Center.PropertyChanged -= modelChanged;
-            Watch(null);
             _refresh.Cancel();
         };
     }
@@ -554,25 +555,6 @@ public sealed partial class SideChatPane : UserControl
         Apply();
     }
 
-    private void Watch(string? sideId)
-    {
-        var state = sideId is null ? null : _services.Store.TranscriptState(sideId);
-        if (ReferenceEquals(state, _watched)) return;
-        if (_watched is not null)
-        {
-            _watched.EventsChanged -= OnTranscriptChanged;
-            _watched.LiveChanged -= OnTranscriptChanged;
-        }
-        _watched = state;
-        if (state is not null)
-        {
-            state.EventsChanged += OnTranscriptChanged;
-            state.LiveChanged += OnTranscriptChanged;
-        }
-    }
-
-    private void OnTranscriptChanged(object? sender, EventArgs e) => _refresh.Request();
-
     private void Apply()
     {
         var p = Ui.PaletteOf(this);
@@ -585,22 +567,28 @@ public sealed partial class SideChatPane : UserControl
 
         if (_model.ShowsNewField)
         {
-            Watch(null);
+            CloseConversation();
             if (_shownSide != "new") ShowNewField(p);
             return;
         }
         if (_model.Selected is not { } side)
         {
-            Watch(null);
+            CloseConversation();
             if (InputHasFocus) _keepInputFocus = true;
             _shownSide = "asking";
             _body.Children.Clear();
             _body.Children.Add(Ui.EmptyState("", ViewStrings.T("SideChat_Asking"), null, p, spinner: true));
             return;
         }
-        Watch(side.Id);
         if (_shownSide != side.Id) ShowConversation(side.Id, p);
-        RenderEntries(p);
+    }
+
+    private void CloseConversation()
+    {
+        if (_conversation is not { } view) return;
+        _conversation = null;
+        _body.Children.Clear();
+        view.Model.Dispose();
     }
 
     private FrameworkElement TabButton(SideChatTab tab, D1VPalette p)
@@ -629,7 +617,6 @@ public sealed partial class SideChatPane : UserControl
     {
         _keepInputFocus = false;
         _shownSide = "new";
-        _entries = null;
         var input = _input = new TextBox
         {
             PlaceholderText = ViewStrings.T("SideChat_AskPlaceholder"), AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, MaxHeight = 140,
@@ -678,9 +665,8 @@ public sealed partial class SideChatPane : UserControl
     {
         if (InputHasFocus) _keepInputFocus = true;
         _shownSide = sideId;
-        _entries = Ui.Column(10);
-        _entries.Padding = new Thickness(12, 8, 12, 8);
-        _entriesScroll = new ScrollViewer { Content = _entries, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        CloseConversation();
+        _conversation = new ConversationTranscriptView(new ConversationViewModel(_services.Store, sideId, _model.Center, compact: true)) { TopInset = 8 };
         var input = _input = new TextBox { PlaceholderText = ViewStrings.T("SideChat_FollowUpPlaceholder"), TextWrapping = TextWrapping.Wrap, MaxHeight = 140 };
         AutomationProperties.SetName(input, ViewStrings.T("SideChat_FollowUp"));
         void Send()
@@ -691,55 +677,18 @@ public sealed partial class SideChatPane : UserControl
         }
         input.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; Send(); } };
         var send = Ui.IconButton(Glyph.Up, ViewStrings.T("Common_Send"), p, (_, _) => Send(), 12);
-        var field = Ui.Columns("*,Auto", 4, input, send);
-        field.Margin = new Thickness(10);
+        // One rounded field with the send button inside.
+        input.BorderThickness = new Thickness(0);
+        input.Background = p.Transparent;
+        send.VerticalAlignment = VerticalAlignment.Bottom;
+        var field = new Border
+        {
+            Child = Ui.Columns("*,Auto", 4, input, send), Margin = new Thickness(10), Padding = new Thickness(6, 3, 4, 3),
+            CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), BorderBrush = p.Divider,
+        };
         _body.Children.Clear();
-        _body.Children.Add(Ui.Rows("*,Auto", _entriesScroll, field));
+        _body.Children.Add(Ui.Rows("*,Auto", _conversation, field));
         FocusReplacement(input);
     }
 
-    private void RenderEntries(D1VPalette p)
-    {
-        if (_entries is null) return;
-        var entries = _model.Entries;
-        // Rows already shown are kept; only the tail (live text, new rows) is rebuilt. Live text
-        // keeps its streaming view and gets only what arrived since the last render (a new Markdown
-        // view of the whole answer per frame parsed it all again and filled the Markdown cache
-        // with every intermediate text).
-        var keep = 0;
-        while (keep < entries.Count && keep < _entries.Children.Count && (_entries.Children[keep] as FrameworkElement)?.Tag is string key
-               && key == entries[keep].Key + "|" + entries[keep].Text.Length && entries[keep].Kind != SideChatEntryKind.Live) keep++;
-        if (keep < entries.Count && keep < _entries.Children.Count && entries[keep] is { Kind: SideChatEntryKind.Live } live
-            && _entries.Children[keep] is StreamingMarkdownView { Tag: string liveKey } streaming && liveKey.StartsWith(live.Key + "|", StringComparison.Ordinal)
-            && int.TryParse(liveKey.AsSpan(live.Key.Length + 1), out var shown) && shown <= live.Text.Length)
-        {
-            if (live.Text.Length > shown) streaming.Append(live.Text[shown..]);
-            streaming.Tag = live.Key + "|" + live.Text.Length;
-            keep++;
-        }
-        while (_entries.Children.Count > keep) _entries.Children.RemoveAt(_entries.Children.Count - 1);
-        for (var i = keep; i < entries.Count; i++)
-        {
-            var element = EntryElement(entries[i], p);
-            element.Tag = entries[i].Key + "|" + entries[i].Text.Length;
-            _entries.Children.Add(element);
-        }
-        _entriesScroll?.UpdateLayout();
-        _entriesScroll?.ChangeView(null, _entriesScroll.ScrollableHeight, null, disableAnimation: true);
-    }
-
-    private static FrameworkElement EntryElement(SideChatEntry entry, D1VPalette p) => entry.Kind switch
-    {
-        SideChatEntryKind.Question => new Border
-        {
-            Child = Ui.Text(entry.Text, D1VTypography.Caption + 0.5, p.Text, wrap: true, selectable: true),
-            Background = p.Fill, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6),
-            HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(24, 0, 0, 0),
-        },
-        SideChatEntryKind.Answer => new MarkdownView { Text = entry.Text },
-        SideChatEntryKind.Live => new StreamingMarkdownView { Text = entry.Text },
-        SideChatEntryKind.Tool => Ui.Row(6, Ui.Icon(Glyph.Wrench, 10, p.TertiaryText), Ui.Text(entry.Text, D1VTypography.Chip, p.TertiaryText)),
-        SideChatEntryKind.Error => new InfoBar { Severity = InfoBarSeverity.Error, Message = entry.Text, IsOpen = true, IsClosable = false },
-        _ => new ProgressRing { IsActive = true, Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Left },
-    };
 }

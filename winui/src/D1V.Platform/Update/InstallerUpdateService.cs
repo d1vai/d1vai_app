@@ -192,6 +192,9 @@ public sealed class InstallerUpdateService : IUpdateService
 
             var installer = manifest.InstallerFor(_osArchitecture, _processArchitecture);
             bool mandatory = manifest.ForceUpdate || (manifest.MinimumVersion is { } m && _current < m);
+            // Newer, but without an installer for this computer: that is not "up to date".
+            if (manifest.Version > _current && installer is null)
+                throw new InvalidDataException(Core.Localization.L.T("Version {0} has no installer for this computer yet.", manifest.Version.ToString()));
             if (manifest.Version <= _current || installer is null
                 || (!mandatory && !userInitiated && Preferences.SkippedVersion == manifest.Version.ToString()))
             {

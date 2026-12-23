@@ -1,3 +1,4 @@
+using D1V.Core.Localization;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -29,9 +30,13 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
     private readonly HashSet<string> _pendingInFlight = new(StringComparer.Ordinal);
     private long _lastSeqSeen;
     private int _pendingCount;
+    private LocalLivePhase _phase;
+    private long? _firstSeq;
+    private bool _browserSupported = true;
 
-    public ConversationViewModel(LocalAgentStore store, string sessionId, ComposerCenter? center = null, AnswerSpeaker? speaker = null)
+    public ConversationViewModel(LocalAgentStore store, string sessionId, ComposerCenter? center = null, AnswerSpeaker? speaker = null, bool compact = false)
     {
+        IsCompact = compact;
         _store = store;
         SessionId = sessionId;
         Center = center ?? ComposerCenter.Shared;
@@ -58,6 +63,7 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
         _state.EventsChanged += OnEventsChanged;
         _state.LiveChanged += OnLiveChanged;
         _store.PropertyChanged += OnStoreChanged;
+        _store.Browser.PropertyChanged += OnBrowserChanged;
         Center.PropertyChanged += OnCenterChanged;
         if (_speaker is not null) _speaker.Changed += OnSpeakerChanged;
         if (MapCount > 0)
@@ -76,6 +82,7 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
         _state.EventsChanged -= OnEventsChanged;
         _state.LiveChanged -= OnLiveChanged;
         _store.PropertyChanged -= OnStoreChanged;
+        _store.Browser.PropertyChanged -= OnBrowserChanged;
         Center.PropertyChanged -= OnCenterChanged;
         if (_speaker is not null) _speaker.Changed -= OnSpeakerChanged;
     }
@@ -97,7 +104,20 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
     public LocalSessionInfo? Session => _store.Session(SessionId);
     public bool IsWorking => _store.IsWorking(SessionId);
     public bool IsConnected => _store.Connection.IsConnected;
-    public bool IsEmpty => _state.Items.Count == 0 && _state.Transcript.Live.Count == 0;
+    /// <summary>Nothing to show, and that is known: before the first read of the log nothing is said.</summary>
+    public bool IsEmpty => _state.IsLoaded && _state.Items.Count == 0 && _state.Transcript.Live.Count == 0;
+
+    /// <summary>The side chat's form: no turn actions, no rewind or fork.</summary>
+    public bool IsCompact { get; }
+
+    public bool HasEarlier => _state.Transcript.HasEarlier;
+
+    /// <summary>Reads the page before the rows held (the reader reached the top).</summary>
+    public Task LoadEarlierAsync() => _store.LoadEarlierAsync(SessionId);
+
+    /// <summary>Rows are about to be added above the first one, then were: the view keeps the reader's place.</summary>
+    public event Action? RowsPrepending;
+    public event Action? RowsPrepended;
 
     /// <summary>A fork, rewind or edit is in flight: those actions wait.</summary>
     public bool Busy
@@ -138,7 +158,7 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
         SessionId, Session, Center.Supports, IsWorking, IsConnected,
         id => _store.Session(id), text => Center.TypedCommand(text, SessionId),
         Busy, _speaker?.Speaking is { } key && key.SessionId == SessionId ? key.Seq : null, _forkingSeq,
-        SpeechAvailable: _speaker is not null);
+        SpeechAvailable: _speaker is not null, Compact: IsCompact, BrowserSupported: _store.Browser.IsSupported);
 
     /// <summary>Re-maps every row (events arrived, or something the rows depend on changed).</summary>
     public void Refresh()
@@ -147,12 +167,19 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
         var clock = Stopwatch.StartNew();
         var context = Context();
         _itemRows = ConversationRowMapper.MapItems(_state.Transcript, context);
+        if (_state.Transcript.HasEarlier) _itemRows.Insert(0, new EarlierRow(ConversationRowMapper.EarlierKey, _state.EarlierError));
+        _phase = _state.Transcript.LivePhase;
         _lastEventsVersion = _state.EventsVersion;
         var tail = ConversationRowMapper.MapTail(_state.Transcript, _store.PendingMessagesFor(SessionId), context);
         var all = new List<ConversationRow>(_itemRows.Count + tail.Count);
         all.AddRange(_itemRows);
         all.AddRange(tail);
+        var first = _state.Items.Count > 0 ? _state.Items[0].Seq : (long?)null;
+        var prepends = first is { } now && _firstSeq is { } before && now < before;
+        _firstSeq = first;
+        if (prepends) RowsPrepending?.Invoke();
         RowDiff.Apply(Rows, all);
+        if (prepends) RowsPrepended?.Invoke();
         MapCount++;
         LastMapTime = clock.Elapsed;
         TotalMapTime += LastMapTime;
@@ -163,7 +190,8 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
     public void RefreshTail()
     {
         if (_disposed) return;
-        if (_lastEventsVersion != _state.EventsVersion)
+        // The running group's line follows what streams, thought or answer.
+        if (_lastEventsVersion != _state.EventsVersion || _phase != _state.Transcript.LivePhase)
         {
             Refresh();
             return;
@@ -183,8 +211,8 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
         var before = _lastSeqSeen;
         Refresh();
         _lastSeqSeen = _state.Transcript.LastSeq;
-        // The reader's own message brings the end back.
-        if (items.Count > 0 && items[^1].Kind is LocalTranscriptKind.Message { Source.Kind: LocalMessageSourceKind.User or LocalMessageSourceKind.RemoteUser })
+        // The reader's own message brings the end back (a new one: not rows added above an old one).
+        if (items.Count > 0 && items[^1].Seq > before && items[^1].Kind is LocalTranscriptKind.Message { Source.Kind: LocalMessageSourceKind.User or LocalMessageSourceKind.RemoteUser })
             Follow.Resume();
         AnnounceNew(items, before);
         if (Follow.IsFollowing) ScrollToEndRequested?.Invoke();
@@ -247,6 +275,13 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
     }
 
     private void OnSpeakerChanged() => Refresh();
+
+    private void OnBrowserChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_browserSupported == _store.Browser.IsSupported) return;
+        _browserSupported = _store.Browser.IsSupported;
+        Refresh();
+    }
 
     /// <summary>The reader asked for the latest row.</summary>
     public void JumpToLatest()
@@ -335,11 +370,57 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
 
     // MARK: User message actions
 
+    /// <summary>Whether this daemon may restore files; false once it said it does not know the preview.</summary>
+    public bool RestoresFiles => Center.Supports(LocalMethod.SessionsRewindPreview);
+
+    /// <summary>Asks the daemon what going back to before this message would do to files.</summary>
+    public async Task<RewindFiles> CheckRewindFilesAsync(UserMessageRow row)
+    {
+        if (!RestoresFiles) return new RewindFiles.Unsupported();
+        try
+        {
+            return new RewindFiles.Known((await _store.PreviewRewindAsync(SessionId, row.Item.Seq - 1)).Files);
+        }
+        catch (Exception error)
+        {
+            if (Center.NoteFailure(error, LocalMethod.SessionsRewindPreview)) return new RewindFiles.Unsupported();
+            return new RewindFiles.Failed(LocalAgentStore.Message(error));
+        }
+    }
+
+    /// <summary>A daemon that ignored the request for files rewound the conversation only: say so.</summary>
+    private void NoteIgnoredFiles(LocalRewindScope scope, LocalFileRestoreReport? report)
+    {
+        if (scope.IncludesFiles() && report is null)
+            Center.State(SessionId, _store).Error = L.T("Only the conversation went back. This version of the local agent cannot restore files.");
+    }
+
+    /// <summary>Puts the files back as they were just before the restore at <paramref name="seq"/>; the conversation stays.</summary>
+    public async Task<bool> UndoFileRestoreAsync(long seq)
+    {
+        if (Busy || seq <= 0 || IsWorking || !IsConnected) return false;
+        Busy = true;
+        try
+        {
+            await _store.RewindSessionAsync(SessionId, seq - 1, LocalRewindScope.Files);
+            return true;
+        }
+        catch (Exception error)
+        {
+            Center.State(SessionId, _store).Error = LocalAgentStore.Message(error);
+            return false;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
     /// <summary>
-    /// Rewinds to just before the message (after the view's confirmation) and puts the message back
-    /// in the composer, before any draft. Files the agent changed stay as they are.
+    /// Rewinds to just before the message (after the view's confirmation): the conversation, the files
+    /// the agent changed, or both. A rewound conversation puts the message back in the composer, before any draft.
     /// </summary>
-    public async Task<bool> RewindAsync(UserMessageRow row)
+    public async Task<bool> RewindAsync(UserMessageRow row, LocalRewindScope scope = LocalRewindScope.Conversation)
     {
         if (Busy || !row.Actions.ShowsRewind || !row.Actions.RewindEnabled || !IsConnected) return false;
         var composer = Center.State(SessionId, _store);
@@ -347,8 +428,9 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             var model = new UserMessageActionsModel(row.Item, Session, Center.Supports, _state.Items, IsWorking, IsConnected);
-            await _store.RewindSessionAsync(SessionId, model.RewindThroughSeq);
-            composer.RestoreCancelled(model.RestoredDraft(row.Text));
+            var report = await _store.RewindSessionAsync(SessionId, model.RewindThroughSeq, scope);
+            if (scope.IncludesConversation()) composer.RestoreCancelled(model.RestoredDraft(row.Text));
+            NoteIgnoredFiles(scope, report);
             return true;
         }
         catch (Exception error)
@@ -373,7 +455,7 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
     /// newest message. Returns the error to show in the editor (null on success, the editor closes).
     /// If the send fails after the rewind, the text goes to the composer so nothing is lost.
     /// </summary>
-    public async Task<string?> SaveEditAsync(UserMessageRow row, string draft)
+    public async Task<string?> SaveEditAsync(UserMessageRow row, string draft, LocalRewindScope scope = LocalRewindScope.Conversation)
     {
         if (!CanSaveEdit(row, draft) || MessageEdit.Plan(row.Item, draft) is not { } plan) return null;
         Busy = true;
@@ -381,7 +463,7 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
         {
             try
             {
-                await _store.RewindSessionAsync(SessionId, plan.RewindThroughSeq);
+                NoteIgnoredFiles(scope, await _store.RewindSessionAsync(SessionId, plan.RewindThroughSeq, scope));
             }
             catch (Exception error)
             {

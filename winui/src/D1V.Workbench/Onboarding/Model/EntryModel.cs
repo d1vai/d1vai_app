@@ -142,6 +142,8 @@ public sealed class EntryModel : INotifyPropertyChanged, IDisposable
 
     private void OnAccountChanged(object? sender, PropertyChangedEventArgs e) => Raise();
 
+    public const int NoAnswerAttempts = 4;
+
     public AgentStatus AgentStatus
     {
         get
@@ -152,6 +154,8 @@ public sealed class EntryModel : INotifyPropertyChanged, IDisposable
             return connection.Kind switch
             {
                 LocalConnectionKind.Incompatible => AgentStatus.TooOld,
+                // It accepts connections but does not complete the handshake: a failure, with Try Again.
+                LocalConnectionKind.Reconnecting when connection.Attempt >= NoAnswerAttempts => AgentStatus.CouldNotStart,
                 LocalConnectionKind.Reconnecting when _wasConnected => AgentStatus.Restarting,
                 LocalConnectionKind.Reconnecting or LocalConnectionKind.Stopped => AgentStatus.NotRunning,
                 _ => AgentStatus.Starting,
@@ -169,7 +173,7 @@ public sealed class EntryModel : INotifyPropertyChanged, IDisposable
         AgentStatus.Restarting => (ViewStrings.T("Agent_Restarting"), ViewStrings.T("Agent_RestartingDetail")),
         AgentStatus.NotRunning => (ViewStrings.T("Agent_NotRunning"), LocalAgentStyle.ConnectionTitle(_store.Connection)),
         AgentStatus.TooOld => (ViewStrings.T("Agent_TooOld"), LocalAgentStyle.ConnectionTitle(_store.Connection)),
-        _ => (ViewStrings.T("Agent_CouldNotStart"), _store.LaunchProblem ?? ""),
+        _ => (ViewStrings.T("Agent_CouldNotStart"), _store.LaunchProblem ?? ViewStrings.T("Agent_NoAnswer")),
     };
 
     public void RetryAgent() => _store.RetryLaunch();

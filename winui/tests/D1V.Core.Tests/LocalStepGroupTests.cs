@@ -216,8 +216,8 @@ public class LocalStepGroupTests
             C(12, "c8", "read", O(("path", "h")), turn: "t2"),
         ]);
         AssertShape(transcript, (true, [2]), (false, [3]), (true, [4]), (false, [5]), (true, [6]), (true, [7, 8]),
-            (true, [9]), (false, [10]), (true, [11]), (true, [12]));
-        Assert.Equal([2L, 3, 4, 5, 6, 7, 9, 10, 11, 12], transcript.Segments.Select(s => s.Id));
+            (true, [9, 10, 11]), (true, [12]));
+        Assert.Equal([2L, 3, 4, 5, 6, 7, 9, 12], transcript.Segments.Select(s => s.Id));
     }
 
     /// <summary>Failed and denied steps stay in the group, counted in the summary and listed as failed.</summary>

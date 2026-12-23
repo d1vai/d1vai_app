@@ -1,3 +1,4 @@
+using D1V.Core.Agents;
 using D1V.Core.Protocol;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -23,23 +24,11 @@ internal static class ModelBrowser
             return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
                 Children = { logo, new TextBlock { Text = "D1V · PAI" } } };
         }
-        var asset = provider.Id switch
-        {
-            "agent:codex" => "openai",
-            "agent:claude" => "claude",
-            "agent:copilot" => "githubcopilot",
-            "agent:opencode" => "opencode",
-            "agent:codebuddy" => "codebuddy",
-            _ => null
-        };
-        if (asset == null) return provider.DisplayName;
-        var image = new Image { Width = 17, Height = 17 };
-        image.Loaded += (_, _) => _ = LoadIcon(image, asset);
-        image.ActualThemeChanged += (_, _) => _ = LoadIcon(image, asset);
+        if (provider.Kind != LocalProviderKind.Agent || provider.Id is not { } id) return provider.DisplayName;
         return new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 8,
-            Children = { image, new TextBlock { Text = provider.DisplayName } }
+            Children = { AgentIcon.Create(id["agent:".Length..], 17), new TextBlock { Text = provider.DisplayName } }
         };
     }
 
@@ -66,37 +55,8 @@ internal static class ModelBrowser
         catch (Exception) { }
     }
 
-    private static async Task LoadIcon(Image image, string asset)
-    {
-        try
-        {
-            var theme = image.ActualTheme;
-            var tint = asset switch
-            {
-                "claude" => "#D9734D",
-                "codebuddy" => "#4285F4",
-                _ => theme == ElementTheme.Dark ? "#F0F0F0" : "#222222"
-            };
-            using var resource = typeof(ModelBrowser).Assembly.GetManifestResourceStream($"D1V.ProviderIcons.Provider-{asset}.svg");
-            if (resource == null) return;
-            using var reader = new StreamReader(resource);
-            using var stream = new InMemoryRandomAccessStream();
-            using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
-            {
-                writer.WriteString(reader.ReadToEnd().Replace("#000000", tint));
-                await writer.StoreAsync();
-                writer.DetachStream();
-            }
-            stream.Seek(0);
-            var icon = new SvgImageSource { RasterizePixelWidth = 48 };
-            if (await icon.SetSourceAsync(stream) == SvgImageSourceLoadStatus.Success && image.ActualTheme == theme)
-                image.Source = icon;
-        }
-        catch (Exception) { /* The provider name remains usable without artwork. */ }
-    }
-
     public static Flyout Create(LocalModelsListResult catalog, string? providerId, string? modelId,
-        Action<LocalModelInfo, LocalModelProvider> pick, string? hostedNote = null)
+        Action<LocalModelInfo, LocalModelProvider> pick, string? hostedNote = null, AgentUsageCenter? agents = null)
     {
         var flyout = new Flyout();
         var search = new TextBox { PlaceholderText = ViewStrings.T("ModelSearch") };
@@ -110,19 +70,26 @@ internal static class ModelBrowser
             foreach (var m in p.Models)
             {
                 var mark = p.Id == providerId && m.Id == modelId ? "✓  " : "";
-                entries.Add(new(p, m, $"{mark}{m.DisplayName}   ·   {(p.IsPai ? "D1V · PAI" : p.DisplayName)}"));
+                var free = m.Free ? $"{ViewStrings.T("Free")}   ·   " : "";
+                entries.Add(new(p, m, $"{mark}{m.DisplayName}   ·   {free}{(p.IsPai ? "D1V · PAI" : p.DisplayName)}"));
             }
         }
         channel.SelectedIndex = 0;
         var list = new ListView { Height = 286, IsItemClickEnabled = true };
         var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.75 };
-        flyout.Content = new StackPanel { Width = 354, Spacing = 8, Children = { search, channel, list, note } };
+        var signIn = new StackPanel { Height = 286, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+        flyout.Content = new StackPanel { Width = 354, Spacing = 8, Children = { search, channel, list, signIn, note } };
+        // Agents whose models the user wants to see all the same.
+        var shown = new HashSet<string>(StringComparer.Ordinal);
+        LocalAgentUsage.Provider? SignedOut(LocalModelProvider provider) =>
+            agents is null || provider.Id is null || shown.Contains(provider.Id) ? null : LocalAgentUsage.SignedOut(provider, agents.Providers);
 
         void Refresh()
         {
             var selected = channel.SelectedIndex > 0 ? catalog.Providers[channel.SelectedIndex - 1] : null;
             var terms = search.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             var rows = entries.Where(e => (selected == null || ReferenceEquals(selected, e.Provider))
+                && SignedOut(e.Provider) == null
                 && terms.All(t => e.Label.Contains(t, StringComparison.OrdinalIgnoreCase)
                     || e.Model.Id.Contains(t, StringComparison.OrdinalIgnoreCase)
                     || e.Provider.Id?.Contains(t, StringComparison.OrdinalIgnoreCase) == true)).ToArray();
@@ -131,8 +98,39 @@ internal static class ModelBrowser
             if (list.SelectedItem != null) list.ScrollIntoView(list.SelectedItem);
             note.Text = selected is { Available: false } ? (selected.IsPai ? hostedNote : null) ?? selected.Reason ?? ViewStrings.T("ModelsEmpty")
                 : rows.Length == 0 ? ViewStrings.T("ModelsEmpty") : selected == null ? hostedNote ?? "" : "";
+            var pending = selected is null ? null : SignedOut(selected);
+            if (pending is not null) note.Text = "";
             note.Visibility = note.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            list.Visibility = pending is null ? Visibility.Visible : Visibility.Collapsed;
+            signIn.Visibility = pending is null ? Visibility.Collapsed : Visibility.Visible;
+            signIn.Children.Clear();
+            if (pending is not null) Prompt(pending, selected!);
         }
+
+        // In place of models that could not be used.
+        void Prompt(LocalAgentUsage.Provider agent, LocalModelProvider provider)
+        {
+            var mark = AgentIcon.Create(agent.Id, 30);
+            mark.HorizontalAlignment = HorizontalAlignment.Center;
+            mark.Margin = new Thickness(0, 60, 0, 0);
+            signIn.Children.Add(mark);
+            signIn.Children.Add(Centered(ViewStrings.TF("Agent_SignInToUse", agent.Name), 1));
+            signIn.Children.Add(Centered(ViewStrings.T("Agent_ModelsAfter"), 0.7));
+            if (AgentLogins.Parse(agent.Id) is { } login)
+            {
+                var button = new Button { Content = AgentText.SignInTitle(agent), HorizontalAlignment = HorizontalAlignment.Center };
+                if (Application.Current?.Resources.TryGetValue("AccentButtonStyle", out var style) == true) button.Style = (Style)style;
+                button.Click += (_, _) => { flyout.Hide(); agents!.SignInFromElsewhere(login, installing: !agent.IsInstalled); };
+                signIn.Children.Add(button);
+            }
+            // It may have a key D1V does not know about.
+            var anyway = new HyperlinkButton { Content = ViewStrings.T("Agent_ShowModels"), HorizontalAlignment = HorizontalAlignment.Center };
+            anyway.Click += (_, _) => { shown.Add(provider.Id!); Refresh(); };
+            signIn.Children.Add(anyway);
+        }
+
+        static TextBlock Centered(string text, double opacity) =>
+            new() { Text = text, Opacity = opacity, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
 
         void Choose(Entry item)
         {
@@ -153,7 +151,20 @@ internal static class ModelBrowser
             else return;
             e.Handled = true;
         };
-        flyout.Opened += (_, _) => { search.Text = ""; channel.SelectedIndex = 0; Refresh(); search.Focus(FocusState.Programmatic); };
+        Action changed = () => Refresh();
+        flyout.Opened += (_, _) =>
+        {
+            search.Text = "";
+            // The session's own agent is signed out: that comes first.
+            var current = catalog.Providers.ToList().FindIndex(pr => pr.Id == providerId);
+            channel.SelectedIndex = current >= 0 && SignedOut(catalog.Providers[current]) != null ? current + 1 : 0;
+            Refresh();
+            search.Focus(FocusState.Programmatic);
+            if (agents is null) return;
+            agents.Changed += changed;
+            _ = agents.RefreshIfOlderAsync(TimeSpan.FromSeconds(10));
+        };
+        flyout.Closed += (_, _) => { if (agents is not null) agents.Changed -= changed; };
         return flyout;
     }
 }

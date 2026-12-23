@@ -17,7 +17,7 @@ namespace D1V.Core.Store;
 /// </remarks>
 public sealed class LocalTranscriptState : INotifyPropertyChanged
 {
-    private readonly LocalTranscript _storage;
+    private LocalTranscript _storage;
     private bool _eventsDirty;
     private bool _liveDirty;
     private readonly HashSet<string> _changed = [];
@@ -25,6 +25,65 @@ public sealed class LocalTranscriptState : INotifyPropertyChanged
     internal LocalTranscriptState(string sessionId) => _storage = new LocalTranscript(sessionId);
 
     public string SessionId => _storage.SessionId;
+
+    /// <summary>The first read of the session's log has finished (or failed): until then the rows are not the session's yet.</summary>
+    public bool IsLoaded { get; private set; }
+
+    /// <summary>Why the last read of an earlier page failed; null otherwise.</summary>
+    public string? EarlierError { get; private set; }
+
+    internal void MarkLoaded()
+    {
+        if (IsLoaded) return;
+        IsLoaded = true;
+        EventsChangedNow();
+    }
+
+    /// <summary>Where a tail page began (see <see cref="LocalTranscript.Begin"/>).</summary>
+    internal void Begin(long fromSeq, bool hasEarlier)
+    {
+        _storage.Begin(fromSeq, hasEarlier);
+        EventsChangedNow();
+    }
+
+    internal void EndEarlier()
+    {
+        _storage.EndEarlier();
+        EarlierError = null;
+        EventsChangedNow();
+    }
+
+    internal void FailEarlier(string? message)
+    {
+        if (EarlierError == message) return;
+        EarlierError = message;
+        EventsChangedNow();
+    }
+
+    /// <summary>Puts an earlier page of the log (oldest first, ending just before what is loaded) in front.</summary>
+    internal void Prepend(IReadOnlyList<LocalEvent> page, bool hasEarlier)
+    {
+        if (_storage.Prepending(page, hasEarlier) is not { } rebuilt) return;
+        _storage = rebuilt;
+        EarlierError = null;
+        EventsChangedNow();
+        RefreshDerived();
+    }
+
+    internal bool CloseApproval(string approvalId)
+    {
+        if (!_storage.CloseApproval(approvalId)) return false;
+        EventsChangedNow();
+        RefreshDerived();
+        return true;
+    }
+
+    private void EventsChangedNow()
+    {
+        EventsVersion++;
+        _eventsDirty = true;
+        _changed.Add(nameof(EventsVersion));
+    }
 
     /// <summary>Bumped when events change the transcript.</summary>
     public int EventsVersion { get; private set; }

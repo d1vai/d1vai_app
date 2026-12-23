@@ -117,6 +117,10 @@ public sealed class AccountApiClient
     public Task<string> OAuthExchangeAsync(OAuthProvider provider, string code, CancellationToken ct = default) =>
         PostForTokenAsync($"/api/oauth/{provider.Id()}/exchange", w => { w.WriteString("code", code); Locales(w); }, ct);
 
+    /// <summary>Trades the code d1v.ai handed back after "Continue with D1V" for a token (PKCE).</summary>
+    public Task<string> AppExchangeAsync(string code, string verifier, CancellationToken ct = default) =>
+        PostForTokenAsync("/api/auth/app/exchange", w => { w.WriteString("code", code); w.WriteString("code_verifier", verifier); Locales(w); }, ct);
+
     // MARK: Account (UserService.swift)
 
     public async Task<AccountUser> UserInfoAsync(CancellationToken ct = default) =>
@@ -249,6 +253,7 @@ public sealed class AccountApiClient
             || p.StartsWith("/api/user/password/", StringComparison.Ordinal)
             || p.StartsWith("/api/user/public/", StringComparison.Ordinal)
             || p.StartsWith("/api/oauth/", StringComparison.Ordinal)
+            || p == "/api/auth/app/exchange"
             || p == "/api/user/token/refresh";
     }
 

@@ -22,7 +22,7 @@ namespace D1V.Core.Demo;
 /// <c>titleDelay</c> later. All state is guarded by one lock and changed by one serial work queue,
 /// like the Swift version's dispatch queue.
 /// </remarks>
-public sealed class DemoLocalDaemon : IDisposable
+public sealed partial class DemoLocalDaemon : IDisposable
 {
     public const string CheckoutSession = "ses_checkout";
     public const string DocsSession = "ses_docs";
@@ -64,17 +64,27 @@ public sealed class DemoLocalDaemon : IDisposable
     /// <summary>Whether <c>hello</c> lists the methods (d1vd does since the field was added).</summary>
     private readonly bool _listsMethods;
 
+    private string? _connectingBrowser;
+    private readonly List<string> _connectedBrowsers = [];
+
+    private LocalBrowserStatus BrowserStatus() => new(
+        new[] { ("chrome", "Google Chrome"), ("edge", "Microsoft Edge") }
+            .Select(b => new LocalBrowser(b.Item1, b.Item2, true, _connectedBrowsers.Contains(b.Item2))).ToValueList(),
+        _connectedBrowsers.ToArray(), null, @"C:\Program Files\D1V\chrome-extension");
+
     /// <summary>Every method the demo daemon answers, sorted, as a real daemon lists them in <c>hello</c>.</summary>
     public static readonly IReadOnlyList<string> HandledMethods = new[]
     {
         LocalMethod.Hello, LocalMethod.SessionsList, LocalMethod.SessionsGet, LocalMethod.SessionsCreate, LocalMethod.SessionsSend,
         LocalMethod.InboxList, LocalMethod.InboxCancel, LocalMethod.InboxPromote, LocalMethod.SessionsInterrupt, LocalMethod.SessionsArchive,
-        LocalMethod.SessionsUpdate, LocalMethod.EventsSubscribe, LocalMethod.EventsList, LocalMethod.ApprovalsRespond, LocalMethod.TasksList,
+        LocalMethod.SessionsUpdate, LocalMethod.EventsSubscribe, LocalMethod.EventsList, LocalMethod.ApprovalsRespond, LocalMethod.ChromeStatus, LocalMethod.ChromeConnect, LocalMethod.TasksList,
         LocalMethod.TasksGet, LocalMethod.TasksStop, LocalMethod.TasksStopSession, LocalMethod.TasksRestart, LocalMethod.TasksTail,
         LocalMethod.TasksPin, LocalMethod.GrantsList, LocalMethod.GrantsRevoke, LocalMethod.ProvidersRegister, LocalMethod.ModelsList,
         LocalMethod.EnvStatus, LocalMethod.EnvMerge, LocalMethod.AccountStatus, LocalMethod.AccountSetDefaultEnv,
         LocalMethod.AccountClearDefaultEnv, LocalMethod.FilesSearch, LocalMethod.CommandsList, LocalMethod.CommandsExpand,
         LocalMethod.SessionsFork, LocalMethod.SessionsSide, LocalMethod.SessionsRewind, LocalMethod.SessionsCompact,
+        LocalMethod.SessionsRewindPreview, LocalMethod.SessionsImportScan, LocalMethod.SessionsImport, LocalMethod.SchedulesList,
+        LocalMethod.SchedulesSave, LocalMethod.SchedulesDelete, LocalMethod.SchedulesRun,
     }.Order(StringComparer.Ordinal).ToArray();
 
     /// <summary>
@@ -590,10 +600,29 @@ public sealed class DemoLocalDaemon : IDisposable
                         if (e.Seq > subscribe.AfterSeq) lines.Add(LocalFrameEncoder.Notification(LocalNotificationMethod.Event, e));
                 return lines;
             }
+            case LocalMethod.ChromeStatus when !_without.Contains(LocalMethod.ChromeStatus):
+                // The extension "connects" by the first read after Connect.
+                if (_connectingBrowser is { } connecting && !_connectedBrowsers.Contains(connecting)) _connectedBrowsers.Add(connecting);
+                _connectingBrowser = null;
+                return Reply(BrowserStatus());
+            case LocalMethod.ChromeConnect when !_without.Contains(LocalMethod.ChromeConnect):
+            {
+                var wanted = Params<LocalBrowserConnectParams>()?.Browser;
+                _connectingBrowser = BrowserStatus().Browsers.FirstOrDefault(b => wanted is null || b.Id == wanted)?.Name;
+                return Reply(BrowserStatus());
+            }
             case LocalMethod.EventsList:
             {
                 if (Params<LocalEventsListParams>() is not { } list) return Fail(LocalErrorCode.InvalidParams, "session_id");
                 var limit = Math.Clamp(list.Limit, 1, 500);
+                if (list.BeforeSeq is { } beforeSeq)
+                {
+                    var earlier = (_events.GetValueOrDefault(list.SessionId) ?? []).Where(e => beforeSeq == 0 || e.Seq < beforeSeq).ToList();
+                    var from = Math.Max(0, earlier.Count - limit);
+                    // A page starts at the beginning of a turn.
+                    while (from > 0 && earlier[from].Body is not (LocalEventBody.TurnStarted or LocalEventBody.Message)) from--;
+                    return Reply(new LocalEventsListResult(earlier.Skip(from).ToValueList(), from > 0));
+                }
                 var after = (_events.GetValueOrDefault(list.SessionId) ?? []).Where(e => e.Seq > list.AfterSeq).ToList();
                 return Reply(new LocalEventsListResult(after.Take(limit).ToValueList(), after.Count > limit));
             }
@@ -721,9 +750,16 @@ public sealed class DemoLocalDaemon : IDisposable
                     return Fail(LocalErrorCode.Conflict, "the session is in the middle of a turn; rewind it when the turn ends");
                 var log = _events.GetValueOrDefault(rewind.SessionId) ?? [];
                 if (rewind.ThroughSeq >= log.Count) return Fail(LocalErrorCode.InvalidParams, $"nothing to rewind: the log ends at {log.Count}");
-                Emit(rewind.SessionId, new LocalEventBody.Rewound(rewind.ThroughSeq));
-                if (_events.GetValueOrDefault(rewind.SessionId)?.LastOrDefault() is not { } appended) return Fail(LocalErrorCode.Internal, "not appended");
-                return Reply(appended);
+                // A daemon without the preview ignores `restore`.
+                var scope = Plays(LocalMethod.SessionsRewindPreview) ? rewind.Restore ?? LocalRewindScope.Conversation : LocalRewindScope.Conversation;
+                if (scope == LocalRewindScope.Files && FileRewind.Files.IsEmpty) return Fail(LocalErrorCode.InvalidParams, "no file can be restored");
+                var before = log.Count;
+                if (scope.IncludesConversation()) Emit(rewind.SessionId, new LocalEventBody.Rewound(rewind.ThroughSeq));
+                if (scope.IncludesFiles() && !FileRewind.TouchesNothing)
+                    Emit(rewind.SessionId, new LocalEventBody.FilesRestored(new LocalFilesRestored($"restore_{before}", rewind.ThroughSeq,
+                        scope == LocalRewindScope.Both, FileRewind)));
+                if (_events.GetValueOrDefault(rewind.SessionId)?.Skip(before).FirstOrDefault() is not { } appended) return Fail(LocalErrorCode.Internal, "not appended");
+                return Reply(new LocalSessionsRewindResult(appended, scope.IncludesFiles() ? FileRewind : null));
             }
             case LocalMethod.SessionsCompact:
             {
@@ -734,10 +770,29 @@ public sealed class DemoLocalDaemon : IDisposable
                     "The conversation so far, summarized: Apple Pay was added to checkout and the payment tests pass.")));
                 return Reply(LocalEmpty.Instance);
             }
+            case "usage.list":
+                return Reply(LocalAgentUsage.Read(System.Text.Json.JsonDocument.Parse(DemoUsage).RootElement));
+            case "account.switch":
+                return Reply(LocalEmpty.Instance);
             default:
-                return Fail(LocalErrorCode.MethodNotFound, method);
+                return HandleAdditions(method, line) ?? Fail(LocalErrorCode.MethodNotFound, method);
         }
     }
+
+    /// <summary>What <c>usage.list</c> answers in the demo: every state an agent can be in.</summary>
+    internal const string DemoUsage = """
+        {"providers":[
+        {"id":"codex","name":"Codex · ChatGPT","status":"ok","account":"default","accounts":["default"],"windows":[{"label":"5h","used":24},{"label":"7d","used":61}]},
+        {"id":"claude","name":"Claude Code","status":"ok","account":"default","accounts":["default","work"],"windows":[{"label":"5h","used":38},{"label":"7d","used":17}]},
+        {"id":"copilot","name":"GitHub Copilot","status":"no_credentials","account":"default","accounts":["default"],"windows":[]},
+        {"id":"opencode","name":"OpenCode","status":"signed_in","account":"default","accounts":["default"],"windows":[],"connected":["opencode"],"week":{"tokens":1240000,"cost":1.84}},
+        {"id":"codebuddy","name":"CodeBuddy · WorkBuddy","status":"not_installed","account":"default","accounts":["default"],"windows":[]},
+        {"id":"antigravity","name":"Google Antigravity","status":"ok","account":"default","accounts":["default"],"windows":[{"label":"5h","group":"Gemini","used":10},{"label":"7d","group":"Gemini","used":40},{"label":"5h","group":"Claude and GPT","used":0},{"label":"7d","group":"Claude and GPT","used":5}]},
+        {"id":"dsh","name":"DeepSeek Harness","status":"not_installed","account":"default","accounts":["default"],"windows":[]},
+        {"id":"mcode","name":"MiniMax Code","status":"not_installed","account":"default","accounts":["default"],"windows":[]},
+        {"id":"zcode","name":"ZCode","status":"not_installed","account":"default","accounts":["default"],"windows":[]}
+        ]}
+        """;
 
     private IEnumerable<string> Create(LocalSessionsCreateParams? create, long now, Func<LocalSessionInfo, string[]> reply,
         Func<LocalErrorCode, string, string[]> fail)

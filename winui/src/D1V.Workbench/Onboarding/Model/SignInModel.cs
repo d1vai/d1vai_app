@@ -24,9 +24,9 @@ public sealed record AccountSummary(bool IsSignedIn, string Title, string Subtit
 /// <summary>Where the sign-in screen is (LoginView.swift with its sheets, inline on Windows).</summary>
 public enum SignInStep
 {
-    /// <summary>Apple, Email, Other Sign-In Options, and the local-only offer.</summary>
+    /// <summary>Continue with D1V, Apple, Google, Other Sign-In Options, and the local-only offer.</summary>
     Choose,
-    /// <summary>Google, GitHub, Microsoft.</summary>
+    /// <summary>Email, GitHub, Microsoft.</summary>
     OtherOptions,
     /// <summary>The address; Continue emails a code.</summary>
     Email,
@@ -68,21 +68,24 @@ public sealed class SignInModel : INotifyPropertyChanged
         _account.PropertyChanged += (_, e) =>
         {
             // A callback finished (or the browser sign-in was cancelled elsewhere).
-            if (e.PropertyName is nameof(AccountStore.PendingProvider) && _step == SignInStep.Browser && _account.PendingProvider is null) Show(SignInStep.Choose);
+            if (e.PropertyName is nameof(AccountStore.PendingProvider) or nameof(AccountStore.PendingBrowserSignIn)
+                && _step == SignInStep.Browser && !IsWaiting) Show(SignInStep.Choose);
             if (e.PropertyName is nameof(AccountStore.Phase) && _account.IsSignedIn) Reset();
         };
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    /// <summary>The providers behind "Other Sign-In Options" (Apple has its own button, as on the Mac).</summary>
-    public static readonly IReadOnlyList<OAuthProvider> OtherProviders = [OAuthProvider.Google, OAuthProvider.GitHub, OAuthProvider.Microsoft];
+    /// <summary>The providers behind "Other Sign-In Options", after email (Apple and Google have their own buttons, as on the Mac).</summary>
+    public static readonly IReadOnlyList<OAuthProvider> OtherProviders = [OAuthProvider.GitHub, OAuthProvider.Microsoft];
 
     public SignInStep Step => _step;
     public bool IsWorking => _isWorking;
     /// <summary>The message of the last failure, or null.</summary>
     public string? Error { get => _error; private set => Set(ref _error, value); }
     public OAuthProvider? BrowserProvider => _browserProvider;
+    /// <summary>Whether the browser still owes an answer.</summary>
+    private bool IsWaiting => _account.PendingProvider is not null || _account.PendingBrowserSignIn is not null;
 
     public string Email { get => _email; set => Set(ref _email, value ?? ""); }
     public string Code { get => _code; set => Set(ref _code, value ?? ""); }
@@ -115,7 +118,14 @@ public sealed class SignInModel : INotifyPropertyChanged
     public void Show(SignInStep step)
     {
         if (step != SignInStep.Password) _password = "";
-        if (step != SignInStep.Browser && _step == SignInStep.Browser) { _browserProvider = null; _account.CancelOAuth(); }
+        if (step != SignInStep.Browser && _step == SignInStep.Browser)
+        {
+            _browserProvider = null;
+            // Set the step first: cancelling raises a change that asks which step shows.
+            _step = step;
+            _account.CancelOAuth();
+            _account.CancelBrowserSignIn();
+        }
         _step = step;
         Error = null;
         Raise();
@@ -183,13 +193,34 @@ public sealed class SignInModel : INotifyPropertyChanged
         Raise();
     }
 
+    /// <summary>"Continue with D1V": the user's own browser, where they may already be signed in to d1v.ai. Also opens the page again.</summary>
+    public void StartBrowserSignIn()
+    {
+        if (_isWorking) return;
+        Error = null;
+        // While already waiting, the new request replaces the old one without leaving the step.
+        _step = SignInStep.Choose;
+        var url = _account.BeginBrowserSignIn();
+        if (!_openBrowser(url))
+        {
+            _account.CancelBrowserSignIn();
+            Error = AccountStrings.T("Acct_BrowserFailed");
+        }
+        else
+        {
+            _browserProvider = null;
+            _step = SignInStep.Browser;
+        }
+        Raise();
+    }
+
     /// <summary>A <c>d1vai://login</c> callback arrived (from the app's activation). Shows its error, if any.</summary>
     public async Task<bool> HandleCallbackAsync(Uri url)
     {
         if (!OAuthCallback.IsLoginCallback(url)) return false;
         var handled = false;
         await RunAsync(async () => handled = await _account.HandleCallbackAsync(url));
-        if (!handled && _step == SignInStep.Browser && _account.PendingProvider is null && Error is not null) _step = SignInStep.Choose;
+        if (!handled && _step == SignInStep.Browser && !IsWaiting && Error is not null) _step = SignInStep.Choose;
         Raise();
         return handled;
     }

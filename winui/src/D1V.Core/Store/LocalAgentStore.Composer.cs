@@ -73,16 +73,23 @@ public sealed partial class LocalAgentStore : IComposerHost
     }
 
     /// <summary>
-    /// Takes the session's conversation back to just after event <paramref name="throughSeq"/>. The
-    /// returned <c>rewound</c> event is applied at once (it also arrives as a notification; the copy
-    /// that comes second is dropped by its seq), so the rows go before the call returns.
+    /// Takes the session back to just after event <paramref name="throughSeq"/>: its conversation, the
+    /// files it changed, or both. The returned event is applied at once (it also arrives as a
+    /// notification; the copy that comes second is dropped by its seq), so the rows go before the call
+    /// returns. Returns what happened to files, null when they were not touched.
     /// </summary>
-    public async Task RewindSessionAsync(string sessionId, long throughSeq)
+    public async Task<LocalFileRestoreReport?> RewindSessionAsync(string sessionId, long throughSeq,
+        LocalRewindScope scope = LocalRewindScope.Conversation)
     {
-        var e = await OnUi(_client.RewindSessionAsync(new LocalSessionsRewindParams(sessionId, throughSeq)));
-        if (e.SessionId != sessionId) return;
-        Apply(new LocalNotification.Event(e));
+        var result = await OnUi(_client.RewindSessionAsync(new LocalSessionsRewindParams(sessionId, throughSeq,
+            scope == LocalRewindScope.Conversation ? null : scope)));
+        if (result.Event.SessionId == sessionId) Apply(new LocalNotification.Event(result.Event));
+        return result.Files;
     }
+
+    /// <summary>What rewinding to just after <paramref name="throughSeq"/> would do to files. Changes nothing.</summary>
+    public async Task<LocalSessionsRewindPreview> PreviewRewindAsync(string sessionId, long throughSeq) =>
+        await OnUi(_client.PreviewRewindAsync(new LocalSessionsRewindPreviewParams(sessionId, throughSeq)));
 
     public async Task CompactSessionAsync(string sessionId, CancellationToken cancellationToken = default) =>
         await OnUi(_client.CompactSessionAsync(sessionId));

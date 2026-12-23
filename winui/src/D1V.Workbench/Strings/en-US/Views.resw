@@ -39,6 +39,7 @@
   <data name="Common_Expanded" xml:space="preserve"><value>Expanded</value></data>
   <data name="Common_Loading" xml:space="preserve"><value>Loading…</value></data>
   <data name="Common_More" xml:space="preserve"><value>More</value></data>
+  <data name="Free" xml:space="preserve"><value>Free</value></data>
   <data name="Common_Refresh" xml:space="preserve"><value>Refresh</value></data>
   <data name="Common_Remove" xml:space="preserve"><value>Remove</value></data>
   <data name="Common_Save" xml:space="preserve"><value>Save</value></data>
@@ -288,10 +289,7 @@ This file runs a program or follows a link when it is opened. It was written in 
   <data name="Usage_RunCommand" xml:space="preserve"><value>Run command</value></data>
   <data name="Usage_Terminal" xml:space="preserve"><value>Provider terminal</value></data>
   <data name="Usage_Close" xml:space="preserve"><value>Close</value></data>
-  <data name="Usage_CheckQuota" xml:space="preserve"><value>Check quota</value></data>
-  <data name="Usage_AgyUnavailable" xml:space="preserve"><value>To check quota, install agy 1.5.22 or newer and sign in.</value></data>
   <data name="Usage_AgyCode" xml:space="preserve"><value>If Google shows an authorization code, paste it in the terminal when agy asks.</value></data>
-  <data name="Usage_Antigravity" xml:space="preserve"><value>Antigravity</value></data>
   <data name="Usage_Cursor" xml:space="preserve"><value>Cursor</value></data>
   <data name="Menu_ArchiveProject" xml:space="preserve"><value>Archive project</value></data>
   <data name="Menu_NoArchivedProjects" xml:space="preserve"><value>No archived projects</value></data>
@@ -300,4 +298,28 @@ This file runs a program or follows a link when it is opened. It was written in 
   <data name="AllModels" xml:space="preserve"><value>All models</value></data>
   <data name="ModelSearch" xml:space="preserve"><value>Search models and providers</value></data>
   <data name="ModelsEmpty" xml:space="preserve"><value>No matching models</value></data>
+  <data name="AgentNoPlan" xml:space="preserve"><value>This account has no OpenCode Go plan</value></data>
+  <data name="AgentRateLimited" xml:space="preserve"><value>Checked too often. Try again in a few minutes.</value></data>
+  <data name="Agent_SignIn" xml:space="preserve"><value>Sign In</value></data>
+  <data name="Agent_SignInAgain" xml:space="preserve"><value>Sign In Again</value></data>
+  <data name="Agent_InstallSignIn" xml:space="preserve"><value>Install and Sign In</value></data>
+  <data name="Agent_AddSignIn" xml:space="preserve"><value>Add Sign-In</value></data>
+  <data name="Agent_RunsInstaller" xml:space="preserve"><value>Runs the official installer: {0}</value></data>
+  <data name="Agent_SignedIn" xml:space="preserve"><value>Signed in</value></data>
+  <data name="Agent_SignedInWith" xml:space="preserve"><value>Signed in: {0}</value></data>
+  <data name="Agent_Stale" xml:space="preserve"><value>Could not update. These are the last numbers.</value></data>
+  <data name="Agent_CreditsLeft" xml:space="preserve"><value>{0} of {1} credits left</value></data>
+  <data name="Agent_Week" xml:space="preserve"><value>{0} tokens in 7 days</value></data>
+  <data name="Agent_WeekCost" xml:space="preserve"><value>{0} tokens, {1} in 7 days</value></data>
+  <data name="Agent_Premium" xml:space="preserve"><value>Premium requests</value></data>
+  <data name="Agent_Credits" xml:space="preserve"><value>Credits</value></data>
+  <data name="Agent_Average" xml:space="preserve"><value>Average: 5h {0}, 7d {1}</value></data>
+  <data name="Agent_NoneInstalled" xml:space="preserve"><value>No local agents are installed yet. Choose See all to install one.</value></data>
+  <data name="Agent_Repairing" xml:space="preserve"><value>The installed command could not start. D1V is installing it again, then signs in.</value></data>
+  <data name="Agent_SlashHint" xml:space="preserve"><value>Enter /login at the CLI prompt.</value></data>
+  <data name="Agent_SignInTo" xml:space="preserve"><value>Sign In to {0}</value></data>
+  <data name="Agent_SignInToUse" xml:space="preserve"><value>Sign in to use {0}</value></data>
+  <data name="Agent_ModelsAfter" xml:space="preserve"><value>Its models appear here once you are signed in.</value></data>
+  <data name="Agent_ShowModels" xml:space="preserve"><value>Show its models anyway</value></data>
+  <data name="Agent_NoAnswer" xml:space="preserve"><value>The local agent started but does not answer.</value></data>
 </root>

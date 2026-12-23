@@ -1069,6 +1069,8 @@ public sealed partial class ShellWindow : Window, IShellContext
     }
 
     private void OnNewSession(object sender, RoutedEventArgs e) => ShowNewSession(new NewSessionRequest(), bringToFront: false);
+    private void OnImportSessions(object sender, RoutedEventArgs e) => D1V.Controls.AsyncHandler.Run(() => _host.ShowSessionImportAsync(this));
+
     private void OnBackgroundTasks(object sender, RoutedEventArgs e) => ShowBackgroundTasks(bringToFront: false);
     private void OnProjects(object sender, RoutedEventArgs e) => ShowCloudPage(CloudPage.Projects);
     private void OnCommunity(object sender, RoutedEventArgs e) => ShowCloudPage(CloudPage.Community);

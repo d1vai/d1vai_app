@@ -506,6 +506,14 @@ internal sealed partial class SessionRowView : Grid
         state.Children.Add(_dot);
         state.Children.Add(_warning);
         _more = Ui.IconButton(Glyph.More, ViewStrings.T("Common_More"), p, (_, _) => { if (_row is { } r) _owner.ShowMenu(r, _more!, null); }, 12);
+        // A bigger, lit target with a visible glyph, so it reads on the sidebar and on the selected row.
+        _more.Content = Ui.Icon(Glyph.More, 14, p.Text);
+        _more.Width = 28;
+        _more.Height = 24;
+        _more.MinHeight = 24;
+        _more.Padding = new Thickness(0);
+        _more.CornerRadius = new CornerRadius(6);
+        _more.Background = p.Hover;
         _more.Visibility = Visibility.Collapsed;
         _more.IsTabStop = false;
 

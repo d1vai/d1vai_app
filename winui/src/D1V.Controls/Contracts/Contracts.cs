@@ -33,7 +33,7 @@ public sealed record ToolCallData(string Name, string? Subject, ToolCallStatus S
                                   string? Command = null, string? Output = null, string? Diff = null, string? Note = null) : IToolCallData;
 
 /// <summary>Kinds of quiet steps; they choose the row icon.</summary>
-public enum StepKind { Thought, Read, Search, Command, Browse, Computer, Todo, Message, Other }
+public enum StepKind { Thought, Read, Search, Command, Browse, Computer, Todo, Message, Other, Task }
 
 /// <summary>One row inside an expanded step group.</summary>
 public interface IStepData
@@ -53,7 +53,7 @@ public interface IStepData
 }
 
 public sealed record StepData(string Title, StepKind Kind, bool IsRunning = false, bool HasFailed = false, bool IsDenied = false,
-                              TimeSpan? Duration = null, string? Detail = null, IToolCallData? Call = null) : IStepData;
+                              TimeSpan? Duration = null, string? Detail = null, IToolCallData? Call = null, string? TaskId = null) : IStepData;
 
 /// <summary>
 /// Consecutive quiet steps of a turn shown as one summary line, e.g.
@@ -76,10 +76,22 @@ public interface IStepGroupData
     /// <summary>When the group started, for the ticking elapsed time while running.</summary>
     DateTimeOffset? StartedAt { get; }
     IReadOnlyList<IStepData> Steps { get; }
+    /// <summary>The thought streaming while the group runs, read at the view's own pace; null otherwise.</summary>
+    Func<string>? Thought => null;
+    /// <summary>The latest finished sentence of a thought, for the live line.</summary>
+    Func<string, string?>? Headline => null;
 }
 
+/// <summary>One file edit of an edit card.</summary>
+/// <param name="Title">"Edited home_page.dart", "Editing home_page.dart".</param>
+public sealed record EditData(string Id, string Title, string Name, string? Folder, string? Path, int Added, int Removed, IToolCallData Call);
+
+/// <summary>Consecutive edits. An edit that failed changed nothing: its lines are not counted.</summary>
+public sealed record EditGroupData(IReadOnlyList<EditData> Edits, string? CountLabel, string? FailedLabel, int Added, int Removed);
+
 public sealed record StepGroupData(string Summary, IReadOnlyList<IStepData> Steps, string? FailureSummary = null, TimeSpan? Duration = null,
-                                   bool IsRunning = false, string? LiveLabel = null, DateTimeOffset? StartedAt = null, string? ImageReadPath = null) : IStepGroupData;
+                                   bool IsRunning = false, string? LiveLabel = null, DateTimeOffset? StartedAt = null, string? ImageReadPath = null,
+                                   Func<string>? Thought = null, Func<string, string?>? Headline = null) : IStepGroupData;
 
 #endregion
 

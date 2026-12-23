@@ -252,10 +252,19 @@ public sealed record LocalSessionsSideParams(string SessionId, string Text) : IW
 }
 
 /// <summary>The conversation goes back to the state right after event <c>ThroughSeq</c>.</summary>
-public sealed record LocalSessionsRewindParams(string SessionId, long ThroughSeq) : IWire<LocalSessionsRewindParams>
+/// <param name="Restore">What goes back; null is the conversation only, the shape every daemon knows.</param>
+public sealed record LocalSessionsRewindParams(string SessionId, long ThroughSeq, LocalRewindScope? Restore = null) : IWire<LocalSessionsRewindParams>
 {
-    public static LocalSessionsRewindParams Read(JsonElement e) => new(e.Str("session_id"), e.Long("through_seq"));
-    public void Write(Utf8JsonWriter w) { w.WriteStartObject(); w.WriteString("session_id", SessionId); w.WriteNumber("through_seq", ThroughSeq); w.WriteEndObject(); }
+    public static LocalSessionsRewindParams Read(JsonElement e) => new(e.Str("session_id"), e.Long("through_seq"), e.OptEnum<LocalRewindScope>("restore"));
+
+    public void Write(Utf8JsonWriter w)
+    {
+        w.WriteStartObject();
+        w.WriteString("session_id", SessionId);
+        w.WriteNumber("through_seq", ThroughSeq);
+        w.OptEnum("restore", Restore);
+        w.WriteEndObject();
+    }
 }
 
 /// <summary>

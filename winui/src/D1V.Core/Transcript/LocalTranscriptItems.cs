@@ -52,6 +52,18 @@ public sealed record LocalToolCallEntry(string CallId, string TurnId, string? Na
         }
     }
 
+    /// <summary>It changes files: consecutive ones share one card.</summary>
+    public bool IsEdit => !string.IsNullOrEmpty(Diff) || (Name is not null && EditTools.Contains(Name));
+
+    private static readonly HashSet<string> EditTools = new(StringComparer.Ordinal)
+        { "edit", "write", "apply_patch", "multi_edit", "edit_file", "write_file", "create_file" };
+
+    /// <summary>Claude Code says every 30 seconds that a long call still runs, under an id of its own.</summary>
+    public static bool IsHeartbeat(string callId) => callId.Contains("-heartbeat-", StringComparison.Ordinal);
+
+    /// <summary>The <c>connect_browser</c> tool asks the user to connect a browser: the transcript draws a card.</summary>
+    public bool AsksToConnectBrowser => Result?.Detail?["connect_browser"]?.BoolValue == true;
+
     /// <summary>The result reported a failure (an error, a denial, or the daemon stopping first).</summary>
     public bool HasFailed => Result is { } r && r.Status != LocalToolStatus.Ok && r.Status != LocalToolStatus.Unknown;
 }
@@ -126,6 +138,8 @@ public abstract record LocalTranscriptKind
     /// <summary>History up to <c>ThroughSeq</c> is summarized for the model.</summary>
     public sealed record Compacted(long ThroughSeq, string Summary) : LocalTranscriptKind;
     public sealed record TaskNote(string TaskId, string Text) : LocalTranscriptKind;
+    /// <summary>The user took files back to an earlier point.</summary>
+    public sealed record FilesRestored(LocalFilesRestored Restored) : LocalTranscriptKind;
     public sealed record Error(string MessageText) : LocalTranscriptKind;
     /// <summary>
     /// What the main agent had streamed of an answer when its turn stopped before the answer was
@@ -155,6 +169,7 @@ public sealed record LocalTranscriptItem(long Seq, long At, ValueList<string> Ag
         LocalTranscriptKind.Tool t => t.Call.StepKind,
         LocalTranscriptKind.Message { Source.Kind: LocalMessageSourceKind.Session } m =>
             LocalBackgroundResult.Parse(m.Text) is null ? LocalStepKind.Message : null,
+        LocalTranscriptKind.TaskNote => LocalStepKind.Task,
         _ => null,
     };
 
@@ -170,6 +185,9 @@ public sealed record LocalTranscriptItem(long Seq, long At, ValueList<string> Ag
         _ => null,
     };
 }
+
+/// <summary>What the main agent streams right now.</summary>
+public enum LocalLivePhase { Waiting, Thinking, Writing }
 
 /// <summary>Identifies a live stream: one step of one agent on one channel.</summary>
 public readonly record struct LocalLiveStreamKey(string TurnId, ValueList<string> AgentPath, LocalStreamChannel Channel);

@@ -44,6 +44,7 @@
   <data name="InProgress" xml:space="preserve"><value>In progress</value></data>
   <data name="NotStarted" xml:space="preserve"><value>Not started</value></data>
   <data name="AllowOnce" xml:space="preserve"><value>Allow Once</value></data>
+  <data name="Allow" xml:space="preserve"><value>Allow</value></data>
   <data name="AlwaysAllow" xml:space="preserve"><value>Always Allow</value></data>
   <data name="AlwaysAllowDetail" xml:space="preserve"><value>Allows {0} on {1} without asking again</value></data>
   <data name="Reject" xml:space="preserve"><value>Reject</value></data>
@@ -182,4 +183,5 @@
   <data name="RejectedNote" xml:space="preserve"><value>Note: {0}</value></data>
   <data name="Unsandboxed" xml:space="preserve"><value>Runs without a sandbox — approved each time</value></data>
   <data name="BlockShortened" xml:space="preserve"><value>… {0} more characters are not shown here. Copy the answer to get all of it.</value></data>
+  <data name="ShowTask" xml:space="preserve"><value>Show Task</value></data>
 </root>

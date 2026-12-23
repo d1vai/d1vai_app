@@ -89,7 +89,7 @@ public sealed class ApprovalCard : D1VControl
     {
         // Wraps when the card is narrow (side chat, large text) instead of clipping the last button.
         var row = new WrapPanel { HorizontalSpacing = 8, VerticalSpacing = 8 };
-        var allow = UI.Filled(Strings.Get("AllowOnce"), p, (_, _) => Decide(ApprovalDecision.AllowOnce, null));
+        var allow = UI.Filled(Strings.Get(D1V.Controls.Text.ApprovalCardRules.AllowButtonKey(approval.Tool)), p, (_, _) => Decide(ApprovalDecision.AllowOnce, null));
         if (!_composingNote)
         {
             var enter = new KeyboardAccelerator { Key = VirtualKey.Enter, ScopeOwner = this };

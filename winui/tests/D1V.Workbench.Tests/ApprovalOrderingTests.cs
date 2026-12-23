@@ -44,7 +44,7 @@ public sealed class ApprovalOrderingTests
     {
         var rows = ConversationRowMapper.MapItems(Transcript("write", decided: true, finished: true), Context());
         var card = rows.FindIndex(r => r is ApprovalRow);
-        var tool = rows.FindIndex(r => r is ToolRow);
+        var tool = rows.FindIndex(r => r is EditGroupRow);
         Assert.True(card >= 0 && tool >= 0);
         Assert.Equal(card + 1, tool);
         Assert.Equal(rows.Count, rows.Select(r => r.Key).Distinct().Count());
@@ -55,7 +55,7 @@ public sealed class ApprovalOrderingTests
     {
         var rows = ConversationRowMapper.MapItems(Transcript("write", decided: false, finished: false), Context());
         Assert.Single(rows.OfType<ApprovalRow>());
-        Assert.DoesNotContain(rows, r => r is ToolRow);
+        Assert.DoesNotContain(rows, r => r is ToolRow or EditGroupRow);
         Assert.DoesNotContain(rows, r => r is StepGroupRow);
     }
 
@@ -75,6 +75,6 @@ public sealed class ApprovalOrderingTests
     {
         var rows = ConversationRowMapper.MapItems(Transcript("write", decided: true, finished: false), Context());
         var card = rows.FindIndex(r => r is ApprovalRow);
-        Assert.IsType<ToolRow>(rows[card + 1]);
+        Assert.IsType<EditGroupRow>(rows[card + 1]);
     }
 }

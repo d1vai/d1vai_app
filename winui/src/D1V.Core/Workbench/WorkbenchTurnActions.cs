@@ -102,7 +102,9 @@ public sealed record UserMessageActionsModel(LocalTranscriptItem Item, LocalSess
 
     public string RewindDetail => IsWorking
         ? L.T("Rewind is unavailable while the agent is working")
-        : L.T("Goes back to before this message and puts it in the message field. Files stay as they are.");
+        : Supports(LocalMethod.SessionsRewindPreview)
+            ? L.T("Goes back to before this message. You choose what goes back first.")
+            : L.T("Goes back to before this message and puts it in the message field. Files stay as they are.");
 
     public string EditDetail => IsWorking ? L.T("Edit is unavailable while the agent is working") : MessageEdit.SaveHint;
 

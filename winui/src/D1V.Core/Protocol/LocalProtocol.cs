@@ -582,12 +582,17 @@ public sealed record LocalEvent(string SessionId, long Seq, long At, ValueList<s
     public void Write(Utf8JsonWriter w)
     {
         w.WriteStartObject();
+        WriteMembers(w);
+        w.WriteEndObject();
+    }
+
+    internal void WriteMembers(Utf8JsonWriter w)
+    {
         w.WriteString("session_id", SessionId);
         w.WriteNumber("seq", Seq);
         w.WriteNumber("at", At);
         w.Strings("agent_path", AgentPath);
         Body.WriteMembers(w);
-        w.WriteEndObject();
     }
 }
 
@@ -741,6 +746,19 @@ public abstract record LocalEventBody
         internal override void WriteFields(Utf8JsonWriter w) => w.WriteNumber("through_seq", ThroughSeq);
     }
 
+    /// <summary>Files went back with a rewind; written after the files, so the report says what really happened.</summary>
+    public sealed record FilesRestored(LocalFilesRestored Restored) : LocalEventBody
+    {
+        public override string Type => "files_restored";
+        internal override void WriteFields(Utf8JsonWriter w)
+        {
+            w.WriteString("restore_id", Restored.RestoreId);
+            w.WriteNumber("through_seq", Restored.ThroughSeq);
+            w.WriteBoolean("conversation", Restored.Conversation);
+            w.Obj("report", Restored.Report);
+        }
+    }
+
     public sealed record TaskNote(string TaskId, string Text) : LocalEventBody
     {
         public override string Type => "task_note";
@@ -797,6 +815,8 @@ public abstract record LocalEventBody
             "todo" => new Todo(e.Str("turn_id"), e.List("items", LocalTodoItem.Read)),
             "compacted" => new Compacted(e.Long("through_seq"), e.Str("summary")),
             "rewound" => new Rewound(e.Long("through_seq")),
+            "files_restored" => new FilesRestored(new LocalFilesRestored(e.Str("restore_id"), e.Long("through_seq"), e.BoolOr("conversation", false),
+                e.Obj<LocalFileRestoreReport>("report"))),
             "task_note" => new TaskNote(e.Str("task_id"), e.Str("text")),
             "turn_finished" => new TurnFinished(e.Str("turn_id"), e.Enum<LocalTurnOutcome>("outcome", names), e.OptObj<LocalWrapUp>("wrap_up"), e.Obj<LocalUsage>("usage")),
             "error" => new Error(e.Str("message")),
@@ -933,6 +953,8 @@ public static class LocalMethod
     public const string EventsSubscribe = "events.subscribe";
     public const string EventsList = "events.list";
     public const string ApprovalsRespond = "approvals.respond";
+    public const string ChromeStatus = "chrome.status";
+    public const string ChromeConnect = "chrome.connect";
     public const string TasksList = "tasks.list";
     public const string TasksGet = "tasks.get";
     public const string TasksStop = "tasks.stop";
@@ -956,6 +978,15 @@ public static class LocalMethod
     public const string InboxCancel = "inbox.cancel";
     public const string InboxPromote = "inbox.promote";
 
+    // Rewinding files, importing conversations and scheduled tasks.
+    public const string SessionsRewindPreview = "sessions.rewind_preview";
+    public const string SessionsImportScan = "sessions.import_scan";
+    public const string SessionsImport = "sessions.import";
+    public const string SchedulesList = "schedules.list";
+    public const string SchedulesSave = "schedules.save";
+    public const string SchedulesDelete = "schedules.delete";
+    public const string SchedulesRun = "schedules.run";
+
     // Session options, environments, accounts and model providers.
     public const string ModelsList = "models.list";
     public const string EnvStatus = "env.status";
@@ -974,11 +1005,11 @@ public static class LocalMethod
     public static readonly IReadOnlyList<string> All =
     [
         Hello, SessionsList, SessionsCreate, SessionsGet, SessionsSend, SessionsInterrupt, SessionsArchive, SessionsUpdate,
-        EventsSubscribe, EventsList, ApprovalsRespond, TasksList, TasksGet, TasksStop, TasksStopSession, TasksRestart, TasksTail,
-        TasksPin, GrantsList, GrantsRevoke, ProvidersRegister, ModelsList, EnvStatus, EnvMerge, AccountSetDefaultEnv,
+        EventsSubscribe, EventsList, ApprovalsRespond, SchedulesList, SchedulesSave, SchedulesDelete, SchedulesRun, TasksList, TasksGet, TasksStop, TasksStopSession, TasksRestart, TasksTail,
+        TasksPin, GrantsList, GrantsRevoke, ProvidersRegister, ChromeStatus, ChromeConnect, ModelsList, EnvStatus, EnvMerge, AccountSetDefaultEnv,
         AccountClearDefaultEnv, AccountStatus, ProvidersSave, ProvidersRemove, ProvidersTest, FilesSearch, CommandsList,
-        CommandsExpand, SessionsFork, SessionsSide, SessionsCompact, SessionsRewind, InboxList, InboxCancel, InboxPromote,
-    ];
+        CommandsExpand, SessionsFork, SessionsSide, SessionsCompact, SessionsRewind, SessionsRewindPreview, InboxList, InboxCancel, InboxPromote, SessionsImportScan, SessionsImport,
+            ];
 }
 
 public static class LocalNotificationMethod
@@ -988,6 +1019,7 @@ public static class LocalNotificationMethod
     public const string SessionChanged = "session.changed";
     public const string TaskChanged = "task.changed";
     public const string InboxChanged = "inbox.changed";
+    public const string SchedulesChanged = "schedules.changed";
 }
 
 public static class LocalProviderMethod
@@ -1183,14 +1215,17 @@ public sealed record LocalEventsSubscribeParams(string? SessionId = null, long A
     public void Write(Utf8JsonWriter w) { w.WriteStartObject(); w.Opt("session_id", SessionId); w.WriteNumber("after_seq", AfterSeq); w.WriteEndObject(); }
 }
 
-public sealed record LocalEventsListParams(string SessionId, long AfterSeq = 0, int Limit = 500) : IWire<LocalEventsListParams>
+public sealed record LocalEventsListParams(string SessionId, long AfterSeq = 0, int Limit = 500, long? BeforeSeq = null) : IWire<LocalEventsListParams>
 {
-    public static LocalEventsListParams Read(JsonElement e) => new(e.Str("session_id"), e.LongOr("after_seq", 0), (int)e.LongOr("limit", 500));
+    public static LocalEventsListParams Read(JsonElement e) => new(e.Str("session_id"), e.LongOr("after_seq", 0), (int)e.LongOr("limit", 500),
+        e.TryGetProperty("before_seq", out var before) && before.ValueKind == JsonValueKind.Number ? before.GetInt64() : null);
     public void Write(Utf8JsonWriter w)
     {
         w.WriteStartObject();
         w.WriteString("session_id", SessionId);
         w.WriteNumber("after_seq", AfterSeq);
+        // Instead of after_seq: the latest events before this seq, from the start of a turn.
+        if (BeforeSeq is { } before) w.WriteNumber("before_seq", before);
         w.WriteNumber("limit", Limit);
         w.WriteEndObject();
     }

@@ -19,6 +19,9 @@ public abstract record ConversationRow(string Key)
     /// <summary>The subagent's name shown above the row ("explore#2"), for messages, answers and tools.</summary>
     public string? AgentTag { get; init; }
 
+    /// <summary>A row of tool work right after another: the two sit closer together.</summary>
+    public bool IsTight { get; init; }
+
     /// <summary>The finished answer (TurnFinished seq) this row belongs to: hovering it shows that answer's actions.</summary>
     public long? AnswerEndSeq { get; init; }
 
@@ -81,7 +84,32 @@ public sealed record StepGroupRow(string Key, ValueList<LocalTranscriptItem> Ite
 {
     public override long? Seq => Items.Count > 0 ? Items[0].Seq : null;
     public LocalStepGroup Group => new(Items, PreviousAt);
+
+    /// <summary>What the model streams meanwhile (the live group only).</summary>
+    public LocalLivePhase Phase { get; init; }
+
+    /// <summary>The thought streaming meanwhile, which the group's own line tells of.</summary>
+    public LocalLiveStream? Thought { get; init; }
+
+    /// <summary>The line shows that the agent works: a running call, or the live group while no answer is being written.</summary>
+    public bool IsRunning => (IsLive && Phase != LocalLivePhase.Writing) || Items.Any(i => i.Kind is LocalTranscriptKind.Tool { Call.IsRunning: true });
 }
+
+/// <summary>Consecutive file edits in one card: closed, the latest one; open, every edit with its diff.</summary>
+public sealed record EditGroupRow(string Key, ValueList<LocalTranscriptItem> Items) : ConversationRow(Key)
+{
+    public override long? Seq => Items.Count > 0 ? Items[0].Seq : null;
+    public IReadOnlyList<LocalToolCallEntry> Calls => Items.Select(i => ((LocalTranscriptKind.Tool)i.Kind).Call).ToList();
+}
+
+/// <summary>The <c>connect_browser</c> tool's card: one button for the step only the user can take.</summary>
+public sealed record BrowserConnectRow(string Key, LocalTranscriptItem Item) : ConversationRow(Key)
+{
+    public override long? Seq => Item.Seq;
+}
+
+/// <summary>Above the first row while older events exist: they load when the reader gets here.</summary>
+public sealed record EarlierRow(string Key, string? Error) : ConversationRow(Key);
 
 /// <summary>The turn's plan, inline. Live while its turn runs: the step in progress ticks.</summary>
 public sealed record PlanRow(string Key, LocalTranscriptItem Item, LocalTodoList List, bool IsLive) : ConversationRow(Key)
@@ -167,7 +195,7 @@ public sealed record InterruptedRow(string Key, string TurnId, string? RetryText
     public bool CanRetry => !string.IsNullOrWhiteSpace(RetryText);
 }
 
-/// <summary>Reasoning streaming in: the last few lines and the turn's elapsed time.</summary>
+/// <summary>Reasoning streaming in: the last few lines and the elapsed time.</summary>
 public sealed record LiveReasoningRow(string Key, string Preview, long? Since) : ConversationRow(Key);
 
 /// <summary>"Thinking" and the elapsed time, while nothing else shows that the agent works.</summary>

@@ -449,12 +449,14 @@ public class LocalProtocolTests
     {
         Assert.Equal([
             "hello", "sessions.list", "sessions.create", "sessions.get", "sessions.send", "sessions.interrupt", "sessions.archive",
-            "sessions.update", "events.subscribe", "events.list", "approvals.respond", "tasks.list", "tasks.get", "tasks.stop",
+            "sessions.update", "events.subscribe", "events.list", "approvals.respond", "schedules.list", "schedules.save", "schedules.delete", "schedules.run", "tasks.list", "tasks.get", "tasks.stop",
             "tasks.stop_session", "tasks.restart", "tasks.tail", "tasks.pin", "grants.list", "grants.revoke", "providers.register",
+            "chrome.status", "chrome.connect",
             // d1v-proto method.rs, in its order, through sessions.rewind and the inbox methods.
             "models.list", "env.status", "env.merge", "account.set_default_env", "account.clear_default_env", "account.status",
             "providers.save", "providers.remove", "providers.test", "files.search", "commands.list", "commands.expand",
-            "sessions.fork", "sessions.side", "sessions.compact", "sessions.rewind", "inbox.list", "inbox.cancel", "inbox.promote",
+            "sessions.fork", "sessions.side", "sessions.compact", "sessions.rewind", "sessions.rewind_preview", "inbox.list", "inbox.cancel", "inbox.promote", "sessions.import_scan",
+            "sessions.import",
         ], LocalMethod.All);
         Assert.Equal(LocalMethod.All.Count, LocalMethod.All.Distinct().Count());
         // Every method the demo daemon answers is a known one, so its hello list is a subset of All.

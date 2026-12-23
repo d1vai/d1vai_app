@@ -196,6 +196,7 @@ internal static class StatusGlyphs
     public static string StepGlyph(StepKind kind) => kind switch
     {
         StepKind.Message => Glyph.Message,
+        StepKind.Task => Glyph.Clock,
         StepKind.Read => Glyph.Document,
         StepKind.Search => Glyph.Search,
         StepKind.Command => Glyph.Terminal,

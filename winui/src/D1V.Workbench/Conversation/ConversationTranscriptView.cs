@@ -1,3 +1,4 @@
+using D1V.Core.Protocol;
 using D1V.Core.Transcript;
 using D1V.Controls;
 using D1V.Controls.Markdown;
@@ -91,6 +92,7 @@ public sealed class ConversationTranscriptView : UserControl
         {
             UpdateFollow();
             if (!e.IsIntermediate) CaptureAnchor();
+            LoadEarlierIfNearTop();
         };
         Scroller.SizeChanged += (_, e) =>
         {
@@ -126,6 +128,8 @@ public sealed class ConversationTranscriptView : UserControl
         };
         Repeater.SizeChanged += (_, _) =>
         {
+            // Also for a session shorter than the view, which never scrolls.
+            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, LoadEarlierIfNearTop);
             if (Model.Follow.IsFollowing && !_userScrolling) ScrollToEnd();
         };
 
@@ -171,6 +175,8 @@ public sealed class ConversationTranscriptView : UserControl
         // Closed for good: the list's factory lets go of the rows and of this view (see RowElementFactory).
         Model.Disposed += _factory.Release;
         Model.ScrollToEndRequested += ScrollToEnd;
+        Model.RowsPrepending += OnRowsPrepending;
+        Model.RowsPrepended += OnRowsPrepended;
         Model.Follow.Changed += ApplyFollow;
         ApplyFollow();
         Model.AnswerArrived += text => Announce(ConversationStrings.Get("NewAnswer") + ": " + LocalTurnAnswer.Spoken(text), assertive: false);
@@ -314,6 +320,59 @@ public sealed class ConversationTranscriptView : UserControl
     {
         Model.JumpToLatest();
         ScrollToEnd(hard: true);
+    }
+
+    // MARK: Earlier messages
+
+    /// <summary>How close to the top the reader is when the page before is read.</summary>
+    private const double EarlierThreshold = 600;
+
+    /// <summary>A failed load waits for Retry.</summary>
+    private void LoadEarlierIfNearTop()
+    {
+        if (!IsLoaded || !Model.HasEarlier || Scroller.ViewportHeight <= 0 || Scroller.VerticalOffset > EarlierThreshold) return;
+        if (Model.Rows.Count == 0 || Model.Rows[0].Row is not EarlierRow { Error: null }) return;
+        D1V.Controls.AsyncHandler.Run(Model.LoadEarlierAsync);
+    }
+
+    private List<(string Key, double Top)>? _held;
+
+    /// <summary>Rows are about to be added above: note where the rows on screen are.</summary>
+    private void OnRowsPrepending()
+    {
+        _held = null;
+        if (!IsLoaded || Model.Follow.IsFollowing) return;
+        var rows = new List<(string Key, double Top)>();
+        foreach (var element in _factory.Realized)
+        {
+            if (element.Row is not { } row || row is EarlierRow || element.XamlRoot is null) continue;
+            var top = element.TransformToVisual(Scroller).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+            if (top + element.ActualHeight > 0 && top < Scroller.ViewportHeight) rows.Add((row.Key, top));
+        }
+        _held = rows.OrderBy(r => r.Top).ToList();
+    }
+
+    /// <summary>
+    /// Puts the first of those rows that still exists back where it was (a group at the top may
+    /// have merged with the earlier steps and changed its key).
+    /// </summary>
+    private void OnRowsPrepended()
+    {
+        if (_held is not { Count: > 0 } held) return;
+        _held = null;
+        _anchor = null;
+        foreach (var (key, was) in held)
+        {
+            var index = -1;
+            for (var i = 0; i < Model.Rows.Count && index < 0; i++)
+                if (Model.Rows[i].Row.Key == key) index = i;
+            if (index < 0) continue;
+            if (Repeater.GetOrCreateElement(index) is not FrameworkElement element) return;
+            Scroller.UpdateLayout();
+            var top = element.TransformToVisual(Scroller).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+            if (Math.Abs(top - was) > 0.5) Scroller.ChangeView(null, Math.Max(0, Scroller.VerticalOffset + top - was), null, disableAnimation: true);
+            return;
+        }
     }
 
     // MARK: Reading column and resize anchoring
@@ -558,18 +617,25 @@ public sealed class ConversationTranscriptView : UserControl
     private async Task ConfirmRewindAsync(UserMessageRow row)
     {
         if (XamlRoot is null) return;
-        var dialog = new ContentDialog
-        {
-            Title = UserMessageActionsModel.ConfirmRewindTitle,
-            Content = new TextBlock { Text = UserMessageActionsModel.ConfirmRewindMessage, TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = UserMessageActionsModel.RewindTitle,
-            CloseButtonText = ConversationStrings.Get("Cancel"),
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = XamlRoot,
-            RequestedTheme = ActualTheme,
-        };
+        // Opens at once and fills in the files when the daemon has checked them.
+        var check = Model!.CheckRewindFilesAsync(row);
+        var dialog = new RewindDialog(RewindPurpose.Rewind, Model.Session?.Cwd, Model.RestoresFiles, check) { XamlRoot = XamlRoot, RequestedTheme = ActualTheme };
         if (await D1V.Controls.UI.ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
-        if (await Model!.RewindAsync(row)) FocusComposer();
+        if (await Model!.RewindAsync(row, dialog.Scope)) FocusComposer();
+    }
+
+    /// <summary>
+    /// What an edited message takes back when saved: asked only when the agent changed files. Null when
+    /// the person cancelled.
+    /// </summary>
+    internal async Task<LocalRewindScope?> ChooseEditScopeAsync(UserMessageRow row)
+    {
+        if (!Model!.RestoresFiles) return LocalRewindScope.Conversation;
+        var files = await Model.CheckRewindFilesAsync(row);
+        if (files is RewindFiles.Unsupported || files is RewindFiles.Known { Report.TouchesNothing: true }) return LocalRewindScope.Conversation;
+        if (XamlRoot is null) return null;
+        var dialog = new RewindDialog(RewindPurpose.Edit, Model.Session?.Cwd, true, Task.FromResult(files)) { XamlRoot = XamlRoot, RequestedTheme = ActualTheme };
+        return await D1V.Controls.UI.ShowDialogAsync(dialog) == ContentDialogResult.Primary ? dialog.Scope : null;
     }
 
     internal void ShowSession(string id)
@@ -781,7 +847,11 @@ internal sealed class RowElementFactory(ConversationTranscriptView owner) : IEle
             InterruptedRow => new InterruptedRowElement(owner),
             LiveReasoningRow => new LiveReasoningRowElement(owner),
             LiveStatusRow => new LiveStatusRowElement(owner),
+            EditGroupRow => new EditGroupRowElement(owner),
+            BrowserConnectRow => new BrowserConnectRowElement(owner),
+            EarlierRow => new EarlierRowElement(owner),
             PendingRow => new PendingRowElement(owner),
+            FilesRestoredRow => new FilesRestoredRowElement(owner),
             _ => new MarkerRowElement(owner),
         };
     }

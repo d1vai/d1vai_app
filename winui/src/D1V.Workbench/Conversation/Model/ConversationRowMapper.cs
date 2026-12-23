@@ -22,7 +22,9 @@ public sealed record ConversationContext(
     bool Busy = false,
     long? SpeakingSeq = null,
     long? ForkingSeq = null,
-    bool SpeechAvailable = true);
+    bool SpeechAvailable = true,
+    bool Compact = false,
+    bool BrowserSupported = true);
 
 /// <summary>
 /// Maps a session's transcript to the page's rows (port of TranscriptItemRows, TranscriptRow and
@@ -35,6 +37,7 @@ public static class ConversationRowMapper
     public const string StatusKey = "status";
     public const string InterruptedKey = "interrupted:";
     public const string PartialKey = "p";
+    public const string EarlierKey = "earlier";
 
     /// <summary>How much of a live thought the preview reads (its last few lines are shown).</summary>
     public const int ReasoningTail = 4000;
@@ -46,6 +49,9 @@ public static class ConversationRowMapper
         var segments = transcript.Segments;
         var rows = new List<ConversationRow>(segments.Count);
         if (items.Count == 0) return rows;
+        // The compact form (the side chat) shows what was asked and answered there, not the note
+        // the side session starts with, and not its subagents.
+        var hiddenThrough = context.Compact ? context.Session?.OriginNoteSeq ?? 0 : 0;
 
         var endSeqs = LocalTurnAnswer.EndSeqs(items);
         var forkEnds = ForkEndSeqs(items);
@@ -70,6 +76,7 @@ public static class ConversationRowMapper
                 && row is not AssistantRow { Part: > 0 };
             rows.Add(row with
             {
+                IsTight = index > 0 && rows.Count > 0 && IsToolRow(first) && IsToolRow(items[index - 1]) && row is not AssistantRow,
                 IsIndented = first.IsFromSubagent,
                 AgentTag = tagged ? TaskBoardModel.AgentLabel(first.AgentPath) : null,
                 AnswerEndSeq = endSeqs[index],
@@ -87,7 +94,8 @@ public static class ConversationRowMapper
         {
             var segment = segments[s];
             var first = items[segment.Start];
-            if (segment.IsStepGroup)
+            if (context.Compact && (first.Seq <= hiddenThrough || first.IsFromSubagent)) continue;
+            if (segment.Kind != LocalSegmentKind.Row)
             {
                 // The trailing group of the running turn is still growing.
                 var isLive = s == segments.Count - 1 && transcript.EndsWithLiveStepGroup;
@@ -100,7 +108,14 @@ public static class ConversationRowMapper
                     kept.Add(items[i]);
                 }
                 if (kept.Count == 0) continue;
-                Add(new StepGroupRow("g" + kept[0].Seq, kept.ToArray(), keptStart > 0 ? items[keptStart - 1].At : null, isLive), items[keptStart], keptStart);
+                ConversationRow group = segment.Kind == LocalSegmentKind.Edits
+                    ? new EditGroupRow("d" + kept[0].Seq, kept.ToArray())
+                    : new StepGroupRow("g" + kept[0].Seq, kept.ToArray(), keptStart > 0 ? items[keptStart - 1].At : null, isLive)
+                    {
+                        Phase = isLive ? transcript.LivePhase : LocalLivePhase.Waiting,
+                        Thought = isLive ? MainThought(transcript) : null,
+                    };
+                Add(group, items[keptStart], keptStart);
                 continue;
             }
             if (DeferredTo(first, segment.Start, approvalOf) is { } target)
@@ -130,6 +145,7 @@ public static class ConversationRowMapper
                     ConversationRow row = item.StepKind is not null
                         ? new StepGroupRow("g" + item.Seq, new[] { item }, index > 0 ? items[index - 1].At : null,
                             call.IsRunning && call.TurnId == runningTurnId)
+                        : call.IsEdit ? new EditGroupRow("d" + item.Seq, new[] { item })
                         : new ToolRow("e" + item.Seq, item, call);
                     Add(row, item, index);
                 }
@@ -137,6 +153,13 @@ public static class ConversationRowMapper
         }
         return rows;
     }
+
+    /// <summary>Tool work: a quiet step, an edit or another call.</summary>
+    private static bool IsToolRow(LocalTranscriptItem item) => item.Kind is LocalTranscriptKind.Tool || item.StepKind is not null;
+
+    /// <summary>The main agent's thought streaming now.</summary>
+    private static LocalLiveStream? MainThought(LocalTranscript transcript) =>
+        transcript.Live.LastOrDefault(s => s.Key.Channel == LocalStreamChannel.Reasoning && s.Key.AgentPath.Count <= 1);
 
     /// <summary>The row index of the (first) approval card of each call id.</summary>
     private static Dictionary<string, int> ApprovalIndexes(IReadOnlyList<LocalTranscriptItem> items)
@@ -193,7 +216,7 @@ public static class ConversationRowMapper
                 if (source.Kind is LocalMessageSourceKind.User or LocalMessageSourceKind.RemoteUser)
                 {
                     var typed = context.TypedCommand(text);
-                    var actions = UserActions(item, items, context, forkEnds[index], isMain);
+                    var actions = context.Compact ? UserMessageActions.None : UserActions(item, items, context, forkEnds[index], isMain);
                     return new UserMessageRow(key, item, text, typed ?? text, source.Kind == LocalMessageSourceKind.RemoteUser,
                         item.Extras?.Attachments ?? ValueList<LocalAttachment>.Empty, DateTimeOffset.FromUnixTimeMilliseconds(item.At), actions);
                 }
@@ -213,6 +236,8 @@ public static class ConversationRowMapper
                 // Reasoning is always part of a step group; a lone one has nothing to add.
                 return null;
             case LocalTranscriptKind.Tool(var call):
+                if (call.AsksToConnectBrowser && context.BrowserSupported && context.Supports(LocalMethod.ChromeStatus))
+                    return new BrowserConnectRow(key, item);
                 return new ToolRow(key, item, call);
             case LocalTranscriptKind.Approval(var entry):
                 return new ApprovalRow(key, item, entry);
@@ -220,7 +245,7 @@ public static class ConversationRowMapper
             {
                 var detail = LocalAgentStyle.TurnDetail(item.TurnDuration, usage);
                 AnswerActions? actions = null;
-                if (!item.IsFromSubagent)
+                if (!item.IsFromSubagent && !context.Compact)
                 {
                     var model = new TurnActionBarModel(context.Session, context.Supports, context.IsConnected,
                         Speaking: context.SpeakingSeq == item.Seq, Forking: context.ForkingSeq == item.Seq);
@@ -237,6 +262,9 @@ public static class ConversationRowMapper
                 return new PlanRow(key, item, list, list.EndedAt is null && list.TurnId == runningTurnId);
             case LocalTranscriptKind.Compacted(_, var summary):
                 return new MarkerRow(key, item, ConversationMarkerKind.Compaction, L.T("Earlier messages summarized"), summary);
+            case LocalTranscriptKind.FilesRestored(var restored):
+                return new FilesRestoredRow(key, item, restored, context.Session?.Cwd,
+                    isMain && restored.Report.Files.Count > 0 && !context.IsWorking && context.IsConnected);
             case LocalTranscriptKind.TaskNote(var taskId, var text):
                 return new MarkerRow(key, item, ConversationMarkerKind.TaskNote, TaskBoardModel.ReadableNote(text), null, taskId);
             case LocalTranscriptKind.Error(var message):
@@ -276,9 +304,16 @@ public static class ConversationRowMapper
     public static List<ConversationRow> MapTail(LocalTranscript transcript, IReadOnlyList<LocalInboxEntry> pending, ConversationContext context)
     {
         var rows = new List<ConversationRow>(transcript.Live.Count + pending.Count + 1);
+        // A thought after the running turn's step group is told by the group's own line.
+        var folds = transcript.EndsWithLiveStepGroup && !transcript.Items[^1].IsFromSubagent;
+        var tight = transcript.Items.Count > 0 && IsToolRow(transcript.Items[^1]);
+        // As the step group counts it, so the time goes on when the thought joins one.
+        var since = transcript.Items.Count > 0 && transcript.RunningTurnId is not null ? transcript.Items[^1].At : transcript.RunningTurnStartedAt;
         foreach (var stream in transcript.Live)
         {
             var path = stream.Key.AgentPath;
+            if (context.Compact && path.Count > 1) continue;
+            if (folds && stream.Key.Channel == LocalStreamChannel.Reasoning && path.Count <= 1) continue;
             var key = "live:" + stream.Key.TurnId + ":" + string.Join("/", path) + ":" + stream.Key.Channel;
             var indented = path.Count > 1;
             var tag = indented ? TaskBoardModel.AgentLabel(path) : null;
@@ -286,14 +321,14 @@ public static class ConversationRowMapper
             {
                 // A few lines that keep up with the latest text; the whole thought is in the step group once it ends.
                 // Only the end is read: the whole thought is not copied on every delta.
-                rows.Add(new LiveReasoningRow(key, LastLines(stream.Tail(ReasoningTail), 3), transcript.RunningTurnStartedAt) { IsIndented = indented, AgentTag = tag });
+                rows.Add(new LiveReasoningRow(key, LastLines(stream.Tail(ReasoningTail), LiveReasoning.LineCount), since) { IsIndented = indented, AgentTag = tag, IsTight = tight });
             }
             else
             {
                 rows.Add(new LiveTextRow(key, stream, stream.Length, stream.SettledLength) { IsIndented = indented, AgentTag = tag });
             }
         }
-        if (ShowsStatusLine(transcript)) rows.Add(new LiveStatusRow(StatusKey, transcript.RunningTurnStartedAt));
+        if (ShowsStatusLine(transcript)) rows.Add(new LiveStatusRow(StatusKey, since) { IsTight = tight });
         if (transcript.InterruptedTurn is { } interrupted && transcript.RunningTurnId is null)
             rows.Add(new InterruptedRow(InterruptedKey + interrupted.TurnId + ":" + interrupted.AfterSeq, interrupted.TurnId, interrupted.RetryText));
         foreach (var entry in pending)

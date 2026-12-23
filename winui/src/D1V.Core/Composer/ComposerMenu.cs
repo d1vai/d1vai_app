@@ -24,7 +24,9 @@ public abstract record ComposerMenuAction
 /// <param name="Section">Header of the section the row belongs to; rows of one section are adjacent.</param>
 /// <param name="SystemImage">Icon key (SF Symbol name in the Swift app).</param>
 public sealed record ComposerMenuItem(string Id, string Section, string Title, ComposerMenuAction Action, string SystemImage,
-    string? Detail = null, string? Hint = null, bool IsCurrent = false, bool IsEnabled = true);
+    string? Detail = null, string? Hint = null, bool IsCurrent = false, bool IsEnabled = true,
+    /// <summary>A model PAI offers free of charge: drawn with a "Free" tag.</summary>
+    bool IsFree = false);
 
 public enum ComposerMenuMode
 {
@@ -41,7 +43,8 @@ public enum ComposerMenuMode
 /// <summary>The open menu: its rows and the highlighted one. Immutable; the operations return a new menu.</summary>
 /// <param name="IsSearching">File results are on their way.</param>
 /// <param name="Title">A title above the rows for second-level lists.</param>
-public sealed record ComposerMenu(ComposerMenuMode Mode, ValueList<ComposerMenuItem> Items, int Selection = 0, bool IsSearching = false, string? Title = null)
+/// <param name="Footer">A note below the rows, e.g. when a change applies from the next turn.</param>
+public sealed record ComposerMenu(ComposerMenuMode Mode, ValueList<ComposerMenuItem> Items, int Selection = 0, bool IsSearching = false, string? Title = null, string? Footer = null)
 {
     public ComposerMenuItem? SelectedItem => Selection >= 0 && Selection < Items.Count ? Items[Selection] : null;
 

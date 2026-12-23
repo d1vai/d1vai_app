@@ -44,6 +44,7 @@
   <data name="InProgress" xml:space="preserve"><value>进行中</value></data>
   <data name="NotStarted" xml:space="preserve"><value>未开始</value></data>
   <data name="AllowOnce" xml:space="preserve"><value>允许一次</value></data>
+  <data name="Allow" xml:space="preserve"><value>允许</value></data>
   <data name="AlwaysAllow" xml:space="preserve"><value>始终允许</value></data>
   <data name="AlwaysAllowDetail" xml:space="preserve"><value>以后对 {1} 使用 {0} 时不再询问</value></data>
   <data name="Reject" xml:space="preserve"><value>拒绝</value></data>
@@ -182,4 +183,5 @@
   <data name="RejectedNote" xml:space="preserve"><value>备注：{0}</value></data>
   <data name="Unsandboxed" xml:space="preserve"><value>在沙盒之外运行——每次都需要批准</value></data>
   <data name="BlockShortened" xml:space="preserve"><value>……此处还有 {0} 个字符未显示。复制回答可获得全部内容。</value></data>
+  <data name="ShowTask" xml:space="preserve"><value>查看任务</value></data>
 </root>

@@ -23,7 +23,7 @@ public sealed class ConversationRowTests
         var plan = Assert.Single(rows.OfType<PlanRow>());
         Assert.Equal(4, plan.List.Items.Count);
         Assert.Contains(rows, r => r is BackgroundResultRow b && b.Result.TaskId == "task_stripe_check");
-        Assert.Contains(rows, r => r is MarkerRow { MarkerKind: ConversationMarkerKind.TaskNote, Target: "task_build" });
+        Assert.Contains(rows, r => r is StepGroupRow g && g.Items.Any(i => i.Kind is D1V.Core.Transcript.LocalTranscriptKind.TaskNote { TaskId: "task_build" }));
         var approval = Assert.Single(rows.OfType<ApprovalRow>());
         Assert.True(approval.Entry.IsPending);
 

@@ -281,13 +281,33 @@ public sealed partial class BackgroundTasksPage : UserControl, ITaskRowHost
         var listColumn = Ui.Rows("Auto,Auto,Auto,*", title, filterRow, new Border { Height = 1, Background = Ui.Palette.Divider }, _list);
         _detailHost = new Grid { Width = 0 };
         var root = Ui.Columns("*,Auto", 0, listColumn, _detailHost);
-        Content = root;
+        Content = WithSchedules(root);
 
         _clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _clock.Tick += (_, _) => Tick();
         services.Store.PropertyChanged += OnStoreChanged;
         Loaded += (_, _) => { _clock.Start(); Apply(); };
         Unloaded += (_, _) => { _clock.Stop(); _refresh.Cancel(); services.Store.PropertyChanged -= OnStoreChanged; _detail?.Stop(); };
+    }
+
+    /// <summary>"Tasks" and "Scheduled" above the page.</summary>
+    private Grid WithSchedules(FrameworkElement board)
+    {
+        var sections = new SelectorBar { HorizontalAlignment = HorizontalAlignment.Center };
+        var tasks = new SelectorBarItem { Text = Core.Localization.L.T("Tasks"), IsSelected = true };
+        var scheduled = new SelectorBarItem { Text = Core.Localization.L.T("Scheduled") };
+        sections.Items.Add(tasks);
+        sections.Items.Add(scheduled);
+        SchedulesView? schedules = null;
+        var host = new Grid { Children = { board } };
+        sections.SelectionChanged += (_, _) =>
+        {
+            var show = sections.SelectedItem == scheduled;
+            if (show && schedules is null) host.Children.Add(schedules = new SchedulesView(_services, _navigator));
+            board.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            if (schedules is not null) schedules.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        };
+        return Ui.Rows("Auto,*", sections, host);
     }
 
     public TaskBoardPageModel Model => _model;

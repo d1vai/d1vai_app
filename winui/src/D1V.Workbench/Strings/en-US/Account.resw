@@ -70,4 +70,6 @@
   <data name="Acct_UseLocal" xml:space="preserve"><value>Use Local Workbench Without an Account</value></data>
   <data name="Acct_UsePassword" xml:space="preserve"><value>Use Password Instead</value></data>
   <data name="Acct_WorkspaceHours" xml:space="preserve"><value>Cloud workspace hours</value></data>
+  <data name="Acct_BrowserConfirm" xml:space="preserve"><value>Choose Open D1V on the page that opened. You come back here automatically.</value></data>
+  <data name="Acct_BrowserAgain" xml:space="preserve"><value>Open the Page Again</value></data>
 </root>

@@ -10,6 +10,12 @@ public static class ApprovalCardRules
     public static bool ShowsAlwaysAllow(string? grantPattern, bool unsandboxed) =>
         !string.IsNullOrEmpty(grantPattern) && !unsandboxed;
 
+    /// <summary>
+    /// Allowing a project's MCP server holds until its definition changes, so the button says "Allow"
+    /// rather than "Allow Once" (the Mac app's <c>LocalApproval.isLasting</c>). Returns the string key.
+    /// </summary>
+    public static string AllowButtonKey(string tool) => tool == "mcp" ? "Allow" : "AllowOnce";
+
     /// <summary>"Runs without a sandbox — approved each time", while the card waits for an answer.</summary>
     public static bool ShowsUnsandboxedNote(bool unsandboxed, bool pending) => unsandboxed && pending;
 

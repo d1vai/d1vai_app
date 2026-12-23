@@ -294,6 +294,15 @@ public sealed class UpdateTests : IDisposable
     }
 
     [Fact]
+    public async Task A_newer_version_without_an_installer_for_this_computer_is_not_up_to_date()
+    {
+        var (service, _, _) = Create(Feed("1.3.0", arch: "arm64"));
+        Assert.Null(await service.CheckForUpdateAsync(userInitiated: true));
+        Assert.Equal(UpdatePhase.Failed, service.Status.Phase);
+        Assert.Contains("1.3.0", service.Status.Error);
+    }
+
+    [Fact]
     public async Task No_native_release_is_not_a_failed_check()
     {
         var http = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.NoContent));

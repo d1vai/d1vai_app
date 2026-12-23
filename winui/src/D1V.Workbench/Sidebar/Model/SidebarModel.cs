@@ -235,10 +235,12 @@ public sealed class SidebarModel : INotifyPropertyChanged, IDisposable
     {
         var connected = _store.Connection.IsConnected;
         var incompatible = _store.Connection.Kind == LocalConnectionKind.Incompatible;
-        return EmptyKind(searching, sessionCount, connected, _store.LaunchProblem is not null, incompatible) switch
+        var silent = _store.Connection.Kind == LocalConnectionKind.Reconnecting && _store.Connection.Attempt >= Onboarding.EntryModel.NoAnswerAttempts;
+        return EmptyKind(searching, sessionCount, connected, _store.LaunchProblem is not null || silent, incompatible) switch
         {
             SidebarEmptyKind.NoMatches => new SidebarEmptyRow(SidebarEmptyKind.NoMatches, ViewStrings.T("Sidebar_NoMatches"), ViewStrings.TF("Sidebar_NoMatchesDetail", _query.Trim())),
             SidebarEmptyKind.LaunchProblem when _store.LaunchProblem is { } problem => new SidebarEmptyRow(SidebarEmptyKind.LaunchProblem, ViewStrings.T("Agent_CouldNotStartShort"), problem),
+            SidebarEmptyKind.LaunchProblem when silent => new SidebarEmptyRow(SidebarEmptyKind.LaunchProblem, ViewStrings.T("Agent_CouldNotStartShort"), ViewStrings.T("Agent_NoAnswer")),
             SidebarEmptyKind.LaunchProblem => new SidebarEmptyRow(SidebarEmptyKind.LaunchProblem, ViewStrings.T("Agent_TooOldShort"), LocalAgentStyle.ConnectionTitle(_store.Connection)),
             SidebarEmptyKind.Connecting => new SidebarEmptyRow(SidebarEmptyKind.Connecting, ViewStrings.T("Agent_Starting"), null),
             _ => new SidebarEmptyRow(SidebarEmptyKind.NoSessions, ViewStrings.T("Sidebar_NoSessions"), ViewStrings.T("Sidebar_NoSessionsDetail")),

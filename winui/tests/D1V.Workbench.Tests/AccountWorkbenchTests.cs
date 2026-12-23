@@ -249,6 +249,41 @@ public sealed class AccountWorkbenchTests
         side.Dispose();
     });
 
+    [Fact]
+    public Task ContinueWithD1VAnswersOnlyItsOwnRequest() => SideFixture.OnUi(async ui =>
+    {
+        var side = await SideFixture.StartAsync(ui);
+        var backend = new DemoAccountBackend();
+        var account = new AccountStore(new AccountApiClient(backend, new Uri("http://127.0.0.1:9")), new MemoryAccountTokenStore(), side.Settings, ui);
+        var opened = new List<Uri>();
+        using var entry = new EntryModel(side.Settings, new ManualOnlineState(true), side.Store, account, url => { opened.Add(url); return true; });
+        await account.RestoreAsync();
+        var s = entry.SignIn!;
+
+        async Task<Uri> Approve(Uri page)
+        {
+            var response = await backend.SendAsync(new AccountHttpRequest(AccountHttpMethod.Get, page, new Dictionary<string, string>(), null, TimeSpan.FromSeconds(5)));
+            return new Uri(System.Text.Json.JsonDocument.Parse(response.Body).RootElement.GetString()!);
+        }
+
+        s.StartBrowserSignIn();
+        Assert.Equal(SignInStep.Browser, s.Step);
+        Assert.Null(s.BrowserProvider);
+        Assert.Equal("www.d1v.ai", opened[^1].Host);
+        var old = await Approve(opened[^1]);
+        // Opening the page again replaces the request: the first answer is ignored.
+        s.StartBrowserSignIn();
+        Assert.Equal(SignInStep.Browser, s.Step);
+        Assert.False(await entry.HandleSignInCallbackAsync(old));
+        Assert.False(account.IsSignedIn);
+
+        var callback = await Approve(opened[^1]);
+        Assert.True(await entry.HandleSignInCallbackAsync(callback));
+        Assert.True(account.IsSignedIn);
+        Assert.False(await entry.HandleSignInCallbackAsync(callback));
+        side.Dispose();
+    });
+
     // MARK: Settings → Account
 
     [Fact]

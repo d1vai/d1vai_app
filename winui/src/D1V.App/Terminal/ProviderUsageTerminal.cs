@@ -14,11 +14,6 @@ internal static class ProviderUsageTerminal
     {
         var command = action switch
         {
-            UsageTerminalCommand.CodexLogin => "codex login",
-            UsageTerminalCommand.ClaudeLogin => "claude auth login",
-            UsageTerminalCommand.CopilotLogin => "copilot login",
-            UsageTerminalCommand.OpenCodeLogin => "opencode auth login",
-            UsageTerminalCommand.AntigravityLogin => "agy login",
             UsageTerminalCommand.CursorLogin => "cursor-agent login",
             _ => throw new ArgumentOutOfRangeException(nameof(action))
         };
@@ -33,8 +28,6 @@ internal static class ProviderUsageTerminal
         var output = new StackPanel { Spacing = 8 };
         output.Children.Add(prompt);
         output.Children.Add(run);
-        if (action == UsageTerminalCommand.AntigravityLogin)
-            output.Children.Add(new TextBlock { Text = ViewStrings.T("Usage_AgyCode"), TextWrapping = TextWrapping.Wrap });
         output.Children.Add(view);
         run.Click += (_, _) =>
         {

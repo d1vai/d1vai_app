@@ -101,6 +101,97 @@ public sealed class LocalTranscript
         RunningTurnStartedAt = null;
         UnknownEventCount = 0;
         InterruptedTurn = null;
+        HasEarlier = false;
+        FirstHeldSeq = null;
+        _heldLog.Clear();
+    }
+
+    // MARK: Partial logs (a session opens at its latest turns)
+
+    /// <summary>Older events exist than those held; they are loaded when asked for.</summary>
+    public bool HasEarlier { get; private set; }
+
+    /// <summary>Seq of the first event held, when the log does not start at 1.</summary>
+    public long? FirstHeldSeq { get; private set; }
+
+    /// <summary>The events applied since <see cref="Begin"/>, so an earlier page can be put in front (only while some are not loaded).</summary>
+    private readonly List<LocalEvent> _heldLog = [];
+
+    /// <summary>Starts an empty transcript at <paramref name="fromSeq"/> (the first event of a tail page) instead of at 1.</summary>
+    public void Begin(long fromSeq, bool hasEarlier)
+    {
+        if (_items.Count > 0 || LastSeq != 0 || fromSeq <= 1) return;
+        LastSeq = fromSeq - 1;
+        FirstHeldSeq = fromSeq;
+        HasEarlier = hasEarlier;
+        // Events that arrived before the page and now follow on from it.
+        _buffered = _buffered.Where(kv => kv.Key > LastSeq).ToDictionary(kv => kv.Key, kv => kv.Value);
+        DrainBuffered();
+    }
+
+    /// <summary>Nothing older is left to load.</summary>
+    public void EndEarlier()
+    {
+        HasEarlier = false;
+        _heldLog.Clear();
+    }
+
+    /// <summary>
+    /// This transcript with <paramref name="page"/> (oldest first, ending right before the first
+    /// event held) in front, rebuilt from the page and the events held; null when the page does
+    /// not join up. Text still streaming carries over.
+    /// </summary>
+    public LocalTranscript? Prepending(IReadOnlyList<LocalEvent> page, bool hasEarlier)
+    {
+        if (!HasEarlier || page.Count == 0 || FirstHeldSeq is not { } held || page[^1].Seq + 1 != held) return null;
+        var rebuilt = new LocalTranscript(SessionId);
+        rebuilt.Begin(page[0].Seq, hasEarlier);
+        rebuilt.Apply(page);
+        rebuilt.Apply(_heldLog);
+        if (rebuilt.LastSeq != LastSeq) return null;
+        rebuilt._live.AddRange(_live);
+        rebuilt.InterruptedTurn = InterruptedTurn;
+        foreach (var kv in _buffered) rebuilt._buffered[kv.Key] = kv.Value;
+        return rebuilt;
+    }
+
+    private void DrainBuffered()
+    {
+        while (_buffered.Remove(LastSeq + 1, out var next))
+        {
+            if (HasEarlier) _heldLog.Add(next);
+            Reduce(next);
+            LastSeq = next.Seq;
+        }
+    }
+
+    /// <summary>What the main agent streams right now.</summary>
+    public LocalLivePhase LivePhase
+    {
+        get
+        {
+            var phase = LocalLivePhase.Waiting;
+            foreach (var stream in _live)
+            {
+                if (stream.Key.AgentPath.Count > 1) continue;
+                if (stream.Key.Channel == LocalStreamChannel.Text) return LocalLivePhase.Writing;
+                if (stream.Key.Channel == LocalStreamChannel.Reasoning) phase = LocalLivePhase.Thinking;
+            }
+            return phase;
+        }
+    }
+
+    /// <summary>
+    /// Closes an approval card the daemon says is no longer waiting (answered elsewhere, or the
+    /// daemon restarted while it waited). The card stays as a record, answered as unavailable.
+    /// </summary>
+    public bool CloseApproval(string approvalId)
+    {
+        if (!_approvalRows.TryGetValue(approvalId, out var row) ||
+            _items[row].Kind is not LocalTranscriptKind.Approval { Entry.IsPending: true } approval) return false;
+        Update(row, new LocalTranscriptKind.Approval(approval.Entry with { Decision = LocalDecision.Unavailable }), _items[row].Seq);
+        _pendingApprovalRows.Remove(row);
+        return true;
     }
 
     /// <summary>True when something here says the main agent is still working: a running turn or live text.</summary>
@@ -177,6 +268,9 @@ public sealed class LocalTranscript
         foreach (var kv in _planRows) copy._planRows[kv.Key] = kv.Value;
         foreach (var kv in _turnStarts) copy._turnStarts[kv.Key] = kv.Value;
         copy._undoLog.AddRange(_undoLog);
+        copy._heldLog.AddRange(_heldLog);
+        copy.HasEarlier = HasEarlier;
+        copy.FirstHeldSeq = FirstHeldSeq;
         return copy;
     }
 
@@ -202,7 +296,11 @@ public sealed class LocalTranscript
             var last = _segments[^1];
             if (!last.IsStepGroup || last.End != _items.Count) return false;
             // A group that opens with another session's message belongs to the turn that answers it.
-            return _items[last.Start].StepKind == LocalStepKind.Message || _items[last.End - 1].StepTurnId == RunningTurnId;
+            if (_items[last.Start].StepKind == LocalStepKind.Message) return true;
+            // A background task's note has no turn: look at the last row that has one.
+            for (var i = last.End - 1; i >= last.Start; i--)
+                if (_items[i].StepTurnId is { } turn) return turn == RunningTurnId;
+            return false;
         }
     }
 
@@ -263,15 +361,12 @@ public sealed class LocalTranscript
             if (_buffered.Count < MaxBuffered) _buffered[e.Seq] = e;
             return false;
         }
+        if (HasEarlier) _heldLog.Add(e);
         Reduce(e);
         LastSeq = e.Seq;
         if (_buffered.Count > 0)
         {
-            while (_buffered.Remove(LastSeq + 1, out var next))
-            {
-                Reduce(next);
-                LastSeq = next.Seq;
-            }
+            DrainBuffered();
             if (_buffered.Keys.Any(k => k <= LastSeq))
                 _buffered = _buffered.Where(kv => kv.Key > LastSeq).ToDictionary(kv => kv.Key, kv => kv.Value);
         }
@@ -298,7 +393,7 @@ public sealed class LocalTranscript
         _undoLog.Add(new Undo.Row(seq, row, _items[row].Kind));
         _items[row] = _items[row] with { Kind = new LocalTranscriptKind.Tool(call) };
         if (old.Name == call.Name && old.Diff == call.Diff) return;
-        if ((old.StepKind is null) != (call.StepKind is null)) RebuildSegments();
+        if ((old.StepKind is null) != (call.StepKind is null) || old.IsEdit != call.IsEdit) RebuildSegments();
     }
 
     private void RebuildSegments()
@@ -359,9 +454,9 @@ public sealed class LocalTranscript
             {
                 case Undo.Row r:
                     if (r.Index >= kept) continue;
-                    var before = _items[r.Index].StepKind is null;
+                    var before = LocalTranscriptSegment.KindOf(_items[r.Index]);
                     _items[r.Index] = _items[r.Index] with { Kind = r.Kind };
-                    if ((_items[r.Index].StepKind is null) != before) regroup = true;
+                    if (LocalTranscriptSegment.KindOf(_items[r.Index]) != before) regroup = true;
                     restoredRows.Add(r.Index);
                     break;
                 case Undo.TurnStart t:
@@ -450,6 +545,10 @@ public sealed class LocalTranscript
                 EndLive(r.Turn, e.AgentPath, LocalStreamChannel.Reasoning);
                 Append(e, new LocalTranscriptKind.Reasoning(r.Turn, r.Text));
                 break;
+            // Claude Code's heartbeats of long calls: logs written before the daemon left them out still hold them.
+            case LocalEventBody.ToolCall beat when LocalToolCallEntry.IsHeartbeat(beat.CallId):
+            case LocalEventBody.ToolResult ended when LocalToolCallEntry.IsHeartbeat(ended.CallId):
+                break;
             case LocalEventBody.ToolCall call:
                 if (_toolRows.TryGetValue(call.CallId, out var callRow) && _items[callRow].Kind is LocalTranscriptKind.Tool { Call: var oldCall })
                 {
@@ -526,6 +625,9 @@ public sealed class LocalTranscript
             case LocalEventBody.Rewound rewound:
                 // No row: the undone part simply goes.
                 Rewind(rewound.ThroughSeq);
+                break;
+            case LocalEventBody.FilesRestored restored:
+                Append(e, new LocalTranscriptKind.FilesRestored(restored.Restored));
                 break;
             case LocalEventBody.TaskNote note:
                 // A subagent's report arrives twice: as this note and as the message that wakes the

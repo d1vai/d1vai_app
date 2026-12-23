@@ -155,6 +155,10 @@
             </StackPanel>
             <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="4" Margin="8,8,0,4">
                 <TextBlock x:Uid="SessionsHeader" Style="{StaticResource WorkbenchSectionTextStyle}" VerticalAlignment="Center" />
+                <Button x:Name="ImportSessionsButton" x:Uid="ImportSessionsButton" Style="{StaticResource SubtleButtonStyle}" Width="26" Height="26" Padding="0"
+                        Click="OnImportSessions">
+                    <FontIcon Glyph="&#xE896;" FontSize="12" />
+                </Button>
                 <Button x:Name="ArchivedProjectsButton" x:Uid="ArchivedProjectsButton" Style="{StaticResource SubtleButtonStyle}" Width="26" Height="26" Padding="0">
                     <FontIcon Glyph="&#xE7B8;" FontSize="12" />
                 </Button>

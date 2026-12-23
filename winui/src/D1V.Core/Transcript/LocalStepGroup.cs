@@ -8,7 +8,7 @@ namespace D1V.Core.Transcript;
 // step-list updates) collapse into one summary row per run, "Read 3 files, ran a command".
 
 /// <summary>What a quiet step did. The order sorts the parts of a summary.</summary>
-public enum LocalStepKind { Message, Read, Search, Command, Browse, Computer, Todo, Other, Thought }
+public enum LocalStepKind { Message, Read, Search, Command, /* a background task ended */ Task, Browse, Computer, Todo, Other, Thought }
 
 public static class LocalStepKinds
 {
@@ -36,26 +36,40 @@ public static class LocalStepKinds
     }
 }
 
-/// <summary>A run of rows shown as one: a single row, or consecutive quiet steps of one agent's turn. <c>[Start, End)</c> of the items.</summary>
-public readonly record struct LocalTranscriptSegment(int Start, int End, bool IsStepGroup, long Id)
+/// <summary>How the rows of a segment are shown.</summary>
+public enum LocalSegmentKind { Row, Steps, Edits }
+
+/// <summary>A run of rows shown as one: a single row, consecutive quiet steps of one agent's turn, or its consecutive file edits. <c>[Start, End)</c> of the items.</summary>
+public readonly record struct LocalTranscriptSegment(int Start, int End, LocalSegmentKind Kind, long Id)
 {
     public int Count => End - Start;
+    public bool IsStepGroup => Kind == LocalSegmentKind.Steps;
+
+    internal static LocalSegmentKind KindOf(LocalTranscriptItem item) =>
+        item.StepKind is not null ? LocalSegmentKind.Steps
+        : item.Kind is LocalTranscriptKind.Tool { Call.IsEdit: true } ? LocalSegmentKind.Edits
+        : LocalSegmentKind.Row;
 
     /// <summary>Adds row <paramref name="index"/> (the row after the last segment): it joins the trailing group when both are quiet steps of the same agent and turn.</summary>
     internal static void Append(int index, IReadOnlyList<LocalTranscriptItem> items, List<LocalTranscriptSegment> segments)
     {
         var item = items[index];
-        var isStep = item.StepKind is not null;
+        var kind = KindOf(item);
         // A message from another session opens the turn that answers it: the main agent's steps
-        // right after it join its group, "Received a message, ran 2 commands".
-        var previousIsMessage = index > 0 && items[index - 1].StepKind == LocalStepKind.Message;
-        var joins = previousIsMessage
-            ? !item.IsFromSubagent
-            : index > 0 && items[index - 1].AgentPath == item.AgentPath && items[index - 1].StepTurnId == item.StepTurnId;
-        if (isStep && segments.Count > 0 && segments[^1] is { IsStepGroup: true } last && last.End == index && joins)
+        // right after it join its group, "Received a message, ran 2 commands". A background
+        // task's note belongs to no turn: it joins the steps before and after it.
+        var previousKind = index > 0 ? items[index - 1].StepKind : null;
+        bool joins;
+        if (previousKind is LocalStepKind.Message or LocalStepKind.Task)
+            joins = !item.IsFromSubagent;
+        else if (item.StepKind == LocalStepKind.Task)
+            joins = previousKind is not null && !items[index - 1].IsFromSubagent && !item.IsFromSubagent;
+        else
+            joins = index > 0 && items[index - 1].AgentPath == item.AgentPath && items[index - 1].StepTurnId == item.StepTurnId;
+        if (kind != LocalSegmentKind.Row && segments.Count > 0 && segments[^1] is var last && last.Kind == kind && last.End == index && joins)
             segments[^1] = last with { End = index + 1 };
         else
-            segments.Add(new LocalTranscriptSegment(index, index + 1, isStep, item.Seq));
+            segments.Add(new LocalTranscriptSegment(index, index + 1, kind, item.Seq));
     }
 
     /// <summary>Segments of a whole transcript.</summary>
@@ -78,7 +92,7 @@ public sealed class LocalStepGroup
         public long Id => Item.Seq;
         public LocalToolCallEntry? Call => Item.Kind is LocalTranscriptKind.Tool t ? t.Call : null;
         public bool IsRunning => Call?.IsRunning ?? false;
-        public bool HasFailed => Call?.HasFailed ?? false;
+        public bool HasFailed => Item.Kind is LocalTranscriptKind.TaskNote note ? LocalTaskNote.Failed(note.Text) : Call?.HasFailed ?? false;
 
         /// <summary>The call never ran: the user declined it, the permission mode or the sandbox refused it.</summary>
         public bool IsRefused => Call?.Result?.Status == LocalToolStatus.Denied;
@@ -114,6 +128,11 @@ public sealed class LocalStepGroup
             if (Call is not { } call)
             {
                 if (Kind == LocalStepKind.Message) return L.T("Received a message");
+                if (Item.Kind is LocalTranscriptKind.TaskNote note)
+                {
+                    var parsed = LocalTaskNote.Parse(note.Text);
+                    return parsed.Title ?? parsed.Status;
+                }
                 return ThoughtSeconds is { } seconds ? L.T("Thought for {0}s", seconds) : L.T("Thought");
             }
             switch (Kind)
@@ -291,6 +310,7 @@ public sealed class LocalStepGroup
         LocalStepKind.Search => count == 1 ? L.T("ran a search") : L.T("ran {0} searches", count),
         LocalStepKind.Command => count == 1 && single?.ShortCommand is { } command ? L.T("ran {0}", command)
             : count == 1 ? L.T("ran a command") : L.T("ran {0} commands", count),
+        LocalStepKind.Task => count == 1 ? L.T("a background task ended") : L.T("{0} background tasks ended", count),
         LocalStepKind.Browse => count == 1 ? L.T("used the browser") : L.T("used the browser {0} times", count),
         LocalStepKind.Computer => count == 1 ? L.T("used an app") : L.T("took {0} steps in apps", count),
         LocalStepKind.Todo => L.T("updated the steps"),
@@ -336,6 +356,43 @@ public sealed class LocalStepGroup
         var trimmed = text.Trim();
         var newline = trimmed.IndexOf('\n');
         return newline < 0 ? trimmed : trimmed[..newline] + more;
+    }
+}
+
+/// <summary>What a background task's note to the session says: the title, how it ended, the output.</summary>
+public sealed record LocalTaskNote(string? Title, string Status, string Detail)
+{
+    public static LocalTaskNote Parse(string text)
+    {
+        var trimmed = text.Trim();
+        var newline = trimmed.IndexOf('\n');
+        var head = (newline < 0 ? trimmed : trimmed[..newline]).TrimEnd('\r');
+        var detail = newline < 0 ? "" : trimmed[(newline + 1)..].Trim();
+        const string prefix = "Background task \"";
+        if (head.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            var close = head.IndexOf("\" (task_", prefix.Length, StringComparison.Ordinal);
+            if (close < 0) close = head.IndexOf("\" (", prefix.Length, StringComparison.Ordinal);
+            var paren = close < 0 ? -1 : head.IndexOf(") ", close + 3, StringComparison.Ordinal);
+            if (paren >= 0)
+            {
+                var status = head[(paren + 2)..];
+                if (status.EndsWith('.')) status = status[..^1];
+                return new LocalTaskNote(head[prefix.Length..close], status, detail);
+            }
+        }
+        return new LocalTaskNote(null, head, detail);
+    }
+
+    /// <summary>The task did not end well: it failed, timed out, was lost or stopped with a non-zero exit code.</summary>
+    public static bool Failed(string text)
+    {
+        var status = Parse(text).Status.ToLowerInvariant();
+        if (status.Contains("fail") || status.Contains("timed out") || status.Contains("lost") || status.Contains("killed")) return true;
+        var at = status.IndexOf("exit code ", StringComparison.Ordinal);
+        if (at < 0) return false;
+        var code = new string(status.Skip(at + "exit code ".Length).TakeWhile(c => char.IsAsciiDigit(c) || c == '-').ToArray());
+        return code.Length > 0 && code != "0";
     }
 }
 

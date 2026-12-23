@@ -1,8 +1,10 @@
 using System.ComponentModel;
+using D1V.Core.Localization;
 using D1V.Controls;
 using D1V.Controls.Diff;
 using D1V.Controls.Markdown;
 using D1V.Controls.Theme;
+using D1V.Core.Agents;
 using D1V.Core.Composer;
 using D1V.Core.Options;
 using D1V.Core.Protocol;
@@ -28,8 +30,8 @@ public sealed partial class WorkbenchSettingsPage : UserControl
     private readonly ModelChoiceMemory _models;
     private readonly PermissionPresetMemory _presets;
     private readonly StackPanel _providerList;
-    private readonly StackPanel _usage = Ui.Column(10);
-    private bool _readingUsage;
+    private readonly AgentUsageCenter _agents;
+    private readonly ContentControl _usage = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false };
     private readonly StackPanel _grantList;
     private readonly StackPanel _defaults;
     private readonly TextBlock _offlineFooter;
@@ -45,6 +47,7 @@ public sealed partial class WorkbenchSettingsPage : UserControl
         _grants = new GrantsModel(services.Store);
         _models = new ModelChoiceMemory(services.Settings);
         _presets = new PermissionPresetMemory(services.Settings);
+        _agents = AgentUsageCenter.For(services.Store);
         var p = Ui.Palette;
 
         _providerList = Ui.Column(2);
@@ -67,15 +70,18 @@ public sealed partial class WorkbenchSettingsPage : UserControl
         };
         offlineToggle.Toggled += (_, _) => services.Settings.Set(NewSessionModel.OfflinePrefersLocalKey, offlineToggle.IsOn ? "true" : "false");
 
+        var browser = Group(L.T("Browser"), null, p, new Conversation.BrowserConnectView { IsSettings = true, Connection = services.Store.Browser });
+
         var column = Ui.Column(22,
             Ui.Text(ViewStrings.T("Settings_Title"), D1VTypography.PageTitle, p.Text, D1VTypography.SemiBold),
             _hostedModels,
             Group(ViewStrings.T("AgentUsage"), ViewStrings.T("AgentDetail"), p, _usage,
-                Ui.Button(ViewStrings.T("AgentRefresh"), (_, _) => AsyncHandler.Run(() => RefreshUsageAsync()))),
+                Ui.Button(ViewStrings.T("AgentRefresh"), (_, _) => AsyncHandler.Run(() => _agents.RefreshAsync()))),
             Group(ViewStrings.T("Providers_Yours"), ViewStrings.T("Providers_YoursDetail"), p, _providerList, addProvider),
             Group(ViewStrings.T("Providers_LocalAndLan"), ViewStrings.T("Providers_LocalAndLanDetail"), p, local, _offlineFooter),
             Group(ViewStrings.T("Settings_Defaults"), ViewStrings.T("Settings_DefaultsDetail"), p, _defaults),
             Group(ViewStrings.T("Grants_Title"), ViewStrings.T("Grants_Detail"), p, _grantList),
+            browser,
             Group(ViewStrings.T("Settings_Offline"), ViewStrings.T("Settings_OfflineDetail"), p, offlineToggle));
         column.MaxWidth = 760;
         column.HorizontalAlignment = HorizontalAlignment.Left;
@@ -89,13 +95,18 @@ public sealed partial class WorkbenchSettingsPage : UserControl
             if (e.PropertyName is nameof(Core.Store.LocalAgentStore.Connection) && services.Store.Connection.IsConnected && !_providers.IsLoaded) AsyncHandler.Run(ReloadAsync);
         };
         Action<bool> online = _ => _refresh.Request();
+        // An older agent service has no browser connection: the group goes.
+        PropertyChangedEventHandler browserChanged = (_, _) => browser.Visibility = services.Store.Browser.IsSupported ? Visibility.Visible : Visibility.Collapsed;
         Loaded += (_, _) =>
         {
             _providers.PropertyChanged += changed;
             _grants.PropertyChanged += changed;
             services.Store.PropertyChanged += storeChanged;
+            services.Store.Browser.PropertyChanged += browserChanged;
             services.Online.Changed += online;
             services.Entry.PropertyChanged += changed;
+            // The terminal view needs what the initializer set.
+            _usage.Content ??= new AgentUsageSection(_agents, CreateTerminalView, CursorRow());
             Update();
             AsyncHandler.Run(ReloadAsync);
         };
@@ -104,14 +115,15 @@ public sealed partial class WorkbenchSettingsPage : UserControl
             _providers.PropertyChanged -= changed;
             _grants.PropertyChanged -= changed;
             services.Store.PropertyChanged -= storeChanged;
+            services.Store.Browser.PropertyChanged -= browserChanged;
             services.Online.Changed -= online;
             services.Entry.PropertyChanged -= changed;
             _refresh.Cancel();
         };
     }
 
-    public Func<Task<LocalAgentUsage.Provider?>>? ReadAntigravityUsage { get; init; }
-    public Func<LocalAgentUsage.Provider?>? CachedAntigravityUsage { get; init; }
+    /// <summary>The view of a sign-in's terminal; the app supplies it.</summary>
+    public Func<IAgentTerminal, FrameworkElement>? CreateTerminalView { get; init; }
     public Func<XamlRoot, UsageTerminalCommand, Task>? OpenUsageTerminal { get; init; }
 
     public ProvidersModel Providers => _providers;
@@ -120,126 +132,22 @@ public sealed partial class WorkbenchSettingsPage : UserControl
     /// <summary>Reads providers, the default catalogue and grants again.</summary>
     public async Task ReloadAsync()
     {
-        await Task.WhenAll(RefreshUsageAsync(), _providers.ReloadAsync(), _grants.ReloadAsync(), LoadCatalogAsync());
+        await Task.WhenAll(_agents.RefreshAsync(), _providers.ReloadAsync(), _grants.ReloadAsync(), LoadCatalogAsync());
         Update();
     }
 
-    private async Task RefreshUsageAsync(string? id = null, string? account = null)
+    /// <summary>Cursor is not one of the daemon's agents: only its sign-in is offered.</summary>
+    private FrameworkElement? CursorRow()
     {
-        if (_readingUsage) return;
-        if (!_services.Store.Connection.IsConnected)
-        {
-            _usage.Children.Clear();
-            AddCliChannels();
-            return;
-        }
-        _readingUsage = true;
-        var p = Ui.Palette;
-        _usage.Children.Clear();
-        _usage.Children.Add(new ProgressRing { IsActive = true, Width = 16, Height = 16 });
-        try
-        {
-            if (id != null && account != null) await _services.Store.SwitchAgentAccountAsync(id, account);
-            var snapshot = await _services.Store.UsageAsync();
-            _usage.Children.Clear();
-            foreach (var row in snapshot.Providers)
-            {
-                var title = Ui.Column(2, Ui.Text(row.Name, D1VTypography.RowTitle, p.Text));
-                if (row.Accounts.Length > 1)
-                {
-                    var picker = new ComboBox { ItemsSource = row.Accounts, SelectedItem = row.Account };
-                    picker.SelectionChanged += (_, _) =>
-                    {
-                        if (picker.SelectedItem is string selected && selected != row.Account)
-                            AsyncHandler.Run(() => RefreshUsageAsync(row.Id, selected));
-                    };
-                    title.Children.Add(picker);
-                }
-                else title.Children.Add(Ui.Text(ViewStrings.T("AgentDefault"), D1VTypography.Caption, p.SecondaryText));
-                var values = Ui.Column(4);
-                if (row.Windows.Length == 0)
-                {
-                    var key = row.Status switch
-                    {
-                        "denied" => "AgentDenied", "not_installed" => "AgentMissing",
-                        "no_credentials" => "AgentAuth", _ => "AgentUnavailable"
-                    };
-                    values.Children.Add(Ui.Text(ViewStrings.T(key), D1VTypography.Caption, p.SecondaryText, wrap: true));
-                    if (LoginCommand(row.Id) is { } command)
-                        values.Children.Add(TerminalButton("Usage_Login", command));
-                }
-                foreach (var window in row.Windows)
-                    values.Children.Add(Ui.Columns("46,*,48", 6, Ui.Text(window.Label, D1VTypography.Caption, p.SecondaryText),
-                        new ProgressBar { Maximum = 100, Value = window.Used },
-                        Ui.Text($"{window.Used:0}%", D1VTypography.Caption, p.Text)));
-                _usage.Children.Add(Ui.Columns("180,*", 12, title, values));
-            }
-        }
-        catch (Exception)
-        {
-            _usage.Children.Clear();
-            _usage.Children.Add(Ui.Text(ViewStrings.T("AgentUnavailable"), D1VTypography.Caption, p.SecondaryText));
-        }
-        finally
-        {
-            AddCliChannels();
-            _readingUsage = false;
-        }
-    }
-
-    private void AddCliChannels()
-    {
-        if (OpenUsageTerminal is null) return;
+        if (OpenUsageTerminal is null) return null;
         var p = Ui.PaletteOf(this);
-        var metrics = Ui.Column(4);
-        var refresh = new Button { Content = ViewStrings.T("Usage_CheckQuota") };
-        void ShowAntigravity(LocalAgentUsage.Provider? provider)
-        {
-            metrics.Children.Clear();
-            if (provider is null)
-            {
-                metrics.Children.Add(Ui.Text(ViewStrings.T("Usage_AgyUnavailable"), D1VTypography.Caption, p.SecondaryText, wrap: true));
-                metrics.Children.Add(TerminalButton("Usage_Login", UsageTerminalCommand.AntigravityLogin));
-                return;
-            }
-            foreach (var window in provider.Windows)
-                metrics.Children.Add(Ui.Columns("46,*,48", 6, Ui.Text(window.Label, D1VTypography.Caption, p.SecondaryText),
-                    new ProgressBar { Maximum = 100, Value = window.Used },
-                    Ui.Text($"{window.Used:0}%", D1VTypography.Caption, p.Text)));
-        }
-        refresh.Click += (_, _) => AsyncHandler.Run(async () =>
-        {
-            if (ReadAntigravityUsage is not { } read) return;
-            refresh.IsEnabled = false;
-            try { ShowAntigravity(await read()); }
-            finally { refresh.IsEnabled = true; }
-        });
-        ShowAntigravity(CachedAntigravityUsage?.Invoke());
-        _usage.Children.Add(Ui.Columns("180,*", 12, Ui.Text(ViewStrings.T("Usage_Antigravity"), D1VTypography.RowTitle, p.Text),
-            Ui.Column(4, metrics, refresh)));
-        _usage.Children.Add(Ui.Columns("180,*", 12, Ui.Text(ViewStrings.T("Usage_Cursor"), D1VTypography.RowTitle, p.Text),
-            TerminalButton("Usage_Login", UsageTerminalCommand.CursorLogin)));
-    }
-
-    private Button TerminalButton(string label, UsageTerminalCommand command) =>
-        Ui.Button(ViewStrings.T(label) + " ↗", (_, _) =>
+        var button = Ui.Button(ViewStrings.T("Usage_Login") + " \u2197", (_, _) =>
         {
             if (OpenUsageTerminal is { } open && XamlRoot is { } root)
-                AsyncHandler.Run(async () =>
-                {
-                    await open(root, command);
-                    if (IsLoaded) await RefreshUsageAsync();
-                });
+                AsyncHandler.Run(() => open(root, UsageTerminalCommand.CursorLogin));
         });
-
-    private static UsageTerminalCommand? LoginCommand(string id) => id switch
-    {
-        "codex" => UsageTerminalCommand.CodexLogin,
-        "claude" => UsageTerminalCommand.ClaudeLogin,
-        "copilot" => UsageTerminalCommand.CopilotLogin,
-        "opencode" => UsageTerminalCommand.OpenCodeLogin,
-        _ => null
-    };
+        return Ui.Columns("230,*", 12, Ui.Text(ViewStrings.T("Usage_Cursor"), D1VTypography.RowTitle, p.Text), button);
+    }
 
     private async Task LoadCatalogAsync()
     {
@@ -378,7 +286,7 @@ public sealed partial class WorkbenchSettingsPage : UserControl
         var currentProvider = current is null ? null : _catalog?.Provider(current.Provider);
         modelButton.Content = current is null ? ViewStrings.T(_catalog is null ? "NewSession_ModelLoading" : "NewSession_ModelNone")
             : (currentProvider?.Model(current.Model)?.DisplayName ?? current.Model) + (currentProvider is null ? "" : "  ·  " + currentProvider.DisplayName);
-        modelButton.Flyout = _catalog is null ? null : ModelBrowser.Create(_catalog, current?.Provider, current?.Model,
+        modelButton.Flyout = _catalog is null ? null : ModelBrowser.Create(_catalog, current?.Provider, current?.Model, agents: _agents, pick:
             (m, pr) => { _models.Remember(_models.Pick(m, pr, current?.Effort)); Update(); });
         modelButton.IsEnabled = _catalog is not null;
         _defaults.Children.Add(Labeled(ViewStrings.T("Settings_DefaultModel"), modelButton, p));

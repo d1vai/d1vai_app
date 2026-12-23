@@ -46,6 +46,7 @@ public sealed class AccountStore : INotifyPropertyChanged
     private readonly IAccountLog? _log;
     private readonly TimeProvider _time;
     private PendingOAuth? _pending;
+    private (BrowserSignIn Request, DateTimeOffset StartedAt)? _browser;
     private ITimer? _refreshTimer;
     private int _membershipGeneration;
     private Task? _membershipLoad;
@@ -144,11 +145,47 @@ public sealed class AccountStore : INotifyPropertyChanged
     /// </summary>
     public Uri BeginOAuth(OAuthProvider provider)
     {
+        CancelBrowserSignIn();
         var state = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         _pending = new PendingOAuth(provider, state, _time.GetUtcNow());
         Raise(nameof(PendingProvider));
         _log.Trace($"account: web sign-in started ({provider.Id()})");
         return _api.OAuthStartUrl(provider, OAuthCallback.RedirectFor(state));
+    }
+
+    /// <summary>The "Continue with D1V" the user is finishing in the browser.</summary>
+    public BrowserSignIn? PendingBrowserSignIn => _browser is { } b && _time.GetUtcNow() - b.StartedAt <= OAuthWindow ? b.Request : null;
+
+    /// <summary>Starts "Continue with D1V" and returns the page to open. The answer comes back through <see cref="HandleCallbackAsync"/>.</summary>
+    public Uri BeginBrowserSignIn()
+    {
+        CancelOAuth();
+        var request = new BrowserSignIn();
+        _browser = (request, _time.GetUtcNow());
+        Raise(nameof(PendingBrowserSignIn));
+        _log.Trace("account: browser sign-in started");
+        return request.Url();
+    }
+
+    public void CancelBrowserSignIn()
+    {
+        if (_browser is null) return;
+        _browser = null;
+        Raise(nameof(PendingBrowserSignIn));
+    }
+
+    private async Task<bool> FinishBrowserSignInAsync(Uri url)
+    {
+        if (PendingBrowserSignIn is not { } request || !request.Matches(url))
+        {
+            _log.Trace("account: ignored a sign-in callback with no sign-in waiting");
+            return false;
+        }
+        // A second copy of the same link finds nothing to answer.
+        CancelBrowserSignIn();
+        var code = OAuthCallback.Code(url);
+        await CompleteLoginAsync(await _api.AppExchangeAsync(code, request.Verifier), BrowserSignIn.Provider);
+        return true;
     }
 
     /// <summary>The user gave up waiting for the browser.</summary>
@@ -169,6 +206,7 @@ public sealed class AccountStore : INotifyPropertyChanged
     public async Task<bool> HandleCallbackAsync(Uri url)
     {
         if (!OAuthCallback.IsLoginCallback(url) || IsSignedIn) return false;
+        if (BrowserSignIn.IsCallback(url)) return await FinishBrowserSignInAsync(url);
         var pending = _pending;
         if (pending is null || pending.IsExpired(_time.GetUtcNow()))
         {
@@ -292,6 +330,7 @@ public sealed class AccountStore : INotifyPropertyChanged
         _cache.Set(MembershipCacheKey, null);
         _membershipGeneration++;
         _membershipLoad = null;
+        _browser = null;
         _pending = null;
         _refreshTimer?.Dispose();
         _refreshTimer = null;

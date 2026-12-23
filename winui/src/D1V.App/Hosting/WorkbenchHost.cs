@@ -1,4 +1,9 @@
+using D1V.Core.Localization;
 using D1V.App.Terminal;
+using D1V.Platform.Terminal;
+using D1V.Platform.Settings;
+using D1V.Core.Agents;
+using D1V.App.Services;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using D1V.Core.Client;
@@ -130,6 +135,9 @@ public sealed class WorkbenchHost : IWorkbenchHost
 
     public UIElement CreateBackgroundTasksPage(IShellContext context) => new BackgroundTasksPage(_services, new Navigator(context, _services));
 
+    public Task ShowSessionImportAsync(IShellContext context) => SessionImportDialog.ShowAsync(_services, context.ShowSession,
+        context.XamlRoot, (context.XamlRoot?.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default);
+
     public UIElement CreateCloudPage(CloudPage page) => new CloudPlaceholderPage(page, _services.Entry, OpenOnWeb);
 
     private void OpenOnWeb(Uri url)
@@ -139,30 +147,46 @@ public sealed class WorkbenchHost : IWorkbenchHost
 
     public SessionListView CreateSessionList(IShellContext context) => new(_services, new Navigator(context, _services));
 
-    private readonly D1V.Platform.Terminal.AntigravityUsage _antigravityUsage = new();
+    /// <summary>The usage and sign-ins of the local agents, with the app's terminal and settings window.</summary>
+    private AgentUsageCenter Agents()
+    {
+        var agents = AgentUsageCenter.For(_services.Store);
+        agents.StartTerminal ??= script =>
+        {
+            var terminal = new AgentLoginTerminal(script, AppServices.Get<IPtyFactory>());
+            terminal.Session.Start();
+            return terminal;
+        };
+        agents.ShowSettings ??= () => App.Current?.ShowSettings("providers");
+        return agents;
+    }
 
-    public UIElement CreateUsageFooter() =>
-        new UsageFooter(_services.Store, () => App.Current?.ShowSettings("providers"), () => _antigravityUsage.Snapshot);
+    public UIElement CreateUsageFooter()
+    {
+        Agents();
+        return new UsageFooter(_services.Store, () => App.Current?.ShowSettings("providers"));
+    }
+
+    private static FrameworkElement CreateLoginTerminalView(IAgentTerminal terminal)
+    {
+        var view = new TerminalView(AppServices.Get<IAppSettingsStore>());
+        view.Attach(((AgentLoginTerminal)terminal).Session);
+        view.Loaded += (_, _) => view.FocusTerminal();
+        return view;
+    }
 
     public UIElement? CreateSettingsPage(string pageKey) => pageKey switch
     {
         "providers" or "modelProviders" => new WorkbenchSettingsPage(_services)
         {
-            ReadAntigravityUsage = _antigravityUsage.RefreshAsync,
-            CachedAntigravityUsage = () => _antigravityUsage.Snapshot,
-            OpenUsageTerminal = OpenProviderTerminalAsync,
+            CreateTerminalView = Agents().StartTerminal is null ? null : CreateLoginTerminalView,
+            OpenUsageTerminal = ProviderUsageTerminal.ShowAsync,
             // The default preset's Bypass asks Windows Hello (or the dialog) as the composer does.
             BypassServices = new ComposerServices { Consent = _consent, WindowHandle = () => App.Current?.SettingsWindowHandle ?? IntPtr.Zero },
         },
         "account" => new AccountSettingsPage(_services),
         _ => null,
     };
-
-    private Task OpenProviderTerminalAsync(XamlRoot root, UsageTerminalCommand command)
-    {
-        if (command == UsageTerminalCommand.AntigravityLogin) _antigravityUsage.Clear();
-        return ProviderUsageTerminal.ShowAsync(root, command);
-    }
 
     public UIElement? CreateEntryView() => _services.Entry.Phase == EntryPhase.SignIn ? new EntryView(_services.Entry) : null;
 
@@ -219,10 +243,21 @@ public sealed class StoreSessionCatalog : ISessionCatalog
     {
         _store = store;
         store.PropertyChanged += OnStoreChanged;
+        store.Schedules.Finished += OnScheduleFinished;
         Sync();
     }
 
     public ObservableCollection<ShellSession> Sessions { get; } = [];
+
+    /// <summary>A scheduled run announces itself, with what its permissions refused.</summary>
+    private void OnScheduleFinished(LocalScheduleOutcome outcome)
+    {
+        if (outcome.Run.SessionId is not { } sessionId) return;
+        var failed = outcome.Run.Status != LocalScheduleRunStatus.Succeeded;
+        var summary = outcome.Name + ": " + (failed ? L.T("Scheduled task failed") : L.T("Scheduled task finished"));
+        if (outcome.Run.Denied > 0) summary += ". " + L.T("{0} operations were refused by its permissions.", outcome.Run.Denied);
+        SessionEvent?.Invoke(new SessionEvent(failed ? SessionEventKind.Failed : SessionEventKind.TurnFinished, sessionId, summary));
+    }
     public ConnectionStatus Connection => _connection;
     public event Action<ConnectionStatus>? ConnectionChanged;
     public event Action<SessionEvent>? SessionEvent;
@@ -348,7 +383,7 @@ public sealed class StoreSessionCatalog : ISessionCatalog
                 SessionEvent?.Invoke(new SessionEvent(SessionEventKind.ApprovalRequested, info.Id, info.Title, pending?.Approval.Id));
             else if (previous == LocalSessionState.Waiting && info.State == LocalSessionState.Running)
                 SessionEvent?.Invoke(new SessionEvent(SessionEventKind.ApprovalResolved, info.Id));
-            else if (previous == LocalSessionState.Running && info.State == LocalSessionState.Idle)
+            else if (previous == LocalSessionState.Running && info.State == LocalSessionState.Idle && !_store.Schedules.IsScheduledSession(info.Id))
                 SessionEvent?.Invoke(new SessionEvent(SessionEventKind.TurnFinished, info.Id, info.Title));
             else if (info.State == LocalSessionState.Interrupted)
                 SessionEvent?.Invoke(new SessionEvent(SessionEventKind.Failed, info.Id, info.Title));

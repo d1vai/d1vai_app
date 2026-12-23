@@ -357,13 +357,13 @@ public sealed partial class ComposerSessionState : INotifyPropertyChanged
         if (Menu is { } menu && index >= 0 && index < menu.Items.Count) Menu = menu.Selecting(index);
     }
 
-    private void SetMenu(ComposerMenuMode mode, IReadOnlyList<ComposerMenuItem> items, bool isSearching = false, string? title = null)
+    private void SetMenu(ComposerMenuMode mode, IReadOnlyList<ComposerMenuItem> items, bool isSearching = false, string? title = null, string? footer = null)
     {
         var list = items.ToValueList();
         if (Menu is { } menu && menu.Mode == mode)
-            Menu = menu.WithItems(list) with { IsSearching = isSearching, Title = title };
+            Menu = menu.WithItems(list) with { IsSearching = isSearching, Title = title, Footer = footer };
         else
-            Menu = new ComposerMenu(mode, ValueList<ComposerMenuItem>.Empty, IsSearching: isSearching, Title: title).WithItems(list);
+            Menu = new ComposerMenu(mode, ValueList<ComposerMenuItem>.Empty, IsSearching: isSearching, Title: title, Footer: footer).WithItems(list);
     }
 
     // MARK: `/` menu
@@ -559,7 +559,8 @@ public sealed partial class ComposerSessionState : INotifyPropertyChanged
                         var choice = ModelChoiceMemory.WithEffort(new LocalModelChoice(provider.Id, model.Id, current?.Effort), model, null);
                         items.Add(new ComposerMenuItem($"model:{provider.Id ?? ""}/{model.Id}", provider.Name, model.DisplayName,
                             new ComposerMenuAction.Model(choice), "cpu", Detail: provider.Available ? null : provider.Reason,
-                            IsCurrent: current?.Provider == provider.Id && current?.Model == model.Id, IsEnabled: provider.Available));
+                            IsCurrent: current?.Provider == provider.Id && current?.Model == model.Id, IsEnabled: provider.Available,
+                            IsFree: model.Free));
                     }
                 }
                 if (items.Count == 0)
@@ -592,7 +593,10 @@ public sealed partial class ComposerSessionState : INotifyPropertyChanged
                 var items = PermissionPresets.Offered.Select(p => new ComposerMenuItem("mode:" + p.WireName(), L.T("Permission Mode"),
                     ComposerOptions.PresetTitle(p), new ComposerMenuAction.Preset(p), ComposerOptions.PresetSystemImage(p),
                     Detail: ComposerOptions.PresetDetail(p), IsCurrent: preset == p)).ToList();
-                SetMenu(ComposerMenuMode.Mode, items, title: L.T("Permission Mode"));
+                var session = Session;
+                var footer = session is not null && ComposerOptions.PresetAppliesNextTurn(session.Provider, session.State)
+                    ? L.T("Changes apply from the next turn") : null;
+                SetMenu(ComposerMenuMode.Mode, items, title: L.T("Permission Mode"), footer: footer);
                 SelectCurrent();
                 break;
             }

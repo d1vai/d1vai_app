@@ -133,13 +133,14 @@ public sealed partial class EntryView : UserControl
         switch (step)
         {
             case SignInStep.Choose:
-                _flow.Children.Add(Gated(Wide(AccountStrings.TF("Acct_ContinueWith", OAuthProvider.Apple.DisplayName()), "", accent: true, () => s.StartWebSignIn(OAuthProvider.Apple))));
-                _flow.Children.Add(Gated(Wide(AccountStrings.T("Acct_ContinueEmail"), "", accent: false, () => s.Show(SignInStep.Email))));
+                _flow.Children.Add(Gated(Wide(AccountStrings.TF("Acct_ContinueWith", "D1V"), "\uE774", accent: true, s.StartBrowserSignIn)));
+                _flow.Children.Add(Gated(Provider(OAuthProvider.Apple)));
+                _flow.Children.Add(Gated(Provider(OAuthProvider.Google)));
                 _flow.Children.Add(Gated(Link(AccountStrings.T("Acct_OtherOptions"), () => s.Show(SignInStep.OtherOptions))));
                 break;
             case SignInStep.OtherOptions:
-                foreach (var provider in SignInModel.OtherProviders)
-                    _flow.Children.Add(Gated(Wide(AccountStrings.TF("Acct_ContinueWith", provider.DisplayName()), null, accent: false, () => s.StartWebSignIn(provider))));
+                _flow.Children.Add(Gated(Wide(AccountStrings.T("Acct_ContinueEmail"), "\uE715", accent: false, () => s.Show(SignInStep.Email))));
+                foreach (var provider in SignInModel.OtherProviders) _flow.Children.Add(Gated(Provider(provider)));
                 _flow.Children.Add(Link(AccountStrings.T("Acct_Back"), () => s.Show(SignInStep.Choose)));
                 break;
             case SignInStep.Email:
@@ -182,8 +183,11 @@ public sealed partial class EntryView : UserControl
                 break;
             case SignInStep.Browser:
                 _flow.Children.Add(Heading(AccountStrings.T("Acct_BrowserTitle")));
-                _flow.Children.Add(Caption(AccountStrings.TF("Acct_BrowserWaiting", s.BrowserProvider?.DisplayName() ?? "")));
+                _flow.Children.Add(Caption(s.BrowserProvider is { } waiting
+                    ? AccountStrings.TF("Acct_BrowserWaiting", waiting.DisplayName()) : AccountStrings.T("Acct_BrowserConfirm")));
                 _flow.Children.Add(new ProgressRing { IsActive = true, Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Center });
+                if (s.BrowserProvider is null)
+                    _flow.Children.Add(Gated(Wide(AccountStrings.T("Acct_BrowserAgain"), null, accent: false, s.StartBrowserSignIn)));
                 _flow.Children.Add(Link(AccountStrings.T("Acct_Cancel"), () => s.Show(SignInStep.Choose)));
                 break;
         }
@@ -241,6 +245,15 @@ public sealed partial class EntryView : UserControl
         if (accent && Application.Current?.Resources.TryGetValue("AccentButtonStyle", out var style) == true) button.Style = (Style)style;
         AutomationProperties.SetName(button, text);
         button.Click += (_, _) => click();
+        return button;
+    }
+
+    /// <summary>"Continue with Apple / Google / …" with the company's own mark.</summary>
+    private Button Provider(OAuthProvider provider)
+    {
+        var text = AccountStrings.TF("Acct_ContinueWith", provider.DisplayName());
+        var button = Wide(text, null, accent: false, () => _signIn!.StartWebSignIn(provider));
+        button.Content = Ui.Row(8, SignInLogo.Create(provider), new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
         return button;
     }
 

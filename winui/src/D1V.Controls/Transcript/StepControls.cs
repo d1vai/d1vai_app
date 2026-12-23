@@ -159,6 +159,15 @@ public sealed class StepGroupView : D1VControl
     public static readonly DependencyProperty IsExpandedProperty = Register<StepGroupView, bool>(nameof(IsExpanded), false);
 
     private readonly HashSet<int> _expandedSteps = new();
+    /// <summary>Kept across rebuilds, so the running line's texts change at their own pace.</summary>
+    private readonly LiveLine _live = new();
+    private Button? _button;
+
+    /// <summary>A task step's "Show Task" was pressed.</summary>
+    public event Action<string>? TaskRequested;
+
+    /// <summary>The element is used for another group.</summary>
+    public void ResetLive() => _live.Reset();
 
     public IStepGroupData? Group { get => (IStepGroupData?)GetValue(GroupProperty); set => SetValue(GroupProperty, value); }
     public bool IsExpanded { get => (bool)GetValue(IsExpandedProperty); set => SetValue(IsExpandedProperty, value); }
@@ -190,15 +199,26 @@ public sealed class StepGroupView : D1VControl
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, width) });
             row.Children.Add(child);
         }
-        if (running) Add(new LiveActivityIndicator());
-        Add(line, GridUnitType.Star);
-        if (suffix.Length > 0) Add(UI.Text(suffix.TrimStart(), D1VTypography.Step, p.SecondaryText));
-        if (running && group.StartedAt is { } since) Add(new ElapsedLabel { Since = since });
-        Add(UI.Chevron(p, IsExpanded));
-
-        var button = new Button
+        if (!running)
         {
-            Content = row,
+            Add(line, GridUnitType.Star);
+            if (suffix.Length > 0) Add(UI.Text(suffix.TrimStart(), D1VTypography.Step, p.SecondaryText));
+            Add(UI.Chevron(p, IsExpanded));
+        }
+        // The line's element moves from the old button to the new one.
+        if (_button is not null) _button.Content = null;
+        if (running)
+        {
+            var thought = group.Thought;
+            var headline = group.Headline;
+            _live.Show(label, group.FailureSummary, group.StartedAt, IsExpanded,
+                IsExpanded || thought is null || headline is null ? null : () => headline(thought()));
+        }
+
+        var button = _button = new Button
+        {
+            Content = running ? _live : row,
+            Height = 30,
             Padding = new Thickness(4, 3, 6, 3),
             Margin = new Thickness(-4, 0, 0, 0),
             MinHeight = 30,
@@ -234,7 +254,11 @@ public sealed class StepGroupView : D1VControl
             header.Children.Add(frame);
         }
         column.Children.Add(header);
-        if (IsExpanded) column.Children.Add(StepCard(group.Steps, p));
+        if (IsExpanded)
+        {
+            column.Children.Add(StepCard(group.Steps, p));
+            if (running && group.Thought is { } streaming) column.Children.Add(new LiveThoughtBox { Thought = streaming });
+        }
         return column;
     }
 
@@ -292,6 +316,14 @@ public sealed class StepGroupView : D1VControl
             FrameworkElement detail = step.Call is { } call
                 ? new ToolCallDetail { Call = call }
                 : UI.Text(step.Detail ?? "", D1VTypography.Caption, step.Kind == StepKind.Thought ? p.SecondaryText : p.Text, wrap: true, selectable: true);
+            if (step is StepData { TaskId: { } task })
+            {
+                var show = UI.Ghost(UI.Text(Strings.Get("ShowTask"), D1VTypography.Caption, p.Link), p, (_, _) => TaskRequested?.Invoke(task), minHeight: 28);
+                var withButton = new StackPanel { Spacing = 4 };
+                withButton.Children.Add(detail);
+                withButton.Children.Add(show);
+                detail = withButton;
+            }
             detail.Margin = new Thickness(32, 0, 10, 10);
             column.Children.Add(detail);
         }

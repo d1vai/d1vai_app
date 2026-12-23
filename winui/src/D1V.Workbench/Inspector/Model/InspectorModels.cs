@@ -121,11 +121,6 @@ public sealed class ChangesModel
     }
 }
 
-public enum SideChatEntryKind { Question, Answer, Tool, Error, Live, Thinking }
-
-/// <summary>A line of a side chat's conversation.</summary>
-public sealed record SideChatEntry(string Key, SideChatEntryKind Kind, string Text);
-
 /// <summary>A side chat tab.</summary>
 public sealed record SideChatTab(string Id, string Title, bool IsSelected);
 
@@ -249,42 +244,6 @@ public sealed class SideChatModel : INotifyPropertyChanged
         _store.Directory.Patch(sideId, s => s with { State = LocalSessionState.Archived });
         _store.Archive(sideId);
         Raise();
-    }
-
-    /// <summary>The selected side chat's conversation, without the parent's copied history and the subagents' rows.</summary>
-    public IReadOnlyList<SideChatEntry> Entries
-    {
-        get
-        {
-            if (IsComposing || Selected is not { } side) return [];
-            var transcript = _store.TranscriptFor(side.Id);
-            var hiddenThrough = side.OriginNoteSeq ?? 0;
-            var entries = new List<SideChatEntry>();
-            foreach (var item in transcript.Items)
-            {
-                if (item.Seq <= hiddenThrough || item.IsFromSubagent) continue;
-                switch (item.Kind)
-                {
-                    case LocalTranscriptKind.Message { Source.Kind: LocalMessageSourceKind.User or LocalMessageSourceKind.RemoteUser } message:
-                        entries.Add(new SideChatEntry("m" + item.Seq, SideChatEntryKind.Question, message.Text));
-                        break;
-                    case LocalTranscriptKind.Assistant answer:
-                        entries.Add(new SideChatEntry("a" + item.Seq, SideChatEntryKind.Answer, answer.Text));
-                        break;
-                    case LocalTranscriptKind.Tool tool:
-                        entries.Add(new SideChatEntry("t" + item.Seq, SideChatEntryKind.Tool,
-                            string.Join(" ", new[] { tool.Call.Name, tool.Call.Subject }.Where(s => !string.IsNullOrEmpty(s)))));
-                        break;
-                    case LocalTranscriptKind.Error error:
-                        entries.Add(new SideChatEntry("e" + item.Seq, SideChatEntryKind.Error, error.MessageText));
-                        break;
-                }
-            }
-            var live = transcript.Live.Where(l => l.Key.Channel == LocalStreamChannel.Text && l.Key.AgentPath.Count <= 1).ToList();
-            foreach (var stream in live) entries.Add(new SideChatEntry("live:" + stream.Key.TurnId, SideChatEntryKind.Live, stream.Text));
-            if (transcript.RunningTurnId is not null && live.Count == 0) entries.Add(new SideChatEntry("thinking", SideChatEntryKind.Thinking, ""));
-            return entries;
-        }
     }
 
     private void Raise() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));

@@ -36,7 +36,11 @@ public sealed class TranscriptFollow
     {
         var old = _last;
         _last = position;
-        if (position.DistanceFromBottom <= BottomTolerance) Set(true);
+        // The reader moving up lets go at once, also within the tolerance: a touchpad moves a few
+        // pixels at a time, and pulling each of them back would keep the reader at the end.
+        var movedUp = old is { } last && position.Offset < last.Offset - 0.5;
+        if (userIsScrolling && movedUp && position.DistanceFromBottom > 1) Set(false);
+        else if (position.DistanceFromBottom <= BottomTolerance) Set(true);
         else if (userIsScrolling) Set(false);
         // A mouse wheel, touchpad or the scroll bar moved up while the content kept its height.
         else if (!RequiresUserInput && old is { } previous && position.Offset < previous.Offset - 0.5 && Math.Abs(position.ContentHeight - previous.ContentHeight) < 0.5) Set(false);

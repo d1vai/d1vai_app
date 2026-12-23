@@ -100,8 +100,11 @@ public sealed class ConversationFailureRowTests
         using var _ = L.Use("en");
         var transcript = new LocalTranscript(Sid);
         transcript.Apply(Ev(1, new LocalEventBody.TaskNote("t_1", "Background task \"dev\" (t_1) stopped with exit code -1073741510.")));
-        var note = Assert.Single(ConversationRowMapper.MapItems(transcript, Context()).OfType<MarkerRow>());
-        Assert.Equal("Background task \"dev\" (t_1) stopped with exit code 0xC000013A (Stopped by Ctrl+C or closed).", note.Text);
+        // A task note folds into a step group; its readable exit code is in the parsed status.
+        var group = Assert.Single(ConversationRowMapper.MapItems(transcript, Context()).OfType<StepGroupRow>());
+        var note = Assert.IsType<LocalTranscriptKind.TaskNote>(Assert.Single(group.Items).Kind);
+        Assert.Equal("stopped with exit code 0xC000013A (Stopped by Ctrl+C or closed)",
+            LocalTaskNote.Parse(D1V.Core.Workbench.TaskBoardModel.ReadableNote(note.Text)).Status);
     }
 
     /// <summary>Retry on a failed turn sends its message again (through the demo daemon).</summary>

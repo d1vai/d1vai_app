@@ -259,4 +259,6 @@
   <data name="Update_RequiredBody" xml:space="preserve"><value>请安装新版本以继续使用 D1V。重启前会检查正在进行的工作。</value></data>
   <data name="ArchivedProjectsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>恢复归档项目</value></data>
   <data name="ArchivedProjectsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>恢复归档项目</value></data>
+  <data name="ImportSessionsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>导入会话</value></data>
+  <data name="ImportSessionsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>导入会话</value></data>
 </root>

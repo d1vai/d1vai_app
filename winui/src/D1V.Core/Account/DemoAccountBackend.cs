@@ -150,6 +150,21 @@ public sealed class DemoAccountBackend : IAccountHttp
                 var location = $"{redirect}{separator}oauth={Uri.EscapeDataString(provider)}&code={Uri.EscapeDataString(code)}";
                 return Raw(302, JsonSerializer.Serialize(location, DemoJson.Default.String));
             }
+            // d1v.ai's confirm page of "Continue with D1V", approving at once.
+            case (AccountHttpMethod.Get, "/login") when query.GetValueOrDefault("app_login") == "1":
+            {
+                var code = Guid.NewGuid().ToString("N");
+                _exchangeCodes[code] = query.GetValueOrDefault("code_challenge") ?? "";
+                var location = $"{OAuthCallback.Redirect}?provider=d1v&code={code}&state={Uri.EscapeDataString(query.GetValueOrDefault("state") ?? "")}";
+                return Raw(302, JsonSerializer.Serialize(location, DemoJson.Default.String));
+            }
+            case (AccountHttpMethod.Post, "/api/auth/app/exchange"):
+            {
+                var challenge = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Str(body, "code_verifier"))))
+                    .Replace('+', '-').Replace('/', '_').TrimEnd('=');
+                if (!_exchangeCodes.Remove(Str(body, "code"), out var expected) || expected != challenge) return Business(400, "Invalid or expired sign-in code");
+                return Ok(Issue(DemoEmail, Guid.NewGuid().ToString("N"), _now(), TokenLifetime));
+            }
             case (AccountHttpMethod.Post, _) when segments is ["api", "oauth", var provider, "exchange"]:
             {
                 var code = Str(body, "code");

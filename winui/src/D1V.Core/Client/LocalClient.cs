@@ -40,6 +40,7 @@ public abstract record LocalNotification
     public sealed record SessionChanged(LocalSessionInfo Value) : LocalNotification;
     public sealed record TaskChanged(LocalTaskInfo Value) : LocalNotification;
     public sealed record InboxChanged(LocalInboxChanged Value) : LocalNotification;
+    public sealed record SchedulesChanged(LocalSchedulesList Value) : LocalNotification;
     public sealed record Connection(LocalConnectionState State) : LocalNotification;
     public sealed record Unknown(string Method) : LocalNotification;
 }
@@ -419,6 +420,7 @@ public sealed class LocalClient
                 LocalNotificationMethod.SessionChanged => new LocalNotification.SessionChanged(LocalSessionInfo.Read(Params())),
                 LocalNotificationMethod.TaskChanged => new LocalNotification.TaskChanged(LocalTaskInfo.Read(Params())),
                 LocalNotificationMethod.InboxChanged => new LocalNotification.InboxChanged(LocalInboxChanged.Read(Params())),
+                LocalNotificationMethod.SchedulesChanged => new LocalNotification.SchedulesChanged(LocalSchedulesList.Read(Params())),
                 _ => new LocalNotification.Unknown(method),
             };
         }
@@ -639,7 +641,8 @@ public sealed class LocalClient
     public Task<LocalEventsListResult> ListEventsAsync(LocalEventsListParams parameters) =>
         CallAsync<LocalEventsListParams, LocalEventsListResult>(LocalMethod.EventsList, parameters);
 
-    public Task RespondAsync(LocalApprovalsRespondParams parameters) => CallAsync<LocalApprovalsRespondParams, LocalEmpty>(LocalMethod.ApprovalsRespond, parameters);
+    public async Task<LocalApprovalReply> RespondAsync(LocalApprovalsRespondParams parameters) =>
+        (await CallAsync<LocalApprovalsRespondParams, LocalApprovalsRespondResult>(LocalMethod.ApprovalsRespond, parameters).ConfigureAwait(false)).Status;
 
     public async Task<ValueList<LocalTaskInfo>> ListTasksAsync(LocalTasksListParams? parameters = null) =>
         (await CallAsync<LocalTasksListParams, LocalTasksListResult>(LocalMethod.TasksList, parameters ?? new LocalTasksListParams(IncludeFinished: true)).ConfigureAwait(false)).Tasks;
@@ -668,8 +671,12 @@ public sealed class LocalClient
     // MARK: Composer methods (LocalComposerProtocol.swift)
 
     /// <summary>Returns the <c>rewound</c> event the daemon appended.</summary>
-    public Task<LocalEvent> RewindSessionAsync(LocalSessionsRewindParams parameters) =>
-        CallAsync<LocalSessionsRewindParams, LocalEvent>(LocalMethod.SessionsRewind, parameters);
+    public Task<LocalSessionsRewindResult> RewindSessionAsync(LocalSessionsRewindParams parameters) =>
+        CallAsync<LocalSessionsRewindParams, LocalSessionsRewindResult>(LocalMethod.SessionsRewind, parameters);
+
+    /// <summary>What a rewind would do to files, without doing it.</summary>
+    public Task<LocalSessionsRewindPreview> PreviewRewindAsync(LocalSessionsRewindPreviewParams parameters) =>
+        CallAsync<LocalSessionsRewindPreviewParams, LocalSessionsRewindPreview>(LocalMethod.SessionsRewindPreview, parameters, TimeSpan.FromSeconds(60));
 
     public async Task<ValueList<LocalInboxEntry>> ListInboxAsync(string sessionId) =>
         (await CallAsync<LocalSessionRef, LocalInboxListResult>(LocalMethod.InboxList, new LocalSessionRef(sessionId)).ConfigureAwait(false)).Items;

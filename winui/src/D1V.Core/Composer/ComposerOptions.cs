@@ -37,6 +37,12 @@ public static class ComposerOptions
         _ => "questionmark.circle",
     };
 
+    /// <summary>
+    /// A running or waiting local agent keeps the permissions its turn started with, so a mode change
+    /// applies from the next turn (the Mac's PermissionModeMenu note).
+    /// </summary>
+    public static bool PresetAppliesNextTurn(string? provider, LocalSessionState state) =>
+        provider?.StartsWith("agent:", StringComparison.Ordinal) == true && state is LocalSessionState.Running or LocalSessionState.Waiting;
 }
 
 public static class ComposerErrors

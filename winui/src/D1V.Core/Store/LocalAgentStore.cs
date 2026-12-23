@@ -452,6 +452,9 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
                         _inboxGenerations[changed.SessionId] = _inboxGenerations.GetValueOrDefault(changed.SessionId) + 1;
                         ReceiveInbox(changed.Items, changed.SessionId);
                         break;
+                    case LocalNotification.SchedulesChanged { Value: var schedules }:
+                        Schedules.Apply(schedules);
+                        break;
                     case LocalNotification.Connection { State: var state }:
                         Connection = state;
                         var problem = state.IsConnected ? null : _launchPolicy?.Problem;
@@ -464,6 +467,8 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
                             if (!_inboxSupported)
                                 foreach (var id in _inbox.Keys.ToArray()) ReceiveInbox([], id);
                             _ = ReloadAsync();
+                            // The first list is the baseline that later finished runs are compared with.
+                            _ = Schedules.RefreshAsync();
                             OnConnected?.Invoke();
                         }
                         break;
@@ -521,13 +526,15 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
     public void Open(string sessionId)
     {
         if (!_openedSessions.Add(sessionId)) return;
-        _ = OpenAsync(sessionId, TranscriptFor(sessionId).LastSeq);
+        _ = OpenAsync(sessionId);
     }
 
-    private async Task OpenAsync(string sessionId, long afterSeq)
+    private async Task OpenAsync(string sessionId)
     {
+        var afterSeq = TranscriptFor(sessionId).LastSeq;
         try
         {
+            if (afterSeq == 0) afterSeq = await ReadTailAsync(sessionId);
             await OnUi(_client.SubscribeAsync(sessionId, afterSeq));
             await RefreshLiveTextAsync(sessionId);
             await RefreshPendingAsync(sessionId);
@@ -535,6 +542,13 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
         catch (Exception)
         {
             // Remembered by the client and re-sent once the connection is back.
+        }
+        finally
+        {
+            var state = TranscriptState(sessionId);
+            state.MarkLoaded();
+            Touched(state);
+            if (state.Transcript.HasGap) _ = BackfillAsync(sessionId);
         }
     }
 
@@ -614,6 +628,8 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
     /// </summary>
     private async Task BackfillAsync(string sessionId)
     {
+        // The first read of a session starts at its latest turns: a gap before that page is not one to fill.
+        if (_openingTails.Contains(sessionId)) return;
         if (_backfillStuckAt.TryGetValue(sessionId, out var stuck) && TranscriptFor(sessionId).LastSeq == stuck) return;
         if (!_backfilling.Add(sessionId)) return;
         try
@@ -922,7 +938,13 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
         var parameters = new LocalApprovalsRespondParams(sessionId, approval.Id, decision, decision == LocalDecision.Reject ? feedback : null);
         try
         {
-            await OnUi(_client.RespondAsync(parameters));
+            if (await OnUi(_client.RespondAsync(parameters)) != LocalApprovalReply.Answered) await StaleApprovalAsync(approval.Id, sessionId);
+            return true;
+        }
+        catch (LocalClientException e) when (e.IsRpc(LocalErrorCode.NotFound))
+        {
+            // The daemon never heard of it (it restarted and lost the log of this approval).
+            await StaleApprovalAsync(approval.Id, sessionId);
             return true;
         }
         catch (Exception e)

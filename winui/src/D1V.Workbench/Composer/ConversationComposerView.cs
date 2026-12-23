@@ -5,6 +5,7 @@ using D1V.Core.Composer;
 using D1V.Core.Localization;
 using D1V.Core.Options;
 using D1V.Core.Protocol;
+using D1V.Core.Agents;
 using D1V.Core.Store;
 using D1V.Platform.Security;
 using D1V.Platform.Storage;
@@ -99,6 +100,9 @@ public sealed class ConversationComposerView : UserControl
             Show(_sync.CompositionEnded(ViewText, _box.SelectionStart, _box.SelectionLength));
         };
         _box.Paste += OnPaste;
+        // The field only offers to paste text: a copied screenshot needs its own way in.
+        _box.ContextFlyout = PasteAttachmentsFlyout();
+        _box.SelectionFlyout = PasteAttachmentsFlyout();
 
         _attach = IconButton(Glyph.Attach, ConversationStrings.Get("Attach"));
         _attach.Click += (_, _) => AsyncHandler.Run(() => Guarded(PickFilesAsync));
@@ -129,6 +133,7 @@ public sealed class ConversationComposerView : UserControl
         _options.Margin = new Thickness(4, 4, 0, 0);
 
         var column = new StackPanel { MaxWidth = ConversationTranscriptView.ContentWidth, Padding = new Thickness(20, 4, 20, 12) };
+        column.Children.Add(new AgentSignInPrompt(store, () => _state.Session));
         column.Children.Add(_notice);
         column.Children.Add(_field);
         column.Children.Add(_options);
@@ -245,6 +250,16 @@ public sealed class ConversationComposerView : UserControl
             (VirtualKey)190 => ComposerViewKey.Period,
             _ => ComposerViewKey.Other,
         };
+        // A clipboard without text raises no Paste event on a TextBox.
+        if ((e.Key == VirtualKey.V && Down(VirtualKey.Control) && !Down(VirtualKey.Menu)) || (e.Key == VirtualKey.Insert && Down(VirtualKey.Shift)))
+        {
+            if (ClipboardHoldsOnlyAttachments())
+            {
+                e.Handled = true;
+                AsyncHandler.Run(() => Guarded(PasteAttachmentsAsync));
+            }
+            return;
+        }
         if (key == ComposerViewKey.Other) return;
         // VK_PROCESSKEY: an input method is taking the key.
         var ime = _sync.IsComposing || e.Key == (VirtualKey)229 || e.OriginalKey == (VirtualKey)229;
@@ -308,6 +323,43 @@ public sealed class ConversationComposerView : UserControl
         var files = await picker.PickFilesAsync(_services.WindowHandle());
         if (files.Count > 0) _state.AcceptFiles(files);
         FocusField();
+    }
+
+    private static bool ClipboardHoldsOnlyAttachments()
+    {
+        try
+        {
+            var content = Clipboard.GetContent();
+            return ComposerPaste.OnlyAttachments(content.Contains(StandardDataFormats.Text),
+                content.Contains(StandardDataFormats.Bitmap), content.Contains(StandardDataFormats.StorageItems));
+        }
+        catch (Exception)
+        {
+            // Held by another app: the field's own paste says so if there was text.
+            return false;
+        }
+    }
+
+    private async Task PasteAttachmentsAsync()
+    {
+        if (_services.Drop is { } drop) Accept(await drop.ReadClipboardAsync(), isDrop: false);
+    }
+
+    private TextCommandBarFlyout PasteAttachmentsFlyout()
+    {
+        var flyout = new TextCommandBarFlyout();
+        var paste = new AppBarButton { Label = L.T("Paste"), Icon = new SymbolIcon(Symbol.Paste) };
+        paste.Click += (_, _) =>
+        {
+            flyout.Hide();
+            AsyncHandler.Run(() => Guarded(PasteAttachmentsAsync));
+        };
+        flyout.Opening += (_, _) =>
+        {
+            flyout.PrimaryCommands.Remove(paste);
+            if (_services.Drop is not null && ClipboardHoldsOnlyAttachments()) flyout.PrimaryCommands.Add(paste);
+        };
+        return flyout;
     }
 
     private async void OnPaste(object sender, TextControlPasteEventArgs e)
@@ -437,7 +489,8 @@ public sealed class ConversationComposerView : UserControl
             if (detail is not null) detail.TextTrimming = TextTrimming.CharacterEllipsis;
             var hint = item.Hint is { Length: > 0 } h ? UI.Text(h, D1VTypography.Caption, p.TertiaryText) : null;
             var check = item.IsCurrent ? UI.Icon(Glyph.Check, 12, p.Accent) : null;
-            var content = UI.Columns("auto,*,auto,auto", 8, UI.Icon(MenuGlyph(item.SystemImage), 13, p.SecondaryText), UI.Column(1, titleText, detail), hint, check);
+            var free = item.IsFree ? UI.Text(ViewStrings.T("Free"), D1VTypography.Caption, p.Accent) : null;
+            var content = UI.Columns("auto,*,auto,auto,auto", 8, UI.Icon(MenuGlyph(item.SystemImage), 13, p.SecondaryText), UI.Column(1, titleText, detail), free, hint, check);
             var button = new Button
             {
                 Content = content,
@@ -463,6 +516,9 @@ public sealed class ConversationComposerView : UserControl
             _menuRows.Children.Add(button);
         }
         if (menu.IsSearching && menu.Items.Count == 0) _menuRows.Children.Add(SectionHeader(ConversationStrings.Get("SessionLoading"), p));
+        // A note under the rows, e.g. a permission change waiting for the next turn.
+        if (menu.Footer is { Length: > 0 } footer)
+            _menuRows.Children.Add(new Border { Padding = new Thickness(10, 6, 10, 6), Child = UI.Text(footer, D1VTypography.Caption, p.SecondaryText, wrap: true) });
         if (_menuPopup.Child is Border border)
         {
             border.Background = p.Surface;
@@ -604,7 +660,7 @@ public sealed class ConversationComposerView : UserControl
                     if (state != _state || state.Session?.Id != session.Id) return;
                     state.PickModel(m, pr);
                     FocusField();
-                }).ShowAt(anchor);
+                }, agents: AgentUsageCenter.For(_store)).ShowAt(anchor);
                 return;
             }
             _state.ShowOptionList(mode);

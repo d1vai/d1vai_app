@@ -13,12 +13,13 @@ public sealed record LocalModelsListParams(string? Cwd) : IWire<LocalModelsListP
     public void Write(Utf8JsonWriter w) { w.WriteStartObject(); w.Opt("cwd", Cwd); w.WriteBoolean("include_agents", true); w.WriteEndObject(); }
 }
 
-public sealed record LocalModelInfo(string Id, string? Name = null, bool SupportsEffort = false) : IWire<LocalModelInfo>
+public sealed record LocalModelInfo(string Id, string? Name = null, bool SupportsEffort = false, bool Free = false) : IWire<LocalModelInfo>
 {
     /// <summary>The name shown in menus.</summary>
     public string DisplayName => Name?.Trim() is { Length: > 0 } t ? t : Id;
 
-    public static LocalModelInfo Read(JsonElement e) => new(e.Str("id"), e.OptStr("name"), e.BoolOr("supports_effort", false));
+    /// <summary>Read from "free": PAI lists the model as free of charge. Absent means not free.</summary>
+    public static LocalModelInfo Read(JsonElement e) => new(e.Str("id"), e.OptStr("name"), e.BoolOr("supports_effort", false), e.BoolOr("free", false));
 
     public void Write(Utf8JsonWriter w)
     {
@@ -26,6 +27,7 @@ public sealed record LocalModelInfo(string Id, string? Name = null, bool Support
         w.WriteString("id", Id);
         w.Opt("name", Name);
         w.WriteBoolean("supports_effort", SupportsEffort);
+        w.WriteBoolean("free", Free);
         w.WriteEndObject();
     }
 }
@@ -347,16 +349,4 @@ public sealed record LocalSetDefaultEnvParams(string ProjectId, string PaiApiKey
         w.Opt("base_url", BaseUrl);
         w.WriteEndObject();
     }
-}
-
-public sealed record LocalAgentUsage(JsonElement Data) : IWire<LocalAgentUsage>
-{
-    public sealed record Window(string Label, double Used);
-    public sealed record Provider(string Id, string Name, string Status, string Account, string[] Accounts, Window[] Windows);
-    public static LocalAgentUsage Read(JsonElement e) => new(e.Clone());
-    public void Write(Utf8JsonWriter w) => Data.WriteTo(w);
-    public IEnumerable<Provider> Providers => Data.GetProperty("providers").EnumerateArray().Select(p =>
-        new Provider(p.Str("id"), p.Str("name"), p.Str("status"), p.Str("account"),
-            p.GetProperty("accounts").EnumerateArray().Select(a => a.GetString()!).ToArray(),
-            p.GetProperty("windows").EnumerateArray().Select(w => new Window(w.Str("label"), w.GetProperty("used").GetDouble())).ToArray()));
 }

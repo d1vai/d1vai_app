@@ -116,7 +116,7 @@ internal abstract class RowElement : UserControl
 
     private void ApplyCommon(ConversationRow row)
     {
-        Margin = new Thickness(row.IsIndented ? 22 : 0, 0, 0, 0);
+        Margin = new Thickness(row.IsIndented ? 22 : 0, row.IsTight ? -8 : 0, 0, 0);
         if (row.AgentTag is { } tag)
         {
             if (_tag is null)
@@ -258,7 +258,11 @@ internal sealed class UserRowElement : RowElement
                 return;
             }
             string? error;
-            try { error = await Model.SaveEditAsync(current, args.Text); }
+            try
+            {
+                if (await Owner.ChooseEditScopeAsync(current) is not { } scope) return;
+                error = await Model.SaveEditAsync(current, args.Text, scope);
+            }
             catch (Exception e) { error = Core.Store.LocalAgentStore.Message(e); }
             if (error is null) Owner.EndEdit(current.Key);
             else if (_editor is not null) _editor.Error = error;
@@ -327,13 +331,21 @@ internal sealed class StepGroupRowElement : RowElement
 {
     private readonly StepGroupView _group = new();
 
-    public StepGroupRowElement(ConversationTranscriptView owner) : base(owner) => SetBody(_group);
+    public StepGroupRowElement(ConversationTranscriptView owner) : base(owner)
+    {
+        SetBody(_group);
+        _group.TaskRequested += Owner.ShowTask;
+    }
 
     protected override string SpokenName(ConversationRow row) => ((StepGroupRow)row).Group.FullSummary;
 
     protected override void Apply(ConversationRow row, ConversationRow? old)
     {
-        if (old is null) _group.IsExpanded = Owner.IsExpanded(row.Key);
+        if (old is null)
+        {
+            _group.ResetLive();
+            _group.IsExpanded = Owner.IsExpanded(row.Key);
+        }
         _group.Group = CoreAdapters.Group((StepGroupRow)row, Owner.SessionTitle);
     }
 
@@ -637,19 +649,36 @@ internal sealed class InterruptedRowElement : RowElement
     }
 }
 
+/// <summary>A streaming thought on the live line; it opens to a box of its last lines.</summary>
 internal sealed class LiveReasoningRowElement : RowElement
 {
-    private readonly TextBlock _text;
-    private readonly ElapsedLabel _elapsed = new();
+    private readonly LiveLine _line = new();
+    private readonly Button _button;
+    private readonly StackPanel _column = new() { Spacing = 4 };
+    private LiveThoughtBox? _box;
+    private bool _open;
 
     public LiveReasoningRowElement(ConversationTranscriptView owner) : base(owner)
     {
         var p = Palette;
-        _text = UI.Text("", D1VTypography.Step, p.SecondaryText, wrap: true);
-        _text.MaxLines = 3;
-        _text.TextTrimming = TextTrimming.CharacterEllipsis;
-        var header = UI.Row(6, new LiveActivityIndicator(), UI.Text(ConversationStrings.Get("Thinking"), D1VTypography.Step, p.SecondaryText), _elapsed);
-        SetBody(UI.Column(4, header, _text));
+        _button = new Button
+        {
+            Content = _line, Height = 30, Padding = new Thickness(4, 3, 6, 3), Margin = new Thickness(-4, 0, 0, 0),
+            MinHeight = 30, BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(6),
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
+        UI.StyleButton(_button, p.Transparent, p.Hover, p.Pressed, p.SecondaryText);
+        _button.Click += (_, _) =>
+        {
+            _open = !_open;
+            if (Row is { } row)
+            {
+                Owner.SetExpanded(row.Key, _open);
+                Show((LiveReasoningRow)row);
+            }
+        };
+        _column.Children.Add(_button);
+        SetBody(_column);
         AutomationProperties.SetLiveSetting(this, AutomationLiveSetting.Off);
     }
 
@@ -657,24 +686,125 @@ internal sealed class LiveReasoningRowElement : RowElement
 
     protected override void Apply(ConversationRow row, ConversationRow? old)
     {
-        var live = (LiveReasoningRow)row;
-        _text.Text = live.Preview;
-        _elapsed.Since = live.Since is { } since ? DateTimeOffset.FromUnixTimeMilliseconds(since) : null;
+        if (old is null)
+        {
+            _line.Reset();
+            _open = Owner.IsExpanded(row.Key);
+        }
+        Show((LiveReasoningRow)row);
+    }
+
+    private void Show(LiveReasoningRow live)
+    {
+        DateTimeOffset? since = live.Since is { } at ? DateTimeOffset.FromUnixTimeMilliseconds(at) : null;
+        _line.Show(ConversationStrings.Get("Thinking"), null, since, _open,
+            _open ? null : () => Row is LiveReasoningRow now ? LiveReasoning.Headline(now.Preview) : null);
+        AutomationProperties.SetName(_button, ConversationStrings.Get("Thinking"));
+        if (_open && _box is null)
+        {
+            _box = new LiveThoughtBox { Thought = () => (Row as LiveReasoningRow)?.Preview };
+            _column.Children.Add(_box);
+        }
+        else if (!_open && _box is not null)
+        {
+            _column.Children.Remove(_box);
+            _box = null;
+        }
     }
 }
 
 internal sealed class LiveStatusRowElement : RowElement
 {
-    private readonly LiveStatusLine _line = new();
+    private readonly LiveLine _line = new();
 
-    public LiveStatusRowElement(ConversationTranscriptView owner) : base(owner) => SetBody(_line);
+    public LiveStatusRowElement(ConversationTranscriptView owner) : base(owner)
+    {
+        // Where the lines that replace this one have their button.
+        _line.Margin = new Thickness(0, 3, 0, 3);
+        SetBody(_line);
+    }
 
     protected override string SpokenName(ConversationRow row) => ConversationStrings.Get("Thinking");
 
     protected override void Apply(ConversationRow row, ConversationRow? old)
     {
-        _line.Label = ConversationStrings.Get("Thinking");
-        _line.Since = ((LiveStatusRow)row).Since is { } since ? DateTimeOffset.FromUnixTimeMilliseconds(since) : null;
+        if (old is null) _line.Reset();
+        _line.Show(ConversationStrings.Get("Thinking"), null,
+            ((LiveStatusRow)row).Since is { } since ? DateTimeOffset.FromUnixTimeMilliseconds(since) : null, null, null);
+    }
+}
+
+/// <summary>Consecutive file edits in one card.</summary>
+internal sealed class EditGroupRowElement : RowElement
+{
+    private readonly EditGroupView _card = new();
+
+    public EditGroupRowElement(ConversationTranscriptView owner) : base(owner) => SetBody(_card);
+
+    public override string? CopyText => Row is EditGroupRow row
+        ? string.Join("\n", row.Calls.Select(c => c.Diff).Where(d => !string.IsNullOrEmpty(d)))
+        : null;
+
+    protected override string SpokenName(ConversationRow row) => CoreAdapters.Edits((EditGroupRow)row).Edits[^1].Title;
+
+    protected override void Apply(ConversationRow row, ConversationRow? old)
+    {
+        if (old is null) _card.IsExpanded = Owner.IsExpanded(row.Key);
+        _card.Group = CoreAdapters.Edits((EditGroupRow)row);
+    }
+
+    public override void Unbind()
+    {
+        if (Row is { } row) Owner.SetExpanded(row.Key, _card.IsExpanded);
+        base.Unbind();
+    }
+}
+
+/// <summary>Connects a browser through the D1V extension; the status is read while the card is on screen.</summary>
+internal sealed class BrowserConnectRowElement : RowElement
+{
+    private readonly BrowserConnectView _view = new();
+
+    public BrowserConnectRowElement(ConversationTranscriptView owner) : base(owner) => SetBody(_view);
+
+    protected override string SpokenName(ConversationRow row) => L.T("Connect your browser");
+
+    protected override void Apply(ConversationRow row, ConversationRow? old) => _view.Connection = Model.Store.Browser;
+
+    public override void Unbind()
+    {
+        _view.Connection = null;
+        base.Unbind();
+    }
+}
+
+/// <summary>Above the oldest row held: a spinner while the page before loads, Retry when that failed.</summary>
+internal sealed class EarlierRowElement : RowElement
+{
+    private readonly ProgressRing _ring = new() { Width = 16, Height = 16, IsActive = true };
+    private readonly Button _retry;
+    private readonly Grid _box = new() { Height = 28 };
+
+    public EarlierRowElement(ConversationTranscriptView owner) : base(owner)
+    {
+        var p = Palette;
+        _retry = UI.Ghost(UI.Text(L.T("Retry"), D1VTypography.Caption, p.Link), p, (_, _) => D1V.Controls.AsyncHandler.Run(Model.LoadEarlierAsync), minHeight: 26);
+        _retry.HorizontalAlignment = HorizontalAlignment.Center;
+        _ring.HorizontalAlignment = HorizontalAlignment.Center;
+        _box.Children.Add(_ring);
+        _box.Children.Add(_retry);
+        SetBody(_box);
+    }
+
+    protected override string SpokenName(ConversationRow row) => ((EarlierRow)row).Error ?? L.T("Loading earlier messages");
+
+    protected override void Apply(ConversationRow row, ConversationRow? old)
+    {
+        var error = ((EarlierRow)row).Error;
+        _ring.Visibility = error is null ? Visibility.Visible : Visibility.Collapsed;
+        _ring.IsActive = error is null;
+        _retry.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
+        ToolTipService.SetToolTip(_retry, error);
     }
 }
 

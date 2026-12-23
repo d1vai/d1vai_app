@@ -21,6 +21,13 @@ public class ApprovalCardRulesTests
     }
 
     [Fact]
+    public void AnMcpServerApprovalSaysAllowNotAllowOnce()
+    {
+        Assert.Equal("Allow", ApprovalCardRules.AllowButtonKey("mcp"));
+        Assert.Equal("AllowOnce", ApprovalCardRules.AllowButtonKey("shell"));
+    }
+
+    [Fact]
     public void ARejectionKeepsItsNote()
     {
         Assert.Equal("use the staging bucket", ApprovalCardRules.RejectionNote(rejected: true, "  use the staging bucket \n"));

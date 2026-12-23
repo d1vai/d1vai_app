@@ -338,6 +338,9 @@ public class OversizedFrameTests
                 case LocalMethod.SessionsGet:
                     return [Result("""{"session":{"id":"s1","title":"T","cwd":"/x","state":"idle","preset":"ask","engine":"native","model":"m","color":1,"last_seq":0,"created_at":1,"updated_at":2},"live_text":""}""")];
                 case LocalMethod.InboxList: return [Result("""{"items":[]}""")];
+                // Opening a session reads its latest turns first: nothing here, the tests are about backfills.
+                case LocalMethod.EventsList when request.Params["before_seq"] is { IsNull: false }:
+                    return [Result("""{"events":[],"has_more":false}""")];
                 case LocalMethod.EventsList:
                 {
                     var after = (long)(request.Params["after_seq"]?.IntValue ?? 0);

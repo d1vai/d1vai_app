@@ -27,18 +27,4 @@ public class UsageWindowsTests
         Assert.Equal(0d, result.FiveHours);
         Assert.Null(result.Weekly);
     }
-    [Fact]
-    public void AntigravityUsesTheBusiestPoolPerPeriodAndIgnoresOtherBuckets()
-    {
-        var windows = AntigravityUsageWindows.Parse("""
-        {"status":"SUCCESS","command":{"name":"usage","data":{"groups":[
-          {"buckets":[{"window":"5h","remaining_fraction":0.75},{"window":"weekly","remaining_fraction":0.5}]},
-          {"buckets":[{"window":"5h","remaining_fraction":0.25},{"window":"30d","remaining_fraction":0},{"window":"weekly","disabled":true,"remaining_fraction":0}]}
-        ]}}}
-        """);
-        Assert.Collection(windows,
-            window => Assert.Equal(new LocalAgentUsage.Window("5h", 75), window),
-            window => Assert.Equal(new LocalAgentUsage.Window("7d", 50), window));
-        Assert.Empty(AntigravityUsageWindows.Parse("{\"status\":\"ERROR\"}"));
-    }
 }

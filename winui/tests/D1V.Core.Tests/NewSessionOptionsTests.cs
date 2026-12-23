@@ -1,4 +1,5 @@
 using D1V.Core.Client;
+using D1V.Core.Composer;
 using D1V.Core.Json;
 using D1V.Core.Options;
 using D1V.Core.Protocol;
@@ -16,6 +17,24 @@ public class NewSessionOptionsTests
     private readonly InMemorySettingsStore _settings = new();
 
     private static JsonValue Encoded<TValue>(TValue value) where TValue : IWire<TValue> => JsonValue.Parse(Wire.Encode(value));
+
+    [Fact]
+    public void FreeModelsAreReadAndAbsentMeansNotFree()
+    {
+        var catalog = Wire.Decode<LocalModelsListResult>("""{"providers":[{"id":null,"name":"PAI","kind":"pai","available":true,"protocol":"chat","models":[{"id":"a","free":true},{"id":"b"}]}]}""");
+        var models = Assert.Single(catalog.Providers).Models;
+        Assert.True(models[0].Free);
+        Assert.False(models[1].Free);
+    }
+
+    [Fact]
+    public void ModeChangesApplyFromTheNextTurnOnlyForARunningAgent()
+    {
+        Assert.True(ComposerOptions.PresetAppliesNextTurn("agent:codex", LocalSessionState.Running));
+        Assert.True(ComposerOptions.PresetAppliesNextTurn("agent:codex", LocalSessionState.Waiting));
+        Assert.False(ComposerOptions.PresetAppliesNextTurn("agent:codex", LocalSessionState.Idle));
+        Assert.False(ComposerOptions.PresetAppliesNextTurn(null, LocalSessionState.Running));
+    }
 
     [Fact]
     public void AgentChoiceTravelsWithMessageAndUsageIsIndependent()

@@ -151,6 +151,9 @@ public interface IWorkbenchHost
 
     UIElement CreateBackgroundTasksPage(IShellContext context);
 
+    /// <summary>The dialog that imports other coding agents' conversations.</summary>
+    Task ShowSessionImportAsync(IShellContext context);
+
     UIElement CreateCloudPage(CloudPage page);
 
     /// <summary>The sidebar's session list (folder groups, forks, rename, context menus).</summary>

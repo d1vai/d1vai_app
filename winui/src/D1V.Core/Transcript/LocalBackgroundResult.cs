@@ -181,6 +181,7 @@ public static class LocalTurnAnswer
                     end = null;
                     break;
                 case LocalTranscriptKind.Compacted:
+                case LocalTranscriptKind.FilesRestored:
                     end = null;
                     break;
                 default:

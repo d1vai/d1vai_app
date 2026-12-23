@@ -61,6 +61,8 @@ public sealed partial class SessionSidebar : UserControl
         var newSession = NavButton(Glyph.Add, ViewStrings.T("Sidebar_NewSession"), (_, _) => _navigator.ShowNewSession(null));
         var newMenu = new MenuFlyout();
         newMenu.Items.Add(Ui.MenuItem(ViewStrings.T("Sidebar_NewSessionInFolderPick"), Glyph.FolderOpen, PickFolderForNewSession));
+        newMenu.Items.Add(Ui.MenuItem(D1V.Core.Localization.L.T("Import Sessions"), Glyph.Download, () => D1V.Controls.AsyncHandler.Run(() =>
+            SessionImportDialog.ShowAsync(_services, _navigator.ShowSession, XamlRoot, ActualTheme))));
         newSession.ContextFlyout = newMenu;
         Ui.Help(newSession, ViewStrings.T("Sidebar_NewSessionHelp"));
 

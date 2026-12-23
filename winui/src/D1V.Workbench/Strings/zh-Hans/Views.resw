@@ -39,6 +39,7 @@
   <data name="Common_Expanded" xml:space="preserve"><value>已展开</value></data>
   <data name="Common_Loading" xml:space="preserve"><value>正在加载…</value></data>
   <data name="Common_More" xml:space="preserve"><value>更多</value></data>
+  <data name="Free" xml:space="preserve"><value>免费</value></data>
   <data name="Common_Refresh" xml:space="preserve"><value>刷新</value></data>
   <data name="Common_Remove" xml:space="preserve"><value>移除</value></data>
   <data name="Common_Save" xml:space="preserve"><value>保存</value></data>
@@ -288,10 +289,7 @@
   <data name="Usage_RunCommand" xml:space="preserve"><value>运行命令</value></data>
   <data name="Usage_Terminal" xml:space="preserve"><value>渠道终端</value></data>
   <data name="Usage_Close" xml:space="preserve"><value>关闭</value></data>
-  <data name="Usage_CheckQuota" xml:space="preserve"><value>查询额度</value></data>
-  <data name="Usage_AgyUnavailable" xml:space="preserve"><value>查询额度需要安装 agy 1.5.22 或更新版本并登录。</value></data>
   <data name="Usage_AgyCode" xml:space="preserve"><value>如果 Google 显示授权码，请在 agy 提示时粘贴到终端。</value></data>
-  <data name="Usage_Antigravity" xml:space="preserve"><value>Antigravity</value></data>
   <data name="Usage_Cursor" xml:space="preserve"><value>Cursor</value></data>
   <data name="Menu_ArchiveProject" xml:space="preserve"><value>归档项目</value></data>
   <data name="Menu_NoArchivedProjects" xml:space="preserve"><value>没有归档项目</value></data>
@@ -300,4 +298,28 @@
   <data name="AllModels" xml:space="preserve"><value>全部模型</value></data>
   <data name="ModelSearch" xml:space="preserve"><value>搜索模型和渠道</value></data>
   <data name="ModelsEmpty" xml:space="preserve"><value>没有匹配的模型</value></data>
+  <data name="AgentNoPlan" xml:space="preserve"><value>此账号没有 OpenCode Go 套餐</value></data>
+  <data name="AgentRateLimited" xml:space="preserve"><value>查询过于频繁，请几分钟后再试。</value></data>
+  <data name="Agent_SignIn" xml:space="preserve"><value>登录</value></data>
+  <data name="Agent_SignInAgain" xml:space="preserve"><value>重新登录</value></data>
+  <data name="Agent_InstallSignIn" xml:space="preserve"><value>安装并登录</value></data>
+  <data name="Agent_AddSignIn" xml:space="preserve"><value>添加登录</value></data>
+  <data name="Agent_RunsInstaller" xml:space="preserve"><value>运行官方安装程序：{0}</value></data>
+  <data name="Agent_SignedIn" xml:space="preserve"><value>已登录</value></data>
+  <data name="Agent_SignedInWith" xml:space="preserve"><value>已登录：{0}</value></data>
+  <data name="Agent_Stale" xml:space="preserve"><value>无法更新，显示的是上次的数据。</value></data>
+  <data name="Agent_CreditsLeft" xml:space="preserve"><value>剩余 {0} / {1} 积分</value></data>
+  <data name="Agent_Week" xml:space="preserve"><value>7 天内 {0} 个 token</value></data>
+  <data name="Agent_WeekCost" xml:space="preserve"><value>7 天内 {0} 个 token，{1}</value></data>
+  <data name="Agent_Premium" xml:space="preserve"><value>高级请求</value></data>
+  <data name="Agent_Credits" xml:space="preserve"><value>积分</value></data>
+  <data name="Agent_Average" xml:space="preserve"><value>平均：5 小时 {0}，7 天 {1}</value></data>
+  <data name="Agent_NoneInstalled" xml:space="preserve"><value>尚未安装任何本地代理。选择“查看全部”进行安装。</value></data>
+  <data name="Agent_Repairing" xml:space="preserve"><value>已安装的命令无法启动。D1V 正在重新安装，然后登录。</value></data>
+  <data name="Agent_SlashHint" xml:space="preserve"><value>在 CLI 提示符下输入 /login。</value></data>
+  <data name="Agent_SignInTo" xml:space="preserve"><value>登录 {0}</value></data>
+  <data name="Agent_SignInToUse" xml:space="preserve"><value>登录后使用 {0}</value></data>
+  <data name="Agent_ModelsAfter" xml:space="preserve"><value>登录后，它的模型会显示在这里。</value></data>
+  <data name="Agent_ShowModels" xml:space="preserve"><value>仍然显示它的模型</value></data>
+  <data name="Agent_NoAnswer" xml:space="preserve"><value>本地代理已启动，但没有响应。</value></data>
 </root>

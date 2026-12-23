@@ -118,6 +118,7 @@ public static class Strings
         ["InProgress"] = "In progress",
         ["NotStarted"] = "Not started",
         ["AllowOnce"] = "Allow Once",
+        ["Allow"] = "Allow",
         ["AlwaysAllow"] = "Always Allow",
         ["AlwaysAllowDetail"] = "Allows {0} on {1} without asking again",
         ["Reject"] = "Reject",

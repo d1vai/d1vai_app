@@ -34,11 +34,46 @@ internal static class CoreAdapters
     {
         var group = row.Group;
         var steps = group.Steps.Select(step => (IStepData)Step(step, sessionTitle)).ToList();
-        var running = row.IsLive || group.IsRunning;
+        var running = row.IsRunning;
+        var thought = row.Thought;
         return new StepGroupData(group.Summary, steps, group.FailureSummary,
             group.Duration is { } ms ? TimeSpan.FromMilliseconds(ms) : null,
             running, group.LiveLabel ?? (running ? ConversationStrings.Get("Thinking") : null),
-            group.StartedAt is { } start ? DateTimeOffset.FromUnixTimeMilliseconds(start) : null, group.ImageReadPath);
+            group.StartedAt is { } start ? DateTimeOffset.FromUnixTimeMilliseconds(start) : null, group.ImageReadPath,
+            thought is null ? null : () => thought.Tail(LiveReasoning.MaxCharacters),
+            thought is null ? null : LiveReasoning.Headline);
+    }
+
+    public static EditGroupData Edits(EditGroupRow row)
+    {
+        var edits = row.Items.Select(item => Edit(item, ((LocalTranscriptKind.Tool)item.Kind).Call)).ToList();
+        var failed = edits.SkipLast(1).Count(e => e.Call.Status is ToolCallStatus.Failed or ToolCallStatus.Denied);
+        var applied = edits.Where(e => e.Call.Status is ToolCallStatus.Succeeded or ToolCallStatus.Running).ToList();
+        return new EditGroupData(edits, edits.Count > 1 ? L.T("{0} edits", edits.Count) : null, failed > 0 ? L.T("{0} failed", failed) : null,
+            applied.Sum(e => e.Added), applied.Sum(e => e.Removed));
+    }
+
+    private static EditData Edit(LocalTranscriptItem item, LocalToolCallEntry call)
+    {
+        var data = Tool(call, item.At);
+        var path = call.Arguments["path"]?.StringValue ?? call.Arguments["file_path"]?.StringValue ?? call.Subject;
+        var parts = (path ?? "").Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
+        var name = parts.Length > 0 ? parts[^1] : L.T("files");
+        var folder = parts.Length > 1 ? path![..path!.LastIndexOfAny(['/', '\\'])] : null;
+        var (added, removed) = ChangedLines(call.Diff);
+        return new EditData(call.CallId, call.IsRunning ? L.T("Editing {0}", name) : L.T("Edited {0}", name), name, folder, path, added, removed, data);
+    }
+
+    /// <summary>Added and removed lines of a unified diff (the file headers are not lines of it).</summary>
+    public static (int Added, int Removed) ChangedLines(string? diff)
+    {
+        int added = 0, removed = 0;
+        foreach (var line in (diff ?? "").Split('\n'))
+        {
+            if (line.StartsWith('+') && !line.StartsWith("+++ ", StringComparison.Ordinal)) added++;
+            else if (line.StartsWith('-') && !line.StartsWith("--- ", StringComparison.Ordinal)) removed++;
+        }
+        return (added, removed);
     }
 
     private static StepData Step(LocalStepGroup.Step step, Func<string, string?>? sessionTitle)
@@ -53,8 +88,15 @@ internal static class CoreAdapters
         var title = step.Title(step.IsRunning);
         if (step.Kind == LocalStepKind.Message && step.Item.MessageSender is { } sender)
             title = L.T("From {0}", LocalAgentStyle.SessionTitle(sender.Id, null, sender.Title ?? sessionTitle?.Invoke(sender.Id)));
+        string? task = null;
+        if (step.Item.Kind is LocalTranscriptKind.TaskNote note)
+        {
+            var parsed = LocalTaskNote.Parse(TaskBoardModel.ReadableNote(note.Text));
+            detail = parsed.Detail.Length > 0 ? parsed.Status + "\n\n" + parsed.Detail : parsed.Status;
+            task = note.TaskId;
+        }
         return new StepData(title, Kind(step.Kind), step.IsRunning, step.HasFailed,
-            step.Call?.Result?.Status == LocalToolStatus.Denied, call?.Duration, detail, call);
+            step.Call?.Result?.Status == LocalToolStatus.Denied, call?.Duration, detail, call, task);
     }
 
     public static StepKind Kind(LocalStepKind kind) => kind switch
@@ -67,6 +109,7 @@ internal static class CoreAdapters
         LocalStepKind.Computer => StepKind.Computer,
         LocalStepKind.Todo => StepKind.Todo,
         LocalStepKind.Message => StepKind.Message,
+        LocalStepKind.Task => StepKind.Task,
         _ => StepKind.Other,
     };
 
