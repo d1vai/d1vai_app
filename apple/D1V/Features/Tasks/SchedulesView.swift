@@ -173,7 +173,8 @@ private struct ScheduleForm: View {
                 }
                 Picker("Model", selection: modelChoice) {
                     ForEach(models, id: \.self) { choice in
-                        Text(verbatim: [choice.engine == .native ? nil : choice.engine.rawValue, choice.provider, choice.model]
+                        Text(verbatim: [choice.engine == .native ? nil : choice.engine.rawValue,
+                                        choice.provider.map(Self.providerName), choice.model]
                             .compactMap { $0 }.joined(separator: " · ")).tag(choice)
                     }
                 }
@@ -204,6 +205,16 @@ private struct ScheduleForm: View {
         }
         .frame(width: 520, height: 560)
         .onAppear(perform: load)
+    }
+
+    /// Installed agents are stored as `agent:<id>`; show their names.
+    private static func providerName(_ id: String) -> String {
+        guard id.hasPrefix("agent:") else { return id }
+        let names = ["claude": "Claude Code", "codex": "Codex", "copilot": "GitHub Copilot", "codebuddy": "CodeBuddy",
+                     "opencode": "OpenCode", "antigravity": "Antigravity", "zcode": "ZCode", "minimax": "MiniMax Code",
+                     "deepseek": "DeepSeek"]
+        let agent = String(id.dropFirst("agent:".count))
+        return names[agent] ?? agent
     }
 
     private var models: [ScheduleModel] {
