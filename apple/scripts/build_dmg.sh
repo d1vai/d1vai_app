@@ -97,6 +97,12 @@ case "${ARCH}" in
   "") die "Give --arch arm64 or --arch x86_64 (or run build_dmg_apple_silicon.sh / build_dmg_intel.sh)." ;;
   *) die "Unknown --arch ${ARCH}: use arm64 or x86_64." ;;
 esac
+# One run per kind of Mac: two would write the same work folder and DerivedData. The two
+# kinds may run side by side. shlock takes over the lock of a run that no longer exists.
+LOCK="${OUT_DIR}/.lock-${ARCH}"
+mkdir -p "${OUT_DIR}"
+shlock -f "${LOCK}" -p $$ || die "Another ${KIND} build or install is running (pid $(cat "${LOCK}" 2>/dev/null)); wait for it."
+trap 'rm -f "${LOCK}"' EXIT
 WORK_DIR="${OUT_DIR}/dmg-work-${ARCH}"
 ARCHIVE_PATH="${WORK_DIR}/${APP_NAME}-direct.xcarchive"
 DERIVED_DATA="${APPLE_DIR}/build/DerivedData-direct-${ARCH}"
