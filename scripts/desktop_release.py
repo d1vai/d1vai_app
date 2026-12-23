@@ -149,6 +149,8 @@ def main():
             tag = args.github_tag or f"{args.platform}-v{args.version}"
             if not tag.endswith("v" + args.version):
                 raise ValueError("GitHub tag version mismatch")
+            # The repository is d1v-app now. Clients up to 2.0.7 accept only its old name,
+            # which GitHub redirects: never create another repository called d1vai_app.
             url = f"https://github.com/d1vai/d1vai_app/releases/download/{tag}/{path.name}"
             verify(url, digest)
             item["github"] = url

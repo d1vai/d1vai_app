@@ -126,7 +126,7 @@ By hand, on a clean x64 and a clean Arm64 machine (or VM snapshots), with the do
 | Item | Why | Notes |
 | --- | --- | --- |
 | **Code-signing certificate or Artifact Signing account** | Unsigned installers get SmartScreen's "Windows protected your PC" and are blocked by some corporate policies | [Signing](#signing). Until then builds are labelled unsigned |
-| **Download page** | The website currently offers the macOS DMG | Point a Windows button at `https://github.com/d1vai/d1vai_app/releases/latest/download/D1V-Setup-x64.exe` (and `-arm64`), like `d1vai/app/lib/app-downloads.ts` does for `D1V.dmg` |
+| **Download page** | The website currently offers the macOS DMG | Point a Windows button at `https://github.com/d1vai/d1v-app/releases/latest/download/D1V-Setup-x64.exe` (and `-arm64`), like `d1vai/app/lib/app-downloads.ts` does for `D1V.dmg` |
 | **winget** | Optional discovery and `winget install d1vai.D1V` | Review `winget\` (identifier `d1vai.D1V`, schema 1.28.0, `InstallerType: inno`, `Scope: user`) and submit, after the first signed release |
 | **Version line** | Windows starts at 2.0.0 next to macOS 2.0.0, or at 1.0.0 | One decision, then keep it |
 | **Native crash dumps** | The in-app crash reporter covers .NET exceptions; a crash in native code (WinUI, WebView2, the GPU driver) goes to Windows Error Reporting | Optional: document `HKCU\Software\Microsoft\Windows\Windows Error Reporting\LocalDumps\D1V.exe` for support cases |

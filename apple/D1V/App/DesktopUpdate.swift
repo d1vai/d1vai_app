@@ -26,13 +26,20 @@ struct DesktopFeed: Decodable {
         return a.lexicographicallyPrecedes(b)
     }
 
+    /// The repository was renamed from d1vai_app to d1v-app; feeds keep naming the old one for
+    /// the versions that know no other, and GitHub redirects it.
+    private static func releasePaths(_ version: String) -> [String] {
+        ["d1v-app", "d1vai_app"].flatMap { repo in
+            ["macos-v", "v"].map { "/d1vai/\(repo)/releases/download/\($0)\(version)/" }
+        }
+    }
+
     func offer(current: String, arch: String) -> Asset? {
         guard schema == 1, product == "d1v-macos", Self.newer(version, than: current) else { return nil }
         return installers.first {
             $0.arch == arch && (1...1_073_741_824).contains($0.size) && $0.sha256.count == 64 &&
             $0.sha256.allSatisfy(\.isHexDigit) && $0.url.scheme == "https" && (($0.url.host == "github.com" &&
-            ($0.url.path.hasPrefix("/d1vai/d1vai_app/releases/download/macos-v\(version)/") ||
-             $0.url.path.hasPrefix("/d1vai/d1vai_app/releases/download/v\(version)/"))) ||
+            Self.releasePaths(version).contains(where: $0.url.path.hasPrefix)) ||
              ($0.url.host == "storage.d1v.ai" && $0.url.path.hasPrefix("/public/files/") &&
               UUID(uuidString: $0.url.lastPathComponent) != nil))
         }

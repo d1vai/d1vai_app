@@ -6,11 +6,11 @@
 
 Mac 版安装后只占 26 MB。我们测过的其他桌面 AI 应用在 373 MB 到 1.6 GB 之间。
 
-[**Mac（Apple 芯片）**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.7/D1V-AppleSilicon.dmg) ·
-[**Mac（Intel）**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.7/D1V-Intel.dmg) ·
-[**Windows 预览版**](https://github.com/d1vai/d1vai_app/releases/tag/windows-v2.0.1) ·
+[**Mac（Apple 芯片）**](https://github.com/d1vai/d1v-app/releases/download/v2.0.7/D1V-AppleSilicon.dmg) ·
+[**Mac（Intel）**](https://github.com/d1vai/d1v-app/releases/download/v2.0.7/D1V-Intel.dmg) ·
+[**Windows 预览版**](https://github.com/d1vai/d1v-app/releases/tag/windows-v2.0.1) ·
 [**iPhone 和 iPad**](https://apps.apple.com/us/app/d1v-ai-coding-workspace/id6760222863) ·
-[**Android**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.7/D1V.apk)
+[**Android**](https://github.com/d1vai/d1v-app/releases/download/v2.0.7/D1V.apk)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -54,9 +54,11 @@ D1V 冷启动到出现第一个窗口用了 1.8 秒（只测了一次）。守�
 下图比较 D1V 内置的 Agent 和其他编程 Agent。所有 Agent 都连同一个脚本化的本地模型，所以反映的是各自的
 开销，不代表回答质量。
 
+接真实模型时差距会小很多。按估算（未实测），模型回复需要 3 秒时，d1vd 约 3.0 秒得到回答，Claude Code 约 3.25 秒，Codex 约 3.7 秒。
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme-assets/bench/agents-dark.svg">
-  <img alt="d1vd、Claude Code、Codex、pi、OpenCode、CodeBuddy 的回答耗时、峰值内存、每次请求固定体积和长会话恢复对比" src="docs/readme-assets/bench/agents-light.svg" width="100%">
+  <img alt="d1vd、Claude Code、Codex、pi、OpenCode、CodeBuddy 的每个问题自身开销（不含模型时间）、峰值内存、每次请求固定体积和长会话恢复对比" src="docs/readme-assets/bench/agents-light.svg" width="100%">
 </picture>
 
 方法和原始数据见
@@ -66,10 +68,10 @@ D1V 冷启动到出现第一个窗口用了 1.8 秒（只测了一次）。守�
 
 | 平台 | 客户端 | 本地 Agent 会话 | 状态 |
 |---|---|---|---|
-| macOS 14 及以上 | SwiftUI，`apple/` | 支持 | 已发布：[v2.0.7](https://github.com/d1vai/d1vai_app/releases/tag/v2.0.7)，Apple 芯片和 Intel |
-| Windows 10 2004 及以上 | WinUI 3，`winui/` | 支持 | [未签名预览版 2.0.1](https://github.com/d1vai/d1vai_app/releases/tag/windows-v2.0.1)，x64 和 ARM64 |
+| macOS 14 及以上 | SwiftUI，`apple/` | 支持 | 已发布：[v2.0.7](https://github.com/d1vai/d1v-app/releases/tag/v2.0.7)，Apple 芯片和 Intel |
+| Windows 10 2004 及以上 | WinUI 3，`winui/` | 支持 | [未签名预览版 2.0.1](https://github.com/d1vai/d1v-app/releases/tag/windows-v2.0.1)，x64 和 ARM64 |
 | iOS 和 iPadOS 17 及以上 | SwiftUI，`apple/` | 不支持，使用云端项目 | [App Store](https://apps.apple.com/us/app/d1v-ai-coding-workspace/id6760222863) |
-| Android | Flutter，`flutter/` | 不支持，使用云端项目 | v2.0.7 发布页里的 [APK](https://github.com/d1vai/d1vai_app/releases/download/v2.0.7/D1V.apk) |
+| Android | Flutter，`flutter/` | 不支持，使用云端项目 | v2.0.7 发布页里的 [APK](https://github.com/d1vai/d1v-app/releases/download/v2.0.7/D1V.apk) |
 | Linux | 无 | 在终端里用 [d1v-cli](https://github.com/d1vai/d1v-cli) | 没有桌面应用 |
 
 Windows 预览版没有签名，系统可能弹出 SmartScreen 警告。它不会自动更新，云端页面和登录目前还是占位。
@@ -129,8 +131,8 @@ ARM64 还需要额外配置。相关说明以及测试、打包方法见 [winui/
 - [Windows 应用说明](winui/README.md)
 - [贡献者和 Agent 的工作规则](AGENTS.md)
 - [d1v.ai 文档](https://www.d1v.ai/docs/overview)
-- [全部发布版](https://github.com/d1vai/d1vai_app/releases)
-- [Issues](https://github.com/d1vai/d1vai_app/issues)
+- [全部发布版](https://github.com/d1vai/d1v-app/releases)
+- [Issues](https://github.com/d1vai/d1v-app/issues)
 
 ## 许可证
 

@@ -2,7 +2,7 @@ name: Build Android APK
 
 # Pushes to main build the APK and keep it as a workflow artifact only.
 # A GitHub release (non-prerelease, asset `D1V.apk`, served by
-# https://github.com/d1vai/d1vai_app/releases/latest/download/D1V.apk) is
+# https://github.com/d1vai/d1v-app/releases/latest/download/D1V.apk) is
 # published only from a manual run with "publish_release" ticked.
 #
 # Signing secrets (all four are required for a release):

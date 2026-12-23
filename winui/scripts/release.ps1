@@ -82,7 +82,7 @@ if ($Version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw "Version mus
 $numeric = ($Version -split '-')[0]
 $fileVersion = "$numeric.$BuildNumber"
 if (-not $Channel) { $Channel = if ($Version -match '-') { 'beta' } else { 'stable' } }
-if (-not $DownloadBaseUrl) { $DownloadBaseUrl = "https://github.com/d1vai/d1vai_app/releases/download/windows-v$Version" }
+if (-not $DownloadBaseUrl) { $DownloadBaseUrl = "https://github.com/d1vai/d1v-app/releases/download/windows-v$Version" }
 if ($UpdateFeed -and $UpdateFeed -notmatch '^https://') { throw '-UpdateFeed must be an https URL' }
 if (-not $Daemon -and -not $BuildDaemon) { throw 'Pass -Daemon <path to d1vd.exe> (may contain {arch}) or -BuildDaemon' }
 if ($Arch -eq 'both' -and $Daemon -and $Daemon -notmatch '\{arch\}') { throw 'With -Arch both, -Daemon must contain {arch} (one d1vd.exe per architecture)' }
@@ -298,7 +298,7 @@ foreach ($a in $archs) {
 if ($installers.Count -gt 0) {
     [ordered]@{
         schema = 1; product = 'd1v-windows'; version = $Version; released = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-        notesUrl = "https://github.com/d1vai/d1vai_app/releases/tag/windows-v$Version"; minimumVersion = $null; installers = $installers
+        notesUrl = "https://github.com/d1vai/d1v-app/releases/tag/windows-v$Version"; minimumVersion = $null; installers = $installers
     } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 (Join-Path $OutDir 'update-manifest.json')
 
     # winget draft (not submitted): https://github.com/microsoft/winget-pkgs
@@ -325,18 +325,18 @@ PackageVersion: $Version
 PackageLocale: en-US
 Publisher: d1vai
 PublisherUrl: https://d1v.ai/
-PublisherSupportUrl: https://github.com/d1vai/d1vai_app/issues
+PublisherSupportUrl: https://github.com/d1vai/d1v-app/issues
 PackageName: D1V
 PackageUrl: https://d1v.ai/download
 License: MIT
-LicenseUrl: https://github.com/d1vai/d1vai_app/blob/main/LICENSE
+LicenseUrl: https://github.com/d1vai/d1v-app/blob/main/LICENSE
 ShortDescription: A local coding agent workbench for Windows.
 Moniker: d1v
 Tags:
 - ai
 - agent
 - coding
-ReleaseNotesUrl: https://github.com/d1vai/d1vai_app/releases/tag/windows-v$Version
+ReleaseNotesUrl: https://github.com/d1vai/d1v-app/releases/tag/windows-v$Version
 ManifestType: defaultLocale
 ManifestVersion: $schema
 "@ | Set-Content -Encoding utf8 (Join-Path $wg "$id.locale.en-US.yaml")

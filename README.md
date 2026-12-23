@@ -6,11 +6,11 @@
 
 The Mac app takes 26 MB on disk. The other desktop AI apps we measured take 373 MB to 1.6 GB.
 
-[**Mac, Apple silicon**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.7/D1V-AppleSilicon.dmg) ·
-[**Mac, Intel**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.7/D1V-Intel.dmg) ·
-[**Windows preview**](https://github.com/d1vai/d1vai_app/releases/tag/windows-v2.0.1) ·
+[**Mac, Apple silicon**](https://github.com/d1vai/d1v-app/releases/download/v2.0.7/D1V-AppleSilicon.dmg) ·
+[**Mac, Intel**](https://github.com/d1vai/d1v-app/releases/download/v2.0.7/D1V-Intel.dmg) ·
+[**Windows preview**](https://github.com/d1vai/d1v-app/releases/tag/windows-v2.0.1) ·
 [**iPhone and iPad**](https://apps.apple.com/us/app/d1v-ai-coding-workspace/id6760222863) ·
-[**Android**](https://github.com/d1vai/d1vai_app/releases/download/v2.0.7/D1V.apk)
+[**Android**](https://github.com/d1vai/d1v-app/releases/download/v2.0.7/D1V.apk)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -58,9 +58,12 @@ memory and no CPU while idle.
 The next chart compares the agent inside D1V with other coding agents. Every agent talked to
 the same scripted local model, so it shows each agent's own overhead, not answer quality.
 
+With a real model the gap is much smaller. As an estimate (not measured), with a model that takes 3 s,
+an answer arrives after about 3.0 s with d1vd, 3.25 s with Claude Code and 3.7 s with Codex.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme-assets/bench/agents-dark.svg">
-  <img alt="Time to answer one question, peak memory, fixed request size and long-session resume for d1vd, Claude Code, Codex, pi, OpenCode and CodeBuddy" src="docs/readme-assets/bench/agents-light.svg" width="100%">
+  <img alt="Agent overhead per question (model time excluded), peak memory, fixed request size and long-session resume for d1vd, Claude Code, Codex, pi, OpenCode and CodeBuddy" src="docs/readme-assets/bench/agents-light.svg" width="100%">
 </picture>
 
 Method and raw numbers:
@@ -70,10 +73,10 @@ Method and raw numbers:
 
 | Platform | Client | Local agent sessions | Status |
 |---|---|---|---|
-| macOS 14 or later | SwiftUI, `apple/` | Yes | Released: [v2.0.7](https://github.com/d1vai/d1vai_app/releases/tag/v2.0.7), Apple silicon and Intel |
-| Windows 10 2004 or later | WinUI 3, `winui/` | Yes | [Unsigned preview 2.0.1](https://github.com/d1vai/d1vai_app/releases/tag/windows-v2.0.1), x64 and ARM64 |
+| macOS 14 or later | SwiftUI, `apple/` | Yes | Released: [v2.0.7](https://github.com/d1vai/d1v-app/releases/tag/v2.0.7), Apple silicon and Intel |
+| Windows 10 2004 or later | WinUI 3, `winui/` | Yes | [Unsigned preview 2.0.1](https://github.com/d1vai/d1v-app/releases/tag/windows-v2.0.1), x64 and ARM64 |
 | iOS and iPadOS 17 or later | SwiftUI, `apple/` | No, cloud projects | [App Store](https://apps.apple.com/us/app/d1v-ai-coding-workspace/id6760222863) |
-| Android | Flutter, `flutter/` | No, cloud projects | [APK](https://github.com/d1vai/d1vai_app/releases/download/v2.0.7/D1V.apk) in the v2.0.7 release |
+| Android | Flutter, `flutter/` | No, cloud projects | [APK](https://github.com/d1vai/d1v-app/releases/download/v2.0.7/D1V.apk) in the v2.0.7 release |
 | Linux | None | In a terminal, with [d1v-cli](https://github.com/d1vai/d1v-cli) | No desktop app |
 
 Windows may show a SmartScreen warning because the preview is not signed. It does not update
@@ -137,8 +140,8 @@ until the native clients cover its platforms.
 - [Windows app guide](winui/README.md)
 - [Working rules for contributors and agents](AGENTS.md)
 - [d1v.ai documentation](https://www.d1v.ai/docs/overview)
-- [All releases](https://github.com/d1vai/d1vai_app/releases)
-- [Issues](https://github.com/d1vai/d1vai_app/issues)
+- [All releases](https://github.com/d1vai/d1v-app/releases)
+- [Issues](https://github.com/d1vai/d1v-app/issues)
 
 ## Licence
 

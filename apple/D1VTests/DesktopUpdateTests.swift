@@ -24,6 +24,12 @@ final class DesktopUpdateTests: XCTestCase {
             url: URL(string: "https://github.com/d1vai/d1vai_app/releases/download/macos-v2.10.0/D1V-AppleSilicon.dmg")!)
         let feed = DesktopFeed(schema: 1, product: "d1v-macos", version: "2.10.0", installers: [asset])
         XCTAssertNotNil(feed.offer(current: "2.9.0", arch: "arm64"))
+        for (repo, accepted) in [("d1v-app", true), ("d1vai_app", true), ("other", false)] {
+            let renamed = DesktopFeed(schema: 1, product: "d1v-macos", version: "2.10.0", installers: [DesktopFeed.Asset(
+                arch: "arm64", size: 3, sha256: asset.sha256,
+                url: URL(string: "https://github.com/d1vai/\(repo)/releases/download/v2.10.0/D1V.dmg")!)])
+            XCTAssertEqual(renamed.offer(current: "2.9.0", arch: "arm64") != nil, accepted, repo)
+        }
         XCTAssertNil(feed.offer(current: "2.9.0", arch: "x64"))
         XCTAssertNil(feed.offer(current: "2.10.0", arch: "arm64"))
         XCTAssertFalse(DesktopFeed.newer("3.0.0-beta", than: "2.0.0"))
