@@ -1,0 +1,47 @@
+<!doctype html><meta charset="utf-8">
+<style>
+:root{--bg:#f6f7f9;--ink:#15181d;--mute:#626a75;--line:#dfe3e8;--rest:#c3c9d1;--accent:#2272d8;--edge:#cfd4db}
+[data-theme=dark]{--bg:#101317;--ink:#f1f3f5;--mute:#98a1ad;--line:#262b32;--rest:#4b535e;--accent:#4a9bf5;--edge:#333942}
+*{box-sizing:border-box;margin:0}
+body{width:1600px;height:800px;overflow:hidden;background:transparent;font-family:-apple-system,"SF Pro Display","PingFang SC",sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+.card{position:relative;width:1600px;height:800px;background:var(--bg);border-radius:28px;overflow:hidden}
+.left{position:absolute;left:72px;top:60px;width:780px}
+.brand{display:flex;align-items:center;gap:14px;font-size:30px;font-weight:650}
+.brand img{width:46px;height:46px}
+h1{font-size:68px;line-height:1.1;letter-spacing:-.022em;font-weight:720;margin-top:30px}
+:lang(zh) h1{letter-spacing:0;font-size:64px;line-height:1.2;margin-top:24px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:52px;margin-top:44px}
+.k{font-size:22px;font-weight:600}
+.n{font-size:76px;font-weight:720;letter-spacing:-.03em;line-height:1.1;color:var(--accent);font-variant-numeric:tabular-nums}
+.n small{font-size:36px;font-weight:650;letter-spacing:0;margin-left:6px}
+.note{font-size:18px;color:var(--mute);margin-top:2px;white-space:nowrap}
+.bars{margin-top:20px;display:grid;grid-template-columns:auto 1fr;gap:9px 14px;align-items:center;font-size:18px;color:var(--mute)}
+.bars b{color:var(--ink);font-weight:600}
+.b{display:flex;align-items:center;gap:9px;white-space:nowrap}
+.b i{display:block;height:12px;border-radius:0 4px 4px 0;background:var(--rest)}
+.b.me i{background:var(--accent)}
+.agents{position:absolute;left:72px;bottom:44px;display:flex;align-items:center;gap:20px;font-size:19px;color:var(--mute)}
+.agents span{width:30px;height:30px;background:var(--ink);opacity:.82;-webkit-mask:var(--m) center/contain no-repeat}
+.shot{position:absolute;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.22);display:block}
+#models{left:985px;top:70px;width:560px}
+#usage{left:1130px;top:352px;width:400px}
+</style>
+<div class="card"><div class="left">
+<div class="brand"><img src="../../../apple/D1V/Resources/Assets.xcassets/BrandLogo.imageset/orbit-day@3x.png">D1V</div>
+<h1></h1><div class="facts"><div id="size"></div><div id="speed"></div></div></div>
+<div class="agents"></div><img class="shot" id="models"><img class="shot" id="usage"></div>
+<script>
+const SIZE=[["D1V",30,"30 MB"],["OpenCode",373,"373 MB"],["Claude",736,"736 MB"],["ChatGPT",1638,"1.6 GB"]];
+const SPEED=[["D1V",20,"20 ms"],["Claude Code",247,"247 ms"],["Codex",698,"698 ms"],["OpenCode",972,"972 ms"]];
+const T={en:{h:"Small. Fast.<br>All your coding agents.",a:"Installed size",an:"Mac app, Apple silicon",b:"Agent overhead",bn:"per question, model time not included"},
+zh:{h:"小巧、快速，<br>你的编程 Agent 都在这",a:"安装体积",an:"Mac 版，Apple 芯片",b:"Agent 自身开销",bn:"每个问题，不含模型时间"}};
+const q=new URLSearchParams(location.search),lang=q.get("lang")||"en",t=T[lang];
+document.documentElement.lang=lang;document.documentElement.dataset.theme=q.get("theme")||"light";
+document.querySelector("h1").innerHTML=t.h;
+for(const n of ["models","usage"])document.getElementById(n).src=`../${n}-${lang}-${document.documentElement.dataset.theme}.png`;
+function panel(id,title,note,rows){const m=Math.max(...rows.map(r=>r[1]));const [n,u]=rows[0][2].split(" ");
+document.getElementById(id).innerHTML=`<div class=k>${title}</div><div class=n>${n}<small>${u}</small></div><div class=note>${note}</div><div class=bars>`+
+rows.map((r,i)=>`<span>${i?r[0]:`<b>${r[0]}</b>`}</span><span class="b ${i?"":"me"}"><i style="width:${Math.max(3,150*r[1]/m)}px"></i>${i?r[2]:`<b>${r[2]}</b>`}</span>`).join("")+"</div>"}
+panel("size",t.a,t.an,SIZE);panel("speed",t.b,t.bn,SPEED);
+document.querySelector(".agents").innerHTML=["claude","openai","githubcopilot","opencode","antigravity","codebuddy","dsh","mcode","zcode"].map(n=>`<span style="--m:url(../../../apple/D1V/Resources/Assets.xcassets/Provider-${n}.imageset/Provider-${n}.svg)"></span>`).join("");
+</script>

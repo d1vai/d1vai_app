@@ -2,9 +2,7 @@
 
 # D1V
 
-**A small native coding-agent app for Mac, Windows and iPhone.**
-
-The Mac app takes 26 MB on disk. The other desktop AI apps we measured take 373 MB to 1.6 GB.
+**Claude Code, Codex, Copilot and more in one small native app for Mac and Windows.**
 
 [**Mac, Apple silicon**](https://github.com/d1vai/d1v-app/releases/download/v2.0.7/D1V-AppleSilicon.dmg) ·
 [**Mac, Intel**](https://github.com/d1vai/d1v-app/releases/download/v2.0.7/D1V-Intel.dmg) ·
@@ -14,9 +12,10 @@ The Mac app takes 26 MB on disk. The other desktop AI apps we measured take 373 
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-<img src="docs/readme-assets/mac-workbench.png" alt="D1V for Mac: sessions grouped by project on the left, an edit waiting for approval in the middle, and the Changes panel on the right" width="100%">
-
-<sub>D1V for Mac with demo data.</sub>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme-assets/hero-en-dark.png">
+  <img src="docs/readme-assets/hero-en-light.png" alt="D1V: 30 MB installed, 20 ms of agent overhead per question with model time not included, and nine coding agents in one app" width="100%">
+</picture>
 
 </div>
 
@@ -24,11 +23,62 @@ On Mac and Windows, D1V runs coding-agent sessions on your computer. You pick a 
 model, and the agent reads, edits and runs commands there, asking for approval according to
 the permission level you set.
 
+## All your coding agents in one app
+
+D1V finds the agents already installed on your computer and uses the sign-in you have there.
+Each one runs its whole turn with its own tools, and every session has the same window,
+approvals, changes panel and terminal.
+
+| Agent | Run it in D1V | Usage shown |
+|---|:---:|---|
+| Claude Code | ✓ | 5-hour and 7-day limits |
+| Codex · ChatGPT | ✓ | 5-hour and 7-day limits |
+| GitHub Copilot | ✓ | Premium requests used |
+| Google Antigravity | ✓ | Limits for each group of models |
+| CodeBuddy · WorkBuddy | ✓ | Credits left |
+| OpenCode | ✓ | OpenCode Go plan limits, or tokens in the last 7 days |
+| DeepSeek Harness | ✓ | Sign-in status only |
+| MiniMax Code | ✓ | Sign-in status only |
+| ZCode | ✓ | Sign-in status only |
+
+D1V does not include a plan for these agents. You need your own account with each. The Windows
+preview does not have the last three agents yet.
+
+### See how much of every plan you have used
+
+The usage rings in the sidebar open one card with the limits of every agent, so you can see
+which plan has room before you start.
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme-assets/usage-en-dark.png">
+  <img src="docs/readme-assets/usage-en-light.png" alt="The usage card: rings with the 5-hour and 7-day limits of Claude Code and Codex, then Copilot, Antigravity and CodeBuddy" width="372">
+</picture>
+</p>
+
+### Switch models in the middle of a conversation
+
+One searchable list has the models of every agent, your own API keys and local servers. Pick
+another one at any point, even from a different agent, and the next turn goes on with the same
+conversation.
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme-assets/models-en-dark.png">
+  <img src="docs/readme-assets/models-en-light.png" alt="The model list: agents and providers on the left, their models on the right, with Opus 5.6 selected" width="488">
+</picture>
+</p>
+
+<sub>Pictures show the Mac app with sample data.</sub>
+
+No agent installed? Use your own key with a service that speaks the OpenAI or Anthropic API, or
+a local server such as Ollama or LM Studio. Local models need no D1V account.
+
+## Why it stays out of your way
+
 - **Sessions outlive the window.** They run in `d1vd`, a Rust daemon from
   [d1v-cli](https://github.com/d1vai/d1v-cli) that ships inside the app and keeps working
   after you close it.
-- **Any model.** Use your own key with a service that speaks the OpenAI or Anthropic API, or
-  a local server such as Ollama or LM Studio. Local models need no D1V account.
 - **Native code.** SwiftUI on Mac, iPhone and iPad; WinUI 3 on Windows.
 - **The work in one window.** Changes, files, a terminal and background tasks sit beside the
   conversation.
@@ -42,7 +92,7 @@ Measured on one machine (Apple M4, 24 GB, macOS 27.2, 2026-12-22).
 
 | App | Installed size | Memory | Processes |
 |---|---:|---:|---:|
-| **D1V 2.0.2** | **26 MB** | 109 MB | 2 |
+| **D1V** | **30 MB** (2.0.8) | 109 MB (2.0.2) | 2 |
 | OpenCode | 373 MB | 87 MB | 2 |
 | Claude | 736 MB | 1.9 GB | 20 |
 | WorkBuddy | 1.0 GB | 1.7 GB | 12 |

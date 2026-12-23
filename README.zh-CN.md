@@ -2,9 +2,7 @@
 
 # D1V
 
-**小巧的原生编程 Agent 应用，支持 Mac、Windows 和 iPhone。**
-
-Mac 版安装后只占 26 MB。我们测过的其他桌面 AI 应用在 373 MB 到 1.6 GB 之间。
+**Claude Code、Codex、Copilot 等编程 Agent，都在一个小巧的 Mac 和 Windows 原生应用里。**
 
 [**Mac（Apple 芯片）**](https://github.com/d1vai/d1v-app/releases/download/v2.0.7/D1V-AppleSilicon.dmg) ·
 [**Mac（Intel）**](https://github.com/d1vai/d1v-app/releases/download/v2.0.7/D1V-Intel.dmg) ·
@@ -14,20 +12,69 @@ Mac 版安装后只占 26 MB。我们测过的其他桌面 AI 应用在 373 MB �
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-<img src="docs/readme-assets/mac-workbench.png" alt="D1V for Mac：左侧是按项目分组的会话，中间是等待审批的修改，右侧是改动面板" width="100%">
-
-<sub>D1V for Mac，图中为演示数据。</sub>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme-assets/hero-zh-dark.png">
+  <img src="docs/readme-assets/hero-zh-light.png" alt="D1V：安装后 30 MB，每个问题自身开销 20 毫秒（不含模型时间），一个应用用上九种编程 Agent" width="100%">
+</picture>
 
 </div>
 
 在 Mac 和 Windows 上，D1V 直接在你的电脑里运行编程 Agent 会话。选好文件夹和模型，Agent 就在那里读
 代码、改文件、跑命令，并按你设定的权限级别请求审批。
 
+## 一个应用，用上你所有的编程 Agent
+
+D1V 会找到电脑上已经安装的 Agent，直接用你原有的登录。每个 Agent 都用自己的工具跑完整个回合，而窗口、
+审批、改动面板和终端都是同一套。
+
+| Agent | 在 D1V 里运行 | 能看到的用量 |
+|---|:---:|---|
+| Claude Code | ✓ | 5 小时和 7 天额度 |
+| Codex · ChatGPT | ✓ | 5 小时和 7 天额度 |
+| GitHub Copilot | ✓ | 高级请求 |
+| Google Antigravity | ✓ | 按模型分组的额度 |
+| CodeBuddy · WorkBuddy | ✓ | 剩余积分 |
+| OpenCode | ✓ | OpenCode Go 套餐额度，或最近 7 天的 token 用量 |
+| DeepSeek Harness | ✓ | 仅登录状态 |
+| MiniMax Code | ✓ | 仅登录状态 |
+| ZCode | ✓ | 仅登录状态 |
+
+D1V 不附带这些 Agent 的套餐，需要你自己有对应的账号。Windows 预览版目前还没有最后三个
+Agent。
+
+### 每个套餐用了多少，一眼看清
+
+点开侧边栏的用量圆环，所有 Agent 的额度都在一张卡片上。开始之前就知道哪个套餐还有余量。
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme-assets/usage-zh-dark.png">
+  <img src="docs/readme-assets/usage-zh-light.png" alt="用量卡片：Claude Code 和 Codex 的 5 小时、7 天额度圆环，下面是 Copilot、Antigravity 和 CodeBuddy" width="372">
+</picture>
+</p>
+
+### 对话中途也能切换模型
+
+各个 Agent 的模型、你自己的 API key 和本地服务，都在同一个可搜索的列表里。随时可以换，换到另一个 Agent
+也行，下一回合会接着同一段对话继续。
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme-assets/models-zh-dark.png">
+  <img src="docs/readme-assets/models-zh-light.png" alt="模型列表：左侧是各个 Agent 和服务商，右侧是它们的模型，当前选中 Opus 5.6" width="488">
+</picture>
+</p>
+
+<sub>图为 Mac 版的真实界面，数据是示例。</sub>
+
+没装任何 Agent 也能用：用自己的 key 连接兼容 OpenAI 或 Anthropic 接口的服务，或者连 Ollama、LM Studio
+这样的本地服务。用本地模型不需要 D1V 账号。
+
+## 用起来不碍事
+
 - **关掉窗口，会话照常运行。** 会话跑在 `d1vd` 里。这是一个来自
   [d1v-cli](https://github.com/d1vai/d1v-cli) 的 Rust 守护进程，随应用一起安装，应用关闭后仍会继续
   工作。
-- **什么模型都能接。** 可以用自己的 key 连接兼容 OpenAI 或 Anthropic 接口的服务，也可以连 Ollama、
-  LM Studio 这样的本地服务。用本地模型不需要 D1V 账号。
 - **原生代码。** Mac、iPhone 和 iPad 用 SwiftUI，Windows 用 WinUI 3。
 - **一个窗口看全。** 改动、文件、终端和后台任务就在对话旁边。
 
@@ -40,7 +87,7 @@ Mac 版安装后只占 26 MB。我们测过的其他桌面 AI 应用在 373 MB �
 
 | 应用 | 安装后体积 | 内存 | 进程数 |
 |---|---:|---:|---:|
-| **D1V 2.0.2** | **26 MB** | 109 MB | 2 |
+| **D1V** | **30 MB**（2.0.8） | 109 MB（2.0.2） | 2 |
 | OpenCode | 373 MB | 87 MB | 2 |
 | Claude | 736 MB | 1.9 GB | 20 |
 | WorkBuddy | 1.0 GB | 1.7 GB | 12 |
