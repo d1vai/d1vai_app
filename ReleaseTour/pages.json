@@ -1,34 +1,26 @@
 [
   {
-    "title": "D1V in your browser",
-    "zhTitle": "D1V 进了浏览器",
-    "body": "Connect Chrome in Settings › Local Workbench, then chat from its side panel: pick a model, paste pictures, attach files and steer a task while it runs. Actions on pages run without asking.",
-    "zhBody": "在 设置 › 本地工作台 里连接 Chrome，就能在侧边栏对话：选模型、粘贴图片、上传文件，任务进行中还能插话。网页上的操作直接执行，不再逐一询问。",
+    "title": "A calmer view of the agent at work",
+    "zhTitle": "看智能体干活更清爽",
+    "body": "Thinking and running steps share one steady line, and edits in a row fold into one card you can open.",
+    "zhBody": "思考和执行步骤固定在一行里更新；连续的修改收进一张卡片，点开查看全部。",
+    "symbol": "rectangle.stack",
+    "glyph": "E81E"
+  },
+  {
+    "title": "Ready for the Chrome Web Store",
+    "zhTitle": "支持商店版浏览器扩展",
+    "body": "D1V accepts the extension installed from the Chrome Web Store, and an unpacked one now updates itself after D1V does.",
+    "zhBody": "D1V 可以连接从 Chrome 应用商店安装的扩展；解包安装的扩展会随 D1V 升级自动更新。",
     "symbol": "globe",
     "glyph": "E774"
   },
   {
-    "title": "Scheduled tasks",
-    "zhTitle": "定时任务",
-    "body": "Have an agent do something once, every few minutes or every day. You choose its permissions when you save it, and it never stops to ask while it runs.",
-    "zhBody": "让智能体按一次、每隔一段时间或每天执行任务。权限在保存时选好，运行中不会停下来问你。",
-    "symbol": "clock.badge.checkmark",
-    "glyph": "E823"
-  },
-  {
-    "title": "Your coding agents, complete",
-    "zhTitle": "本机的编程智能体，完整运行",
-    "body": "Claude Code, Codex and the others now run their whole turn with their own tools. ZCode, DeepSeek Harness and MiniMax Code join them.",
-    "zhBody": "Claude Code、Codex 等现在用自己的工具跑完整个回合。新增 ZCode、DeepSeek Harness 和 MiniMax Code。",
-    "symbol": "terminal",
-    "glyph": "E756"
-  },
-  {
-    "title": "Smoother everyday work",
-    "zhTitle": "日常使用更顺手",
-    "body": "Each session keeps its own side panel, closing a session moves to the next one, the iOS Simulator opens while an app is built, and you can sign in with Apple or Google first.",
-    "zhBody": "每个会话的右侧栏互不影响；关闭会话后跳到下一个；构建 iOS 应用时模拟器自动打开；登录页优先提供 Apple 和 Google。",
-    "symbol": "sparkles",
-    "glyph": "E735"
+    "title": "Fewer stuck tasks",
+    "zhTitle": "任务不再无故卡住",
+    "body": "An approval answered very quickly is no longer lost.",
+    "zhBody": "回应得很快的审批不会再丢失。",
+    "symbol": "checkmark.circle",
+    "glyph": "E73E"
   }
 ]
