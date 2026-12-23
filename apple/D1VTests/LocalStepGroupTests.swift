@@ -72,8 +72,10 @@ final class LocalStepGroupTests: XCTestCase {
             call(3, "c1-heartbeat-0", "claude", [:]),
             call(4, "c1-heartbeat-1", "claude", [:]),
             result(5, "c1"),
+            // The end of the turn closes the calls that never ended.
+            result(6, "c1-heartbeat-0", .error),
         ])
-        XCTAssertEqual(transcript.lastSeq, 5)
+        XCTAssertEqual(transcript.lastSeq, 6)
         XCTAssertEqual(transcript.items.filter { if case .tool = $0.kind { return true } else { return false } }.map(\.seq), [2])
         XCTAssertFalse(LocalStepGroup(items: transcript.items, previousAt: nil).isRunning)
     }

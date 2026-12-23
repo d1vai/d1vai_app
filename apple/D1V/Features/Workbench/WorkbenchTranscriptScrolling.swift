@@ -172,6 +172,12 @@ final class TranscriptPlace {
     /// Rows were asked for and have not been laid out yet, however long that takes.
     private var isWaiting = false
     private var until = ContinuousClock.now
+    /// The top is near enough to scroll into view soon, and the rows asked for last are laid out.
+    var wantsRows: Bool { isNearTop && !isWaiting }
+    private var isNearTop = false
+    /// Called when `wantsRows` starts to hold, or still does after rows were added. Straight from
+    /// the scroll view: SwiftUI merges leaving the top and coming back into no change at all.
+    var onWantsRows: (() -> Void)?
 
     /// Call right before adding the rows.
     func keep() {
@@ -198,18 +204,35 @@ final class TranscriptPlace {
             },
         ]
         height = document.frame.height
+        checkTop()
     }
 
     private var height: CGFloat = 0
 
+    private func checkTop(rowsAdded: Bool = false) {
+        guard let scrollView else { return }
+        let wasNear = isNearTop
+        isNearTop = scrollView.contentView.bounds.minY < 632
+        guard isNearTop, rowsAdded || !wasNear else { return }
+        // This can run inside a layout, which must not change a view's state.
+        Task { @MainActor [weak self] in
+            if let self, wantsRows { onWantsRows?() }
+        }
+    }
+
     private func moved() {
+        checkTop()
         guard let scrollView, let document = scrollView.documentView, document.frame.height == height else { return }
         fromEnd = height - scrollView.contentView.bounds.minY
     }
 
     private func restore() {
         guard let scrollView, let document = scrollView.documentView else { return }
-        defer { height = document.frame.height }
+        let wasWaiting = isWaiting
+        defer {
+            height = document.frame.height
+            checkTop(rowsAdded: wasWaiting && !isWaiting)
+        }
         guard isWaiting || .now < until, document.frame.height != height else { return }
         if isWaiting {
             isWaiting = false

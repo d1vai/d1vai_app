@@ -197,16 +197,15 @@ private struct TranscriptItemRows: View {
             }
             .frame(maxWidth: .infinity, minHeight: 32)
             // Near enough to scroll into view: the rows above are added before it does.
-            .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY > -600 } action: { isNear = $0 }
-            .task(id: isNear ? EarlierRows(start: start, before: before) : nil) {
-                guard isNear else { return }
-                if start > 0 {
-                    place.keep()
-                    window.extend(in: segments.map(\.id))
-                } else {
-                    do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
-                    store.loadEarlier(sessionId)
-                }
+            .onAppear {
+                place.onWantsRows = { addRowsAbove() }
+                if place.wantsRows { addRowsAbove() }
+            }
+            // It holds this view, which holds `place`.
+            .onDisappear { place.onWantsRows = nil }
+            // An earlier page of the log arrived.
+            .onChange(of: before) { _, _ in
+                if place.wantsRows { addRowsAbove() }
             }
         }
         VStack(alignment: .leading, spacing: Self.spacing) {
@@ -219,12 +218,19 @@ private struct TranscriptItemRows: View {
         }
     }
 
-    @State private var isNear = false
-
-    /// What asks for more rows: again after each batch, while the top is still near.
-    private struct EarlierRows: Hashable {
-        let start: Int
-        let before: UInt64?
+    /// Shows the next rows above, or loads the page of the log before them.
+    private func addRowsAbove() {
+        let ids = store.transcriptSegments(for: sessionId).map(\.id)
+        if window.start(in: ids) > 0 {
+            place.keep()
+            window.extend(in: ids)
+        } else {
+            Task {
+                // Opening a conversation passes the top on the way to the end.
+                try? await Task.sleep(for: .milliseconds(80))
+                if place.wantsRows { store.loadEarlier(sessionId) }
+            }
+        }
     }
 
     private func rows(_ segments: ArraySlice<LocalTranscriptSegment>, items: [LocalTranscriptItem],

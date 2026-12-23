@@ -791,7 +791,8 @@ public struct LocalTranscript: Equatable, Sendable {
         case let .reasoning(turnId, text):
             endLive(turnId: turnId, agentPath: event.agentPath, channel: .reasoning)
             append(event, .reasoning(turnId: turnId, text: text))
-        case .toolCall(_, let callId, _, _) where LocalToolCallEntry.isHeartbeat(callId):
+        case .toolCall(_, let callId, _, _) where LocalToolCallEntry.isHeartbeat(callId),
+             .toolResult(_, let callId, _, _, _) where LocalToolCallEntry.isHeartbeat(callId):
             // Logs written before the daemon left these out still hold them.
             break
         case let .toolCall(turnId, callId, name, arguments):

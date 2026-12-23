@@ -192,6 +192,36 @@ final class WorkbenchTranscriptFollowTests: XCTestCase {
         XCTAssertGreaterThan(height(), first + 500, "the rows above were added on the way")
     }
 
+    /// The scroll bar or the Home key can reach the top in one step: rows are added there too,
+    /// each time, until the first one is there.
+    @MainActor
+    func testJumpingToTheTopLoadsTheRowsAbove() async throws {
+        let store = LocalAgentStore.scripted { ScriptedLocalTransport() }
+        let session = LocalSessionInfo(id: "s1", title: "x", cwd: "/tmp", state: .idle, model: "m", color: 1, lastSeq: 0, createdAt: 0, updatedAt: 0)
+        store.apply(.sessionChanged(session))
+        for seq in UInt64(1)...60 {
+            store.apply(.event(LocalEvent(sessionId: "s1", seq: seq, at: LocalMillis(seq), body: .message(
+                source: .user, text: (0..<6).map { "Line \($0) of question \(seq)" }.joined(separator: "\n")))))
+        }
+        store.transcriptStates["s1"]?.markLoaded()
+        let host = ComposerViewHost(WorkbenchSessionView(store: store, session: session), size: NSSize(width: 460, height: 700))
+        defer { host.close() }
+        try await Task.sleep(for: .milliseconds(200))
+        let scroll = try XCTUnwrap(host.views(NSScrollView.self).max { $0.frame.height < $1.frame.height })
+        let height = { scroll.documentView?.frame.height ?? 0 }
+        // 60 rows, 12 at a time.
+        for jump in 1...4 {
+            let before = height()
+            scroll.contentView.scroll(to: .zero)
+            scroll.reflectScrolledClipView(scroll.contentView)
+            let deadline = ContinuousClock.now + .seconds(3)
+            while height() <= before + 100, .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertGreaterThan(height(), before + 100, "jump \(jump)")
+            // At once the second time: leaving the top and coming back can be one update for SwiftUI.
+            if jump != 2 { try await Task.sleep(for: .milliseconds(300)) }
+        }
+    }
+
     // MARK: Live thinking preview
 
     func testPreviewTailKeepsTheLastLines() {
