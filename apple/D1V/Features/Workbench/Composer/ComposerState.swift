@@ -240,9 +240,10 @@ final class ComposerCenter {
 
     private(set) var providerLoginSession: LocalSessionID?
 
-    func openCodeBuddyLogin(for sessionId: LocalSessionID) {
+    /// Signs in to an agent in the Terminal tab of the session that needs it.
+    func openLogin(_ login: ProviderLogin, installing: Bool, for sessionId: LocalSessionID) {
         providerLoginSession = sessionId
-        AgentUsageCenter.shared.signIn(.codebuddy)
+        AgentUsageCenter.shared.signIn(login, installing: installing)
         showPane(.terminal, for: sessionId)
     }
 
@@ -933,6 +934,7 @@ final class ComposerSessionState {
             }
             if let session, !isDraft, let command = center.customCommands(cwd: session.cwd).first(where: { $0.name == line.name }) {
                 let attachments = attachments
+                if session.preset == .fullAccess { BypassSystemAccess.shared.offer() }
                 rememberSent(text)
                 clearDraft()
                 runCustom(command, arguments: line.arguments, attachments: attachments, mentions: draft.mentions, typed: text)
@@ -944,6 +946,7 @@ final class ComposerSessionState {
             error = message
             return
         }
+        if !isDraft, session?.preset == .fullAccess { BypassSystemAccess.shared.offer() }
         // The New Session page starts the session (and its environment) first.
         if let draftHost { return draftHost.composerSubmit() }
         send(text: text, mentions: draft.mentions, restoring: NSAttributedString(attributedString: textStorage))

@@ -52,7 +52,8 @@ struct NewSessionOptionsBar: View {
         if case .thisMac = draft.place {
             if center.supportsOptions != false { worktreeToggle }
             ModelEffortMenu(catalog: draft.catalog, choice: draft.choice,
-                            fallbackModel: center.supportsOptions == false ? String(localized: "Default Model") : nil) { choice in
+                            fallbackModel: center.supportsOptions == false ? String(localized: "Default Model") : nil,
+                            onNeedsUsage: { Task { await AgentUsageCenter.shared.refresh(store) } }) { choice in
                 draft.pick(choice)
             }
             PermissionModeMenu(preset: draft.preset) { preset in

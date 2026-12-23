@@ -35,6 +35,53 @@ final class MarkdownSnapshotTests: XCTestCase {
         }
     }
 
+    /// A wrapped cell makes its row taller and never reaches into the next one.
+    func testWrappedTableCellsKeepToTheirRow() {
+        func height(_ rows: [[String]]) -> CGFloat {
+            let table = MarkdownTableView(header: ["A", "B"], rows: rows, alignments: [.leading, .leading], style: .workbench)
+            return NSHostingView(rootView: table.frame(width: 800)).fittingSize.height
+        }
+        let long = Array(repeating: "`北海道大学募集要项+过去问`", count: 14).joined(separator: "、")
+        let short = height([["1", "x"], ["2", "x"]]), one = height([["1", long], ["2", "x"]]), two = height([["1", long], ["2", long]])
+        XCTAssertGreaterThan(one, short + 60)
+        XCTAssertEqual(two - one, one - short, accuracy: 1)
+    }
+
+    func testSnapshotGuidesAndPicker() throws {
+        guard let directory else { throw XCTSkip("MARKDOWN_SNAPSHOT_DIR is not set") }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let long = Array(repeating: "`北海道大学募集要项+过去问`", count: 10).joined(separator: "、")
+        let table = "| 类别 | 目录名 (示例) | 数量 |\n|---|---|---|\n| **留学/出愿材料** | \(long) | **15** |\n| **日语学习** | `日语学习资料`、`精听基础`、`托福` | **3** |\n| **课程/学业** | `本学期课程`、`文化人类学笔记`、`文化人类学笔记 pdf`、`数分sql`、`面试`、`面谈` | **6** |\n| **其他** | — | ~6 个目录 + 多个 PDF |"
+        let agents = try JSONDecoder().decode([AgentUsage].self, from: Data(#"[{"id":"codex","name":"Codex · ChatGPT","status":"no_credentials","account":"default","accounts":["default"],"windows":[]}]"#.utf8))
+        let catalog = LocalModelsListResult(providers: [
+            LocalModelProvider(id: nil, name: "PAI", kind: .pai, models: [LocalModelInfo(id: "kimi", name: "Kimi")]),
+            LocalModelProvider(id: "agent:codex", name: "Codex · ChatGPT", kind: .agent, models: [LocalModelInfo(id: "default", name: "Codex · ChatGPT · Default")]),
+        ], default: nil)
+        let guides: [(String, SystemAccessGuide)] = [
+            ("guide-1", SystemAccessGuide(granted: [])), ("guide-2", SystemAccessGuide(granted: [], requested: [.accessibility])),
+            ("guide-3", SystemAccessGuide(granted: [.accessibility], requested: [.accessibility, .fullDiskAccess])),
+            ("guide-4", SystemAccessGuide(granted: [.accessibility, .fullDiskAccess])),
+        ]
+        guides[2].1.canMute = true
+        for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            let page = Color(nsColor: .windowBackgroundColor)
+            var pictures: [(String, CGFloat, AnyView)] = guides.map { name, guide in
+                (name, 460, AnyView(BypassSystemAccessView(guide: guide, watches: false) { _ in }))
+            }
+            pictures.append(("table", 800, AnyView(MarkdownView(text: table).markdownStyle(.workbench).padding(20))))
+            pictures.append(("picker", 488, AnyView(ModelBrowser(catalog: catalog, choice: LocalModelChoice(provider: "agent:codex", model: "default"),
+                                                                 online: true, agents: agents) { _, _ in } footer: { Text(verbatim: " ").frame(height: 40) })))
+            pictures.append(("login", 900, AnyView(LoginView().appEnvironment(.demo()).frame(height: 720))))
+            pictures.append(("login-browser", 900, AnyView(LoginView().appEnvironment(.demo()).frame(height: 720)
+                .overlay { BrowserSignInCard {} onCancel: {} })))
+            for (picture, width, view) in pictures {
+                let locale = view.environment(\.locale, Locale(identifier: "zh-Hans")).background(page)
+                try Self.png(of: locale, width: width, appearance: appearance)
+                    .write(to: directory.appendingPathComponent("\(picture)-\(name).png"))
+            }
+        }
+    }
+
     /// Lays `view` out at `width` in an offscreen window with `appearance` and draws it.
     static func png<V: View>(of view: V, width: CGFloat, appearance: NSAppearance.Name) throws -> Data {
         let host = NSHostingView(rootView: view)

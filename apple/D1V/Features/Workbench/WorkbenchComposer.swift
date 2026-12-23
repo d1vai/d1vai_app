@@ -18,11 +18,11 @@ struct WorkbenchComposer: View {
     var body: some View {
         let state = state
         VStack(alignment: .leading, spacing: 8) {
-            if needsCodeBuddyLogin {
+            if let agent = signedOutAgent, let login = agent.login {
                 Button {
-                    center.openCodeBuddyLogin(for: session.id)
+                    center.openLogin(login, installing: !agent.isInstalled, for: session.id)
                 } label: {
-                    Label("Sign In to CodeBuddy", systemImage: "terminal")
+                    Label("Sign In to \(agent.name)", systemImage: "terminal")
                         .font(WorkbenchTheme.Fonts.caption)
                 }
                 .buttonStyle(.ghost)
@@ -96,14 +96,13 @@ struct WorkbenchComposer: View {
         }
         // A turn may have ended because the sign-in expired.
         .onChange(of: isRunning) { _, running in
-            if !running, usesCodeBuddy { Task { await AgentUsageCenter.shared.refresh(store) } }
+            if !running, session.provider?.hasPrefix("agent:") == true { Task { await AgentUsageCenter.shared.refresh(store) } }
         }
     }
 
-    private var usesCodeBuddy: Bool { session.provider == "agent:codebuddy" }
-
-    private var needsCodeBuddyLogin: Bool {
-        usesCodeBuddy && AgentUsageCenter.shared.providers.contains { $0.id == "codebuddy" && $0.requiresSignIn }
+    /// The session's agent, when it cannot answer until the user signs in.
+    private var signedOutAgent: AgentUsage? {
+        AgentUsageCenter.shared.providers.first { "agent:\($0.id)" == session.provider && $0.requiresSignIn }
     }
 
     /// About eight lines; taller drafts scroll.

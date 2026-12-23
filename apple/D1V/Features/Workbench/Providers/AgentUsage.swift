@@ -78,8 +78,19 @@ struct AgentUsage: Decodable, Identifiable, Sendable {
     }
 
     /// It cannot answer until the user signs in. Usage that could not be read says nothing about
-    /// that, so `unavailable` does not count.
-    var requiresSignIn: Bool { ["not_installed", "no_credentials", "denied"].contains(status) }
+    /// that, so `unavailable` does not count; nor does `denied`, since the agents renew their own
+    /// logins. CodeBuddy does not.
+    var requiresSignIn: Bool {
+        ["not_installed", "no_credentials"].contains(status) || (id == "codebuddy" && status == "denied")
+    }
+    /// The agent behind `provider` when its models cannot be used until the user signs in: it says
+    /// so, or its login was refused and all it lists is a default.
+    static func signedOut(_ provider: LocalModelProvider, in agents: [AgentUsage]) -> AgentUsage? {
+        guard provider.kind == .agent, let agent = agents.first(where: { "agent:\($0.id)" == provider.id }), agent.windows.isEmpty else { return nil }
+        let onlyDefault = provider.models.allSatisfy { $0.id == "default" }
+        return agent.requiresSignIn || (agent.status == "denied" && onlyDefault) ? agent : nil
+    }
+
     /// There is a login, but it did not get the usage.
     var needsNewLogin: Bool { ["denied", "unavailable", "rate_limited"].contains(status) }
     /// The numbers are from before: the provider did not answer this time.
@@ -150,6 +161,9 @@ final class AgentUsageCenter {
     private(set) var failed = false
     private(set) var login: ProviderLogin?
     private(set) var terminal: LocalTerminal?
+    /// The sign-in could not start its command, so it runs again with a new installation. Once:
+    /// if that fails too, the user decides.
+    private(set) var repairing = false
     /// Something changed while a refresh was running, so its answer may already be old.
     private var refreshAgain = false
 
@@ -193,14 +207,33 @@ final class AgentUsageCenter {
     /// the agent's own installer runs first when its command is missing.
     func signIn(_ login: ProviderLogin, installing: Bool = false) {
         if self.login == login, terminal?.hasExited == false { return }
-        terminal?.close()
         self.login = login
+        repairing = false
         endsWithUsage = !providers.contains { $0.id == login.rawValue && !$0.windows.isEmpty }
-        terminal = LocalTerminal(cwd: NSHomeDirectory(), command: login.command(
-            installing: installing, foundIn: providers.first { $0.id == login.rawValue }?.commandDir))
+        run(login.command(installing: installing, foundIn: providers.first { $0.id == login.rawValue }?.commandDir), for: login)
+    }
+
+    private func run(_ command: String, for login: ProviderLogin) {
+        terminal?.onExit = nil
+        terminal?.close()
+        let terminal = LocalTerminal(cwd: NSHomeDirectory(), command: command)
+        self.terminal = terminal
+        terminal.onExit = { [weak self, weak terminal] succeeded in
+            guard let self, !succeeded, !repairing, login.repairs else { return }
+            Task {
+                // The end can be reported before the last lines are drawn.
+                try? await Task.sleep(for: .milliseconds(300))
+                guard let terminal, self.terminal === terminal, terminal.hasExited,
+                      ProviderLogin.couldNotStart(terminal.text) else { return }
+                self.repairing = true
+                self.run(login.command(reinstalling: true), for: login)
+            }
+        }
     }
 
     func endSignIn() {
+        terminal?.onExit = nil
+        repairing = false
         terminal?.close()
         terminal = nil
         login = nil

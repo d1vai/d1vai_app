@@ -345,7 +345,9 @@ struct WorkbenchSessionView: View {
                     }
                 }
             BackgroundTasksPill(store: store, sessionId: session.id)
-                .padding(.horizontal, DS.Spacing.xl + 4)
+                // The composer's own width and margins, so their left edges line up.
+                .frame(maxWidth: WorkbenchTheme.Metrics.contentWidth)
+                .padding(.horizontal, DS.Spacing.xl)
             WorkbenchComposer(store: store, session: session, isRunning: isRunning(transcript))
         }
         // Files dropped anywhere on the session become attachments of its composer.

@@ -23,6 +23,11 @@ public final class AuthStore {
 
     public var isSignedIn: Bool { phase == .signedIn }
 
+    /// The sign-in the user is finishing in the browser.
+    public private(set) var browserSignIn: BrowserSignIn?
+    /// Why the browser's answer did not sign the user in; it arrives as a link, not to a caller.
+    public var browserSignInError: String?
+
     @ObservationIgnored private let api: APIClient
     @ObservationIgnored private let keychain: KeychainStoring
     @ObservationIgnored private let authService: AuthService
@@ -98,10 +103,57 @@ public final class AuthStore {
         try await completeLogin(token: authService.oauthExchange(provider: provider, code: code))
     }
 
+    /// Starts "Continue with D1V" and returns the page to open. The answer comes back through
+    /// `handleLoginCallback(_:)`.
+    public func beginBrowserSignIn() -> URL {
+        let request = BrowserSignIn()
+        browserSignIn = request
+        browserSignInError = nil
+        return request.url(device: Self.deviceKind)
+    }
+
+    public func cancelBrowserSignIn() { browserSignIn = nil }
+
+    #if os(iOS)
+    /// "Continue with D1V" in the system's authentication session, which returns by itself.
+    public func signInWithD1V() async throws {
+        let start = beginBrowserSignIn()
+        defer { browserSignIn = nil }
+        try await finishBrowserSignIn(oauthSession.authenticate(url: start))
+    }
+    #endif
+
+    /// Only the kind of device: its name can hold the user's own.
+    private static var deviceKind: String {
+        #if os(macOS)
+        "Mac"
+        #else
+        "iPhone / iPad"
+        #endif
+    }
+
+    private func finishBrowserSignIn(_ url: URL) async throws {
+        guard let request = browserSignIn, request.matches(url) else { return }
+        // A second copy of the same link finds nothing to answer.
+        browserSignIn = nil
+        let code = try OAuthCallback.code(from: url)
+        try await completeLogin(token: authService.browserExchange(code: code, verifier: request.verifier))
+    }
+
     /// Handles a `d1vai://login` deep link delivered outside the authentication session.
     /// Returns false when the URL is not a login callback this store can finish.
     @discardableResult
     public func handleLoginCallback(_ url: URL) async throws -> Bool {
+        if BrowserSignIn.isCallback(url) {
+            guard !isSignedIn, browserSignIn?.matches(url) == true else { return false }
+            do {
+                try await finishBrowserSignIn(url)
+            } catch {
+                browserSignInError = error.asAPIError.userMessage
+                throw error
+            }
+            return true
+        }
         guard OAuthCallback.isLoginCallback(url), !isSignedIn,
               let provider = OAuthCallback.provider(from: url) ?? pendingProvider else {
             return false

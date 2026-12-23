@@ -65,6 +65,11 @@ struct LoginView: View {
         .background(Color.groupedBackground)
         .disabled(isWorking)
         .overlay {
+            #if os(macOS)
+            if auth.browserSignIn != nil {
+                BrowserSignInCard { openBrowser() } onCancel: { auth.cancelBrowserSignIn() }
+            }
+            #endif
             if isWorking {
                 ProgressView()
                     .controlSize(.large)
@@ -87,6 +92,11 @@ struct LoginView: View {
             }
         }
         .errorAlert("Couldn't Sign In", message: $errorMessage)
+        .onChange(of: auth.browserSignInError) { _, message in
+            guard let message else { return }
+            errorMessage = message
+            auth.browserSignInError = nil
+        }
         #if DEBUG
         .task {
             // `-demoRoute login-email` / `login-other` open a sheet directly, for screenshots.
@@ -126,6 +136,19 @@ struct LoginView: View {
 
     private var actions: some View {
         VStack(spacing: DS.Spacing.m) {
+            Button {
+                #if os(macOS)
+                openBrowser()
+                #else
+                run { try await auth.signInWithD1V() }
+                #endif
+            } label: {
+                HStack(spacing: DS.Spacing.s) {
+                    Image(systemName: "globe").accessibilityHidden(true)
+                    Text("Continue with \("D1V")")
+                }
+            }
+            .buttonStyle(LoginButtonStyle(kind: .primary))
             appleButton
             Button {
                 run { try await auth.signIn(with: .google) }
@@ -176,6 +199,13 @@ struct LoginView: View {
     }
 
     // MARK: - Actions
+
+    #if os(macOS)
+    /// The user's own browser, where they may already be signed in to d1v.ai.
+    private func openBrowser() {
+        NSWorkspace.shared.open(auth.beginBrowserSignIn())
+    }
+    #endif
 
     /// Runs a sign-in flow with the busy overlay and error handling.
     private func run(_ operation: @escaping () async throws -> Void) {
@@ -396,6 +426,43 @@ struct LoginButtonStyle: ButtonStyle {
 #endif
 
 #if os(macOS)
+/// Over the sign-in screen while the user confirms in the browser.
+struct BrowserSignInCard: View {
+    let onOpenAgain: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: DS.Spacing.l) {
+            ProgressView().controlSize(.large)
+            VStack(spacing: DS.Spacing.s) {
+                Text("Finish Signing In in Your Browser").font(.title3.weight(.semibold))
+                Text("Choose Open D1V on the page that opened. You come back here automatically.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .multilineTextAlignment(.center)
+            VStack(spacing: DS.Spacing.s) {
+                Button("Open the Page Again", action: onOpenAgain)
+                    .buttonStyle(LoginButtonStyle(kind: .secondary))
+                Button("Cancel", role: .cancel, action: onCancel)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .padding(DS.Spacing.s)
+                    .keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(DS.Spacing.xl)
+        .frame(width: 360)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(.primary.opacity(0.08)) }
+        .shadow(color: .black.opacity(0.18), radius: 24, y: 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.black.opacity(0.12))
+        .transition(.opacity)
+    }
+}
+
 /// Offered on the sign-in screen: use the local workbench without an account.
 struct LocalOnlyOffer: View {
     var isOnline = true

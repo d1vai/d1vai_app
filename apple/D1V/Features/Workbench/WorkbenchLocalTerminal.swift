@@ -16,6 +16,8 @@ final class LocalTerminal: LocalProcessTerminalViewDelegate {
     private let command: String?
     /// Set when the shell has exited; the pane then offers to start a new one.
     private(set) var exitCode: Int32??
+    /// Called when the command has ended, with whether it succeeded.
+    @ObservationIgnored var onExit: ((Bool) -> Void)?
 
     var hasExited: Bool { exitCode != nil }
 
@@ -64,8 +66,14 @@ final class LocalTerminal: LocalProcessTerminalViewDelegate {
     nonisolated func setTerminalTitle(source: LocalProcessTerminalView, title: String) {}
     nonisolated func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
     nonisolated func processTerminated(source: TerminalView, exitCode: Int32?) {
-        Task { @MainActor in self.exitCode = .some(exitCode) }
+        Task { @MainActor in
+            self.exitCode = .some(exitCode)
+            self.onExit?(exitCode == 0)
+        }
     }
+
+    /// What the terminal shows, scrollback included.
+    var text: String { String(decoding: view.getTerminal().getBufferAsData(), as: UTF8.self) }
 
     // MARK: - Shell
 
@@ -232,13 +240,34 @@ enum ProviderLogin: String, Identifiable {
     // These commands are fixed app values. Provider responses never supply shell input: `folder`
     // is where the daemon found the command, and is only ever quoted into PATH. It goes
     // first: a broken copy elsewhere on PATH, which the daemon passed over, must not run instead.
-    func command(installing: Bool = false, foundIn folder: String? = nil) -> String {
+    //
+    // An agent that is missing, or that is there and cannot start, is installed first. With
+    // `reinstalling` that happens without looking: the sign-in just failed to start.
+    func command(installing: Bool = false, foundIn folder: String? = nil, reinstalling: Bool = false) -> String {
         let path = folder.map { "PATH='\($0.replacingOccurrences(of: "'", with: "'\\''"))':\"$PATH\"\n" } ?? ""
-        return path + script(installing: installing)
+        return path + script(installing: installing, reinstalling: reinstalling)
     }
 
-    private func script(installing: Bool) -> String {
-        guard installing, self != .zcode else { return signIn }
+    /// Whether D1V may install it again on its own when it cannot start: npm leaves these behind
+    /// as a script without the program it starts.
+    var repairs: Bool {
+        switch self {
+        case .codex, .claude, .copilot, .opencode: true
+        default: false
+        }
+    }
+
+    /// Whether what a failed sign-in printed says the command itself could not start, rather than
+    /// that the user cancelled or the provider refused.
+    static func couldNotStart(_ output: String) -> Bool {
+        ["ENOENT", "MODULE_NOT_FOUND", "Cannot find module", "command not found", "Missing optional dependency",
+         "bad CPU type", "native binary not", "bad interpreter", "no such file or directory"]
+            .contains { output.localizedCaseInsensitiveContains($0) }
+    }
+
+    private func script(installing: Bool, reinstalling: Bool) -> String {
+        // WorkBuddy has a CodeBuddy of its own, so another is only installed when asked for.
+        guard self != .zcode, installing || self != .codebuddy else { return signIn }
         let install = installer
         let needsNode = self == .dsh ? """
 
@@ -247,21 +276,28 @@ enum ProviderLogin: String, Identifiable {
                 exit 1
             fi
         """ : ""
-        // npm can leave a `codex` behind that only fails. It counts as missing, and the new one,
-        // in the home folder like every installer's, goes before it.
         let appOnly = self == .mcode ? """
 
             printf '%s\\n' 'The MiniMax Code desktop app does not include this command, so it is installed beside it.'
         """ : ""
-        let missing = "! command -v \(executable) >/dev/null" + (self == .codex ? " || ! codex --version >/dev/null 2>&1" : "")
+        // A command that only fails counts as missing. The new one, in the home folder like every
+        // installer's, goes before it.
+        let missing = reinstalling ? "true" : "! command -v \(executable) >/dev/null"
+            + (repairs ? " || ! \(executable) --version </dev/null >/dev/null 2>&1" : "")
+        let broken = repairs ? """
+
+            if command -v \(executable) >/dev/null; then
+                printf '%s\\n' 'The installed \(executable) cannot start. Installing it again, then signing in.'
+            fi
+        """ : ""
         // Codex's installer would otherwise ask to start Codex, before it is signed in.
         return """
-        if \(missing); then\(needsNode)\(appOnly)
+        if \(missing); then\(needsNode)\(appOnly)\(broken)
             set -o pipefail
             printf '%s\\n' '$ \(install)'
             export CODEX_NON_INTERACTIVE=1
             \(install) || exit 1
-            PATH="$HOME/.local/bin:$HOME/.minimax-code/bin:$PATH"
+            PATH="$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.minimax-code/bin:$PATH"
             rehash
         fi
         \(signIn)
@@ -337,6 +373,11 @@ struct ProviderLoginTerminal: View {
                 }
                 Button("Close", systemImage: "xmark") { center.endSignIn() }
                     .labelStyle(.iconOnly)
+            }
+            if center.repairing, !terminal.hasExited {
+                Label("The installed command could not start. D1V is installing it again, then signs in.", systemImage: "wrench.and.screwdriver")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if login.usesSlashLogin, !terminal.hasExited {
                 HStack {

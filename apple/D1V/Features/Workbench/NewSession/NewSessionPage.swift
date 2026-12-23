@@ -330,6 +330,7 @@ struct NewSessionPage: View {
             openInCloud(project)
         case .thisMac:
             guard sendBlocker == nil else { return }
+            if draft.preset == .fullAccess { BypassSystemAccess.shared.offer() }
             switch draft.environmentStep {
             case .create:
                 environmentStartsSession = true

@@ -28,6 +28,20 @@ public struct AuthService: Sendable {
         let client_language: String
     }
 
+    private struct AppExchangeBody: Encodable {
+        let code: String
+        let code_verifier: String
+        let locale: String
+        let client_language: String
+    }
+
+    /// Trades the code d1v.ai handed back for a token.
+    public func browserExchange(code: String, verifier: String) async throws -> String {
+        let locale = AppLocale.languageTag
+        return try await api.post("/api/auth/app/exchange",
+                                  body: AppExchangeBody(code: code, code_verifier: verifier, locale: locale, client_language: locale))
+    }
+
     /// Emails a one-time code. Parameters travel in the query string, with no body, like the web client.
     public func sendVerificationCode(email: String) async throws {
         try await api.send(.post, "/api/user/verify-code", query: ["email": email, "locale": AppLocale.languageTag])

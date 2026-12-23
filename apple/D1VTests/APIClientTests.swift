@@ -14,6 +14,22 @@ private final class StubTransport: HTTPTransport, @unchecked Sendable {
     }
 }
 
+/// Answers a sign-in: a token for the code, then the user.
+private final class BrowserSignInTransport: HTTPTransport, @unchecked Sendable {
+    private(set) var bodies: [[String: Any]] = []
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        var data = #"{"id":1,"picture":"","referral_code":"X"}"#
+        if request.url?.path == "/api/auth/app/exchange" {
+            let body = try JSONSerialization.jsonObject(with: request.httpBody ?? Data())
+            bodies.append(body as? [String: Any] ?? [:])
+            data = #""token""#
+        }
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        return (Data(#"{"code":0,"msg":"ok","data":\#(data)}"#.utf8), response)
+    }
+}
+
 final class APIClientTests: XCTestCase {
     private func makeClient(base: String = "https://api.d1v.ai", token: String? = "tok") -> (APIClient, StubTransport) {
         let transport = StubTransport()
@@ -105,6 +121,38 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(request.url?.path, "/api/projects/create-with-integrations")
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
         XCTAssertEqual(json["prompt"] as? String, "A blog")
+    }
+
+    /// "Continue with D1V": only the answer to the pending request is exchanged, once, with the
+    /// verifier whose hash the browser saw.
+    @MainActor
+    func testBrowserSignInExchangesOnlyItsOwnAnswer() async throws {
+        let transport = BrowserSignInTransport()
+        let api = APIClient(baseURL: URL(string: "https://api.test")!, transport: transport)
+        let store = AuthStore(api: api, keychain: InMemoryKeychain([:]), persistsUser: false)
+        await store.restore()
+        let page = store.beginBrowserSignIn()
+        let query = try XCTUnwrap(URLComponents(url: page, resolvingAgainstBaseURL: false)?.queryItems)
+        let request = try XCTUnwrap(store.browserSignIn)
+        XCTAssertEqual(query.first { $0.name == "state" }?.value, request.state)
+        XCTAssertEqual(query.first { $0.name == "code_challenge" }?.value?.count, 43)
+        XCTAssertFalse(page.absoluteString.contains(request.verifier))
+        // RFC 7636, appendix B.
+        XCTAssertEqual(BrowserSignIn(verifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk").challenge, "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+
+        let foreign = try await store.handleLoginCallback(URL(string: "d1vai://login?provider=d1v&code=x&state=other")!)
+        XCTAssertFalse(foreign)
+        XCTAssertTrue(transport.bodies.isEmpty)
+        let answer = URL(string: "d1vai://login?provider=d1v&code=abc&state=\(request.state)")!
+        let handled = try await store.handleLoginCallback(answer)
+        XCTAssertTrue(handled)
+        XCTAssertTrue(store.isSignedIn)
+        XCTAssertNil(store.browserSignIn)
+        let again = try await store.handleLoginCallback(answer)
+        XCTAssertFalse(again)
+        XCTAssertEqual(transport.bodies.count, 1)
+        XCTAssertEqual(transport.bodies.first?["code"] as? String, "abc")
+        XCTAssertEqual(transport.bodies.first?["code_verifier"] as? String, request.verifier)
     }
 
     func testOAuthCallbackParsing() throws {

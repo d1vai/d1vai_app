@@ -81,6 +81,8 @@ struct ModelEffortMenu: View {
     /// Shown when there is no catalogue or no choice yet.
     let fallbackModel: String?
     var onOpen: () -> Void = {}
+    /// Reads which agents are signed in again, for the sign-in it shows instead of their models.
+    var onNeedsUsage: () -> Void = {}
     let onPick: (LocalModelChoice) -> Void
 
     @State private var showing = false
@@ -93,14 +95,20 @@ struct ModelEffortMenu: View {
             Button {
                 showing = true
                 onOpen()
+                onNeedsUsage()
             } label: {
                 SessionOptionLabel(title: title(catalog)) { Image(systemName: "cpu") }
             }
             .buttonStyle(.plain)
             .popover(isPresented: $showing, arrowEdge: .top) {
-                ModelBrowser(catalog: catalog, choice: choice, online: isOnline) { provider, model in
+                ModelBrowser(catalog: catalog, choice: choice, online: isOnline, agents: AgentUsageCenter.shared.providers) { provider, model in
                     showing = false
                     onPick(memory.pick(model, of: provider, current: choice?.effort))
+                } signIn: { agent, login in
+                    showing = false
+                    AgentUsageCenter.shared.signIn(login, installing: !agent.isInstalled)
+                    SettingsTabRequest.providers()
+                    openSettings()
                 } footer: {
                     HStack {
                         if currentModel(catalog)?.supportsEffort == true {
@@ -239,13 +247,17 @@ struct ModelBrowser<Footer: View>: View {
     let catalog: LocalModelsListResult
     let choice: LocalModelChoice?
     let online: Bool
+    var agents: [AgentUsage] = []
     let pick: (LocalModelProvider, LocalModelInfo) -> Void
+    var signIn: (AgentUsage, ProviderLogin) -> Void = { _, _ in }
     @ViewBuilder var footer: () -> Footer
 
     @State private var query = ""
     @State private var scope: Int?
     @State private var cursor = 0
     @State private var focusRequest = 0
+    /// Agents whose models the user wants to see all the same.
+    @State private var shown: Set<String> = []
     @Environment(\.dismiss) private var dismiss
 
     private struct Entry {
@@ -258,7 +270,7 @@ struct ModelBrowser<Footer: View>: View {
     private var results: [Entry] {
         let search = ModelSearch(query)
         return catalog.providers.enumerated().flatMap { index, provider -> [Entry] in
-            guard scope == nil || scope == index else { return [] }
+            guard scope == nil || scope == index, signedOut(provider) == nil else { return [] }
             let enabled = provider.available && !ModelEffortMenu.isUnreachable(provider, isOnline: online)
             return provider.models.compactMap { model in
                 guard search.matches(model, of: provider) else { return nil }
@@ -266,6 +278,17 @@ struct ModelBrowser<Footer: View>: View {
                              current: choice?.provider == provider.id && choice?.model == model.id)
             }
         }
+    }
+
+    private func signedOut(_ provider: LocalModelProvider) -> AgentUsage? {
+        shown.contains(provider.key) ? nil : AgentUsage.signedOut(provider, in: agents)
+    }
+
+    /// The agent to sign in to, when the picked channel is one that cannot answer yet.
+    private var pendingSignIn: (agent: AgentUsage, login: ProviderLogin)? {
+        guard let scope, catalog.providers.indices.contains(scope), let agent = signedOut(catalog.providers[scope]),
+              let login = ProviderLogin(rawValue: agent.id) else { return nil }
+        return (agent, login)
     }
 
     var body: some View {
@@ -313,7 +336,9 @@ struct ModelBrowser<Footer: View>: View {
                             Text("Using your default D1V project").font(.caption).foregroundStyle(.secondary).padding(6)
                         }
                     }
-                    if rows.isEmpty {
+                    if let pending = pendingSignIn {
+                        signInPrompt(pending.agent, pending.login)
+                    } else if rows.isEmpty {
                         Text("No matching models").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         ScrollViewReader { proxy in
@@ -338,6 +363,9 @@ struct ModelBrowser<Footer: View>: View {
         .frame(width: 488)
         .onAppear {
             focusRequest += 1
+            // The session's own agent is signed out: that comes first.
+            if let current = catalog.providers.firstIndex(where: { $0.id == choice?.provider }),
+               signedOut(catalog.providers[current]) != nil { scope = current }
             cursor = rows.firstIndex(where: { $0.current && $0.enabled }) ?? rows.firstIndex(where: \.enabled) ?? 0
         }
         .onChange(of: query) { _, _ in cursor = rows.firstIndex(where: \.enabled) ?? 0 }
@@ -358,6 +386,28 @@ struct ModelBrowser<Footer: View>: View {
         }
     }
 
+    /// In place of models that could not be used.
+    private func signInPrompt(_ agent: AgentUsage, _ login: ProviderLogin) -> some View {
+        VStack(spacing: 0) {
+            AgentIcon(id: agent.id).frame(width: 30, height: 30).accessibilityHidden(true)
+            Text("Sign in to use \(agent.name)").font(.headline).padding(.top, 12)
+            Text("Its models appear here once you are signed in.")
+                .font(.callout).foregroundStyle(.secondary).padding(.top, 4)
+            Button { signIn(agent, login) } label: {
+                Text(agent.isInstalled ? agent.signInTitle : "Install and Sign In").frame(minWidth: 96)
+            }
+            .buttonStyle(.borderedProminent).controlSize(.large).padding(.top, 16)
+            // It may have a key D1V does not know about.
+            Button("Show its models anyway") {
+                if let scope { shown.insert(catalog.providers[scope].key) }
+            }
+            .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary).padding(.top, 12)
+        }
+        .multilineTextAlignment(.center)
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     private func channel(_ index: Int?, _ name: String, _ symbol: String) -> some View {
         Button {
             scope = index
@@ -366,6 +416,11 @@ struct ModelBrowser<Footer: View>: View {
             HStack(spacing: 7) {
                 channelIcon(index, fallback: symbol).frame(width: 17, height: 17).accessibilityHidden(true)
                 Text(verbatim: name).lineLimit(1)
+                if let index, signedOut(catalog.providers[index]) != nil {
+                    Spacer(minLength: 0)
+                    Image(systemName: "person.crop.circle.badge.exclamationmark").font(.caption).foregroundStyle(.tertiary)
+                        .accessibilityLabel(Text("Signed out"))
+                }
             }.font(.callout).frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 8).frame(height: 31)
                 .background(Color.primary.opacity(scope == index ? 0.10 : 0), in: RoundedRectangle(cornerRadius: 7))
@@ -466,7 +521,7 @@ struct SessionOptionControls: View {
                             onOpen: {
                 guard session.provider == "agent:codebuddy" else { return }
                 Task { await center.loadCatalog(cwd: session.cwd, store: store, force: true) }
-            }) { choice in
+            }, onNeedsUsage: { Task { await AgentUsageCenter.shared.refresh(store) } }) { choice in
                 ModelChoiceMemory().remember(choice)
                 store.setModel(choice, for: session.id)
             }

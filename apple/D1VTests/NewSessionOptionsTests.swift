@@ -101,7 +101,9 @@ final class NewSessionOptionsTests: XCTestCase {
     /// A shell must accept the command, and it installs only when the agent is missing.
     func testInstallCommandsAreValidShell() throws {
         for login in [ProviderLogin.codex, .claude, .copilot, .opencode, .codebuddy, .antigravity, .dsh, .mcode, .zcode] {
-            XCTAssertFalse(login.command().contains("curl"))
+            // Signing in repairs what npm can leave broken; the rest is installed only when asked.
+            XCTAssertEqual(login.command().contains("--version"), login.repairs)
+            XCTAssertFalse(ProviderLogin.codebuddy.command().contains("curl"))
             let command = login.command(installing: true)
             if login == .zcode {
                 // Only an app: its page is opened, nothing is installed from here.
@@ -145,7 +147,7 @@ final class NewSessionOptionsTests: XCTestCase {
             XCTAssertEqual(String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self), "found login\n")
         }
 
-        // Only the broken copy: it is replaced, and the new one signs in. `curl` stands in for
+        // Only the broken copy, also when the daemon took it for a good one: it is replaced, and the new one signs in. `curl` stands in for
         // the download and hands over a script that installs a working copy.
         let home = folder.appendingPathComponent("home")
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
@@ -154,16 +156,68 @@ final class NewSessionOptionsTests: XCTestCase {
         echo 'mkdir -p "$HOME/.local/bin"; cp "$NEW_CODEX" "$HOME/.local/bin/codex"'
         """.write(to: broken.appendingPathComponent("curl"), atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: broken.appendingPathComponent("curl").path)
-        let shell = Process(), output = Pipe()
-        shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        shell.arguments = ["-f", "-c", ProviderLogin.codex.command(installing: true)]
-        shell.environment = ["PATH": broken.path + ":/usr/bin:/bin", "HOME": home.path, "NEW_CODEX": codex.path]
-        shell.standardOutput = output
-        try shell.run()
-        shell.waitUntilExit()
-        let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        XCTAssertTrue(printed.hasSuffix("found login\n"), printed)
-        XCTAssertFalse(printed.contains("broken\n"), printed)
+        for command in [ProviderLogin.codex.command(foundIn: broken.path), ProviderLogin.codex.command(installing: true),
+                        ProviderLogin.codex.command(reinstalling: true)] {
+            try? FileManager.default.removeItem(at: home.appendingPathComponent(".local"))
+            let shell = Process(), output = Pipe()
+            shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
+            shell.arguments = ["-f", "-c", command]
+            shell.environment = ["PATH": broken.path + ":/usr/bin:/bin", "HOME": home.path, "NEW_CODEX": codex.path]
+            shell.standardOutput = output
+            try shell.run()
+            shell.waitUntilExit()
+            let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            XCTAssertTrue(printed.hasSuffix("found login\n"), printed)
+            XCTAssertFalse(printed.contains("broken\n"), printed)
+        }
+    }
+
+    /// The terminal reports how its command ended and what it said, which decides about a repair.
+    @MainActor
+    func testASignInThatCannotStartIsRecognised() async throws {
+        let terminal = LocalTerminal(cwd: NSTemporaryDirectory(), command: "echo 'Error: spawn /x/codex ENOENT'; exit 1")
+        defer { terminal.close() }
+        let ended = expectation(description: "ended")
+        terminal.onExit = { XCTAssertFalse($0); ended.fulfill() }
+        await fulfillment(of: [ended], timeout: 20)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(ProviderLogin.couldNotStart(terminal.text), terminal.text)
+        XCTAssertFalse(ProviderLogin.couldNotStart("Error logging in: login was cancelled"))
+    }
+
+    /// Models that cannot answer are not offered: the picker shows a sign-in for their agent.
+    func testModelsOfASignedOutAgentAreHeldBack() throws {
+        func usage(_ id: String, _ status: String) throws -> [AgentUsage] {
+            [try decode(AgentUsage.self, #"{"id":"\#(id)","name":"","status":"\#(status)","account":"default","accounts":["default"],"windows":[]}"#)]
+        }
+        let bare = LocalModelProvider(id: "agent:codex", name: "Codex", kind: .agent, models: [LocalModelInfo(id: "default", name: "Default")])
+        let full = LocalModelProvider(id: "agent:codex", name: "Codex", kind: .agent, models: bare.models + [LocalModelInfo(id: "gpt", name: "GPT")])
+        XCTAssertNotNil(AgentUsage.signedOut(bare, in: try usage("codex", "no_credentials")))
+        XCTAssertNotNil(AgentUsage.signedOut(full, in: try usage("codex", "no_credentials")))
+        XCTAssertNotNil(AgentUsage.signedOut(bare, in: try usage("codex", "denied")))
+        XCTAssertNil(AgentUsage.signedOut(full, in: try usage("codex", "denied")), "it renews its own login")
+        for status in ["ok", "signed_in", "unavailable", "rate_limited"] {
+            XCTAssertNil(AgentUsage.signedOut(bare, in: try usage("codex", status)), status)
+        }
+        XCTAssertNil(AgentUsage.signedOut(bare, in: try usage("claude", "no_credentials")))
+        XCTAssertNil(AgentUsage.signedOut(LocalModelProvider(id: nil, name: "PAI", kind: .pai), in: try usage("codex", "no_credentials")))
+    }
+
+    @MainActor
+    func testTheGuideMovesOnAsPermissionsAreTurnedOn() {
+        let guide = SystemAccessGuide(granted: [], requested: [.accessibility])
+        var raised = 0
+        guide.onGranted = { raised += 1 }
+        XCTAssertEqual(guide.current, .accessibility)
+        guide.update(missing: [.accessibility, .fullDiskAccess])
+        XCTAssertEqual(raised, 0)
+        guide.update(missing: [.fullDiskAccess])
+        XCTAssertEqual(guide.current, .fullDiskAccess)
+        XCTAssertEqual(raised, 1, "back in front when the switch it waited for is on")
+        XCTAssertFalse(guide.isComplete)
+        guide.update(missing: [])
+        XCTAssertTrue(guide.isComplete)
+        XCTAssertNil(guide.current)
     }
 
     /// The sidebar's popover lists what is on this Mac; the rest is in Settings.
@@ -239,7 +293,7 @@ final class NewSessionOptionsTests: XCTestCase {
         XCTAssertEqual(memory.defaultPreset, .fullAccess)
     }
 
-    func testBypassAnnouncesItselfAndOffersSystemAccessOnce() {
+    func testBypassAnnouncesItselfAndOffersSystemAccessUntilGranted() {
         let memory = PermissionPresetMemory(defaults: defaults)
         var posts = 0
         let observer = NotificationCenter.default.addObserver(forName: PermissionPresetMemory.bypassChosen, object: nil, queue: nil) { _ in posts += 1 }
@@ -255,11 +309,14 @@ final class NewSessionOptionsTests: XCTestCase {
         XCTAssertEqual(posts, 2, "a later switch back announces itself too")
 
         #if os(macOS)
-        // The offer is taken once, only when something is missing, and never in a test host.
+        // Offered as long as something is missing, until the user mutes it, and never in a test host.
         XCTAssertFalse(BypassSystemAccess.shouldOffer(memory: memory, isTestHost: true, missing: [.fullDiskAccess]))
         XCTAssertFalse(BypassSystemAccess.shouldOffer(memory: memory, isTestHost: false, missing: []))
         XCTAssertTrue(BypassSystemAccess.shouldOffer(memory: memory, isTestHost: false, missing: [.accessibility]))
-        XCTAssertFalse(BypassSystemAccess.shouldOffer(memory: memory, isTestHost: false, missing: [.accessibility]), "once only")
+        memory.systemAccessOffered = true
+        XCTAssertTrue(BypassSystemAccess.shouldOffer(memory: memory, isTestHost: false, missing: [.accessibility]), "closing it did not grant it")
+        memory.systemAccessMuted = true
+        XCTAssertFalse(BypassSystemAccess.shouldOffer(memory: memory, isTestHost: false, missing: [.accessibility]))
         // A home without any of the probed files reads as no access, not as a crash.
         XCTAssertFalse(BypassSystemPermission.hasFullDiskAccess(home: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
         #endif

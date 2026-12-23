@@ -213,6 +213,31 @@
     "%lld calls to other tools": {"localizations":{"en":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"%lld call to another tool"}},"other":{"stringUnit":{"state":"translated","value":"%lld calls to other tools"}}}}},"zh-Hans":{"stringUnit":{"state":"translated","value":"%lld 次其他工具调用"}}}},
     "No matching models": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"没有匹配的模型"}}}},
     "All Models": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"全部模型"}}}},
+    "The installed command could not start. D1V is installing it again, then signs in.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"已安装的命令无法启动。D1V 正在重新安装，完成后会继续登录。"}}}},
+    "Sign In to %@": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"登录 %@"}}}},
+    "Sign in to use %@": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"登录后即可使用 %@"}}}},
+    "Its models appear here once you are signed in.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"登录后，可用的模型会显示在这里。"}}}},
+    "Show its models anyway": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"仍然显示它的模型"}}}},
+    "Signed out": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"未登录"}}}},
+    "In System Settings, turn on D1V under Accessibility.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"在系统设置的“辅助功能”中，打开 D1V 的开关。"}}}},
+    "In System Settings, turn on D1V under Full Disk Access. If macOS offers to quit and reopen D1V, accept: this guide continues.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"在系统设置的“完全磁盘访问权限”中，打开 D1V 的开关。如果 macOS 提示退出并重新打开 D1V，请同意，重新打开后会继续这个引导。"}}}},
+    "%@ is on": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"%@已开启"}}}},
+    "You're All Set": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"设置完成"}}}},
+    "Finish Setting Up Bypass Permissions": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"完成“绕过权限”的设置"}}}},
+    "Commands can now run without macOS stopping them.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"现在运行命令时，macOS 不会再拦截。"}}}},
+    "D1V no longer asks before running a command, but macOS still does. Turn on both permissions so commands are not interrupted.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"D1V 运行命令前不再询问，但 macOS 仍会拦截。请开启下面两项权限，避免命令被打断。"}}}},
+    "You will be reminded when you send a message with Bypass Permissions.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"使用“绕过权限”发送消息时会再次提醒。"}}}},
+    "Don't Remind Me": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"不再提醒"}}}},
+    "Waiting for you to turn on D1V…": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"等待你打开 D1V 的开关…"}}}},
+    "Open Settings Again": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"再次打开设置"}}}},
+    "Drag D1V into the list": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"把 D1V 拖到列表中"}}}},
+    "D1V is not in the list? Drag this icon into it.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"列表里没有 D1V？把这个图标拖进去。"}}}},
+    "It is on, but nothing happens here?": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"已经打开，这里却没有变化？"}}}},
+    "Reopen D1V": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"重新打开 D1V"}}}},
+    "%lld of %lld on": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"已开启 %1$lld/%2$lld"}}}},
+    "Finish Signing In in Your Browser": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"在浏览器中完成登录"}}}},
+    "Choose Open D1V on the page that opened. You come back here automatically.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"在打开的网页中点击“打开 D1V”，随后会自动回到这里。"}}}},
+    "Open the Page Again": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"重新打开网页"}}}},
     "Search models and providers": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"搜索模型和渠道"}}}},
     "Reopen Closed Session": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"重新打开已关闭的会话"}}}},
     "Close Session": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"关闭会话"}}}},
@@ -9254,22 +9279,6 @@
         }
       }
     },
-    "Full Disk Access applies after D1V is reopened." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Full Disk Access applies after D1V is reopened."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "完全磁盘访问权限在重新打开 D1V 后生效。"
-          }
-        }
-      }
-    },
     "Full Screen" : {
       "localizations" : {
         "zh-Hans" : {
@@ -10440,22 +10449,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "少"
-          }
-        }
-      }
-    },
-    "Let Commands Run Without Interruptions" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Let Commands Run Without Interruptions"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "让命令运行不被打断"
           }
         }
       }
@@ -18733,16 +18726,6 @@
         }
       }
     },
-    "Sign In to CodeBuddy" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "登录 CodeBuddy"
-          }
-        }
-      }
-    },
     "Install and Sign In" : {
       "localizations" : {
         "zh-Hans" : {
@@ -24010,22 +23993,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "宽度"
-          }
-        }
-      }
-    },
-    "With Bypass Permissions, D1V no longer asks before running a command. macOS still does, unless D1V has these permissions. Turn them on in System Settings." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "With Bypass Permissions, D1V no longer asks before running a command. macOS still does, unless D1V has these permissions. Turn them on in System Settings."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用“绕过权限”后，D1V 运行命令前不再询问。但 macOS 仍会拦截，除非 D1V 拥有以下权限。请在“系统设置”中打开。"
           }
         }
       }

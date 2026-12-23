@@ -45,8 +45,8 @@ struct WorkbenchInspector: View {
         case .terminal:
             // The session's own shell returns when the sign-in ends.
             if ComposerCenter.shared.providerLoginSession == session.id,
-               AgentUsageCenter.shared.login == .codebuddy, let terminal = AgentUsageCenter.shared.terminal {
-                ProviderLoginTerminal(login: .codebuddy, terminal: terminal, store: store)
+               let login = AgentUsageCenter.shared.login, let terminal = AgentUsageCenter.shared.terminal {
+                ProviderLoginTerminal(login: login, terminal: terminal, store: store)
             } else {
                 LocalTerminalPane(sessionId: session.id, cwd: session.cwd)
             }
