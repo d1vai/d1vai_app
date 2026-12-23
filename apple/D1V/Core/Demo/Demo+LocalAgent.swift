@@ -42,6 +42,10 @@ public final class DemoLocalDaemon: @unchecked Sendable {
     /// False plays a daemon that predates the inbox methods: they answer `method_not_found` and
     /// every message is answered at once, as before.
     private let supportsInbox: Bool
+    /// False plays a daemon without `chrome.*`.
+    private let supportsBrowser: Bool
+    private var connectingBrowser: String?
+    private var connectedBrowsers: [String] = []
     /// False plays a daemon that can only rewind the conversation: no `sessions.rewind_preview`,
     /// and `restore` is ignored.
     private let supportsFileRewind: Bool
@@ -51,11 +55,12 @@ public final class DemoLocalDaemon: @unchecked Sendable {
     /// `stepDelay` paces the scripted agent; `tickInterval` nil turns resource ticks off (tests);
     /// `titleDelay` is how long a generated title takes.
     public init(stepDelay: TimeInterval = 0.35, tickInterval: TimeInterval? = 2, titleDelay: TimeInterval = 1.5,
-                supportsInbox: Bool = true, supportsFileRewind: Bool = true, fileRewind: LocalFileRestoreReport = LocalFileRestoreReport()) {
+                supportsInbox: Bool = true, supportsBrowser: Bool = true, supportsFileRewind: Bool = true, fileRewind: LocalFileRestoreReport = LocalFileRestoreReport()) {
         self.stepDelay = stepDelay
         self.tickInterval = tickInterval
         self.titleDelay = titleDelay
         self.supportsInbox = supportsInbox
+        self.supportsBrowser = supportsBrowser
         self.supportsFileRewind = supportsFileRewind
         self.fileRewind = fileRewind
         seed(now: Self.now())
@@ -593,11 +598,28 @@ public final class DemoLocalDaemon: @unchecked Sendable {
                 self.emit(ref.sessionId, .compacted(throughSeq: through, summary: "The conversation so far, summarized: Apple Pay was added to checkout and the payment tests pass."))
             }
             return reply(LocalEmpty())
+        case "chrome.status" where supportsBrowser:
+            // The extension "connects" by the first read after Connect.
+            if let name = connectingBrowser, !connectedBrowsers.contains(name) { connectedBrowsers.append(name) }
+            connectingBrowser = nil
+            return reply(browserStatus())
+        case "chrome.connect" where supportsBrowser:
+            let id = params(LocalBrowserConnectParams.self)?.browser
+            connectingBrowser = browserStatus().browsers.first { id == nil || $0.id == id }?.name
+            return reply(browserStatus())
         case "usage.list":
             return reply(["providers": DemoAgentUsage.all])
         default:
             return fail(.methodNotFound, method)
         }
+    }
+
+    private func browserStatus() -> LocalBrowserStatus {
+        let browsers = [("chrome", "Google Chrome"), ("edge", "Microsoft Edge")].map { id, name in
+            LocalBrowserStatus.Browser(id: id, name: name, installed: true, registered: connectedBrowsers.contains(name))
+        }
+        return LocalBrowserStatus(browsers: browsers, connected: connectedBrowsers, storeURL: nil,
+                                  extensionPath: "/Applications/D1V.app/Contents/Resources/chrome-extension")
     }
 
     // MARK: - Session options

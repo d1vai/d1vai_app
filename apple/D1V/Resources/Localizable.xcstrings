@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Connect": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"连接"}}}},
+    "Connect your browser": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"连接浏览器"}}}},
+    "Connected: %@": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"已连接：%@"}}}},
+    "Browser": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"浏览器"}}}},
+    "No supported browser was found on this Mac.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"这台 Mac 上没有找到支持的浏览器。"}}}},
+    "Several browsers can be connected; a task stays in the browser it started in.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"可以同时连接多个浏览器；任务始终在开始时所用的浏览器里进行。"}}}},
+    "1. Open your browser's extensions page.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"1. 打开浏览器的扩展程序页面。"}}}},
+    "2. Turn on Developer mode.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"2. 打开“开发者模式”。"}}}},
+    "3. Click Load unpacked and choose the folder shown in Finder.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"3. 点“加载已解压的扩展程序”，选择访达中显示的文件夹。"}}}},
+    "Show Folder": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"显示文件夹"}}}},
     "Click content that cannot be read in “%@”": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"点击“%@”中无法识别的内容"}}}},
     "Unnamed button": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"未命名的按钮"}}}},
     "Check for Updates": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"检查更新"}}}},
