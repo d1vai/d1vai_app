@@ -299,6 +299,12 @@ class ContextHandoff {
   /// Localization key and English fallback of the notice to show, or null
   /// when the conversation simply went on in full.
   ({String key, String fallback})? get notice {
+    if (mode == 'dropped') {
+      return (
+        key: 'chat_context_dropped',
+        fallback: 'Earlier conversation could not be carried over to this message',
+      );
+    }
     if (mode == 'trimmed' || mode == 'summarized') {
       return (
         key: 'chat_context_condensed',

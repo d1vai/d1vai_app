@@ -14,6 +14,7 @@ import '../../models/outbox.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/app_analytics_service.dart';
 import '../../services/chat_service.dart';
+import '../../utils/request_guard.dart';
 import '../../services/d1vai_service.dart';
 import '../../services/model_config_service.dart';
 import '../../services/storage_service.dart';

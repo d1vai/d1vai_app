@@ -1610,6 +1610,7 @@
   "project_card_open_preview": "打開預覽",
   "chat_stop_generating": "停止生成",
   "chat_stop_failed": "停止失敗：{error}",
+  "chat_context_dropped": "先前的對話未能帶到這則訊息",
   "chat_context_carried": "已帶上先前的對話",
   "chat_context_condensed": "已帶上先前的對話，較早的內容已精簡",
   "terminal_status_hours_exhausted": "本月雲工作區小時已用完",

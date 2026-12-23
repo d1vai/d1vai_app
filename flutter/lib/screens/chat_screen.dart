@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
 import 'package:d1vai_app/services/chat_service.dart';
+import 'package:d1vai_app/utils/request_guard.dart';
 import 'package:d1vai_app/services/d1vai_service.dart';
 import 'package:d1vai_app/services/model_config_service.dart';
 import 'package:d1vai_app/services/workspace_service.dart';
@@ -111,6 +112,7 @@ class _ChatScreenState extends State<ChatScreen> {
   OutboxMode _outboxMode = OutboxMode.idle;
   bool _outboxDrainInFlight = false;
   int _outboxAbortToken = 0;
+  final RequestGuard _requestGuard = RequestGuard();
   final StreamController<void> _outboxSignals =
       StreamController<void>.broadcast(sync: true);
   bool _outboxCollapsed = false;
@@ -221,7 +223,14 @@ class _ChatScreenState extends State<ChatScreen> {
     if (oldWidget.projectId != widget.projectId) {
       _deployStatusPollTimer?.cancel();
       _deployStatusPollRun += 1;
+      _requestGuard.switchProject();
+      _outboxAbortToken += 1;
+      unawaited(_closeWebSocket(manual: true));
       setState(() {
+        _messages.clear();
+        _messageStatuses.clear();
+        _outboxItems.clear();
+        _isLoading = false;
         _miniPreviewUrl = null;
         _miniPreviewReloadVersion = 0;
         // 换了项目绝不续接上一个项目的会话
@@ -229,6 +238,7 @@ class _ChatScreenState extends State<ChatScreen> {
       });
       unawaited(_bootstrapWorkspaceForProject(null));
       unawaited(_syncMiniPreviewUrl());
+      unawaited(_refreshHistory(attemptReconnect: true));
     }
   }
 
@@ -340,9 +350,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _showContextHandoffNotice(ContextHandoff? handoff) {
     final notice = handoff?.notice;
-    if (notice == null) return;
+    if (notice == null || !mounted) return;
     SnackBarHelper.showInfo(
-      _stableUiContext,
+      // 根 Navigator 的上下文在 Overlay 之上，用它提示会被静默丢掉
+      context,
       title: context.tr('chat', 'Chat'),
       message: context.tr(notice.key, notice.fallback),
       position: SnackBarPosition.top,
@@ -1159,6 +1170,7 @@ class _ChatScreenState extends State<ChatScreen> {
     // Close WS to avoid mixing old runs with refreshed history.
     await _closeWebSocket(manual: true);
 
+    final ticket = _requestGuard.observe();
     try {
       const limit = 60;
       final history = await _chatService.getChatHistory(
@@ -1167,7 +1179,7 @@ class _ChatScreenState extends State<ChatScreen> {
         messageType: 'all',
         includePayload: true,
       );
-      if (!mounted) return;
+      if (!mounted || !ticket.sameProject) return;
       historyOk = true;
       history.sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
@@ -1282,7 +1294,7 @@ class _ChatScreenState extends State<ChatScreen> {
         await _ensureWebSocketOpen(nextSessionId);
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !ticket.sameProject) return;
       setState(() {
         _isLoadingHistory = false;
       });
@@ -1314,7 +1326,7 @@ class _ChatScreenState extends State<ChatScreen> {
             projectId: widget.projectId,
           );
 
-          if (mounted) {
+          if (mounted && ticket.latest) {
             final sid = active?['session_id']?.toString().trim();
             final status = active?['status']?.toString().trim();
             final wsUrl = active?['websocket_url']?.toString();
@@ -1354,6 +1366,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _isLoadingMoreHistory = true;
     });
 
+    final ticket = _requestGuard.observe();
     try {
       const limit = 60;
       final history = await _chatService.getChatHistory(
@@ -1363,7 +1376,7 @@ class _ChatScreenState extends State<ChatScreen> {
         includePayload: true,
         beforeTs: before.toUtc().toIso8601String(),
       );
-      if (!mounted) return;
+      if (!mounted || !ticket.sameProject) return;
       history.sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
       final older = MessageParser.prepareHistoryMessages(history);
@@ -1391,7 +1404,7 @@ class _ChatScreenState extends State<ChatScreen> {
             : _oldestMessageAt;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || !ticket.sameProject) return;
       setState(() {
         _isLoadingMoreHistory = false;
         _hasMoreHistory = false;
@@ -2184,6 +2197,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (_) {}
     _webSocketSubscription = null;
 
+    final ticket = _requestGuard.observe();
     try {
       final wsUrl = await _chatService.buildProjectSessionWebSocketUrl(
         sessionId: sessionId,
@@ -2194,6 +2208,11 @@ class _ChatScreenState extends State<ChatScreen> {
         await ws.close(1000, 'unmounted');
         return;
       }
+      // Connecting took so long that another session or project took over.
+      if (!ticket.sameProject || _activeWsSessionId != sessionId) {
+        await ws.close(1000, 'superseded');
+        return;
+      }
       _webSocket = ws;
       _reconnectAttempts = 0;
       setState(() {
@@ -2202,18 +2221,19 @@ class _ChatScreenState extends State<ChatScreen> {
 
       _webSocketSubscription = ws.listen(
         (data) {
+          if (!identical(_webSocket, ws)) return;
           final obj = _decodeWsPayload(data);
           if (obj != null) _handleWsPayload(obj);
         },
         onError: (_) {
-          if (!mounted) return;
+          if (!mounted || !identical(_webSocket, ws)) return;
           setState(() {
             _wsConnState = _WsConnectionState.failed;
           });
           _scheduleReconnect();
         },
         onDone: () {
-          if (!mounted) return;
+          if (!mounted || !identical(_webSocket, ws)) return;
           setState(() {
             _wsConnState = _WsConnectionState.failed;
           });
@@ -2365,11 +2385,14 @@ class _ChatScreenState extends State<ChatScreen> {
 
     _scrollToBottom(force: true);
 
+    final ticket = _requestGuard.begin();
+    final projectId = widget.projectId;
     try {
       await _ensureWorkspaceReadyForSend();
+      if (!mounted || !ticket.sameProject) return;
       final continueId = forceNewSession ? null : _continueSessionId();
       final response = await _chatService.executeSession(
-        projectId: widget.projectId,
+        projectId: projectId,
         prompt: prompt,
         sessionType: continueId == null ? 'new' : 'continue',
         sessionId: continueId,
@@ -2378,7 +2401,11 @@ class _ChatScreenState extends State<ChatScreen> {
         optimisticMessage: prompt,
       );
 
-      if (!mounted) return;
+      if (!mounted || !ticket.sameProject) return;
+      if (!ticket.latest) {
+        setState(() => _messageStatuses[tempId] = MessageStatus.sent);
+        return;
+      }
       final sid = response.sessionId;
 
       setState(() {
@@ -2393,7 +2420,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _signalOutbox();
       unawaited(_drainOutbox());
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !ticket.sameProject) return;
       setState(() {
         _isLoading = false;
         _messageStatuses[tempId] = MessageStatus.failed;
@@ -2419,11 +2446,14 @@ class _ChatScreenState extends State<ChatScreen> {
       _autoConnectDisabled = false;
     });
 
+    final ticket = _requestGuard.begin();
+    final projectId = widget.projectId;
     try {
       await _ensureWorkspaceReadyForSend();
+      if (!mounted || !ticket.sameProject) return;
       final continueId = _continueSessionId();
       final response = await _chatService.executeSession(
-        projectId: widget.projectId,
+        projectId: projectId,
         prompt: prompt,
         sessionType: continueId == null ? 'new' : 'continue',
         sessionId: continueId,
@@ -2431,7 +2461,11 @@ class _ChatScreenState extends State<ChatScreen> {
         engine: _selectedEngine,
         optimisticMessage: prompt,
       );
-      if (!mounted) return;
+      if (!mounted || !ticket.sameProject) return;
+      if (!ticket.latest) {
+        setState(() => _messageStatuses[message.id] = MessageStatus.sent);
+        return;
+      }
       final sid = response.sessionId;
       setState(() {
         _currentSessionId = sid;
@@ -2442,7 +2476,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _showContextHandoffNotice(response.contextHandoff);
       await _ensureWebSocketOpen(sid);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !ticket.sameProject) return;
       setState(() {
         _isLoading = false;
         _messageStatuses[message.id] = MessageStatus.failed;

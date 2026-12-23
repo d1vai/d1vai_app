@@ -642,7 +642,11 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
       _deployStatusPollTimer?.cancel();
       _deployStatusPollRun += 1;
       _modelConfigRetryTimer?.cancel();
+      _requestGuard.switchProject();
+      _outboxAbortToken += 1;
+      unawaited(_closeWebSocket());
       setState(() {
+        _outboxItems.clear();
         _previewUrl = widget.previewUrl;
         _previewKey += 1;
         _currentChatTabIndex = _chatSubTabIndexFromName(widget.initialSubTab);
@@ -1159,6 +1163,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
       _oldestMessageAt = null;
     });
 
+    final ticket = _requestGuard.observe();
     try {
       const limit = 60;
       final history = await _chatService.getChatHistory(
@@ -1168,7 +1173,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
         includePayload: true,
       );
 
-      if (!mounted) return;
+      if (!mounted || !ticket.sameProject) return;
       historyOk = true;
 
       history.sort((a, b) => a.createdAt.compareTo(b.createdAt));
@@ -1278,14 +1283,16 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
         await _ensureWebSocketOpen(nextSessionId);
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !ticket.sameProject) return;
       setState(() {
         _isLoadingHistory = false;
       });
       debugPrint('Failed to load chat history: $e');
     } finally {
       final canAttemptReconnect =
-          mounted && !(disableAutoConnect || nextAutoConnectDisabled);
+          mounted &&
+          ticket.latest &&
+          !(disableAutoConnect || nextAutoConnectDisabled);
       final last = lastAt;
       final isStale =
           last != null && DateTime.now().difference(last) > staleWindow;
@@ -1295,7 +1302,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
           final active = await _chatService.getActiveProjectSession(
             projectId: widget.projectId,
           );
-          if (mounted) {
+          if (mounted && ticket.latest) {
             final sid = active?['session_id']?.toString().trim();
             final status = active?['status']?.toString().trim();
             final wsUrl = active?['websocket_url']?.toString();
@@ -1335,6 +1342,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
       _isLoadingMoreHistory = true;
     });
 
+    final ticket = _requestGuard.observe();
     try {
       const limit = 60;
       final history = await _chatService.getChatHistory(
@@ -1344,7 +1352,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
         includePayload: true,
         beforeTs: before.toUtc().toIso8601String(),
       );
-      if (!mounted) return;
+      if (!mounted || !ticket.sameProject) return;
       history.sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
       final older = MessageParser.prepareHistoryMessages(history);
@@ -1375,7 +1383,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
             : _oldestMessageAt;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || !ticket.sameProject) return;
       setState(() {
         _isLoadingMoreHistory = false;
         _hasMoreHistory = false;
@@ -2811,6 +2819,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
     } catch (_) {}
     _webSocketSubscription = null;
 
+    final ticket = _requestGuard.observe();
     try {
       final wsUrl = await _chatService.buildProjectSessionWebSocketUrl(
         sessionId: sessionId,
@@ -2821,6 +2830,11 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
         await ws.close(1000, 'unmounted');
         return;
       }
+      // Connecting took so long that another session or project took over.
+      if (!ticket.sameProject || _activeWsSessionId != sessionId) {
+        await ws.close(1000, 'superseded');
+        return;
+      }
       _webSocket = ws;
       _reconnectAttempts = 0;
       setState(() {
@@ -2829,18 +2843,19 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
 
       _webSocketSubscription = ws.listen(
         (data) {
+          if (!identical(_webSocket, ws)) return;
           final obj = _decodeWsPayload(data);
           if (obj != null) _handleWsPayload(obj);
         },
         onError: (_) {
-          if (!mounted) return;
+          if (!mounted || !identical(_webSocket, ws)) return;
           setState(() {
             _wsConnState = WsConnectionState.failed;
           });
           _scheduleReconnect();
         },
         onDone: () {
-          if (!mounted) return;
+          if (!mounted || !identical(_webSocket, ws)) return;
           setState(() {
             _wsConnState = WsConnectionState.failed;
           });
@@ -2849,7 +2864,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
         cancelOnError: true,
       );
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !ticket.sameProject) return;
       setState(() {
         _wsConnState = WsConnectionState.failed;
       });
@@ -2977,11 +2992,14 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
 
     _scrollToBottom();
 
+    final ticket = _requestGuard.begin();
+    final projectId = widget.projectId;
     try {
       await _ensureWorkspaceReadyForSend();
+      if (!mounted || !ticket.sameProject) return;
       final continueId = _continueSessionId();
       final response = await _chatService.executeSession(
-        projectId: widget.projectId,
+        projectId: projectId,
         prompt: prompt,
         sessionType: continueId == null ? 'new' : 'continue',
         sessionId: continueId,
@@ -2989,7 +3007,11 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
         engine: _selectedEngine,
         optimisticMessage: prompt,
       );
-      if (!mounted) return;
+      if (!mounted || !ticket.sameProject) return;
+      if (!ticket.latest) {
+        setState(() => _messageStatuses[tempId] = MessageStatus.sent);
+        return;
+      }
 
       final sid = response.sessionId;
       setState(() {
@@ -3005,7 +3027,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
 
       await _ensureWebSocketOpen(sid);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !ticket.sameProject) return;
       setState(() {
         _isChatLoading = false;
         _messageStatuses[tempId] = MessageStatus.failed;
@@ -3031,11 +3053,14 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
     });
     _markSessionStarted();
 
+    final ticket = _requestGuard.begin();
+    final projectId = widget.projectId;
     try {
       await _ensureWorkspaceReadyForSend();
+      if (!mounted || !ticket.sameProject) return;
       final continueId = _continueSessionId();
       final response = await _chatService.executeSession(
-        projectId: widget.projectId,
+        projectId: projectId,
         prompt: prompt,
         sessionType: continueId == null ? 'new' : 'continue',
         sessionId: continueId,
@@ -3043,7 +3068,11 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
         engine: _selectedEngine,
         optimisticMessage: prompt,
       );
-      if (!mounted) return;
+      if (!mounted || !ticket.sameProject) return;
+      if (!ticket.latest) {
+        setState(() => _messageStatuses[message.id] = MessageStatus.sent);
+        return;
+      }
       final sid = response.sessionId;
       setState(() {
         _currentSessionId = sid;
@@ -3054,7 +3083,7 @@ mixin _ProjectChatTabLogic on _ProjectChatTabStateBase {
       _showContextHandoffNotice(response.contextHandoff);
       await _ensureWebSocketOpen(sid);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !ticket.sameProject) return;
       setState(() {
         _isChatLoading = false;
         _messageStatuses[message.id] = MessageStatus.failed;

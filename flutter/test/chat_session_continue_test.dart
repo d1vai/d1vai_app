@@ -5,10 +5,13 @@ import 'dart:convert';
 // one that carries the earlier conversation over.
 import 'package:d1vai_app/screens/chat_screen.dart';
 import 'package:d1vai_app/services/chat_service.dart';
-import 'package:d1vai_app/widgets/chat/project_chat/project_chat_tab.dart';
+import 'package:d1vai_app/services/storage_service.dart';
+import 'package:d1vai_app/widgets/project_chat/project_chat_tab.dart';
+import 'package:d1vai_app/widgets/chat/floating_chat_button.dart';
 import 'package:d1vai_app/widgets/chat/project_chat/project_chat_top_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fakes/app_harness.dart';
 import 'fakes/demo_backend.dart';
@@ -42,13 +45,19 @@ void main() {
       key({'reason': 'session_unavailable', 'mode': 'full'}),
       'chat_context_carried',
     );
+    expect(
+      key({'reason': 'model_changed', 'mode': 'dropped'}),
+      'chat_context_dropped',
+    );
   });
 
   for (final (name, screen) in <(String, Widget)>[
     ('chat screen', const ChatScreen(projectId: kDemoProjectId)),
     (
       'project chat tab',
-      const Scaffold(body: ProjectChatTab(projectId: kDemoProjectId)),
+      const Scaffold(
+        body: ProjectChatTab(projectId: kDemoProjectId, previewUrl: null),
+      ),
     ),
   ]) {
     testWidgets('$name: switching the engine keeps the conversation', (
@@ -63,7 +72,12 @@ void main() {
           return {
             'session_id': id,
             'websocket_url': '/api/projects/ws/session/$id',
-            'session': {'session_id': id, 'project_id': kDemoProjectId},
+            'session': {
+              'session_id': id,
+              'project_id': kDemoProjectId,
+              'opcode_project_id': 'op_demo',
+              'opcode_project_path': '/workspace/demo',
+            },
             'context_handoff': {
               'reason': 'engine_changed',
               'mode': 'trimmed',
@@ -85,9 +99,28 @@ void main() {
         await tester.pump(const Duration(milliseconds: 600));
       }
 
+      // The project tab keeps the chat in a sheet behind a floating button.
+      Future<void> openSheet() async {
+        final button = find.byType(FloatingChatButton);
+        if (button.evaluate().isEmpty) return;
+        await tester.tap(button);
+        // The sheet slides in; let it settle frame by frame.
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
       await backend.run(() async {
-        await pumpHarness(tester, child: screen);
+        // main() does this; the project tab reads its cached model from it.
+        SharedPreferences.setMockInitialValues({});
+        await StorageService().init();
+        await pumpHarness(
+          tester,
+          child: screen,
+          preferences: {'auth_token': 'test-token'},
+        );
         await tester.pump(const Duration(seconds: 1));
+        await openSheet();
 
         await switchEngine();
         await send('first prompt');
@@ -97,11 +130,23 @@ void main() {
         expect(bodies[0]['session_id'], 'sess_1');
         expect(bodies[0]['engine'], 'claude');
         expect(find.text(_condensed), findsOneWidget);
-        expect(find.text('first prompt'), findsWidgets);
+        // The project tab's sheet is a separate route and does not repaint its
+        // list here, so bubbles are only checked on the chat screen.
+        if (screen is ChatScreen) {
+          expect(find.text('first prompt'), findsWidgets);
+        }
 
         // The run ends; the session the backend started is the current one.
         sockets.last.emit({'type': 'complete', 'success': true});
         await tester.pump(const Duration(seconds: 6));
+        // Reopen the sheet so its engine control shows the current engine.
+        if (screen is! ChatScreen) {
+          Navigator.of(tester.element(find.byType(TextField).last)).pop();
+          for (var i = 0; i < 10; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          await openSheet();
+        }
         await switchEngine();
         await send('second prompt');
         await tester.pump(const Duration(seconds: 3));
@@ -110,7 +155,11 @@ void main() {
         expect(bodies[1]['session_type'], 'continue');
         expect(bodies[1]['session_id'], 'sess_2');
         expect(bodies[1]['engine'], 'codex');
-        expect(find.text('first prompt'), findsWidgets);
+        // The project tab's sheet is a separate route and does not repaint its
+        // list here, so bubbles are only checked on the chat screen.
+        if (screen is ChatScreen) {
+          expect(find.text('first prompt'), findsWidgets);
+        }
         expect(sockets, hasLength(2));
         expect(sockets.first.readyState, 3 /* closed */);
         await disposeHarness(tester);

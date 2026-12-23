@@ -188,6 +188,7 @@
     "Leave %lld as is": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"保持原样 %lld 个"}}}},
     "Earlier conversation carried over": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"已带上之前的对话"}}}},
     "Earlier conversation carried over; older parts were condensed": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"已带上之前的对话，较早的内容已精简"}}}},
+    "Earlier conversation could not be carried over to this message": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"之前的对话没能带到这条消息里"}}}},
     "Earlier content": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"恢复之前的内容"}}}},
     "Moved to the Trash": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"移到废纸篓"}}}},
     "Written again": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"重新写入"}}}},

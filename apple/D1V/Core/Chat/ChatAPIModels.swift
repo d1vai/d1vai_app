@@ -127,6 +127,8 @@ public struct ContextHandoff: Decodable, Equatable, Sendable {
         case carried
         /// Older parts of the conversation were trimmed or summarized.
         case condensed
+        /// The earlier conversation could not be carried over at all.
+        case dropped
     }
 
     public var reason: String?
@@ -149,6 +151,7 @@ public struct ContextHandoff: Decodable, Equatable, Sendable {
 
     /// What to tell the user, or `nil` when the conversation simply went on in full.
     public var notice: Notice? {
+        if mode == "dropped" { return .dropped }
         if mode == "trimmed" || mode == "summarized" { return .condensed }
         if reason == "session_expired" || reason == "session_unavailable" { return .carried }
         return nil

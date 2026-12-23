@@ -93,6 +93,7 @@ abstract class _ProjectChatTabStateBase extends State<ProjectChatTab>
   OutboxMode _outboxMode = OutboxMode.idle;
   bool _outboxDrainInFlight = false;
   int _outboxAbortToken = 0;
+  final RequestGuard _requestGuard = RequestGuard();
 
   /// Set while the backend refuses the workspace with a plan limit (40302).
   PlanLimitKind? _planLimit;

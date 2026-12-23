@@ -60,6 +60,7 @@ struct ChatComposer: View {
             switch notice {
             case .carried: Text("Earlier conversation carried over")
             case .condensed: Text("Earlier conversation carried over; older parts were condensed")
+            case .dropped: Text("Earlier conversation could not be carried over to this message")
             }
         }
         .font(.caption)

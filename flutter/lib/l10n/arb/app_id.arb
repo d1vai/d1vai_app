@@ -1610,6 +1610,7 @@
   "project_card_open_preview": "Open preview",
   "chat_stop_generating": "Stop generating",
   "chat_stop_failed": "Could not stop: {error}",
+  "chat_context_dropped": "Percakapan sebelumnya tidak dapat dibawa ke pesan ini",
   "chat_context_carried": "Percakapan sebelumnya dibawa serta",
   "chat_context_condensed": "Percakapan sebelumnya dibawa serta; bagian yang lebih lama diringkas",
   "terminal_status_hours_exhausted": "Cloud workspace hours for this month are used up",

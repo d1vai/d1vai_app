@@ -1610,6 +1610,7 @@
   "project_card_open_preview": "Open preview",
   "chat_stop_generating": "Stop generating",
   "chat_stop_failed": "Could not stop: {error}",
+  "chat_context_dropped": "Den tidligere samtalen kunne ikke overføres til denne meldingen",
   "chat_context_carried": "Den tidligere samtalen ble tatt med",
   "chat_context_condensed": "Den tidligere samtalen ble tatt med; eldre deler ble forkortet",
   "terminal_status_hours_exhausted": "Cloud workspace hours for this month are used up",

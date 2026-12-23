@@ -84,6 +84,7 @@ final class ChatSupportTests: XCTestCase {
         XCTAssertEqual(condensed?.notice, .condensed)
         XCTAssertEqual(ContextHandoff(reason: "session_expired", mode: "summarized").notice, .condensed)
         XCTAssertEqual(ContextHandoff(reason: "session_unavailable", mode: "full").notice, .carried)
+        XCTAssertEqual(ContextHandoff(reason: "model_changed", mode: "dropped").notice, .dropped)
         XCTAssertNil(ContextHandoff(reason: "engine_changed", mode: "full").notice)
         XCTAssertNil(ContextHandoff(reason: "something_new", mode: "something_new").notice)
     }
