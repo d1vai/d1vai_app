@@ -37,6 +37,8 @@ enum PermissionPresetStyle {
 /// Permission mode menu of the New Session page and of a session's composer.
 struct PermissionModeMenu: View {
     let preset: LocalPermissionPreset
+    /// A local agent's running turn keeps the permissions it started with.
+    var appliesNextTurn = false
     let onPick: (LocalPermissionPreset) -> Void
 
     var body: some View {
@@ -56,6 +58,10 @@ struct PermissionModeMenu: View {
                 .accessibilityLabel(Text(verbatim: PermissionPresetStyle.title(option)))
                 .accessibilityHint(Text(verbatim: PermissionPresetStyle.detail(option)))
                 .accessibilityAddTraits(option == preset ? .isSelected : [])
+            }
+            if appliesNextTurn {
+                Divider()
+                Text("Changes apply from the next turn")
             }
         } icon: {
             Image(systemName: PermissionPresetStyle.systemImage(preset))
@@ -464,7 +470,9 @@ struct SessionOptionControls: View {
                 ModelChoiceMemory().remember(choice)
                 store.setModel(choice, for: session.id)
             }
-            PermissionModeMenu(preset: session.preset) { preset in
+            PermissionModeMenu(preset: session.preset,
+                               appliesNextTurn: session.provider?.hasPrefix("agent:") == true
+                                   && (session.state == .running || session.state == .waiting)) { preset in
                 switch PermissionPresetMemory().choose(preset, forNewSession: false) {
                 case .apply(let applied): store.setPreset(applied, for: session.id)
                 case .confirmBypass: confirmingBypass = true

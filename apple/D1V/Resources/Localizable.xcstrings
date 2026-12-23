@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Changes apply from the next turn" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一轮起生效"
+          }
+        }
+      }
+    },
     "Click content that cannot be read in “%@”": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"点击“%@”中无法识别的内容"}}}},
     "Unnamed button": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"未命名的按钮"}}}},
     "Check for Updates": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"检查更新"}}}},
