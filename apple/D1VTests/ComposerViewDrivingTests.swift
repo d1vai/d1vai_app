@@ -324,12 +324,11 @@ final class ComposerViewDrivingTests: XCTestCase {
 
     /// Settings the commands write; put back after each test so the app's own are untouched.
     static let touchedKeys = [ModelChoiceMemory.choicesKey, ModelChoiceMemory.lastProviderKey, PermissionPresetMemory.defaultPresetKey,
-                              PermissionPresetMemory.bypassAcceptedKey, "localWorkbench.inspectorVisible",
+                              PermissionPresetMemory.bypassAcceptedKey,
                               RecentFolders.defaultsKey, InspectorTabStore.defaultsKey]
 
     override func setUp() async throws {
         for key in Self.touchedKeys { savedDefaults[key] = UserDefaults.standard.object(forKey: key) }
-        UserDefaults.standard.set(true, forKey: "localWorkbench.inspectorVisible")
         folder = try ComposerFixtures.folder()
         ComposerOutbox.overrideDirectory = folder.appendingPathComponent("outbox", isDirectory: true)
         daemon = DemoLocalDaemon(stepDelay: 0.005, tickInterval: nil, titleDelay: 0.05)
@@ -1104,6 +1103,7 @@ final class ComposerViewDrivingTests: XCTestCase {
         let id = "ses_emails"
         tabs.forget(id)
         defer { tabs.forget(id) }
+        tabs.show(.split, in: id)
         _ = try await open(id)
         await view.click(try await waitForElement { $0 == String(localized: "Expand") })
         await eventually("Inspector did not expand") { tabs.tabs(for: id).mode == .expanded }
@@ -1123,6 +1123,7 @@ final class ComposerViewDrivingTests: XCTestCase {
     func testSidePanelTabs() async throws {
         let tabStore = InspectorTabStore.shared
         tabStore.forget("ses_emails")
+        tabStore.show(.split, in: "ses_emails")
         ComposerCenter.shared.composingSide.remove("ses_emails")
         let textView = try await open("ses_emails")
         let inspectorMinX = (textView.enclosingScrollView?.convert(textView.enclosingScrollView!.bounds, to: nil).maxX ?? 700) + 20

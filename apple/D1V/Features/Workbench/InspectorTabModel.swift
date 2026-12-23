@@ -21,8 +21,13 @@ struct InspectorTabs: Equatable {
         self.selected = selected.flatMap { unique.contains($0) ? $0 : nil } ?? unique.first
     }
 
-    /// What a session starts with.
-    static let initial = InspectorTabs(tabs: [.changes, .terminal], selected: .changes)
+    /// What a session starts with: no side panel until something opens it in that session, then
+    /// these tabs.
+    static let initial = {
+        var tabs = InspectorTabs(tabs: [.changes, .terminal], selected: .changes)
+        tabs.show(.hidden)
+        return tabs
+    }()
 
     /// Selects `pane`'s tab, or adds it after the selected tab and selects it.
     mutating func open(_ pane: WorkbenchInspector.Pane) {
@@ -128,10 +133,7 @@ final class InspectorTabStore {
     }
 
     func tabs(for sessionId: LocalSessionID) -> InspectorTabs {
-        if let saved = sessions[sessionId] { return saved }
-        var initial = InspectorTabs.initial
-        if defaults.object(forKey: "localWorkbench.inspectorVisible") as? Bool == false { initial.show(.hidden) }
-        return initial
+        sessions[sessionId] ?? .initial
     }
 
     func open(_ pane: WorkbenchInspector.Pane, in sessionId: LocalSessionID) {

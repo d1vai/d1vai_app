@@ -86,6 +86,19 @@ final class InspectorTabModelTests: XCTestCase {
         XCTAssertEqual(store.tabs(for: "ses_a").selected, .changes)
     }
 
+    func testThePanelOpensOnlyInTheSessionThatOpenedIt() {
+        // An older version kept one setting for every session.
+        defaults.set(true, forKey: "localWorkbench.inspectorVisible")
+        let store = InspectorTabStore(defaults: defaults)
+        XCTAssertEqual(store.tabs(for: "ses_a").mode, .hidden)
+        store.show(.split, in: "ses_a")
+        XCTAssertEqual(store.tabs(for: "ses_a").mode, .split)
+        XCTAssertEqual(store.tabs(for: "ses_a").tabs, [.changes, .terminal])
+        XCTAssertEqual(store.tabs(for: "ses_b").mode, .hidden, "another session's panel opened by itself")
+        store.show(.hidden, in: "ses_a")
+        XCTAssertEqual(InspectorTabStore(defaults: defaults).tabs(for: "ses_a").mode, .hidden)
+    }
+
     func testOpeningAddsAfterTheSelectedTabOrSelectsAnOpenOne() {
         var tabs = InspectorTabs.initial
         tabs.open(.files)
