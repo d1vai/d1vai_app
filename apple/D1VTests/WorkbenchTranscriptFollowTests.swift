@@ -222,6 +222,66 @@ final class WorkbenchTranscriptFollowTests: XCTestCase {
         }
     }
 
+    /// Opening a card after scrolling up leaves the page where it is.
+    @MainActor
+    func testOpeningACardDoesNotMoveThePage() async throws {
+        try await checkOpeningACard(wheel: true)
+    }
+
+    /// As AppKit reports dragging the scroller.
+    @MainActor
+    func testOpeningACardDoesNotMoveThePageAfterDraggingTheScroller() async throws {
+        try await checkOpeningACard(wheel: false)
+    }
+
+    @MainActor
+    private func checkOpeningACard(wheel: Bool) async throws {
+        ComposerViewHost.enableAccessibilityTree(true)
+        defer { ComposerViewHost.enableAccessibilityTree(false) }
+        let store = LocalAgentStore.scripted { ScriptedLocalTransport() }
+        let session = LocalSessionInfo(id: "s1", title: "x", cwd: "/tmp", state: .idle, model: "m", color: 1, lastSeq: 0, createdAt: 0, updatedAt: 0)
+        store.apply(.sessionChanged(session))
+        var seq: UInt64 = 0
+        func add(_ body: LocalEventBody) {
+            seq += 1
+            store.apply(.event(LocalEvent(sessionId: "s1", seq: seq, at: LocalMillis(seq), body: body)))
+        }
+        let long = (0..<8).map { "Line \($0)" }.joined(separator: "\n")
+        for _ in 0..<4 { add(.message(source: .user, text: long)) }
+        add(.turnStarted(turnId: "t"))
+        for id in ["a", "b", "c"] {
+            add(.toolCall(turnId: "t", callId: id, name: "edit", arguments: .object(["path": .string("\(id).txt")])))
+            add(.toolResult(turnId: "t", callId: id, status: .ok, output: "", detail: nil))
+        }
+        for _ in 0..<5 { add(.message(source: .user, text: long)) }
+        store.transcriptStates["s1"]?.markLoaded()
+        let host = ComposerViewHost(WorkbenchSessionView(store: store, session: session), size: NSSize(width: 460, height: 700))
+        defer { host.close() }
+        try await Task.sleep(for: .milliseconds(300))
+        let scroll = try XCTUnwrap(host.views(NSScrollView.self).max { $0.frame.height < $1.frame.height })
+        let height = { scroll.documentView?.frame.height ?? 0 }
+        if !wheel {
+            NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: scroll.contentView.bounds.minY - 720))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
+            NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        for _ in 0..<(wheel ? 8 : 0) {
+            let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 90, wheel2: 0, wheel3: 0))
+            scroll.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)))
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let before = (offset: scroll.contentView.bounds.minY, height: height())
+        let card = try XCTUnwrap(host.element { $0.contains("3 edits") })
+        XCTAssertTrue(host.window.contentLayoutRect.contains(card.frame), "the card is in view: \(card.frame)")
+        await host.click(card)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertGreaterThan(height(), before.height + 40, "the card opened")
+        XCTAssertEqual(scroll.contentView.bounds.minY, before.offset, accuracy: 1)
+    }
+
     // MARK: Live thinking preview
 
     func testPreviewTailKeepsTheLastLines() {
