@@ -117,39 +117,12 @@ struct LocalSessionsSidebarSections: View {
         let context = SessionRowContext(store: store, ui: ui, counts: store.activeTaskCountBySession, searching: searching,
                                         collapseStorage: $collapseStorage)
         Section("On This Mac") {
-            Button {
-                LocalSessionActions.newSession(store: store, ui: ui, router: router)
-            } label: {
-                Label("New Session", systemImage: "square.and.pencil")
-            }
-            .buttonStyle(.plain)
-            .help(Text("Describe a task and choose its folder, environment, model and permissions. Right-click to pick a folder first."))
-            .contextMenu {
-                Button("New Session in Folder…") { ui.pickingFolder = true }
-            }
-            Label(AppRoute.tasks.title, systemImage: AppRoute.tasks.systemImage)
-                .modifier(SidebarHighlight(selected: router.selection == .tasks))
-                .badge(store.activeTaskCount)
-                .tag(SidebarItem.route(.tasks))
-            // Everything said to the agent by voice, in one session.
-            if let voice {
-                Label("Voice Control", systemImage: "mic")
-                    .help(Text("What you asked by voice, in one session"))
-                    .modifier(SidebarHighlight(selected: router.selection == .workbench && !NewSessionCenter.shared.isPresented && store.selectedSessionId == voice.id))
-                    .tag(SidebarItem.session(voice.id))
-            } else if SystemIntegrationSettings.bool(SystemIntegrationSettings.voiceControl) {
-                Button {
-                    Task {
-                        if let id = await VoiceControlCenter.shared.openVoiceSession(store: store) {
-                            LocalSessionActions.select(id, store: store, router: router)
-                        }
-                    }
-                } label: {
-                    Label("Voice Control", systemImage: "mic")
+            SidebarNavigationRows(items: navigationItems(voice: voice), selected: navigationSelection(voice: voice))
+                .selectionDisabled()
+                .background(SidebarSelectionProbe())
+                .contextMenu {
+                    Button("New Session in Folder…") { ui.pickingFolder = true }
                 }
-                .buttonStyle(.plain)
-                .help(Text("What you asked by voice, in one session"))
-            }
         }
         Section {
             if groups.isEmpty {
@@ -228,6 +201,45 @@ struct LocalSessionsSidebarSections: View {
             let stored = collapse.storage
             if stored != collapseStorage { collapseStorage = stored }
         }
+    }
+
+    private func navigationItems(voice: LocalSessionInfo?) -> [SidebarNavigationItem] {
+        var items = [
+            SidebarNavigationItem(
+                id: "new", title: "New Session", systemImage: "square.and.pencil",
+                help: "Describe a task and choose its folder, environment, model and permissions. Right-click to pick a folder first."
+            ) { LocalSessionActions.newSession(store: store, ui: ui, router: router) },
+            SidebarNavigationItem(
+                id: "tasks", title: AppRoute.tasks.title, systemImage: AppRoute.tasks.systemImage,
+                badge: store.activeTaskCount
+            ) { router.selection = .tasks },
+        ]
+        // Everything said to the agent by voice, in one session.
+        if voice != nil || SystemIntegrationSettings.bool(SystemIntegrationSettings.voiceControl) {
+            items.append(SidebarNavigationItem(
+                id: "voice", title: "Voice Control", systemImage: "mic",
+                help: "What you asked by voice, in one session"
+            ) {
+                if let voice {
+                    LocalSessionActions.select(voice.id, store: store, router: router)
+                } else {
+                    Task {
+                        if let id = await VoiceControlCenter.shared.openVoiceSession(store: store) {
+                            LocalSessionActions.select(id, store: store, router: router)
+                        }
+                    }
+                }
+            })
+        }
+        return items
+    }
+
+    private func navigationSelection(voice: LocalSessionInfo?) -> String? {
+        if router.selection == .tasks { return "tasks" }
+        guard router.selection == .workbench else { return nil }
+        if NewSessionCenter.shared.isPresented { return "new" }
+        if let voice, store.selectedSessionId == voice.id { return "voice" }
+        return nil
     }
 }
 
@@ -809,7 +821,9 @@ private struct SidebarHighlight: ViewModifier {
     func body(content: Content) -> some View {
         content.frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            .onHover { hovered = $0 }
+            .onHover { inside in
+                withAnimation(SidebarMotion.hover) { hovered = inside }
+            }
             .background {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(Color.primary.opacity(selected ? (scheme == .dark ? 0.18 : 0.135) :

@@ -20,13 +20,9 @@ struct BackgroundTasksView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Section", selection: $showsSchedules) {
-                Text("Tasks").tag(false)
-                Text("Scheduled").tag(true)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            SlidingSegments(options: [(false, "Tasks"), (true, "Scheduled")], selection: $showsSchedules)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Text("Section"))
             .padding(.vertical, DS.Spacing.s)
             if showsSchedules {
                 SchedulesView()

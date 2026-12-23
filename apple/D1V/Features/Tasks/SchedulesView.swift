@@ -11,29 +11,38 @@ struct SchedulesView: View {
     var body: some View {
         let store = environment.localAgent
         let schedules = store.schedules
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Tasks run while the D1V background service is running. Times missed while the Mac was asleep run once.")
-                    .font(.callout).foregroundStyle(.secondary)
-                Spacer()
-                Button("New Scheduled Task") { editing = newSpec() }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: DS.Spacing.s) {
+                HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.l) {
+                    Text("Tasks run while the D1V background service is running. Times missed while the Mac was asleep run once.")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button {
+                        editing = newSpec()
+                    } label: {
+                        Label("New Scheduled Task", systemImage: "plus")
+                    }
+                    .buttonStyle(.borderedProminent)
                     .disabled(!schedules.isSupported)
-            }
-            .padding(DS.Spacing.l)
-            if let error = schedules.error {
-                Text(verbatim: error).font(.callout).foregroundStyle(.red).padding(.horizontal, DS.Spacing.l)
-            }
-            if schedules.all.isEmpty {
-                PaneEmptyState(systemImage: "clock",
-                               text: schedules.isSupported ? Text("No scheduled tasks yet. You can also say “每天早上九点帮我看一下报错”.")
-                                   : Text("Update the D1V background service to use scheduled tasks."))
-                Spacer()
-            } else {
-                List(schedules.all) { schedule in
-                    row(schedule, schedules)
                 }
-                .scrollContentBackground(.hidden)
+                .padding(.bottom, DS.Spacing.s)
+                if let error = schedules.error {
+                    Text(verbatim: error).font(.callout).foregroundStyle(.red)
+                }
+                if schedules.all.isEmpty {
+                    PaneEmptyState(systemImage: "clock",
+                                   text: schedules.isSupported ? Text("No scheduled tasks yet. You can also say “每天早上九点帮我看一下报错”.")
+                                       : Text("Update the D1V background service to use scheduled tasks."))
+                        .frame(minHeight: 240)
+                }
+                ForEach(schedules.all) { schedule in
+                    card(schedule, schedules)
+                }
             }
+            .frame(maxWidth: 760)
+            .padding(DS.Spacing.l)
+            .frame(maxWidth: .infinity)
         }
         .task {
             await schedules.refresh()
@@ -51,46 +60,18 @@ struct SchedulesView: View {
         }
     }
 
-    private func row(_ schedule: LocalSchedule, _ schedules: LocalSchedules) -> some View {
-        HStack(spacing: DS.Spacing.m) {
-            Toggle("Enabled", isOn: Binding(get: { schedule.enabled }, set: { on in
+    private func card(_ schedule: LocalSchedule, _ schedules: LocalSchedules) -> some View {
+        ScheduleCard(
+            schedule: schedule,
+            setEnabled: { on in
                 var spec = schedule.spec
                 spec.enabled = on
                 Task { await schedules.save(spec) }
-            }))
-            .labelsHidden()
-            .toggleStyle(.switch)
-            .controlSize(.small)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: schedule.name)
-                Text(verbatim: [schedule.rule.summary, schedule.preset.scheduleTitle,
-                                URL(fileURLWithPath: schedule.cwd).lastPathComponent].joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
-                if let next = schedule.nextRunAt {
-                    Text("Next run: \(Date(timeIntervalSince1970: Double(next) / 1_000).formatted(date: .abbreviated, time: .shortened))")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            if let run = schedule.runs.last {
-                Button {
-                    if let id = run.sessionId { SystemIntegrationCenter.shared.openSession(id) }
-                } label: {
-                    Text(verbatim: run.label)
-                        .font(.caption)
-                        .foregroundStyle(run.status == .failed || run.denied > 0 ? Color.orange : Color.secondary)
-                }
-                .buttonStyle(.plain)
-                .disabled(run.sessionId == nil)
-            }
-            Button("Run Now") { Task { await schedules.run(schedule.id) } }
-                .disabled(schedule.runs.contains { $0.status == .running })
-            Button { editing = schedule.spec } label: { Image(systemName: "pencil") }
-                .help("Edit").accessibilityLabel(Text("Edit"))
-            Button { deleting = schedule } label: { Image(systemName: "trash") }
-                .help("Delete").accessibilityLabel(Text("Delete"))
-        }
-        .padding(.vertical, 4)
+            },
+            openRun: { SystemIntegrationCenter.shared.openSession($0) },
+            run: { Task { await schedules.run(schedule.id) } },
+            edit: { editing = schedule.spec },
+            delete: { deleting = schedule })
     }
 
     private func openDraft() {
@@ -110,6 +91,111 @@ struct SchedulesView: View {
             .max { $0.updatedAt < $1.updatedAt }
         return LocalScheduleSpec(cwd: latest?.cwd ?? FileManager.default.homeDirectoryForCurrentUser.path,
                                  engine: latest?.engine ?? .native, provider: latest?.provider, model: latest?.model)
+    }
+}
+
+/// One scheduled task: what it is and when it runs on the left, its actions and, at the far
+/// right, its switch.
+struct ScheduleCard: View {
+    let schedule: LocalSchedule
+    let setEnabled: (Bool) -> Void
+    let openRun: (LocalSessionID) -> Void
+    let run: () -> Void
+    let edit: () -> Void
+    let delete: () -> Void
+    @State private var hovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: DS.Spacing.m) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: DS.Spacing.s) {
+                    Text(verbatim: schedule.name).font(.headline).lineLimit(1)
+                    if let last = schedule.runs.last { status(last) }
+                }
+                Text(verbatim: [schedule.rule.summary, schedule.preset.scheduleTitle,
+                                URL(fileURLWithPath: schedule.cwd).lastPathComponent].joined(separator: " · "))
+                    .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                if let next = schedule.nextRunAt, schedule.enabled {
+                    Text("Next run: \(Date(timeIntervalSince1970: Double(next) / 1_000).formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .opacity(schedule.enabled ? 1 : 0.55)
+            Spacer(minLength: DS.Spacing.m)
+            HStack(spacing: 2) {
+                action("play.fill", "Run Now", run)
+                    .disabled(schedule.runs.contains { $0.status == .running })
+                action("pencil", "Edit", edit)
+                action("trash", "Delete", delete)
+            }
+            Toggle("Enabled", isOn: Binding(get: { schedule.enabled }, set: setEnabled))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+        }
+        .padding(.horizontal, DS.Spacing.l)
+        .padding(.vertical, DS.Spacing.m)
+        .background {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.primary.opacity(hovered ? 0.075 : 0.045))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08))
+        }
+        .onHover { inside in
+            withAnimation(reduceMotion ? nil : SidebarMotion.hover) { hovered = inside }
+        }
+    }
+
+    private func status(_ last: LocalScheduleRun) -> some View {
+        let tone: Color = last.status == .failed || last.denied > 0 ? .orange
+            : last.status == .succeeded ? .green : .secondary
+        return Button {
+            if let id = last.sessionId { openRun(id) }
+        } label: {
+            HStack(spacing: 5) {
+                Circle().fill(tone).frame(width: 6, height: 6)
+                Text(verbatim: last.label).font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Capsule().fill(tone.opacity(0.12)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(last.sessionId == nil)
+    }
+
+    private func action(_ systemImage: String, _ title: LocalizedStringKey, _ perform: @escaping () -> Void) -> some View {
+        CardIconButton(systemImage: systemImage, title: title, action: perform)
+    }
+}
+
+private struct CardIconButton: View {
+    let systemImage: String
+    let title: LocalizedStringKey
+    let action: () -> Void
+    @State private var hovered = false
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .foregroundStyle(hovered && isEnabled ? Color.primary : Color.secondary)
+                .frame(width: 30, height: 28)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color.primary.opacity(hovered && isEnabled ? 0.1 : 0)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(SidebarPressStyle())
+        .opacity(isEnabled ? 1 : 0.4)
+        .onHover { inside in
+            withAnimation(reduceMotion ? nil : SidebarMotion.hover) { hovered = inside }
+        }
+        .help(Text(title))
+        .accessibilityLabel(Text(title))
     }
 }
 
