@@ -166,6 +166,13 @@ public final class AppEnvironment {
     public static func make() -> AppEnvironment {
         #if DEBUG
         if DemoMode.isEnabled { return demo() }
+        // The test host has the installed app's bundle id. With the real sign-in, a 401 while
+        // testing removed the user's token and signed the installed app out. The offline cache is
+        // shared the same way, and starting signed out clears it.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            let api = APIClient()
+            return AppEnvironment(api: api, auth: AuthStore(api: api, keychain: InMemoryKeychain(), persistsUser: false))
+        }
         #endif
         let api = APIClient()
         return AppEnvironment(api: api, auth: AuthStore(api: api), cache: .standard)
