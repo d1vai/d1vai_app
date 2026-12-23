@@ -326,7 +326,11 @@ struct TranscriptItemContent: View {
         case let .reasoning(_, text):
             ReasoningRow(text: text)
         case .tool(let call):
-            ToolCallRow(call: call) { store.session($0)?.title }
+            if call.asksToConnectBrowser, store.browser.isSupported {
+                BrowserConnectCard(store: store)
+            } else {
+                ToolCallRow(call: call) { store.session($0)?.title }
+            }
         case .approval(let entry):
             ApprovalCard(entry: entry) { decision, feedback in
                 Task { _ = await store.respondAuthenticated(to: entry.approval, in: sessionId, with: decision, feedback: feedback) }

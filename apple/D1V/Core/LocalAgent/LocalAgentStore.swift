@@ -182,6 +182,8 @@ public final class LocalAgentStore {
     public private(set) var pendingMessages: [LocalSessionID: [LocalInboxEntry]] = [:]
 
     @ObservationIgnored let client: LocalClient
+    /// Browsers connected through the D1V extension; read by the connect card and Settings.
+    @ObservationIgnored private(set) lazy var browser = LocalBrowserConnection(client: client)
     /// Called each time the daemon (re)connects, after the lists are being reloaded.
     @ObservationIgnored var initialSessionFilter: ((LocalSessionInfo) -> Bool)?
     @ObservationIgnored var onConnected: (@MainActor () -> Void)?

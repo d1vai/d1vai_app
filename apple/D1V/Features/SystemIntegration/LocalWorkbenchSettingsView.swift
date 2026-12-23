@@ -12,6 +12,7 @@ struct LocalWorkbenchSettingsView: View {
 
     @State private var daemonState = DaemonLoginItem.State.off
     @State private var daemonError: String?
+    @Environment(AppEnvironment.self) private var environment
 
     private var center: SystemIntegrationCenter { .shared }
 
@@ -40,6 +41,7 @@ struct LocalWorkbenchSettingsView: View {
                 }
             }
             ComputerUseSettingsSection(enabled: $computerUse)
+            BrowserSettingsSection(store: environment.localAgent)
             VoiceControlSettingsSection()
             Section {
                 Toggle("Keep sessions running when D1V is closed", isOn: daemonBinding)
