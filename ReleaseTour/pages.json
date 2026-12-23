@@ -1,26 +1,34 @@
 [
   {
-    "title": "Codex limits with only ChatGPT installed",
-    "zhTitle": "只装了 ChatGPT 也能看 Codex 额度",
-    "body": "D1V now finds the Codex that comes inside the ChatGPT app. See your 5-hour and 7-day limits, and sign in, without installing Codex separately.",
-    "zhBody": "D1V 会找到 ChatGPT 应用里自带的 Codex。不用另外安装 Codex，就能查看 5 小时和 7 天额度，也能登录。",
-    "symbol": "gauge.with.dots.needle.50percent",
-    "glyph": "EC4A"
+    "title": "D1V in your browser",
+    "zhTitle": "D1V 进了浏览器",
+    "body": "Connect Chrome in Settings › Local Workbench, then chat from its side panel: pick a model, paste pictures, attach files and steer a task while it runs. Actions on pages run without asking.",
+    "zhBody": "在 设置 › 本地工作台 里连接 Chrome，就能在侧边栏对话：选模型、粘贴图片、上传文件，任务进行中还能插话。网页上的操作直接执行，不再逐一询问。",
+    "symbol": "globe",
+    "glyph": "E774"
   },
   {
-    "title": "A failed message stays in the past",
-    "zhTitle": "失败的消息不再影响下一条",
-    "body": "When a message fails without an answer, the agent no longer takes it up again with your next one. Send it again when you still want it done.",
-    "zhBody": "一条消息失败、没有得到回答时，agent 不会在你发下一条时又去做它。还需要的话，重新发送即可。",
-    "symbol": "arrow.uturn.forward",
-    "glyph": "E7A6"
+    "title": "Scheduled tasks",
+    "zhTitle": "定时任务",
+    "body": "Have an agent do something once, every few minutes or every day. You choose its permissions when you save it, and it never stops to ask while it runs.",
+    "zhBody": "让智能体按一次、每隔一段时间或每天执行任务。权限在保存时选好，运行中不会停下来问你。",
+    "symbol": "clock.badge.checkmark",
+    "glyph": "E823"
   },
   {
-    "title": "CodeBuddy sign-in only when needed",
-    "zhTitle": "CodeBuddy 只在需要时提示登录",
-    "body": "The sign-in button under the message box now appears only when CodeBuddy is signed out, and goes away once you are signed in.",
-    "zhBody": "输入框上的登录按钮只在 CodeBuddy 未登录时出现，登录后自动消失。",
-    "symbol": "person.crop.circle.badge.checkmark",
-    "glyph": "E8FA"
+    "title": "Your coding agents, complete",
+    "zhTitle": "本机的编程智能体，完整运行",
+    "body": "Claude Code, Codex and the others now run their whole turn with their own tools. ZCode, DeepSeek Harness and MiniMax Code join them.",
+    "zhBody": "Claude Code、Codex 等现在用自己的工具跑完整个回合。新增 ZCode、DeepSeek Harness 和 MiniMax Code。",
+    "symbol": "terminal",
+    "glyph": "E756"
+  },
+  {
+    "title": "Smoother everyday work",
+    "zhTitle": "日常使用更顺手",
+    "body": "Each session keeps its own side panel, closing a session moves to the next one, the iOS Simulator opens while an app is built, and you can sign in with Apple or Google first.",
+    "zhBody": "每个会话的右侧栏互不影响；关闭会话后跳到下一个；构建 iOS 应用时模拟器自动打开；登录页优先提供 Apple 和 Google。",
+    "symbol": "sparkles",
+    "glyph": "E735"
   }
 ]
