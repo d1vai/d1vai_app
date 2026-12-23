@@ -50,13 +50,23 @@ struct WorkbenchTranscriptView: View {
                     // Reads the rows itself, so live text streaming in does not evaluate or diff them.
                     TranscriptItemRows(store: store, sessionId: session.id, before: transcript.hasEarlier ? transcript.firstHeldSeq : nil,
                                        isFollowing: follow.isFollowing, place: place)
+                    // A thought after a step group is shown by the group's own line.
+                    let folds = transcript.endsWithLiveStepGroup && transcript.items.last?.isFromSubagent == false
+                    let pull = transcript.items.last?.isToolRow == true ? TranscriptItemRows.toolSpacing - TranscriptItemRows.spacing : 0
+                    // As the step group counts it, so the time goes on when the thought joins one.
+                    let since = transcript.items.last?.at ?? transcript.runningTurnStartedAt
                     ForEach(transcript.live) { stream in
-                        LiveStreamRow(stream: stream, since: transcript.runningTurnStartedAt)
-                            .padding(.leading, stream.key.agentPath.count > 1 ? 22 : 0)
+                        let isThought = stream.key.channel == .reasoning
+                        if !(folds && isThought && stream.key.agentPath.count <= 1) {
+                            LiveStreamRow(stream: stream, state: store.transcriptStates[session.id], since: since)
+                                .padding(.leading, stream.key.agentPath.count > 1 ? 22 : 0)
+                                .padding(.top, isThought ? pull : 0)
+                        }
                     }
                     if transcript.runningTurnId != nil, transcript.live.isEmpty, transcript.pendingApprovals.isEmpty,
                        !transcript.endsWithLiveStepGroup {
-                        LiveStatusLine(label: String(localized: "Thinking"), since: transcript.runningTurnStartedAt)
+                        LiveLine(label: String(localized: "Thinking"), since: since)
+                            .padding(.top, pull)
                     }
                     // Messages the session has not taken yet, after everything it is working on.
                     PendingMessageRows(store: store, sessionId: session.id)
@@ -99,7 +109,8 @@ struct WorkbenchTranscriptView: View {
                 guard shouldFollow else { return }
                 proxy.scrollTo(bottomID, anchor: .bottom)
             }
-            .onChange(of: transcript.live.reduce(0) { $0 + $1.text.utf8.count }) { _, _ in
+            // A thought keeps its height as it grows; only an answer pushes the end down.
+            .onChange(of: transcript.live.reduce(0) { $0 + ($1.key.channel == .reasoning ? 1 : $1.text.utf8.count) }) { _, _ in
                 guard shouldFollow else { return }
                 proxy.scrollTo(bottomID, anchor: .bottom)
             }
@@ -154,6 +165,9 @@ private struct TranscriptItemRows: View {
     /// The reader is at the end, so rows far above it can go.
     let isFollowing: Bool
     let place: TranscriptPlace
+    /// Between rows, and between two rows of tool work, which belong together.
+    static let spacing: CGFloat = 16
+    static let toolSpacing: CGFloat = 8
     @State private var window = TranscriptWindow()
     @State private var hover = TurnHoverState()
     @Environment(AppRouter.self) private var router
@@ -195,7 +209,7 @@ private struct TranscriptItemRows: View {
                 }
             }
         }
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Self.spacing) {
             rows(segments[start...], items: items, endSeqs: endSeqs, latest: latestTurnEndSeq, running: runningTurnId)
         }
         // Also at first, which pins the first row: from then on new rows push none out above
@@ -218,6 +232,8 @@ private struct TranscriptItemRows: View {
         ForEach(segments) { segment in
             let first = items[segment.range.lowerBound]
             let endSeq = endSeqs[segment.range.lowerBound]
+            let row = segment.range.lowerBound
+            let followsTool = segment.id != segments.first?.id && first.isToolRow && items[row - 1].isToolRow
             Group {
                 if segment.isStepGroup {
                     // The trailing group of the running turn is still growing.
@@ -225,7 +241,7 @@ private struct TranscriptItemRows: View {
                         && (first.stepKind == .message || items[segment.range].lastStepTurnId == runningTurnId)
                     StepGroupRow(items: items[segment.range],
                                  previousAt: segment.range.lowerBound > 0 ? items[segment.range.lowerBound - 1].at : nil,
-                                 isLive: isLive, sessionId: sessionId,
+                                 isLive: isLive, state: isLive ? store.transcriptStates[sessionId] : nil, sessionId: sessionId,
                                  sessionTitle: { store.session($0)?.title },
                                  openSession: { store.selectedSessionId = $0 },
                                  task: { store.board[$0] },
@@ -233,12 +249,15 @@ private struct TranscriptItemRows: View {
                                      store.selectedTaskId = id
                                      router.selection = .tasks
                                  })
+                } else if segment.kind == .edits {
+                    EditGroupRow(items: items[segment.range])
                 } else {
                     TranscriptRow(store: store, sessionId: sessionId, item: first, isLatestTurnEnd: first.seq == latestTurnEndSeq,
                                   runningTurnId: runningTurnId, hover: hover)
                 }
             }
             .padding(.leading, first.isFromSubagent ? 22 : 0)
+            .padding(.top, followsTool ? Self.toolSpacing - Self.spacing : 0)
             .onHover { inside in
                 if let endSeq { hover.set(endSeq, inside: inside) }
             }
@@ -1065,29 +1084,10 @@ private struct StepListRow: View {
     }
 }
 
-/// The last line while the agent works and nothing else shows it: a small live mark, what it is
-/// doing, and how long the turn has run.
-struct LiveStatusLine: View {
-    let label: String
-    let since: LocalMillis?
-
-    var body: some View {
-        HStack(spacing: 6) {
-            LiveActivityIndicator()
-            Text(verbatim: label)
-                .foregroundStyle(WorkbenchTheme.secondaryText)
-            if let since {
-                ElapsedLabel(since: since)
-            }
-        }
-        .font(WorkbenchTheme.Fonts.step)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 private struct LiveStreamRow: View {
     let stream: LocalLiveStream
-    /// Start of the running turn, for the live thinking line.
+    let state: LocalTranscriptState?
+    /// When the thought began.
     var since: LocalMillis?
     @Environment(\.markdownStyle) private var markdownStyle
 
@@ -1095,9 +1095,7 @@ private struct LiveStreamRow: View {
         VStack(alignment: .leading, spacing: 4) {
             if stream.key.agentPath.count > 1 { AgentTag(path: stream.key.agentPath) }
             if stream.key.channel == .reasoning {
-                // A few lines that keep up with the latest text; the whole thought is in the
-                // step group once it ends.
-                LiveReasoningRow(text: stream.text, since: since)
+                LiveReasoningRow(state: state, key: stream.key, since: since)
             } else if stream.settledLength > 0 {
                 // The settled part renders the same on its own and is not parsed again while the
                 // rest streams in; as far apart as the blocks inside one `MarkdownView`.

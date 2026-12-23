@@ -217,32 +217,57 @@ final class WorkbenchTranscriptFollowTests: XCTestCase {
     }
 
     @MainActor
-    private func preview(_ text: String) -> some View {
-        LastLinesLayout {
-            Text(verbatim: text)
-            Text(verbatim: " \n \n ").hidden()
+    private func state(_ events: [LocalEventBody], thought: String? = nil) -> LocalTranscriptState {
+        let state = LocalTranscriptState(sessionId: "s1")
+        state.apply(events.enumerated().map { index, body in
+            LocalEvent(sessionId: "s1", seq: UInt64(index + 1), at: LocalMillis(index + 1) * 1000, agentPath: ["main"], body: body)
+        })
+        if let thought { state.apply(LocalStreamDelta(sessionId: "s1", turnId: "t1", channel: .reasoning, text: thought)) }
+        return state
+    }
+
+    /// Thoughts and tools take turns several times a second: every form of the live line is as
+    /// tall as the others and as the finished group, so nothing jumps.
+    @MainActor
+    func testTheLiveLineKeepsItsHeight() throws {
+        let long = String(repeating: "Considering one more option before choosing. ", count: 200)
+        let alone = state([.turnStarted(turnId: "t1")], thought: long)
+        let key = try XCTUnwrap(alone.transcript.live.first?.key)
+        let line = height(LiveLine(label: "Thinking", since: 0))
+        XCTAssertEqual(height(LiveReasoningRow(state: alone, key: key, since: 0)), line, accuracy: 0.5)
+
+        let steps = state([.turnStarted(turnId: "t1"), .reasoning(turnId: "t1", text: "Look."),
+                           .toolCall(turnId: "t1", callId: "c1", name: "shell", arguments: ["command": "ls"])])
+        func row(_ state: LocalTranscriptState, isLive: Bool) -> CGFloat {
+            height(StepGroupRow(items: state.items[1...], previousAt: 0, isLive: isLive, state: state, sessionTitle: { _ in nil }))
         }
-        .font(WorkbenchTheme.Fonts.caption)
-        .clipped()
+        XCTAssertEqual(row(steps, isLive: true), line, accuracy: 0.5, "running a command")
+        steps.apply([LocalEvent(sessionId: "s1", seq: 4, at: 4000, agentPath: ["main"],
+                                body: .toolResult(turnId: "t1", callId: "c1", status: .ok, output: "", detail: nil))])
+        steps.apply(LocalStreamDelta(sessionId: "s1", turnId: "t1", channel: .reasoning, text: long))
+        XCTAssertEqual(row(steps, isLive: true), line, accuracy: 0.5, "thinking after it")
+        XCTAssertEqual(row(steps, isLive: false), line, accuracy: 0.5, "finished")
     }
 
     @MainActor
-    func testPreviewIsAtMostThreeLinesTall() {
-        let threeLines = height(Text(verbatim: "a\nb\nc").font(WorkbenchTheme.Fonts.caption))
-        let oneLine = height(Text(verbatim: "a").font(WorkbenchTheme.Fonts.caption))
-        let long = (1...40).map { "Thinking about step \($0) of the plan and what it needs." }.joined(separator: "\n")
-        XCTAssertEqual(height(preview(long)), threeLines, accuracy: 0.5)
-        XCTAssertEqual(height(preview(long + "\nmore\nand more")), threeLines, accuracy: 0.5, "the box does not grow as text streams")
-        XCTAssertEqual(height(preview("a")), oneLine, accuracy: 0.5, "a short thought is not padded to three lines")
+    func testTheLivePhaseFollowsTheMainAgentsStreams() {
+        let live = state([.turnStarted(turnId: "t1")])
+        XCTAssertEqual(live.livePhase, .waiting)
+        live.apply(LocalStreamDelta(sessionId: "s1", turnId: "t1", channel: .reasoning, text: "Hm"))
+        XCTAssertEqual(live.livePhase, .thinking)
+        XCTAssertEqual(live.liveThought(), "Hm")
+        live.apply([LocalEvent(sessionId: "s1", seq: 2, at: 2000, agentPath: ["main"], body: .reasoning(turnId: "t1", text: "Hm"))])
+        XCTAssertEqual(live.livePhase, .waiting)
+        live.apply(LocalStreamDelta(sessionId: "s1", turnId: "t1", channel: .text, text: "Yes"))
+        XCTAssertEqual(live.livePhase, .writing)
     }
 
-    @MainActor
-    func testLiveReasoningRowHeightStaysFixedAsTextGrows() {
-        let base = (1...10).map { "Considering option \($0) carefully before choosing." }.joined(separator: "\n")
-        let first = height(LiveReasoningRow(text: base, since: nil))
-        let later = height(LiveReasoningRow(text: base + String(repeating: "\nmore thinking", count: 200), since: nil))
-        XCTAssertEqual(first, later, accuracy: 0.5)
-        XCTAssertLessThan(later, height(Text(verbatim: base).font(WorkbenchTheme.Fonts.caption)))
+    func testTheHeadlineIsTheLatestFinishedSentence() {
+        XCTAssertNil(LiveReasoningPreview.headline(of: "Still going on about main.dart"))
+        XCTAssertEqual(LiveReasoningPreview.headline(of: "I read main.dart 2.0.7 first. Then I che"), "I read main.dart 2.0.7 first.")
+        XCTAssertEqual(LiveReasoningPreview.headline(of: "**Checking the `login` page**\n\nIt sh"), "Checking the login page")
+        XCTAssertEqual(LiveReasoningPreview.headline(of: "先看登录页的错误映射。再看"), "先看登录页的错误映射。")
+        XCTAssertEqual(LiveReasoningPreview.headline(of: "The plan is simple.\n1. Re"), "The plan is simple.")
     }
 
     // MARK: Collapse when the thought ends

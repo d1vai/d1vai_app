@@ -229,7 +229,10 @@ private struct SideChatTranscript: View {
                             StepGroupRow(items: items[segment.range],
                                          previousAt: segment.range.lowerBound > 0 ? items[segment.range.lowerBound - 1].at : nil,
                                          isLive: segment.range.upperBound == items.count && running != nil,
+                                         state: store.transcriptStates[side.id],
                                          sessionTitle: { store.session($0)?.title })
+                        } else if segment.kind == .edits {
+                            EditGroupRow(items: items[segment.range])
                         } else {
                             TranscriptItemContent(store: store, sessionId: side.id, item: first, runningTurnId: running)
                         }

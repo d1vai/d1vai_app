@@ -11,6 +11,8 @@ struct StepGroupRow: View {
     let previousAt: LocalMillis?
     /// The group ends the transcript and its turn is still running.
     let isLive: Bool
+    /// The transcript the live group is in: what the agent streams meanwhile.
+    var state: LocalTranscriptState? = nil
     /// The session, for the computer-use card; nil leaves the card out.
     var sessionId: LocalSessionID? = nil
     /// Title of a session by id, for the session bus tools' rows.
@@ -24,7 +26,9 @@ struct StepGroupRow: View {
 
     var body: some View {
         let group = LocalStepGroup(items: items, previousAt: previousAt)
-        let running = isLive || group.isRunning
+        let phase = isLive ? state?.livePhase ?? .waiting : .waiting
+        let running = (isLive && phase != .writing) || group.isRunning
+        let thinking = running && phase == .thinking
         VStack(alignment: .leading, spacing: 6) {
             if let first = items.first, first.isFromSubagent {
                 AgentTag(path: first.agentPath)
@@ -33,7 +37,7 @@ struct StepGroupRow: View {
                 ComputerUseCard(sessionId: sessionId, steps: group.steps.filter { $0.kind == .computer }, isLive: running)
             }
             HStack(spacing: 8) {
-                summaryButton(group, running: running)
+                summaryButton(group, running: running, thinking: thinking)
                 if let read = group.imageRead {
                     Spacer(minLength: 0)
                     StepImagePreview(url: read.url, sequence: read.id)
@@ -43,47 +47,45 @@ struct StepGroupRow: View {
             if expanded {
                 StepCard(steps: group.steps, sessionTitle: sessionTitle, openSession: openSession, task: task, openTask: openTask)
                     .transition(.opacity)
+                if thinking, let state { LiveThoughtText(state: state, key: nil) }
             }
         }
     }
 
-    private func summaryButton(_ group: LocalStepGroup, running: Bool) -> some View {
-        let label = running ? (group.liveLabel ?? group.summary) : group.summary
+    /// While it runs, the line says what happens now: the running step, or "Thinking" while the
+    /// model does. Finished, it sums the steps up. Its height never changes.
+    private func summaryButton(_ group: LocalStepGroup, running: Bool, thinking: Bool) -> some View {
+        let label = running ? (group.liveLabel ?? String(localized: "Thinking")) : group.summary
         let duration = running ? nil : LocalDurationFormat.shown(group.duration)
         return Button {
             withAnimation(.snappy(duration: 0.15)) { expanded.toggle() }
         } label: {
-            HStack(spacing: 6) {
-                if running {
-                    LiveActivityIndicator()
-                }
-                Text(verbatim: label)
-                    .foregroundStyle(WorkbenchTheme.secondaryText)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if let failure = group.failureSummary {
-                    Text(verbatim: "(\(failure))")
+            if running {
+                LiveLine(label: label, note: group.failureSummary, since: group.startedAt, expanded: expanded,
+                         thought: thinking && !expanded ? state : nil)
+            } else {
+                HStack(spacing: 6) {
+                    Text(verbatim: label)
                         .foregroundStyle(WorkbenchTheme.secondaryText)
-                        .fixedSize()
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if let failure = group.failureSummary {
+                        Text(verbatim: "(\(failure))")
+                            .foregroundStyle(WorkbenchTheme.secondaryText)
+                            .fixedSize()
+                    }
+                    RowChevron(expanded: expanded)
                 }
-                if running, let since = group.startedAt {
-                    ElapsedLabel(since: since)
-                }
-                Image(systemName: "chevron.right")
-                    .font(WorkbenchTheme.Fonts.chevron)
-                    .foregroundStyle(WorkbenchTheme.tertiaryText)
-                    .rotationEffect(.degrees(expanded ? 90 : 0))
+                .font(WorkbenchTheme.Fonts.step)
+                .padding(.vertical, 2)
+                .contentShape(Rectangle())
             }
-            .font(WorkbenchTheme.Fonts.step)
-            .padding(.vertical, 2)
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(verbatim: running ? [label, group.failureSummary].compactMap { $0 }.joined(separator: ", ") : [group.fullSummary, duration].compactMap { $0 }.joined(separator: ", ")))
         .accessibilityValue(expanded ? Text("Expanded") : Text("Collapsed"))
         .help(Text(verbatim: [group.fullSummary, duration].compactMap { $0 }.joined(separator: " · ")))
     }
-
 }
 
 private struct StepImagePreview: View {

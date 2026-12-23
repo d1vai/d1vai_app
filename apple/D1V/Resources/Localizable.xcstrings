@@ -1245,6 +1245,46 @@
         }
       }
     },
+    "%lld edits" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 处编辑"
+          }
+        }
+      }
+    },
+    "Editing %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在编辑 %@"
+          }
+        }
+      }
+    },
+    "Edited %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已编辑 %@"
+          }
+        }
+      }
+    },
+    "files" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件"
+          }
+        }
+      }
+    },
     "%lld failed" : {
       "localizations" : {
         "en" : {

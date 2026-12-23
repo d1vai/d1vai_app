@@ -37,6 +37,47 @@ final class LocalStepGroupTests: XCTestCase {
         return LocalStepGroup(items: transcript.items[segment.range], previousAt: previous)
     }
 
+    /// The edits of a run share one card; anything between them starts another.
+    func testConsecutiveEditsAreOneSegment() {
+        var transcript = LocalTranscript(sessionId: sid)
+        let diff: JSONValue = ["diff": "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n-one\n+two\n+three\n", "path": "a.txt"]
+        transcript.apply([
+            ev(1, .turnStarted(turnId: "t1")),
+            call(2, "c1", "edit", ["path": "a.txt"]), result(3, "c1", detail: diff),
+            call(4, "c2", "write", ["path": "b.txt"]), result(5, "c2", .error),
+            call(6, "c3", "apply_patch", ["input": ""]),
+            ev(7, .assistantText(turnId: "t1", text: "Next.")),
+            call(8, "c4", "edit", ["path": "a.txt"]),
+        ])
+        XCTAssertEqual(transcript.segments.map(\.kind), [.row, .edits, .row, .edits].suffix(transcript.segments.count))
+        XCTAssertEqual(transcript.segments.filter { $0.kind == .edits }.map(\.range.count), [3, 1])
+        guard case .tool(let first)? = transcript.items.first(where: { $0.seq == 2 })?.kind else { return XCTFail("no edit") }
+        XCTAssertEqual(first.result?.lines.added, 2)
+        XCTAssertEqual(first.result?.lines.removed, 1)
+
+        // A command whose result carries a diff becomes an edit and joins the one before it.
+        transcript.apply([call(9, "c5", "shell", ["command": "sed -i s/a/b/ a.txt"])])
+        XCTAssertEqual(transcript.segments.last?.kind, .steps)
+        transcript.apply([result(10, "c5", detail: diff)])
+        XCTAssertEqual(transcript.segments.last?.kind, .edits)
+        XCTAssertEqual(transcript.segments.last?.range.count, 2)
+    }
+
+    /// The heartbeats of a long command in logs from before the daemon left them out.
+    func testHeartbeatsOfALongCallAreNotRows() {
+        var transcript = LocalTranscript(sessionId: sid)
+        transcript.apply([
+            ev(1, .turnStarted(turnId: "t1")),
+            call(2, "c1", "shell", ["command": "sleep 90"]),
+            call(3, "c1-heartbeat-0", "claude", [:]),
+            call(4, "c1-heartbeat-1", "claude", [:]),
+            result(5, "c1"),
+        ])
+        XCTAssertEqual(transcript.lastSeq, 5)
+        XCTAssertEqual(transcript.items.filter { if case .tool = $0.kind { return true } else { return false } }.map(\.seq), [2])
+        XCTAssertFalse(LocalStepGroup(items: transcript.items, previousAt: nil).isRunning)
+    }
+
     /// The reported case: thoughts, reads and globs before the answer are one group.
     func testReadsSearchesAndThoughtsGroupUntilText() {
         var transcript = LocalTranscript(sessionId: sid)

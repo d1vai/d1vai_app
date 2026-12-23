@@ -27,6 +27,10 @@ public final class LocalTranscriptState {
     public private(set) var latestWrapUp: LocalWrapUp?
     /// The main agent's turn in progress, observed apart from the live text.
     public private(set) var runningTurnId: LocalTurnID?
+    /// What the main agent streams right now. Changes when that does, not with every delta.
+    public private(set) var livePhase = LivePhase.waiting
+
+    public enum LivePhase: Sendable { case waiting, thinking, writing }
 
     init(sessionId: LocalSessionID) {
         storage = LocalTranscript(sessionId: sessionId)
@@ -118,6 +122,25 @@ public final class LocalTranscriptState {
         liveVersion &+= 1
         // The first delta of a turn can start it before `turn.started` arrives.
         if storage.runningTurnId != runningTurnId { runningTurnId = storage.runningTurnId }
+        refreshPhase()
+    }
+
+    /// The thought streaming under `key`, or the main agent's. Not observed: the views that show
+    /// it look at their own pace instead of drawing every delta.
+    func liveThought(_ key: LocalLiveStream.Key? = nil) -> String? {
+        storage.live.last { stream in
+            if let key { return stream.key == key }
+            return stream.key.channel == .reasoning && stream.key.agentPath.count <= 1
+        }?.text
+    }
+
+    private func refreshPhase() {
+        var phase = LivePhase.waiting
+        for stream in storage.live where stream.key.agentPath.count <= 1 {
+            if stream.key.channel == .text { phase = .writing; break }
+            if stream.key.channel == .reasoning { phase = .thinking }
+        }
+        if phase != livePhase { livePhase = phase }
     }
 
     /// See `LocalTranscript.closeApproval`.
@@ -130,9 +153,11 @@ public final class LocalTranscriptState {
     func setLiveSnapshot(_ text: String) {
         storage.setLiveSnapshot(text)
         liveVersion &+= 1
+        refreshPhase()
     }
 
     private func refreshDerived() {
+        refreshPhase()
         let approvals = storage.pendingApprovals
         if approvals != pendingApprovals { pendingApprovals = approvals }
         let wrapUp = storage.latestWrapUp

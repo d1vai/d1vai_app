@@ -7,6 +7,15 @@ public struct LocalToolCallEntry: Equatable, Sendable {
         public var status: LocalToolStatus
         public var output: String
         public var detail: JSONValue?
+        /// Added and removed lines of `detail.diff`, counted once: rows show them on every draw.
+        public let lines: LocalLineChanges
+
+        public init(status: LocalToolStatus, output: String, detail: JSONValue?) {
+            self.status = status
+            self.output = output
+            self.detail = detail
+            lines = LocalLineChanges(diff: detail?["diff"]?.stringValue ?? "")
+        }
     }
 
     public var callId: String
@@ -417,17 +426,25 @@ public struct LocalFileChange: Identifiable, Equatable, Sendable {
 
     /// Added and removed line counts of the diff.
     public var stats: (added: Int, removed: Int) {
-        var added = 0
-        var removed = 0
-        for line in diff.split(separator: "\n", omittingEmptySubsequences: false) {
-            if line.hasPrefix("+++") || line.hasPrefix("---") { continue }
-            if line.hasPrefix("+") { added += 1 } else if line.hasPrefix("-") { removed += 1 }
-        }
-        return (added, removed)
+        let lines = LocalLineChanges(diff: diff)
+        return (lines.added, lines.removed)
     }
 
     public static func == (lhs: LocalFileChange, rhs: LocalFileChange) -> Bool {
         lhs.callId == rhs.callId && lhs.path == rhs.path && lhs.diff == rhs.diff && lhs.seq == rhs.seq
+    }
+}
+
+/// Added and removed line counts of a unified diff.
+public struct LocalLineChanges: Equatable, Sendable {
+    public var added = 0
+    public var removed = 0
+
+    public init(diff: String) {
+        for line in diff.utf8.split(separator: UInt8(ascii: "\n")) {
+            if line.starts(with: "+++".utf8) || line.starts(with: "---".utf8) { continue }
+            if line.first == UInt8(ascii: "+") { added += 1 } else if line.first == UInt8(ascii: "-") { removed += 1 }
+        }
     }
 }
 
@@ -641,7 +658,7 @@ public struct LocalTranscript: Equatable, Sendable {
         undoLog.append(.row(seq: seq, row: row, kind: items[row].kind))
         items[row].kind = .tool(call)
         guard old.name != call.name || old.diff != call.diff else { return }
-        if (old.stepKind == nil) != (call.stepKind == nil) {
+        if (old.stepKind == nil) != (call.stepKind == nil) || old.isEdit != call.isEdit {
             segments = LocalTranscriptSegment.build(items)
         }
     }
@@ -695,9 +712,9 @@ public struct LocalTranscript: Equatable, Sendable {
             switch last {
             case let .row(_, row, kind):
                 guard row < kept else { continue }
-                let before = items[row].stepKind == nil
+                let before = LocalTranscriptSegment.Kind.of(items[row])
                 items[row].kind = kind
-                if (items[row].stepKind == nil) != before { regroup = true }
+                if LocalTranscriptSegment.Kind.of(items[row]) != before { regroup = true }
                 restoredRows.insert(row)
             case let .turnStart(_, turnId):
                 turnStarts[turnId] = nil
@@ -774,6 +791,9 @@ public struct LocalTranscript: Equatable, Sendable {
         case let .reasoning(turnId, text):
             endLive(turnId: turnId, agentPath: event.agentPath, channel: .reasoning)
             append(event, .reasoning(turnId: turnId, text: text))
+        case .toolCall(_, let callId, _, _) where LocalToolCallEntry.isHeartbeat(callId):
+            // Logs written before the daemon left these out still hold them.
+            break
         case let .toolCall(turnId, callId, name, arguments):
             if let row = toolRows[callId], case .tool(let old) = items[row].kind {
                 var call = old

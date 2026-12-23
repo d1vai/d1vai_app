@@ -64,6 +64,17 @@ extension LocalToolCallEntry {
         return kind
     }
 
+    /// It changes files: consecutive ones share one card.
+    public var isEdit: Bool {
+        if let diff, !diff.isEmpty { return true }
+        return name.map(Self.editTools.contains) ?? false
+    }
+
+    private static let editTools: Set<String> = ["edit", "write", "apply_patch", "multi_edit", "edit_file", "write_file", "create_file"]
+
+    /// Claude Code says every 30 seconds that a long call still runs, under an id of its own.
+    static func isHeartbeat(_ callId: String) -> Bool { callId.contains("-heartbeat-") }
+
     /// The result reported a failure (an error, a denial, or the daemon stopping first).
     public var hasFailed: Bool {
         guard let status = result?.status else { return false }
@@ -81,6 +92,12 @@ extension LocalTranscriptItem {
         case .taskNote: return .task
         default: return nil
         }
+    }
+
+    /// Tool work: a quiet step, an edit or another call.
+    var isToolRow: Bool {
+        if case .tool = kind { return true }
+        return stepKind != nil
     }
 
     /// The session that sent this row's message and its title then, for a `message` step.
@@ -106,12 +123,23 @@ extension Collection where Element == LocalTranscriptItem {
     }
 }
 
-/// A run of transcript rows shown as one: either a single row, or consecutive quiet steps of one
-/// agent's turn collapsed into a summary.
+/// A run of transcript rows shown as one: a single row, consecutive quiet steps of one agent's
+/// turn collapsed into a summary, or its consecutive file edits in one card.
 public struct LocalTranscriptSegment: Identifiable, Equatable, Sendable {
+    public enum Kind: Sendable {
+        case row, steps, edits
+
+        static func of(_ item: LocalTranscriptItem) -> Kind {
+            if item.stepKind != nil { return .steps }
+            if case .tool(let call) = item.kind, call.isEdit { return .edits }
+            return .row
+        }
+    }
+
     /// Rows of `LocalTranscript.items`.
     public var range: Range<Int>
-    public var isStepGroup: Bool
+    public var kind: Kind
+    public var isStepGroup: Bool { kind == .steps }
     /// The seq of the first row: stable while a group grows.
     public let id: UInt64
 
@@ -119,7 +147,7 @@ public struct LocalTranscriptSegment: Identifiable, Equatable, Sendable {
     /// trailing group when both are quiet steps of the same agent and turn.
     static func append(row index: Int, of items: [LocalTranscriptItem], to segments: inout [LocalTranscriptSegment]) {
         let item = items[index]
-        let isStep = item.stepKind != nil
+        let kind = Kind.of(item)
         // The trailing group's last row is a step; only its agent and turn need comparing.
         // A message from another session opens the turn that answers it: the main agent's steps
         // right after it join its group, "Received a message, ran 2 commands".
@@ -134,10 +162,10 @@ public struct LocalTranscriptSegment: Identifiable, Equatable, Sendable {
         } else {
             joins = index > 0 && items[index - 1].agentPath == item.agentPath && items[index - 1].stepTurnId == item.stepTurnId
         }
-        if isStep, let last = segments.last, last.isStepGroup, last.range.upperBound == index, joins {
+        if kind != .row, let last = segments.last, last.kind == kind, last.range.upperBound == index, joins {
             segments[segments.count - 1].range = last.range.lowerBound..<(index + 1)
         } else {
-            segments.append(LocalTranscriptSegment(range: index..<(index + 1), isStepGroup: isStep, id: item.seq))
+            segments.append(LocalTranscriptSegment(range: index..<(index + 1), kind: kind, id: item.seq))
         }
     }
 
