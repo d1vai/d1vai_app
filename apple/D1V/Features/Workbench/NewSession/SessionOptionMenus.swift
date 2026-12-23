@@ -235,7 +235,7 @@ private struct ModelSearchField: NSViewRepresentable {
     }
 }
 
-private struct ModelBrowser<Footer: View>: View {
+struct ModelBrowser<Footer: View>: View {
     let catalog: LocalModelsListResult
     let choice: LocalModelChoice?
     let online: Bool
