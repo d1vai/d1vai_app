@@ -1821,7 +1821,7 @@ S.bg = (t) => {
   }
 }
 S.agents = (t) => {
-  const nm = MODE == 'vo' ? [0.6, 2, 3.2, 4.4, 5.8] : [0.625, 1.875, 3.125, 4.375, 5.625]
+  const nm = MODE == 'vo' ? TL.names : [0.625, 1.875, 3.125, 4.375, 5.625]
   for (let i = 0; i < 4; i++)
     if (t >= nm[i] && t < nm[i + 1] + 0.02) {
       const a = t - nm[i],

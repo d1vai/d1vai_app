@@ -20,6 +20,26 @@ used for every language.
 
 `node make.mjs --help` lists every option, `--list` the languages.
 
+## Choose the voice
+
+```bash
+export DEEPGRAM_API_KEY=...                              # only needed the first time a voice is used
+node make.mjs --subs en,zh --mode vo --voice heather     # D1V-macOS-voiceover-heather.en-zh.mp4
+```
+
+Any English [Deepgram Flux voice](https://developers.deepgram.com/docs/flux-tts/voices) works: heather, jess
+and hannah are American women, florence is British, tegan Australian. A narration is recorded once, into
+`media/vo-<voice>`, and used for every subtitle language after that.
+
+`direction.json` says how each line is read: `feel` goes from -2 (calm) to 2 (lively), and `say` is the text for the
+voice when it needs other punctuation than the subtitle, such as `...` for a pause. Every take is checked: speech
+recognition must hear the right words, and the line must end before the next one starts. To record lines again
+after changing them:
+
+```bash
+../build/promo/media/venv/bin/python voice.py ../build/promo/media heather v03 b4
+```
+
 ## Add a language
 
 ```bash
@@ -45,6 +65,7 @@ The build stops and lists what is missing if a line has no translation.
 | `i18n/*.json` | All text: narration subtitles, captions of the music version, labels on screen |
 | `timeline.py` | Scenes and their lengths, when each line is spoken and shown |
 | `film.js` | The picture: sky, camera, cursor and one function per scene (`S.voice`, `S.bg`, …) |
+| `voice.py`, `direction.json` | Records the narration, and how each line is said |
 | `music.py`, `mix.py`, `master.sh` | The score, the narration over it, the loudness |
 | `render.mjs` | Draws the frames in headless Chrome and encodes them |
 

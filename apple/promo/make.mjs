@@ -13,6 +13,8 @@ const HELP = `node make.mjs [options]
 
   --subs en,zh     subtitle languages: the first is the large line, more go under it; none for no text (default en,zh)
   --mode both      vo (voiceover and music), mu (music and large captions) or both
+  --voice NAME     who reads: a Deepgram Flux voice such as heather, jess or hannah; recorded once, with
+                   DEEPGRAM_API_KEY set (default: the first narration, in media/vo)
   --out DIR        where the films go (default ../build/promo)
   --media DIR      footage and narration (default ../build/promo/media, or $PROMO_MEDIA)
   --fps 60         frames per second
@@ -22,7 +24,7 @@ const HELP = `node make.mjs [options]
   --list           list the languages`
 
 const { values: o } = parseArgs({ options: {
-  subs: { type: 'string', default: 'en,zh' }, mode: { type: 'string', default: 'both' }, out: { type: 'string', default: path.join(HERE, '../build/promo') },
+  subs: { type: 'string', default: 'en,zh' }, mode: { type: 'string', default: 'both' }, voice: { type: 'string' }, out: { type: 'string', default: path.join(HERE, '../build/promo') },
   media: { type: 'string', default: process.env.PROMO_MEDIA || path.join(HERE, '../build/promo/media') }, fps: { type: 'string', default: '60' },
   workers: { type: 'string', default: String(Math.max(2, Math.min(7, os.cpus().length - 2))) }, still: { type: 'string' }, 'new-lang': { type: 'string' },
   list: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } })
@@ -46,7 +48,9 @@ if (o['new-lang']) {
 const subs = o.subs === 'none' ? [] : o.subs.split(',').map(s => s.trim()).filter(Boolean)
 for (const l of subs) if (!languages().includes(l)) fail(`No text for "${l}". Available: ${languages().join(', ')}. Start one with --new-lang ${l}.`)
 const modes = { vo: ['vo'], mu: ['mu'], both: ['vo', 'mu'] }[o.mode] ?? fail(`--mode is vo, mu or both, not ${o.mode}`)
-const media = path.resolve(o.media), out = path.resolve(o.out), tag = subs.join('-') || 'no-subs', work = path.join(media, 'work', tag)
+const media = path.resolve(o.media), out = path.resolve(o.out), tag = subs.join('-') || 'no-subs'
+if (o.voice && !/^[a-z]+$/.test(o.voice)) fail(`Not a voice name: ${o.voice}`)
+const vo = path.join(media, o.voice ? `vo-${o.voice}` : 'vo'), work = path.join(media, 'work', o.voice ? `${tag}.${o.voice}` : tag)
 if (!fs.existsSync(path.join(media, 'clips'))) fail(`No footage in ${media}. Set --media.`)
 fs.mkdirSync(work, { recursive: true }); fs.mkdirSync(out, { recursive: true })
 
@@ -72,8 +76,15 @@ async function extract(f) {
 const clips = fs.readdirSync(path.join(media, 'clips')).filter(f => f.endsWith('.mov'))
 await Promise.all(Array.from({ length: 3 }, async () => { while (clips.length) await extract(clips.shift()) }))   // more at once only fight over the disk
 
-// ---------- timeline and subtitle files
-await run(python, [path.join(HERE, 'timeline.py'), media, work, subs.join(',') || 'none'])
+// ---------- narration, timeline and subtitle files
+if (o.voice) {
+  const done = path.join(vo, 'dur.json'), have = fs.existsSync(done) ? JSON.parse(fs.readFileSync(done)) : {}
+  if (Object.keys(JSON.parse(fs.readFileSync(langFile('en'))).voice).some(k => !(k in have))) {
+    if (!process.env.DEEPGRAM_API_KEY) fail(`The narration of ${o.voice} is not recorded yet. Set DEEPGRAM_API_KEY.`)
+    await run(python, [path.join(HERE, 'voice.py'), media, o.voice])
+  }
+}
+await run(python, [path.join(HERE, 'timeline.py'), media, work, subs.join(',') || 'none', vo])
 for (const m of modes) {
   const f = path.join(work, `tl_${m}.json`), tl = JSON.parse(fs.readFileSync(f))
   fs.writeFileSync(f, JSON.stringify({ ...tl, frames }))
@@ -89,13 +100,13 @@ async function sound(m) {
   const tl = JSON.parse(fs.readFileSync(path.join(work, `tl_${m}.json`))), h = createHash('sha256')
   h.update(JSON.stringify([tl.scenes, tl.total, tl.sub.map(s => [s.id, s.part, s.a])]))
   for (const f of ['music.py', 'mix.py', 'master.sh']) h.update(fs.readFileSync(path.join(HERE, f)))
-  h.update(fs.readFileSync(path.join(media, 'vo/dur.json')))
+  if (m === 'vo') for (const f of fs.readdirSync(vo).sort()) h.update(f).update(fs.readFileSync(path.join(vo, f)))
   const dir = path.join(media, 'audio'), wav = path.join(dir, `${m}-${h.digest('hex').slice(0, 12)}.wav`)
   if (!fs.existsSync(wav)) {
     fs.mkdirSync(dir, { recursive: true })
     const music = path.join(work, `music_${m}.wav`), mixed = path.join(work, 'mix_vo.wav')
     await run(python, [path.join(HERE, 'music.py'), path.join(work, `tl_${m}.json`), music], { quiet: true })
-    if (m === 'vo') await run(python, [path.join(HERE, 'mix.py'), path.join(work, 'tl_vo.json'), music, path.join(media, 'vo'), mixed])
+    if (m === 'vo') await run(python, [path.join(HERE, 'mix.py'), path.join(work, 'tl_vo.json'), music, vo, mixed])
     await run('bash', [path.join(HERE, 'master.sh'), m === 'vo' ? mixed : music, `${wav}.tmp.wav`, m === 'vo' ? '-15' : '-14'])
     fs.renameSync(`${wav}.tmp.wav`, wav)
   }
@@ -105,7 +116,7 @@ const t0 = Date.now(), audio = Promise.all(modes.map(sound))
 audio.catch(() => {})
 for (const [i, m] of modes.entries()) {
   const pic = await render({ code: HERE, media, work, mode: m, fps: +o.fps, workers: +o.workers })
-  const name = `D1V-macOS-${m === 'vo' ? 'voiceover' : 'music'}.${tag}`, film = path.join(out, `${name}.mp4`)
+  const name = `D1V-macOS-${m === 'vo' ? (o.voice ? `voiceover-${o.voice}` : 'voiceover') : 'music'}.${tag}`, film = path.join(out, `${name}.mp4`)
   await run('ffmpeg', ['-v', 'error', '-y', '-i', pic, '-i', (await audio)[i], '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p', '-profile:v', 'high',
     '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-c:a', process.platform === 'darwin' ? 'aac_at' : 'aac', '-b:a', '256k', '-movflags', '+faststart', '-shortest', film])
   for (const l of subs) fs.copyFileSync(path.join(work, `${m}.${l}.srt`), path.join(out, `${name.replace(`.${tag}`, '')}.${l}.srt`))

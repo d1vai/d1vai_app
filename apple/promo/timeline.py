@@ -1,6 +1,6 @@
 """Places the narration, the captions and the scenes in time, for the chosen subtitle languages.
 
-usage: timeline.py MEDIA OUT lang[,lang]     writes OUT/tl_vo.json and OUT/tl_mu.json
+usage: timeline.py MEDIA OUT lang[,lang] [NARRATION]     writes OUT/tl_vo.json and OUT/tl_mu.json
 """
 import json, os, re, sys
 
@@ -43,7 +43,7 @@ MUSIC = dict(
 words = lambda s: re.sub(r"[^a-z' ]", ' ', s.lower()).split()
 
 
-def main(media, out, langs):
+def main(out, langs, vo):
     text = {l: json.load(open(f'{HERE}/i18n/{l}.json')) for l in {'en', *langs}}
     en = text['en']
     missing = [f'{l}: {part}.{k}' for l in langs for part in ('voice', 'music', 'labels') for k in en[part] if k not in text[l].get(part, {})]
@@ -53,7 +53,7 @@ def main(media, out, langs):
 
     start, t = {}, 0
     for name, length in SCENES: start[name] = t; t += length
-    dur, heard = json.load(open(f'{media}/vo/dur.json')), json.load(open(f'{media}/vo/words.json'))
+    dur, heard = json.load(open(f'{vo}/dur.json')), json.load(open(f'{vo}/words.json'))
     parts = lambda l, k: [p.strip() for p in text[l]['voice'][k].split('|')]
 
     sub = []
@@ -71,6 +71,9 @@ def main(media, out, langs):
         p['hold'] = min(p['b'] + .7, q['a'] - .08)
     sub[-1]['hold'] = sub[-1]['b'] + .9
 
+    said = {re.sub('[^a-z]', '', w.lower()): x for w, x in reversed(heard['v15a'])}       # each agent's name appears as it is said
+    names = [VOICE['v15a'][1] + said.get(n, i * 1.25) for i, n in enumerate(('claude', 'codex', 'copilot', 'antigravity'))] + [VOICE['v15e'][1] - .1]
+
     cap = [dict(id=k, part=0, a=start[s] + a * BEAT, b=start[s] + b * BEAT, hold=start[s] + b * BEAT, tx=[text[l]['music'][k] for l in langs]) for k, (s, a, b) in MUSIC.items()]
     cap.sort(key=lambda c: c['a'])
     for p, q in zip(cap, cap[1:]): assert q['a'] > p['b'] + .2, (p['id'], q['id'])
@@ -81,7 +84,7 @@ def main(media, out, langs):
                 langs=[dict(id=l, **{k: text[l][k] for k in ('font', 'display', 'displayWeight', 'displayScale')}) for l in langs],
                 labelFont=text[langs[0] if langs else 'en']['font'])
     for mode, lines in (('vo', sub), ('mu', cap)):
-        json.dump({**base, 'mode': mode, 'sub': lines}, open(f'{out}/tl_{mode}.json', 'w'), ensure_ascii=False)
+        json.dump({**base, 'mode': mode, 'sub': lines, 'names': names}, open(f'{out}/tl_{mode}.json', 'w'), ensure_ascii=False)
         for i, l in enumerate(langs):             # the same text as a subtitle file, for players and upload pages
             f = lambda x: '%02d:%02d:%02d,%03d' % (x // 3600, x // 60 % 60, x % 60, x * 1000 % 1000)
             rows = [s for s in lines if s['tx'][i]]
@@ -89,4 +92,4 @@ def main(media, out, langs):
     print(f'{t} s, {len(sub)} subtitles, {len(cap)} captions, languages: {", ".join(langs) or "none"}')
 
 
-if __name__ == '__main__': main(sys.argv[1], sys.argv[2], [l for l in (sys.argv[3] if len(sys.argv) > 3 else '').split(',') if l and l != 'none'])
+if __name__ == '__main__': main(sys.argv[2], [l for l in (sys.argv[3] if len(sys.argv) > 3 else '').split(',') if l and l != 'none'], sys.argv[4] if len(sys.argv) > 4 else f'{sys.argv[1]}/vo')
