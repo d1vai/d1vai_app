@@ -280,16 +280,60 @@ class ChatService {
   }
 }
 
+/// Set when the backend started a new session that carries the earlier
+/// conversation. Reasons and modes may grow; unknown values are ignored.
+class ContextHandoff {
+  final String? reason;
+  final String? mode;
+
+  const ContextHandoff({this.reason, this.mode});
+
+  static ContextHandoff? fromJson(Object? json) {
+    if (json is! Map) return null;
+    return ContextHandoff(
+      reason: json['reason']?.toString(),
+      mode: json['mode']?.toString(),
+    );
+  }
+
+  /// Localization key and English fallback of the notice to show, or null
+  /// when the conversation simply went on in full.
+  ({String key, String fallback})? get notice {
+    if (mode == 'dropped') {
+      return (
+        key: 'chat_context_dropped',
+        fallback: 'Earlier conversation could not be carried over to this message',
+      );
+    }
+    if (mode == 'trimmed' || mode == 'summarized') {
+      return (
+        key: 'chat_context_condensed',
+        fallback:
+            'Earlier conversation carried over; older parts were condensed',
+      );
+    }
+    if (reason == 'session_expired' || reason == 'session_unavailable') {
+      return (
+        key: 'chat_context_carried',
+        fallback: 'Earlier conversation carried over',
+      );
+    }
+    return null;
+  }
+}
+
 /// Response model for execute session
 class ExecuteSessionResponse {
   final String sessionId;
   final String websocketUrl;
   final ChatSession session;
+  final ContextHandoff? contextHandoff;
 
   const ExecuteSessionResponse({
     required this.sessionId,
     required this.websocketUrl,
     required this.session,
+    this.contextHandoff,
   });
 
   factory ExecuteSessionResponse.fromJson(Map<String, dynamic> json) {
@@ -312,6 +356,7 @@ class ExecuteSessionResponse {
       sessionId: sessionId,
       websocketUrl: websocketUrl,
       session: ChatSession.fromJson(json['session'] ?? json),
+      contextHandoff: ContextHandoff.fromJson(json['context_handoff']),
     );
   }
 }

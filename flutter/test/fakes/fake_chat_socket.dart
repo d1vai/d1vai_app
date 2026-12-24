@@ -7,7 +7,11 @@ import 'package:d1vai_app/services/chat_service.dart';
 /// In-memory session socket: tests push the events a running agent would
 /// send with [emit].
 class FakeChatSocket extends Stream<dynamic> implements WebSocket {
-  final StreamController<dynamic> _events = StreamController<dynamic>();
+  // Without an onCancel future of its own, cancel() hands back a root-zone
+  // future that never completes under the test's fake clock.
+  final StreamController<dynamic> _events = StreamController<dynamic>(
+    onCancel: () async {},
+  );
   bool _closed = false;
 
   /// Routes every chat WebSocket connection to a new [FakeChatSocket] and

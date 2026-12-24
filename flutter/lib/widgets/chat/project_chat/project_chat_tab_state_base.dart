@@ -21,8 +21,6 @@ abstract class _ProjectChatTabStateBase extends State<ProjectChatTab>
   bool _isStoppingChat = false;
   bool _isLoadingHistory = false;
   String? _currentSessionId;
-  String? _lastSessionModelId;
-  String? _lastSessionEngine;
   bool _historyLoaded = false;
   bool _isLoadingMoreHistory = false;
   bool _hasMoreHistory = true;
@@ -95,6 +93,7 @@ abstract class _ProjectChatTabStateBase extends State<ProjectChatTab>
   OutboxMode _outboxMode = OutboxMode.idle;
   bool _outboxDrainInFlight = false;
   int _outboxAbortToken = 0;
+  final RequestGuard _requestGuard = RequestGuard();
 
   /// Set while the backend refuses the workspace with a plan limit (40302).
   PlanLimitKind? _planLimit;

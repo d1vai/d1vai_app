@@ -74,6 +74,8 @@ final class ChatStore {
     var attachments: [ChatAttachment] = []
     /// A one-off problem to show in an alert.
     var notice: String?
+    /// Shown quietly above the composer until the next prompt.
+    private(set) var contextNotice: ContextHandoff.Notice?
 
     /// Images of prompts sent from this device, shown until the uploaded URLs replace them.
     private(set) var localImages: [String: [Data]] = [:]
@@ -91,8 +93,6 @@ final class ChatStore {
 
     @ObservationIgnored private var started = false
     @ObservationIgnored private var sessionId: String?
-    @ObservationIgnored private var lastSessionModel: String?
-    @ObservationIgnored private var lastSessionEngine: String?
     @ObservationIgnored private var oldestLoaded: ChatHistoryEntry?
     @ObservationIgnored private var streamTask: Task<Void, Never>?
     @ObservationIgnored private var streamGeneration = 0
@@ -190,8 +190,6 @@ final class ChatStore {
             let tail = ChatPayloadParser.historyTail(entries)
             if let session = tail.sessionId, !session.isEmpty {
                 sessionId = session
-                lastSessionModel = tail.model
-                lastSessionEngine = tail.engine
             }
             let stale = tail.lastMeaningfulAt.map { Date().timeIntervalSince($0) > ChatStore.staleRunWindow } ?? false
             if !tail.endedRun, !stale, !isRunning {
@@ -485,16 +483,12 @@ final class ChatStore {
         }))
     }
 
-    private var canContinueSession: Bool {
-        guard let sessionId, !sessionId.isEmpty else { return false }
-        return lastSessionModel == selectedModelID.nonEmptyOrNil && lastSessionEngine == engine.rawValue
-    }
-
     private func dispatch(_ item: OutboxItem) {
         isSending = true
         isRunning = true
         isStopping = false
         runEnded = false
+        contextNotice = nil
         lingerTask?.cancel()
         let messageID = transcript.appendUserMessage(item.text)
         if !item.attachments.isEmpty { localImages[messageID] = item.attachments.map(\.data) }
@@ -507,16 +501,16 @@ final class ChatStore {
                     urls.append(try await chat.uploadImage(data: attachment.data, filename: attachment.filename, contentType: attachment.contentType))
                 }
                 try await ensureWorkspaceReady()
-                let model = selectedModelID.nonEmptyOrNil
                 let request = ExecuteSessionRequest(
                     prompt: ChatPayloadParser.composePrompt(item.text, imageURLs: urls),
-                    continueSession: canContinueSession ? sessionId : nil,
-                    model: model, engine: engine
+                    // Also after a model or engine change: the server decides whether to start a new
+                    // session, and then carries the earlier conversation over.
+                    continueSession: sessionId,
+                    model: selectedModelID.nonEmptyOrNil, engine: engine
                 )
                 let response = try await chat.execute(projectId: project.id, request: request)
                 sessionId = response.sessionId
-                lastSessionModel = model
-                lastSessionEngine = engine.rawValue
+                contextNotice = response.contextHandoff?.notice
                 transcript.setDelivery(.sent, for: messageID)
                 transcript.beginRun(turnId: response.turnId)
                 isSending = false

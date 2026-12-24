@@ -71,6 +71,24 @@ final class ChatSupportTests: XCTestCase {
         XCTAssertThrowsError(try decode(ExecuteSessionResponse.self, #"{"status":"queued"}"#))
     }
 
+    func testExecuteResponseContextHandoff() throws {
+        func handoff(_ json: String) throws -> ContextHandoff? {
+            try decode(ExecuteSessionResponse.self, #"{"session_id":"s-2","context_handoff":\#(json)}"#).contextHandoff
+        }
+        XCTAssertNil(try decode(ExecuteSessionResponse.self, #"{"session_id":"s-2"}"#).contextHandoff)
+        XCTAssertNil(try handoff("null"))
+        XCTAssertNil(try handoff(#""unexpected""#))
+
+        let condensed = try handoff(#"{"reason":"model_changed","mode":"trimmed","source_session_id":"s-1","omitted_turns":3}"#)
+        XCTAssertEqual(condensed, ContextHandoff(reason: "model_changed", mode: "trimmed"))
+        XCTAssertEqual(condensed?.notice, .condensed)
+        XCTAssertEqual(ContextHandoff(reason: "session_expired", mode: "summarized").notice, .condensed)
+        XCTAssertEqual(ContextHandoff(reason: "session_unavailable", mode: "full").notice, .carried)
+        XCTAssertEqual(ContextHandoff(reason: "model_changed", mode: "dropped").notice, .dropped)
+        XCTAssertNil(ContextHandoff(reason: "engine_changed", mode: "full").notice)
+        XCTAssertNil(ContextHandoff(reason: "something_new", mode: "something_new").notice)
+    }
+
     func testActiveSession() throws {
         XCTAssertTrue(try decode(ActiveSession.self, #"{"session_id":"s-1","status":"running"}"#).isRunning)
         XCTAssertFalse(try decode(ActiveSession.self, #"{"session_id":"s-1","status":"completed"}"#).isRunning)
