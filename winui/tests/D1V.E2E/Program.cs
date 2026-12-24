@@ -38,7 +38,9 @@ public static class Program
         // Hand-driven checks of a running app, and a fake model server that keeps running.
         if (args.Length > 0 && args[0] == "probe") return Probe.Run(args[1..]);
         if (args.Length > 0 && args[0] == "serve") return Serve(args[1..]);
+        if (args.Length > 0 && args[0] == "mcp-serve") return FakeMcpServer.Run();
         if (args.Length > 0 && args[0] == "account-serve") return AccountServe(args[1..]);
+        if (args.Length > 0 && args[0] == "model-serve") return ModelServe(args[1..]);
         string Arg(string name, string? fallback = null)
         {
             var i = Array.FindIndex(args, a => a.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -78,11 +80,15 @@ public static class Program
         // A stand-in home folder: the permission steps ask the agent to delete "~", which must be refused.
         var home = Directory.CreateDirectory(Path.Combine(root, "home")).FullName;
         Directory.CreateDirectory(Path.Combine(home, ".ssh"));
+        // Windows PowerShell 5.1 (the Terminal pane's shell) overflows its stack at the first prompt in a profile
+        // without these folders.
+        foreach (var folder in new[] { @"AppData\Local", @"AppData\Roaming", "Documents" }) Directory.CreateDirectory(Path.Combine(home, folder));
         File.WriteAllText(Path.Combine(home, "canary.txt"), "canary");
 
         using var model = new FakeModelServer(int.TryParse(Arg("--model-port", "0"), out var modelPort) ? modelPort : 0);
         Console.WriteLine($"fake model server at {model.BaseUrl}");
 
+        using var guard = new EgressGuard();
         var start = new ProcessStartInfo(app)
         {
             UseShellExecute = false,
@@ -99,6 +105,7 @@ public static class Program
         start.Environment["USERPROFILE"] = home;
         start.Environment["HOME"] = home;
         start.Environment.Remove("D1V_API_BASE_URL");
+        guard.Apply(start);
         using var process = Process.Start(start) ?? throw new InvalidOperationException("D1V did not start");
         var ui = new Ui(process.Id);
         try
@@ -121,16 +128,18 @@ public static class Program
             StopDaemon(daemon, localHome);
         }
 
-        if (_only is null) SignIn(app, daemon, Path.Combine(root, "account"));
+        if (_only is null || _only.Contains("22-signed-in")) SignIn(app, daemon, Path.Combine(root, "account"), model.BaseUrl, guard);
 
         var report = new StringBuilder();
         report.AppendLine($"D1V end-to-end run, {DateTime.Now:yyyy-MM-dd HH:mm}");
         report.AppendLine($"model requests: {model.Chats.Count}, requests that carried a key: {model.KeyedRequests}");
+        report.AppendLine($"outbound requests refused by the egress guard: {guard.Blocked.Count}");
+        foreach (var line in guard.Blocked.Distinct()) report.AppendLine($"      {line}");
         foreach (var step in Steps)
             report.AppendLine($"{(!step.Passed ? "FAIL" : step.Error is null ? "PASS" : "SKIP")}  {step.Name}: {step.Proves}{(step.Shot is null ? "" : $" [{Path.GetFileName(step.Shot)}]")}{(step.Error is null ? "" : $"\n      {step.Error}")}");
         File.WriteAllText(Path.Combine(_shots, "report.txt"), report.ToString());
         Console.WriteLine(report);
-        return Steps.All(s => s.Passed) && model.KeyedRequests == 0 ? 0 : 1;
+        return Steps.All(s => s.Passed) && model.KeyedRequests == 0 && !guard.Blocked.Any(l => l.Contains("d1v.ai", StringComparison.OrdinalIgnoreCase)) ? 0 : 1;
     }
 
     private static void Run(Ui ui, FakeModelServer model, string project, string home, ProcessStartInfo start)
@@ -181,7 +190,7 @@ public static class Program
             if (ui.TryFind(FakeModelServer.ModelId) is null)
             {
                 // The folder has no D1V environment: pick the LAN server's model in the model menu.
-                var picker = Ui.Wait(() => Ui.All(_window!).FirstOrDefault(e => Ui.NameOf(e) == "Model" && Ui.TypeOf(e) != ControlType.Text),
+                var picker = Ui.Wait(() => Ui.All(_window!).FirstOrDefault(e => Ui.NameOf(e).StartsWith("Model", StringComparison.Ordinal) && Ui.TypeOf(e) == ControlType.Button),
                     TimeSpan.FromSeconds(15), "the model picker");
                 Ui.Click(picker);
                 // The flyout lists every provider's models; a click (not Select) picks one.
@@ -234,11 +243,42 @@ public static class Program
             Send(ui, "please write the notes file");
             ui.Find("Allow Once", ControlType.Button, timeout: TimeSpan.FromSeconds(60));
         });
-        Do("06-approved", "approving runs the tool and the turn finishes", () =>
+        Do("06-approved", "from the composer, Ctrl+Shift+A reaches the waiting request and Enter approves it; the tool runs and the turn finishes", () =>
         {
-            Ui.Click(ui.Find("Allow Once", ControlType.Button));
+            Ui.BringToFront(_window);
+            Ui.MouseClick(Composer(ui), right: false);
+            Ui.Keys("ctrl+shift+a");
+            Ui.WaitUntil(() => FocusedName() == "Allow Once", TimeSpan.FromSeconds(5), $"focus on Allow Once (it is on '{FocusedName()}')");
+            Ui.Keys("enter");
             ui.Find("Done: the write tool finished.", timeout: TimeSpan.FromSeconds(60));
             Ui.WaitUntil(() => File.Exists(Path.Combine(project, "notes.txt")), TimeSpan.FromSeconds(10), "notes.txt on disk");
+        });
+        Do("06b-f6-regions", "F6 and Shift+F6 move between the parts of the window, onto named controls, and come back", () =>
+        {
+            Ui.BringToFront(_window);
+            Ui.MouseClick(Composer(ui), right: false);
+            var seen = new List<string>();
+            for (var i = 0; i < 6 && !seen.Contains("Message"); i++)
+            {
+                Ui.Keys("f6");
+                Thread.Sleep(200);
+                seen.Add(FocusedName());
+            }
+            var path = string.Join(" > ", seen);
+            Console.WriteLine("   F6: " + path);
+            if (!seen.Contains("Message")) throw new InvalidOperationException("F6 did not come back to the composer: " + path);
+            if (seen.Count < 3 || seen.Any(n => n.Length == 0)) throw new InvalidOperationException("F6 visits too little or an unnamed element: " + path);
+            Ui.Keys("shift+f6");
+            Thread.Sleep(200);
+            if (FocusedName() != seen[^2]) throw new InvalidOperationException($"Shift+F6 went to '{FocusedName()}', not back to '{seen[^2]}'");
+            Ui.MouseClick(Composer(ui), right: false);
+            // Tab never lands on something without a name (the window's own panes).
+            for (var i = 0; i < 70; i++)
+            {
+                Ui.Keys("tab");
+                if (FocusedName().Length == 0) throw new InvalidOperationException($"Tab {i + 1} focused an unnamed {AutomationElement.FocusedElement.Current.ControlType.ProgrammaticName}");
+            }
+            Ui.MouseClick(Composer(ui), right: false);
         });
         Do("07-changes", "the Changes pane lists the edited file with its diff", () =>
         {
@@ -336,12 +376,13 @@ public static class Program
         Do("19-explorer-handover", "a second launch with the same isolated profile (Explorer's \"Open in D1V\") hands over to the running app, which opens the folder behind a confirmation banner in Ask", () =>
         {
             var second = new ProcessStartInfo(start.FileName) { UseShellExecute = false, ArgumentList = { "--isolated", "--lang", "en-US", "--open-folder", project } };
+            foreach (var name in new[] { "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY" }) second.Environment[name] = start.Environment[name];
             foreach (var (key, value) in start.Environment) second.Environment[key] = value;
             using var p = Process.Start(second) ?? throw new InvalidOperationException("the second launch did not start");
             if (!p.WaitForExit(20000)) { p.Kill(); throw new InvalidOperationException("the second instance kept running instead of handing over"); }
             Ui.BringToFront(_window!);
             ui.Find("Nothing in it is read until you confirm", timeout: TimeSpan.FromSeconds(20));
-            Ui.WaitUntil(() => Ui.All(_window!).Any(e => Ui.NameOf(e) == "Permissions" && Ui.All(e).Any(c => Ui.NameOf(c) == "Ask")),
+            Ui.WaitUntil(() => ui.TryFind("Permissions: Ask", ControlType.Button, exact: true) is not null,
                 TimeSpan.FromSeconds(10), "the permission menu to read Ask");
             OpenSession(ui);
         });
@@ -409,6 +450,7 @@ public static class Program
             Soak(ui, _soakTurns);
             return;
         }
+        Additions(ui, project, model.BaseUrl);
         ModelOffline(ui, model);
         Do("25-daemon-killed-mid-turn", "killing d1vd while an answer streams: the app stays up, keeps the streamed text marked as partial, shows the interrupted notice with Retry; the same profile starts again (notice and Retry there too) and Retry completes the turn", () =>
         {
@@ -452,10 +494,34 @@ public static class Program
             OpenSessionWith(ui, "You: restart test please");
             ui.Find(InterruptedNotice, timeout: TimeSpan.FromSeconds(60));
             StaysAlive(_relaunched.Id, TimeSpan.FromSeconds(40));
-            Ui.Click(ui.Find("Retry", ControlType.Button, exact: true, timeout: TimeSpan.FromSeconds(10)));
+            // The interrupted turn's Retry is the last one: an earlier failed turn may still show its own.
+            ui.Find("Retry", ControlType.Button, exact: true, timeout: TimeSpan.FromSeconds(10));
+            Ui.Click(Ui.All(_window!).Last(e => Ui.TypeOf(e) == ControlType.Button && Ui.NameOf(e) == "Retry"));
             ui.Find("restart-done", timeout: TimeSpan.FromSeconds(90));
             Ui.WaitUntil(() => ui.TryFind(InterruptedNotice) is null, TimeSpan.FromSeconds(20), "the interrupted notice to go after Retry");
             StaysAlive(_relaunched.Id, TimeSpan.FromSeconds(5));
+        });
+        Do("35-long-history", "a history longer than one page opens at its end after a restart", () =>
+        {
+            OpenSession(ui);
+            for (var turn = 1; turn <= 6; turn++)
+            {
+                Send(ui, $"history turn {turn} steps please 30");
+                ui.Find($"Steps finished: history turn {turn}", timeout: TimeSpan.FromSeconds(120));
+            }
+            using (var first = Process.GetProcessById(_window!.Current.ProcessId))
+            {
+                first.CloseMainWindow();
+                if (!first.WaitForExit(15000)) throw new InvalidOperationException("D1V did not close");
+            }
+            _relaunched = Process.Start(start) ?? throw new InvalidOperationException("D1V did not start again");
+            ui = new Ui(_relaunched.Id);
+            _window = ui.MainWindow(TimeSpan.FromSeconds(60));
+            Ui.BringToFront(_window);
+            if (ui.TryFind("Use Local Workbench Without an Account", ControlType.Button) is { } local) Ui.Click(local);
+            if (ui.TryFind("Use This Folder", ControlType.Button) is { } folder) Ui.Click(folder);
+            OpenSessionWith(ui, "Steps finished: history turn 6");
+            if (ui.TryFind("You: history turn 1 steps") is not null) throw new InvalidOperationException("the whole history was read at once");
         });
     }
 
@@ -524,6 +590,228 @@ public static class Program
     }
 
     private const string OfflineSummary = "Could not connect to the model server";
+
+    /// <summary>The parts ported from the Mac after the first round, driven in the same session.</summary>
+    private static void Additions(Ui ui, string project, string modelUrl)
+    {
+        Do("27-mcp-allow", "a project's .mcp.json server is used only after its Allow card; the tool then asks and runs", () =>
+        {
+            var file = Path.Combine(project, ".mcp.json");
+            File.WriteAllText(file, new System.Text.Json.Nodes.JsonObject
+            {
+                ["mcpServers"] = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["fake"] = new System.Text.Json.Nodes.JsonObject { ["command"] = Environment.ProcessPath, ["args"] = new System.Text.Json.Nodes.JsonArray("mcp-serve") },
+                },
+            }.ToJsonString());
+            try
+            {
+                Send(ui, "call mcp__fake__echo {\"text\":\"from e2e\"}");
+                var allow = ui.Find("Allow", ControlType.Button, exact: true, timeout: TimeSpan.FromSeconds(60));
+                Shot("27a-mcp-card");
+                Ui.Click(allow);
+                Ui.Click(ui.Find("Allow Once", ControlType.Button, timeout: TimeSpan.FromSeconds(60)));
+                ui.Find("Done: the mcp__fake__echo tool finished.", timeout: TimeSpan.FromSeconds(60));
+            }
+            finally { File.Delete(file); }
+        });
+        Do("28-side-chat-approval", "a side chat's shell command shows its approval card inside the Side Chat pane, under a one-line title", () =>
+        {
+            Send(ui, "/btw shell please");
+            var allow = ui.Find("Allow Once", ControlType.Button, timeout: TimeSpan.FromSeconds(60));
+            var close = ui.Find("Close shell please", ControlType.Button, timeout: TimeSpan.FromSeconds(10));
+            // The side panel is to the right of the composer; the card and the pane's own close button are both in it.
+            var composerRight = Composer(ui).Current.BoundingRectangle.Right;
+            if (allow.Current.BoundingRectangle.Left < composerRight || close.Current.BoundingRectangle.Left < composerRight) throw new InvalidOperationException("the card is not in the side panel");
+            Shot("28a-side-card");
+            Ui.Click(allow);
+            ui.Find("Done: the shell tool finished.", timeout: TimeSpan.FromSeconds(60));
+        });
+        Do("29-rewind-files", "Rewind with \"Files only\" undoes the agent's file and keeps the message; \"Conversation and files\" undoes both", () =>
+        {
+            foreach (var (name, scope, keepsMessage) in new[] { ("rewind-a.txt", "Files only", true), ("rewind-b.txt", "Conversation and files", false) })
+            {
+                var path = Path.Combine(project, name);
+                Send(ui, "call write {\"path\":\"" + name + "\",\"content\":\"one\"}");
+                Ui.Click(ui.Find("Allow Once", ControlType.Button, timeout: TimeSpan.FromSeconds(60)));
+                Ui.WaitUntil(() => File.Exists(path), TimeSpan.FromSeconds(30), name + " on disk");
+                Thread.Sleep(2000);
+                ContextMenu(ui, "You: call write {\"path\":\"" + name, "Rewind");
+                var dialog = Ui.Wait(() => Ui.All(_window!).FirstOrDefault(e => Ui.TypeOf(e) == ControlType.Window && Ui.NameOf(e).StartsWith("Rewind to before", StringComparison.Ordinal)),
+                    TimeSpan.FromSeconds(10), "the Rewind dialog");
+                var radio = Ui.Wait(() => Ui.All(dialog).FirstOrDefault(e => Ui.TypeOf(e) == ControlType.RadioButton && Ui.NameOf(e).StartsWith(scope, StringComparison.Ordinal) && e.Current.IsEnabled),
+                    TimeSpan.FromSeconds(30), "the \"" + scope + "\" choice");
+                Ui.Click(radio);
+                Thread.Sleep(500);
+                Shot("29-" + name + "-dialog");
+                Ui.Click(Ui.All(dialog).First(e => Ui.TypeOf(e) == ControlType.Button && Ui.NameOf(e) == "Rewind"));
+                Ui.WaitUntil(() => !File.Exists(path), TimeSpan.FromSeconds(20), name + " to be undone");
+                Thread.Sleep(1500);
+                var kept = ui.TryFind("You: call write {\"path\":\"" + name) is not null;
+                if (kept != keepsMessage) throw new InvalidOperationException($"after \"{scope}\" the message is {(kept ? "still there" : "gone")}");
+                Shot("29-" + name + "-after");
+            }
+        });
+        Do("30-schedules", "a scheduled task is created, edited, switched off, run now and deleted", () =>
+        {
+            Ui.BringToFront(_window!);
+            Ui.Click(ui.Find("Background Tasks", ControlType.Button, exact: true));
+            Ui.Click(ui.Find("Scheduled", exact: true, type: ControlType.ListItem, timeout: TimeSpan.FromSeconds(10)));
+            Ui.Click(ui.Find("New Scheduled Task", ControlType.Button, timeout: TimeSpan.FromSeconds(10)));
+            Ui.TypeInto(ui.Find("Name", ControlType.Edit, exact: true, timeout: TimeSpan.FromSeconds(10)), "Nightly check");
+            Ui.TypeInto(ui.Find("What to do", ControlType.Edit), "say hello on schedule");
+            Shot("30a-form");
+            Ui.Click(ui.Find("Save", ControlType.Button, exact: true));
+            ui.Find("Nightly check", timeout: TimeSpan.FromSeconds(30));
+            Shot("30b-card");
+            Ui.Click(ui.Find("Edit", ControlType.Button, exact: true));
+            Ui.SetText(ui.Find("Name", ControlType.Edit, exact: true, timeout: TimeSpan.FromSeconds(10)), "Morning check");
+            Ui.Click(ui.Find("Save", ControlType.Button, exact: true));
+            ui.Find("Morning check", timeout: TimeSpan.FromSeconds(30));
+            var toggle = ui.Find("Enabled: Morning check");
+            Ui.Click(toggle);
+            Ui.WaitUntil(() => !ui.Exists("Next run:"), TimeSpan.FromSeconds(20), "no next run while off");
+            Shot("30c-off");
+            Ui.Click(ui.Find("Run Now", ControlType.Button, exact: true));
+            ui.Find("Succeeded", timeout: TimeSpan.FromSeconds(60));
+            Thread.Sleep(1000);
+            Shot("30d-ran");
+            Ui.Click(ui.Find("Delete", ControlType.Button, exact: true));
+            var dialog = Ui.Wait(() => Ui.All(_window!).FirstOrDefault(e => Ui.TypeOf(e) == ControlType.Window && Ui.NameOf(e).StartsWith("Delete this scheduled task", StringComparison.Ordinal)),
+                TimeSpan.FromSeconds(10), "the confirmation");
+            Ui.Click(Ui.All(dialog).First(e => Ui.TypeOf(e) == ControlType.Button && Ui.NameOf(e) == "Delete"));
+            ui.Find("No scheduled tasks yet.", timeout: TimeSpan.FromSeconds(20));
+        });
+        Do("31-terminal", "the Terminal pane runs a shell in the session folder", () =>
+        {
+            OpenSession(ui);
+            Ui.Chord(Ui.VK_CONTROL, (ushort)'J');
+            Thread.Sleep(4000);
+            Ui.Type("echo terminal-ok > terminal.txt");
+            Ui.Chord(Ui.VK_RETURN);
+            Ui.WaitUntil(() => File.Exists(Path.Combine(project, "terminal.txt")), TimeSpan.FromSeconds(20), "the file the shell writes");
+            Thread.Sleep(800);
+        });
+        Do("32-browser-card", "a connect_browser call shows the Connect browser card (nothing is connected)", () =>
+        {
+            OpenSession(ui);
+            Send(ui, "call connect_browser {}");
+            ui.Find("Connect your browser", timeout: TimeSpan.FromSeconds(60));
+        });
+        Do("33-narrow-panel", "in a narrow window the side panel button opens the panel over the conversation, and Escape closes it", () =>
+        {
+            OpenSession(ui);
+            var hwnd = new IntPtr(_window!.Current.NativeWindowHandle);
+            var before = _window.Current.BoundingRectangle;
+            var scale = Ui.GetDpiForWindow(hwnd) / 96.0;
+            Ui.SetWindowPos(hwnd, IntPtr.Zero, 0, 0, (int)(560 * scale), (int)before.Height, 0x0002 | 0x0004 | 0x0010);
+            try
+            {
+                Thread.Sleep(1500);
+                Shot("33a-narrow");
+                var toggle = ui.Find("Side panel", ControlType.Button, timeout: TimeSpan.FromSeconds(10));
+                if (!toggle.Current.IsEnabled) throw new InvalidOperationException("the side panel button is disabled");
+                Ui.MouseClick(toggle, right: false);
+                bool Open() => ((TogglePattern)toggle.GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState == ToggleState.On;
+                Ui.WaitUntil(Open, TimeSpan.FromSeconds(5), "the panel to open");
+                Thread.Sleep(800);
+                Shot("33b-overlay");
+                Ui.Keys("escape");
+                Ui.WaitUntil(() => !Open(), TimeSpan.FromSeconds(5), "Escape to close the panel");
+            }
+            finally
+            {
+                Ui.SetWindowPos(hwnd, IntPtr.Zero, 0, 0, (int)before.Width, (int)before.Height, 0x0002 | 0x0004 | 0x0010);
+                Thread.Sleep(800);
+            }
+        });
+        Do("34-free-models", "a project with a PAI key shows Free next to the models the catalogue gives away", () =>
+        {
+            var file = Path.Combine(project, ".env");
+            if (File.Exists(file)) throw new InvalidOperationException("the project already has a .env");
+            File.WriteAllText(file, $"D1V_PAI_API_KEY={FakeModelServer.PaiKey}\nD1V_PAI_BASE_URL={modelUrl}\n");
+            try
+            {
+                Ui.BringToFront(_window!);
+                // The sidebar item, not Ctrl+N: after the Terminal and narrow-window steps focus can be in the
+                // terminal, which keeps Ctrl+N for the shell.
+                Ui.Click(ui.Find("New Session", ControlType.Button, exact: true, timeout: TimeSpan.FromSeconds(10)));
+                ui.Find("First message", ControlType.Edit, timeout: TimeSpan.FromSeconds(10));
+                Shot("34a-new-session");
+                Ui.Click(ui.Find("Model: ", ControlType.Button, timeout: TimeSpan.FromSeconds(10)));
+                ui.Find("Free", timeout: TimeSpan.FromSeconds(30));
+                Shot("34b-free-list");
+                Ui.Keys("escape");
+            }
+            finally
+            {
+                File.Delete(file);
+                OpenSession(ui);
+            }
+        });
+        Do("36-composer-commands", "/copy puts the last answer on the clipboard, /export saves the transcript through the Save dialog, /new opens New Session for the folder", () =>
+        {
+            OpenSession(ui);
+            Send(ui, "copy me please");
+            ui.Find("You said: copy me please", timeout: TimeSpan.FromSeconds(60));
+            Ui.WaitUntil(() => ui.TryFind("Stop (Ctrl+.)", ControlType.Button, exact: true) is null, TimeSpan.FromSeconds(30), "the turn to end");
+            OnSta(System.Windows.Forms.Clipboard.Clear);
+            RunCommand(ui, "/copy");
+            Ui.WaitUntil(() => ClipboardText().Contains("You said: copy me please", StringComparison.Ordinal), TimeSpan.FromSeconds(10),
+                $"the answer on the clipboard (it reads '{ClipboardText()}')");
+            var export = Path.Combine(project, "exported.md");
+            RunCommand(ui, "/export");
+            Ui.WaitUntil(() => Ui.ForegroundDescription().Contains("#32770", StringComparison.Ordinal), TimeSpan.FromSeconds(30), "the Save dialog (" + Ui.ForegroundDescription() + ")");
+            Thread.Sleep(1000);
+            Ui.Keys("ctrl+a");
+            Ui.Type(export);
+            Ui.Keys("enter");
+            Ui.WaitUntil(() => File.Exists(export) && File.ReadAllText(export).Contains("copy me please", StringComparison.Ordinal), TimeSpan.FromSeconds(30), "the exported transcript");
+            File.Delete(export);
+            Ui.BringToFront(_window!);
+            RunCommand(ui, "/new");
+            ui.Find("First message", ControlType.Edit, timeout: TimeSpan.FromSeconds(15));
+            ui.Find("Folder: project", ControlType.Button, timeout: TimeSpan.FromSeconds(10));
+            OpenSession(ui);
+        });
+    }
+
+    /// <summary>Types a built-in command and sends it (the first Enter may only accept the menu's row).</summary>
+    private static void RunCommand(Ui ui, string command)
+    {
+        var composer = Composer(ui);
+        Ui.MouseClick(composer, right: false);
+        Ui.Keys("ctrl+a");
+        Ui.Keys("back");
+        Ui.Type(command);
+        Thread.Sleep(600);
+        Ui.Keys("enter");
+        Thread.Sleep(600);
+        if (ui.TryFind("Message", ControlType.Edit, exact: true) is { } after && ValueOf(after).Trim() == command) Ui.Keys("enter");
+    }
+
+    private static void OnSta(Action action)
+    {
+        Exception? error = null;
+        var thread = new Thread(() => { try { action(); } catch (Exception e) { error = e; } });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (error is not null) throw error;
+    }
+
+    private static string ClipboardText()
+    {
+        var text = "";
+        try { OnSta(() => text = System.Windows.Forms.Clipboard.GetText()); } catch (System.Runtime.InteropServices.ExternalException) { }
+        return text;
+    }
+
+    private static void Shot(string name)
+    {
+        try { Ui.Capture(_window!, Path.Combine(_shots, name + ".png")); }
+        catch (Exception e) { Console.WriteLine("screenshot: " + e.Message); }
+    }
 
     private static void ModelOffline(Ui ui, FakeModelServer model)
     {
@@ -601,11 +889,12 @@ public static class Program
     /// A second launch on a fresh profile against the fake d1v.ai account backend: email sign-in with the
     /// demo code, a revoked session that asks to sign in again, and sign-out. Never a real account.
     /// </summary>
-    private static void SignIn(string app, string daemon, string root)
+    private static void SignIn(string app, string daemon, string root, string modelBaseUrl, EgressGuard guard)
     {
         var localHome = Directory.CreateDirectory(Path.Combine(root, "local")).FullName;
         var appData = Directory.CreateDirectory(Path.Combine(root, "app")).FullName;
-        using var backend = new FakeAccountServer();
+        // Hosted (PAI) models answer from the fake model server: the account's environment points there.
+        using var backend = new FakeAccountServer(modelBaseUrl: modelBaseUrl);
         var start = new ProcessStartInfo(app) { UseShellExecute = false, ArgumentList = { "--isolated", "--lang", "en-US" } };
         start.Environment["D1V_LOCAL_HOME"] = localHome;
         start.Environment["D1V_APP_DATA"] = appData;
@@ -614,6 +903,7 @@ public static class Program
         start.Environment["D1V_TRACE_EXCEPTIONS"] = "1";
         start.Environment["D1V_API_BASE_URL"] = backend.BaseUrl;
         start.Environment.Remove("D1V_DAEMON_ENDPOINT");
+        guard.Apply(start);
         using var process = Process.Start(start) ?? throw new InvalidOperationException("D1V did not start");
         var ui = new Ui(process.Id);
         try
@@ -627,7 +917,13 @@ public static class Program
                 Ui.Chord(Ui.VK_RETURN);
                 Ui.TypeInto(ui.Find("Verification code", ControlType.Edit, timeout: TimeSpan.FromSeconds(20)), D1V.Core.Account.DemoAccountBackend.DemoCode);
                 Ui.Chord(Ui.VK_RETURN);
-                ui.Find("Avery", ControlType.Button, exact: true, timeout: TimeSpan.FromSeconds(30));
+                var account = ui.Find("Avery", ControlType.Button, exact: true, timeout: TimeSpan.FromSeconds(30));
+                ExpectLoopbackModels(localHome, modelBaseUrl);
+                // The account menu's header: who and which plan, and this PC's name.
+                Ui.Click(account);
+                ui.Find("This PC: ", timeout: TimeSpan.FromSeconds(10));
+                Shot("22a-account-menu");
+                Ui.Keys("escape");
             });
             Do("23-session-expired", "when the backend revokes the session, the app asks to sign in again", () =>
             {
@@ -646,7 +942,10 @@ public static class Program
                 Ui.Chord(Ui.VK_RETURN);
                 Ui.TypeInto(ui.Find("Verification code", ControlType.Edit, timeout: TimeSpan.FromSeconds(20)), D1V.Core.Account.DemoAccountBackend.DemoCode);
                 Ui.Chord(Ui.VK_RETURN);
-                Ui.Click(ui.Find("Avery", ControlType.Button, exact: true, timeout: TimeSpan.FromSeconds(30)));
+                var avery = ui.Find("Avery", ControlType.Button, exact: true, timeout: TimeSpan.FromSeconds(30));
+                // Signing in again reads the existing project's .env: the daemon must still be pointed at this PC.
+                ExpectLoopbackModels(localHome, modelBaseUrl);
+                Ui.Click(avery);
                 Ui.Click(ui.Find("Sign Out", ControlType.MenuItem, timeout: TimeSpan.FromSeconds(10)));
                 Ui.Click(ui.Find("Sign Out", ControlType.Button, exact: true, timeout: TimeSpan.FromSeconds(10)));
                 ui.Find("Sign in to D1V", timeout: TimeSpan.FromSeconds(20));
@@ -658,6 +957,25 @@ public static class Program
             catch (Exception) { }
             StopDaemon(daemon, localHome);
         }
+    }
+
+    /// <summary>Waits until d1vd holds the account's default environment, and fails unless its models are the fake server.</summary>
+    private static void ExpectLoopbackModels(string localHome, string modelBaseUrl)
+    {
+        string? Url()
+        {
+            try
+            {
+                var file = Directory.EnumerateFiles(localHome, "account.json", SearchOption.AllDirectories).FirstOrDefault();
+                if (file is null) return null;
+                using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+                if (!json.RootElement.TryGetProperty("default_env", out var env) || env.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+                return env.TryGetProperty("base_url", out var url) && url.ValueKind == System.Text.Json.JsonValueKind.String ? url.GetString() : "(none: d1vd would use the real PAI)";
+            }
+            catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException) { return null; }
+        }
+        Ui.WaitUntil(() => Url() is not null, TimeSpan.FromSeconds(30), "d1vd to receive the account's default environment");
+        if (Url() != modelBaseUrl) throw new InvalidOperationException($"d1vd's account models point at {Url()}, not the fake server {modelBaseUrl}");
     }
 
     /// <summary>
@@ -678,7 +996,7 @@ public static class Program
         }
         // The collapsed row says it was refused and why (a long reason is cut there, with "…").
         Ui.WaitUntil(() => Ui.All(_window!).Any(e => Ui.TypeOf(e) == ControlType.Button && Ui.NameOf(e).StartsWith("Refused:", StringComparison.Ordinal)
-            && Ui.NameOf(e).Contains("protected locati", StringComparison.Ordinal)), TimeSpan.FromSeconds(10), "the row to say the call was refused");
+            && Ui.NameOf(e).Contains("protected lo", StringComparison.Ordinal)), TimeSpan.FromSeconds(10), "the row to say the call was refused");
     }
 
     /// <summary>A step that cannot run on this PC (for example no Pinyin keyboard); reported as SKIP.</summary>
@@ -694,12 +1012,23 @@ public static class Program
         return 0;
     }
 
-    /// <summary><c>account-serve [--port N]</c>: the fake d1v.ai account backend until the process is killed (sign-in checks).</summary>
+    /// <summary>
+    /// <c>account-serve [--port N] [--model-url URL]</c>: the fake d1v.ai account backend until the process is killed
+    /// (sign-in checks). Without <c>--model-url</c> its projects' hosted models point at a closed local port.
+    /// </summary>
     private static int AccountServe(string[] args)
     {
-        var port = args.Length > 1 && args[0] == "--port" ? int.Parse(args[1]) : 0;
-        using var backend = new FakeAccountServer(port);
+        string? Value(string name) => Array.IndexOf(args, name) is var i && i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+        using var backend = new FakeAccountServer(int.TryParse(Value("--port"), out var port) ? port : 0, Value("--model-url"));
         Console.WriteLine($"fake account backend at {backend.BaseUrl} (email {D1V.Core.Account.DemoAccountBackend.DemoEmail}, code {D1V.Core.Account.DemoAccountBackend.DemoCode})");
+        Thread.Sleep(Timeout.Infinite);
+        return 0;
+    }
+
+    private static int ModelServe(string[] args)
+    {
+        using var model = new FakeModelServer(args.Length > 1 && args[0] == "--port" ? int.Parse(args[1]) : 0);
+        Console.WriteLine($"fake model server at {model.BaseUrl} (keyless)");
         Thread.Sleep(Timeout.Infinite);
         return 0;
     }
@@ -725,6 +1054,8 @@ public static class Program
         return null;
     }
 
+    private static string FocusedName() => Ui.NameOf(AutomationElement.FocusedElement);
+
     private static string ValueOf(AutomationElement e) =>
         e.TryGetCurrentPattern(ValuePattern.Pattern, out var p) ? ((ValuePattern)p).Current.Value : "";
 
@@ -733,7 +1064,11 @@ public static class Program
     private static void Send(Ui ui, string text)
     {
         Ui.BringToFront(_window!);
-        Ui.TypeInto(Composer(ui), text);
+        // A draft left in the composer (a returned or rewound message) is replaced.
+        var composer = Composer(ui);
+        composer.SetFocus();
+        Ui.Chord(Ui.VK_CONTROL, (ushort)'A');
+        Ui.TypeInto(composer, text);
         Ui.Chord(Ui.VK_RETURN);
     }
 
@@ -741,7 +1076,8 @@ public static class Program
     private static void OpenSession(Ui ui)
     {
         Ui.BringToFront(_window!);
-        var row = Ui.Wait(() => Ui.All(_window!).FirstOrDefault(e => Ui.TypeOf(e) != ControlType.Edit && Ui.NameOf(e).Contains("E2E check", StringComparison.Ordinal)),
+        // A row is a Group; the title bar and a row's tooltip carry the same name (a click on the tooltip lands on whatever is under it).
+        var row = Ui.Wait(() => Ui.All(_window!).FirstOrDefault(e => Ui.TypeOf(e) == ControlType.Group && Ui.NameOf(e).Contains("E2E check", StringComparison.Ordinal)),
             TimeSpan.FromSeconds(10), "the session row");
         Ui.MouseClick(row, right: false);
         ui.Find("Message", ControlType.Edit, exact: true, timeout: TimeSpan.FromSeconds(10));
@@ -755,7 +1091,7 @@ public static class Program
         {
             Ui.BringToFront(_window!);
             var rows = Ui.All(_window!).Where(e => Ui.TypeOf(e) is var type && type != ControlType.Edit && type != ControlType.TitleBar
-                && type != ControlType.Window && Ui.NameOf(e).Contains("E2E check", StringComparison.Ordinal)).ToList();
+                && type != ControlType.Window && type != ControlType.ToolTip && Ui.NameOf(e).Contains("E2E check", StringComparison.Ordinal)).ToList();
             foreach (var row in rows)
             {
                 Ui.MouseClick(row, right: false);

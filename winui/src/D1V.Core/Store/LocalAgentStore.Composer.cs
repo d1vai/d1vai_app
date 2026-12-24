@@ -13,7 +13,7 @@ namespace D1V.Core.Store;
 public sealed partial class LocalAgentStore : IComposerHost
 {
     private readonly Dictionary<string, LocalModelsListResult> _catalogs = new(WorkbenchPaths.FolderComparer);
-    private readonly HashSet<string> _loadingCatalogs = new(WorkbenchPaths.FolderComparer);
+    private readonly Dictionary<string, Task<LocalModelsListResult?>> _loadingCatalogs = new(WorkbenchPaths.FolderComparer);
     private bool? _supportsOptions;
 
     // MARK: Composer
@@ -109,8 +109,8 @@ public sealed partial class LocalAgentStore : IComposerHost
         return null;
     }
 
-    /// <summary>Whether the session's transcript shows a running turn.</summary>
-    public bool RunningTurn(string sessionId) => _states.GetValueOrDefault(sessionId)?.Transcript.RunningTurnId is not null;
+    /// <summary>Whether a turn runs in the session (<see cref="IsWorking"/>).</summary>
+    public bool RunningTurn(string sessionId) => IsWorking(sessionId);
 
     public bool BypassAccepted => _presetMemory.BypassAccepted;
 
@@ -134,11 +134,21 @@ public sealed partial class LocalAgentStore : IComposerHost
     }
 
     /// <summary>Reads the model catalogue of a folder (once, unless <paramref name="force"/>). Null when the daemon does not list models or the call failed.</summary>
-    public async Task<LocalModelsListResult?> LoadCatalogAsync(string? cwd, bool force = false)
+    public Task<LocalModelsListResult?> LoadCatalogAsync(string? cwd, bool force = false)
     {
         var key = cwd ?? "";
-        if (!force && _catalogs.TryGetValue(key, out var cached)) return cached;
-        if (_supportsOptions == false || !_connection.IsConnected || !_loadingCatalogs.Add(key)) return _catalogs.GetValueOrDefault(key);
+        if (!force && _catalogs.TryGetValue(key, out var cached)) return Task.FromResult<LocalModelsListResult?>(cached);
+        // A second caller waits for the read under way: answering "nothing" would look like a failure.
+        if (_loadingCatalogs.TryGetValue(key, out var loading)) return loading;
+        if (_supportsOptions == false || !_connection.IsConnected) return Task.FromResult(_catalogs.GetValueOrDefault(key));
+        var read = ReadCatalogAsync(cwd, key);
+        // A read that answered at once has already finished: nothing to wait for.
+        if (!read.IsCompleted) _loadingCatalogs[key] = read;
+        return read;
+    }
+
+    private async Task<LocalModelsListResult?> ReadCatalogAsync(string? cwd, string key)
+    {
         try
         {
             var catalog = await ListModelsAsync(cwd);

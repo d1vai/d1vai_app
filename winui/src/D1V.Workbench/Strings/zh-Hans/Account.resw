@@ -21,6 +21,7 @@
   <data name="Acct_ContinueWith" xml:space="preserve"><value>通过 {0} 继续</value></data>
   <data name="Acct_CouldNotSignIn" xml:space="preserve"><value>无法登录</value></data>
   <data name="Acct_Email" xml:space="preserve"><value>邮箱</value></data>
+  <data name="Acct_BadEmail" xml:space="preserve"><value>请输入邮箱地址，例如 name@example.com。</value></data>
   <data name="Acct_EmailPrompt" xml:space="preserve"><value>我们会向你的邮箱发送登录验证码。</value></data>
   <data name="Acct_EmailTitle" xml:space="preserve"><value>邮箱登录</value></data>
   <data name="Acct_ErrCancelled" xml:space="preserve"><value>请求已取消。</value></data>
@@ -63,7 +64,9 @@
   <data name="Acct_SourceGrant" xml:space="preserve"><value>由 D1V 赠送</value></data>
   <data name="Acct_SourceSubscription" xml:space="preserve"><value>订阅</value></data>
   <data name="Acct_Tagline" xml:space="preserve"><value>说出想法，上线真正的应用。</value></data>
-  <data name="Acct_Terms" xml:space="preserve"><value>继续即表示你同意 D1V 的服务条款和隐私政策。</value></data>
+  <data name="Acct_Terms" xml:space="preserve"><value>继续即表示你同意 D1V 的{0}和{1}。</value></data>
+  <data name="Acct_TermsLink" xml:space="preserve"><value>服务条款</value></data>
+  <data name="Acct_PrivacyLink" xml:space="preserve"><value>隐私政策</value></data>
   <data name="Acct_Title" xml:space="preserve"><value>登录 D1V</value></data>
   <data name="Acct_Until" xml:space="preserve"><value>有效期至 {0}</value></data>
   <data name="Acct_UseCode" xml:space="preserve"><value>改用邮箱验证码</value></data>

@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.System;
 using CStrings = D1V.Controls.Strings;
 
@@ -35,7 +36,15 @@ internal abstract class RowElement : UserControl
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        // The whole width of the row takes the pointer, the gaps between its parts included.
+        _root.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         Content = _root;
+        // The keyboard on any row of an answer shows that answer's actions, as the pointer does.
+        GotFocus += (_, e) =>
+        {
+            if (e.OriginalSource is Control { FocusState: FocusState.Keyboard } && Row?.AnswerEndSeq is { } end) Owner.Hover.Set(end, true);
+        };
+        LostFocus += (_, _) => { if (Row?.AnswerEndSeq is { } end) Owner.Hover.Set(end, false); };
         PointerEntered += (_, _) => { if (Row?.AnswerEndSeq is { } end) Owner.Hover.Set(end, true); };
         PointerExited += (_, _) => { if (Row?.AnswerEndSeq is { } end) Owner.Hover.Set(end, false); };
         KeyDown += OnKeyDown;
@@ -116,7 +125,9 @@ internal abstract class RowElement : UserControl
 
     private void ApplyCommon(ConversationRow row)
     {
-        Margin = new Thickness(row.IsIndented ? 22 : 0, row.IsTight ? -8 : 0, 0, 0);
+        var (top, bottom) = TranscriptLayout.RowOverlap(row.IsTight, row is StepGroupRow,
+            row is TurnEndRow { Actions: not null, WrapUp: null, OutcomeMarker: null, ShowsSubagentDone: false }, row is UserMessageRow);
+        Margin = new Thickness(row.IsIndented ? 22 : 0, top, 0, bottom);
         if (row.AgentTag is { } tag)
         {
             if (_tag is null)
@@ -166,7 +177,7 @@ internal abstract class RowElement : UserControl
 
 internal sealed class UserRowElement : RowElement
 {
-    private readonly StackPanel _column = new() { Spacing = 3 };
+    private readonly StackPanel _column = new() { Spacing = 2 };
     private readonly UserMessageBubble _bubble = new() { ShowsActions = false };
     private readonly TurnActionBar _bar = new() { CaptionFirst = true, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, -6, 0) };
     private InlineMessageEditor? _editor;
@@ -177,7 +188,21 @@ internal sealed class UserRowElement : RowElement
         _column.Children.Add(_bar);
         _bar.TrackHover(this);
         _bar.ActionInvoked += OnAction;
+        // "just now" is read again when the line is about to show.
+        PointerEntered += (_, _) => RefreshTime();
+        GotFocus += (_, _) => RefreshTime();
         SetBody(_column);
+    }
+
+    private void RefreshTime()
+    {
+        if (Message is { } message) _bar.Caption = DurationFormat.Relative(message.SentAt, DateTimeOffset.Now, CStrings.Get);
+    }
+
+    public override void Unbind()
+    {
+        _bar.Reset();
+        base.Unbind();
     }
 
     private UserMessageRow? Message => Row as UserMessageRow;
@@ -388,7 +413,22 @@ internal sealed class ApprovalRowElement : RowElement
 
     protected override string SpokenName(ConversationRow row) => ((ApprovalRow)row).Entry.Approval.Summary;
 
-    protected override void Apply(ConversationRow row, ConversationRow? old) => _card.Approval = CoreAdapters.Approval(((ApprovalRow)row).Entry);
+    protected override void Apply(ConversationRow row, ConversationRow? old)
+    {
+        ViewportChanged(Owner.Scroller.ViewportHeight);
+        if (old is null) _card.IsExpanded = Owner.IsExpanded(row.Key);
+        _card.Approval = CoreAdapters.Approval(((ApprovalRow)row).Entry);
+    }
+
+    public override void Unbind()
+    {
+        if (Row is { } row) Owner.SetExpanded(row.Key, _card.IsExpanded);
+        base.Unbind();
+    }
+
+    public bool FocusAllow() => _card.FocusAllow(FocusState.Keyboard);
+
+    public void ViewportChanged(double height) => _card.MaxDiffHeight = ApprovalCardRules.DiffHeight(height);
 }
 
 /// <summary>The end of a turn: wrap-up, a marker when it did not complete, and the answer's action bar.</summary>
@@ -418,6 +458,13 @@ internal sealed class TurnEndRowElement : RowElement
     private TurnEndRow? End => Row as TurnEndRow;
 
     public override string? CopyText => End is { } end ? Model.AnswerText(end.Item.Seq) : null;
+
+    public override void Unbind()
+    {
+        _bar.Reset();
+        _hovered = false;
+        base.Unbind();
+    }
 
     protected override string SpokenName(ConversationRow row)
     {
@@ -535,30 +582,48 @@ internal sealed class MarkerRowElement : RowElement
     }
 }
 
-/// <summary>A background task's result: a quiet card with its Markdown and a way to its task.</summary>
+/// <summary>
+/// A background task's result: one compact row with the task's name and a way to it, which opens to
+/// the result's Markdown (collapsed by default, as on the Mac).
+/// </summary>
 internal sealed class BackgroundResultRowElement : RowElement
 {
     private readonly TextBlock _title;
-    private readonly MarkdownView _body = new();
+    private readonly FontIcon _chevron;
+    private readonly Button _toggle;
+    private readonly StackPanel _column = new();
     private readonly Button _show;
+    private MarkdownView? _body;
+    private bool _open;
 
     public BackgroundResultRowElement(ConversationTranscriptView owner) : base(owner)
     {
         var p = Palette;
         _title = UI.Text("", D1VTypography.Caption, p.SecondaryText, D1VTypography.Medium);
+        _chevron = UI.Chevron(p, false);
+        _toggle = Disclosure.Mark(UI.Ghost(UI.Columns("auto,*,auto", 8, UI.Icon(Glyph.Tasks, 12, p.SecondaryText), _title, _chevron), p, (_, _) =>
+        {
+            if (Row is not BackgroundResultRow row) return;
+            _open = !_open;
+            Owner.SetExpanded(row.Key, _open);
+            Show(row);
+        }, minHeight: 32));
+        _toggle.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _toggle.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        _toggle.Padding = new Thickness(12, 6, 12, 6);
         _show = UI.Ghost(UI.Text(ConversationStrings.Get("ShowTask"), D1VTypography.Caption, p.Link), p, (_, _) =>
         {
             if (Row is BackgroundResultRow { Result.TaskId: { } task }) Owner.ShowTask(task);
         });
-        var header = UI.Columns("auto,*,auto", 6, UI.Icon(Glyph.Tasks, 12, p.SecondaryText), _title, _show);
-        var column = UI.Column(6, header, _body);
+        _show.Margin = new Thickness(0, 0, 4, 0);
+        _column.Children.Add(UI.Columns("*,auto", 4, _toggle, _show));
         SetBody(new Border
         {
-            Child = column,
-            Padding = new Thickness(12, 8, 12, 10),
+            Child = _column,
+            Background = p.Surface,
             BorderBrush = p.Divider,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(8),
         });
     }
 
@@ -568,13 +633,36 @@ internal sealed class BackgroundResultRowElement : RowElement
 
     protected override void Apply(ConversationRow row, ConversationRow? old)
     {
-        var result = ((BackgroundResultRow)row).Result;
+        if (old is null) _open = Owner.IsExpanded(row.Key);
+        Show((BackgroundResultRow)row);
+    }
+
+    private void Show(BackgroundResultRow row)
+    {
+        var result = row.Result;
         var title = ConversationStrings.Get("BackgroundResult");
         if (result.Name is { Length: > 0 } name) title += " · " + name;
         if (result.Status is { Length: > 0 } status) title += " · " + status;
         _title.Text = title;
-        if (_body.Text != result.Body) _body.Text = result.Body;
+        ToolTipService.SetToolTip(_toggle, title);
+        AutomationProperties.SetName(_toggle, title);
+        AutomationProperties.SetItemStatus(_toggle, CStrings.Get(_open ? "Expanded" : "Collapsed"));
+        _chevron.Glyph = _open ? Glyph.ChevronDown : Glyph.ChevronRight;
         _show.Visibility = result.TaskId is null ? Visibility.Collapsed : Visibility.Visible;
+        if (_open)
+        {
+            if (_body is null)
+            {
+                _body = new MarkdownView { Margin = new Thickness(12, 0, 12, 12) };
+                _column.Children.Add(_body);
+            }
+            if (_body.Text != result.Body) _body.Text = result.Body;
+        }
+        else if (_body is not null)
+        {
+            _column.Children.Remove(_body);
+            _body = null;
+        }
     }
 }
 
@@ -671,6 +759,7 @@ internal sealed class LiveReasoningRowElement : RowElement
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
         UI.StyleButton(_button, p.Transparent, p.Hover, p.Pressed, p.SecondaryText);
+        Disclosure.Mark(_button);
         _button.Click += (_, _) =>
         {
             _open = !_open;

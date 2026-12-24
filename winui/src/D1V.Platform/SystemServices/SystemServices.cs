@@ -155,10 +155,26 @@ public sealed class ConnectivityMonitor : IDisposable
         _source.Start(available =>
         {
             var cameBack = available && !PathAvailable;
+            // The Mac asks the server at once when a path comes back while the server was unreachable.
+            var askNow = cameBack && ServerReachable == false;
             PathAvailable = available;
             // A path that came back gets a fresh chance: the next request decides.
             if (cameBack) ServerReachable = null;
             Update();
+            if (askNow) ProbeNow();
+        });
+    }
+
+    /// <summary>One probe straight away (no pause), its answer reported like any other request's.</summary>
+    private void ProbeNow()
+    {
+        var probe = Probe;
+        if (probe is null) return;
+        _ = Task.Run(async () =>
+        {
+            bool answered;
+            try { answered = await probe(CancellationToken.None); } catch (Exception) { answered = false; }
+            if (answered) ReportServerAnswered(); else ReportNetworkError();
         });
     }
 
@@ -220,6 +236,39 @@ public sealed class ConnectivityMonitor : IDisposable
     {
         StopProbing();
         _source.Stop();
+    }
+}
+
+/// <summary>
+/// The probe the Mac uses (<c>APIClient.probe</c>): a GET of the server's root with an 8 second timeout.
+/// Any HTTP answer, even an error status, means the server is reachable; a network error or the timeout
+/// means it is not. No token, cookie or account data is sent, only the app's name as the User-Agent.
+/// </summary>
+public static class ServerProbe
+{
+    /// <summary>The same name the account client sends (<c>AccountApiClient.ClientName</c>).</summary>
+    public const string UserAgent = "d1vai_app";
+
+    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(8);
+
+    /// <summary>A probe of <paramref name="server"/>; the returned function is safe to call again and again.</summary>
+    public static Func<CancellationToken, Task<bool>> For(Uri server, TimeSpan? timeout = null)
+    {
+        var client = new HttpClient { Timeout = timeout ?? DefaultTimeout };
+        return async cancellationToken =>
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, server);
+            request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+            try
+            {
+                using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                return true;
+            }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                return false;
+            }
+        };
     }
 }
 

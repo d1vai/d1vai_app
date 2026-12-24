@@ -46,4 +46,13 @@
   <data name="CodeSaved" xml:space="preserve"><value>Saved {0}</value></data>
   <data name="PasteFailed" xml:space="preserve"><value>Could not paste: {0}</value></data>
   <data name="TextFileType" xml:space="preserve"><value>Text file</value></data>
+  <data name="SaveFailed" xml:space="preserve"><value>Could not save the file: {0}</value></data>
+  <data name="BrowserOpenFailed" xml:space="preserve"><value>Could not open the browser. Open this address yourself: {0}</value></data>
+  <data name="FolderOpenFailed" xml:space="preserve"><value>Could not open the folder: {0}</value></data>
+  <data name="TaskFinished" xml:space="preserve"><value>“{0}” finished</value></data>
+  <data name="TaskStopped" xml:space="preserve"><value>“{0}” was stopped</value></data>
+  <data name="TaskFailed" xml:space="preserve"><value>“{0}” failed</value></data>
+  <data name="TaskFailedCode" xml:space="preserve"><value>“{0}” failed (exit code {1})</value></data>
+  <data name="TaskTimedOut" xml:space="preserve"><value>“{0}” timed out</value></data>
+  <data name="TaskLost" xml:space="preserve"><value>Lost track of “{0}”</value></data>
 </root>

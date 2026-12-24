@@ -29,8 +29,7 @@ public sealed class ToolCallRow : D1VControl
         var title = UI.Row(8,
             new Border { Width = 14, Child = StatusGlyphs.ForToolStatus(call.Status, p) },
             UI.Text(call.Name, D1VTypography.Mono, p.Text, D1VTypography.SemiBold, mono: true));
-        var subject = call.Subject is null ? null : UI.Text(call.Subject, D1VTypography.Mono, p.SecondaryText, mono: true);
-        if (subject is not null) subject.TextTrimming = TextTrimming.CharacterEllipsis;
+        var subject = call.Subject is null ? null : new MiddleText(call.Subject, D1VTypography.Mono, p.SecondaryText, mono: true);
         var duration = DurationFormat.Shown(call.Duration) is { } d ? UI.Text(d, D1VTypography.Caption, p.TertiaryText) : null;
         // A refusal says so without expanding the row.
         var note = string.IsNullOrEmpty(call.Note) ? null : UI.Text(call.Note!, D1VTypography.Caption, call.Status == ToolCallStatus.Denied ? p.Waiting : p.Failure);
@@ -52,6 +51,7 @@ public sealed class ToolCallRow : D1VControl
             BorderThickness = new Thickness(0),
         };
         UI.StyleButton(button, p.Transparent, p.Hover, p.Pressed, p.Text);
+        Disclosure.Mark(button);
         button.Click += (_, _) => IsExpanded = !IsExpanded;
         var status = call.Status switch
         {
@@ -72,10 +72,10 @@ public sealed class ToolCallRow : D1VControl
         return new Border
         {
             Child = column,
-            Background = p.IsHighContrast ? p.Page : Translucent(p.Fill, 0.6),
-            CornerRadius = new CornerRadius(6),
-            BorderBrush = p.IsHighContrast ? p.Divider : null,
-            BorderThickness = new Thickness(p.IsHighContrast ? 1 : 0),
+            Background = p.Surface,
+            CornerRadius = new CornerRadius(8),
+            BorderBrush = p.Divider,
+            BorderThickness = new Thickness(1),
         };
     }
 
@@ -227,6 +227,7 @@ public sealed class StepGroupView : D1VControl
             HorizontalAlignment = HorizontalAlignment.Left,
         };
         UI.StyleButton(button, p.Transparent, p.Hover, p.Pressed, p.SecondaryText);
+        Disclosure.Mark(button);
         button.Click += (_, _) => IsExpanded = !IsExpanded;
         var timing = duration is null ? "" : " · " + duration;
         AutomationProperties.SetName(button, label + suffix + timing);
@@ -287,7 +288,7 @@ public sealed class StepGroupView : D1VControl
         FrameworkElement icon = step.IsRunning ? StatusGlyphs.Spinner(p)
             : step.HasFailed ? UI.Icon(step.IsDenied ? Glyph.Permissions : Glyph.Close, 10, step.IsDenied ? p.Waiting : p.Failure)
             : UI.Icon(StatusGlyphs.StepGlyph(step.Kind), D1VTypography.RowIcon, p.TertiaryText);
-        var title = UI.Text(step.Title, D1VTypography.Caption, step.HasFailed ? p.Failure : p.Text);
+        var title = new MiddleText(step.Title, D1VTypography.Caption, step.HasFailed ? p.Failure : p.Text);
         var duration = DurationFormat.Shown(step.Duration) is { } d ? UI.Text(d, D1VTypography.Caption, p.TertiaryText) : null;
         var header = UI.Columns("14,*,auto,auto", 8, new Border { Child = icon, Width = 14 }, title, duration, UI.Chevron(p, expanded));
         var button = new Button
@@ -301,6 +302,7 @@ public sealed class StepGroupView : D1VControl
             BorderThickness = new Thickness(0),
         };
         UI.StyleButton(button, p.Transparent, p.Hover, p.Pressed, p.Text);
+        Disclosure.Mark(button);
         button.Click += (_, _) =>
         {
             if (!_expandedSteps.Add(key)) _expandedSteps.Remove(key);
@@ -383,7 +385,7 @@ public sealed class PlanCard : D1VControl
             Background = p.Surface,
             BorderBrush = p.Divider,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = new CornerRadius(8),
         };
         AutomationProperties.SetName(card, Strings.Get("Steps"));
         AutomationProperties.SetHelpText(card, Strings.Format("StepsDone", done, steps.Count));

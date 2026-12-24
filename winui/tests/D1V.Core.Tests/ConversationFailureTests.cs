@@ -121,10 +121,10 @@ public sealed class ConversationFailureTests
     [InlineData("connection failed: dns error: 不知道这样的主机。 (os error 11001)", LocalErrorCategory.HostUnreachable)]
     [InlineData("connection failed: tcp connect error: 无法连接到网络。 (os error 10051)", LocalErrorCategory.HostUnreachable)]
     [InlineData("connection failed: error sending request: dns error: failed to lookup address information", LocalErrorCategory.HostUnreachable)]
-    [InlineData("provider returned 500: {\"error\":\"fake failure\"}", LocalErrorCategory.Other)]
-    [InlineData("rate limited", LocalErrorCategory.Other)]
+    [InlineData("provider returned 500: {\"error\":\"fake failure\"}", LocalErrorCategory.ProviderError)]
+    [InlineData("rate limited", LocalErrorCategory.RateLimited)]
     [InlineData("", LocalErrorCategory.Other)]
-    public void ErrorsAreSortedIntoConnectionCategories(string raw, LocalErrorCategory expected) =>
+    public void ErrorsAreSortedIntoCategories(string raw, LocalErrorCategory expected) =>
         Assert.Equal(expected, LocalErrorText.Classify(raw));
 
     [Fact]
@@ -150,8 +150,8 @@ public sealed class ConversationFailureTests
     [Fact]
     public void OtherErrorsAreShownAsTheDaemonWroteThem()
     {
-        var (text, detail) = LocalErrorText.Describe("provider returned 401: invalid api key");
-        Assert.Equal("provider returned 401: invalid api key", text);
+        var (text, detail) = LocalErrorText.Describe("session unavailable: not found");
+        Assert.Equal("session unavailable: not found", text);
         Assert.Null(detail);
     }
 

@@ -57,6 +57,49 @@ public sealed class LocalAgentStoreTests
         StoreTesting.Eventually(condition, message, timeout);
 
     [Fact]
+    public Task APreloadedPageOpensAtOnce() => StoreTesting.OnUi(async ui =>
+    {
+        var (store, _) = MakeStore(ui);
+        await Eventually(() => store.TranscriptState("ses_checkout").IsLoaded, "not loaded");
+        await store.PreloadAsync("ses_docs");
+        await Eventually(() => store.IsWarm("ses_docs"), "not preloaded");
+        Assert.False(store.TranscriptStates.ContainsKey("ses_docs")); // no state until it is selected
+        store.SelectedSessionId = "ses_docs";
+        // The rows are there without a round trip.
+        Assert.Equal(store.Session("ses_docs")!.LastSeq, store.TranscriptFor("ses_docs").LastSeq);
+        await Eventually(() => store.TranscriptState("ses_docs").IsLoaded, "not opened");
+        Assert.False(store.IsWarm("ses_docs"));
+    });
+
+    [Fact]
+    public Task AFailedFirstReadOffersRetryAndIsReadOnTheNextConnection() => StoreTesting.OnUi(async ui =>
+    {
+        var daemon = new DemoLocalDaemon(TimeSpan.FromSeconds(0.01));
+        var store = LocalAgentStore.Scripted(daemon.Connect, ui);
+        store.SelectedSessionId = "ses_checkout";
+        var state = store.TranscriptState("ses_checkout");
+        await Eventually(() => state.LoadError is not null, "no load error");
+        Assert.False(state.IsLoaded);
+        store.Connect(launchDaemon: false);
+        await Eventually(() => state.IsLoaded, "not read after connecting");
+        Assert.Null(state.LoadError);
+        Assert.Equal(19, state.Transcript.LastSeq);
+    });
+
+    /// <summary>The composer asks for a folder's models while the store is already reading them: both get the list, not "failed".</summary>
+    [Fact]
+    public Task ASecondReadOfAModelListWaitsForTheOneUnderWay() => StoreTesting.OnUi(async ui =>
+    {
+        var (store, _) = MakeStore(ui);
+        await Eventually(() => store.Connection.IsConnected && store.Sessions.Count > 0, "not connected");
+        var folder = store.Session("ses_checkout")!.Cwd;
+        var first = store.LoadCatalogAsync(folder, force: true);
+        var second = store.LoadCatalogAsync(folder);
+        Assert.NotNull(await second);
+        Assert.NotNull(await first);
+    });
+
+    [Fact]
     public Task LoadsTheDemoScenario() => StoreTesting.OnUi(async ui =>
     {
         var (store, _) = MakeStore(ui);

@@ -36,7 +36,21 @@ internal static class CoreAdapters
         var steps = group.Steps.Select(step => (IStepData)Step(step, sessionTitle)).ToList();
         var running = row.IsRunning;
         var thought = row.Thought;
-        return new StepGroupData(group.Summary, steps, group.FailureSummary,
+        var summary = group.Summary;
+        var failures = group.FailureSummary;
+        // "A background task ended" says which one and how, when the daemon's note names it.
+        var ended = group.Steps.Where(s => s.Item.Kind is LocalTranscriptKind.TaskNote).ToList();
+        if (ended.Count == 1 && ended[0].Item.Kind is LocalTranscriptKind.TaskNote only)
+        {
+            var note = LocalTaskNote.Parse(TaskBoardModel.ReadableNote(only.Text));
+            if (TaskOutcome.Phrase(note.Title, note.Status, LocalTaskNote.Failed(only.Text)) is { } phrase)
+            {
+                summary = TaskOutcome.Name(summary, L.T("a background task ended"), phrase);
+                // The line already says it failed.
+                if (group.Steps.Count == 1) failures = null;
+            }
+        }
+        return new StepGroupData(summary, steps, failures,
             group.Duration is { } ms ? TimeSpan.FromMilliseconds(ms) : null,
             running, group.LiveLabel ?? (running ? ConversationStrings.Get("Thinking") : null),
             group.StartedAt is { } start ? DateTimeOffset.FromUnixTimeMilliseconds(start) : null, group.ImageReadPath,

@@ -62,6 +62,15 @@ public sealed partial class ComposerSessionState : INotifyPropertyChanged
         SessionId = sessionId;
         Host = host;
         Center = center;
+        host.WorkingChanged += OnWorkingChanged;
+    }
+
+    private void OnWorkingChanged(string sessionId)
+    {
+        if (sessionId != SessionId) return;
+        OnPropertyChanged(nameof(IsTurnRunning));
+        // Send's tooltip, the Stop button and the placeholder follow the turn: the view redraws them on this.
+        OnPropertyChanged(nameof(CanSend));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

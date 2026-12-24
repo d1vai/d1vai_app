@@ -125,9 +125,9 @@ public sealed class ConversationQaFixTests
     // MARK: Layout math (TranscriptLayout)
 
     [Theory]
-    [InlineData(1400, 760, 28)]   // wide: the centred column keeps its own padding (the bar is far away)
-    [InlineData(760, 760, 44)]    // the column reaches the edge: text keeps clear of the scroll bar
-    [InlineData(500, 500, 44)]    // narrower than the column: never wider than the viewport
+    [InlineData(1400, 760, 24)]   // wide: the centred column keeps its own padding (the bar is far away)
+    [InlineData(760, 760, 40)]    // the column reaches the edge: text keeps clear of the scroll bar
+    [InlineData(500, 500, 40)]    // narrower than the column: never wider than the viewport
     public void TheColumnFitsTheViewportAndKeepsClearOfTheScrollBar(double viewport, double width, double right)
     {
         var (w, r) = TranscriptLayout.Column(viewport, 760);

@@ -38,6 +38,8 @@ public sealed class WorkbenchHost : IWorkbenchHost
         _catalog = new StoreSessionCatalog(services.Store);
         // A first message that could not be sent waits for the session's composer.
         services.Store.DraftReturned += NewSessionDrafts.Put;
+        // The composers' /copy, /export and /new reach the platform through the app's shared center.
+        ComposerCommandWiring.Attach(D1V.Core.Composer.ComposerCenter.Shared);
         // Each handler is attached once: the entry phase decides which screen shows; any entry
         // change may change the account; the store's selection follows the sidebar.
         _phase = services.Entry.Phase;
@@ -70,6 +72,7 @@ public sealed class WorkbenchHost : IWorkbenchHost
     public ConversationParts CreateConversation(ShellSession session, IShellContext context)
     {
         var navigator = new Navigator(context, _services);
+        ComposerCommandWiring.NoteOwner(session.Id, context);
         var transcript = ConversationViews.CreateTranscript(_services.Store, session.Id, new ConversationHost
         {
             WindowHandle = () => context.WindowHandle,
@@ -107,7 +110,7 @@ public sealed class WorkbenchHost : IWorkbenchHost
         return request;
     }
 
-    private static NewSessionRequest MarkInternal(NewSessionRequest request)
+    internal static NewSessionRequest MarkInternal(NewSessionRequest request)
     {
         Internal.AddOrUpdate(request, true);
         return request;
@@ -218,6 +221,11 @@ public sealed class WorkbenchHost : IWorkbenchHost
         public void ShowSession(string sessionId) => context.ShowSession(sessionId);
         public void ShowNewSession(string? folder) => context.ShowNewSession(MarkInternal(new NewSessionRequest(folder)));
         public void ShowBackgroundTasks() => context.ShowBackgroundTasks();
+        public void ShowBackgroundTask(string taskId)
+        {
+            services.Store.SelectedTaskId = taskId;
+            context.ShowBackgroundTasks();
+        }
         public void OpenPane(InspectorPane pane) => context.OpenSidePane(pane);
         public void OpenSessionInNewWindow(string sessionId) => context.OpenSessionInNewWindow(sessionId);
         public void ShowCloudPage(CloudPage page) => context.ShowCloudPage(page);
@@ -342,6 +350,10 @@ public sealed class StoreSessionCatalog : ISessionCatalog
         }
     }
 
+    /// <summary>The finished turn's recap; null without one (the toast then says the agent is waiting).</summary>
+    private string? Recap(string sessionId) =>
+        _store.TranscriptStates.GetValueOrDefault(sessionId)?.Transcript.LatestWrapUp?.Recap.Trim() is { Length: > 0 } recap ? recap : null;
+
     private void Sync()
     {
         var live = _store.Sessions.Where(s => !s.IsSide && s.State != LocalSessionState.Archived).ToList();
@@ -384,9 +396,10 @@ public sealed class StoreSessionCatalog : ISessionCatalog
             else if (previous == LocalSessionState.Waiting && info.State == LocalSessionState.Running)
                 SessionEvent?.Invoke(new SessionEvent(SessionEventKind.ApprovalResolved, info.Id));
             else if (previous == LocalSessionState.Running && info.State == LocalSessionState.Idle && !_store.Schedules.IsScheduledSession(info.Id))
-                SessionEvent?.Invoke(new SessionEvent(SessionEventKind.TurnFinished, info.Id, info.Title));
+                // The body says what was done (the turn's recap, as on macOS); the title already names the session.
+                SessionEvent?.Invoke(new SessionEvent(SessionEventKind.TurnFinished, info.Id, Recap(info.Id)));
             else if (info.State == LocalSessionState.Interrupted)
-                SessionEvent?.Invoke(new SessionEvent(SessionEventKind.Failed, info.Id, info.Title));
+                SessionEvent?.Invoke(new SessionEvent(SessionEventKind.Failed, info.Id));
         }
     }
 }

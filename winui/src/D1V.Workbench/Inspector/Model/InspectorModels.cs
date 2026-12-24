@@ -21,23 +21,45 @@ public sealed class InspectorModel
 {
     private readonly LocalAgentStore _store;
     private readonly InspectorTabStore _tabs;
+    private readonly InspectorModeStore _modes;
 
     public InspectorModel(LocalAgentStore store, ISettingsStore settings)
     {
         _store = store;
         _tabs = new InspectorTabStore(settings);
+        _modes = new InspectorModeStore(settings);
         _tabs.Changed += id => Changed?.Invoke(id);
     }
 
     /// <summary>The tabs of a session changed (its id).</summary>
     public event Action<string>? Changed;
 
+    /// <summary>Something asked for a pane of a session (its id): the window shows the panel.</summary>
+    public event Action<string>? Opened;
+
     public InspectorTabs TabsFor(string sessionId) => _tabs.TabsFor(sessionId);
 
-    public void Open(InspectorPane pane, string sessionId) => _tabs.Open(pane, sessionId);
+    /// <summary>Whether the session's panel is closed, beside the conversation or full width. Closed until that session opens it.</summary>
+    public InspectorMode ModeFor(string sessionId) => _modes.ModeFor(sessionId);
+
+    public void SetMode(InspectorMode mode, string sessionId)
+    {
+        if (_modes.SetMode(mode, sessionId)) Changed?.Invoke(sessionId);
+    }
+
+    public void Open(InspectorPane pane, string sessionId)
+    {
+        _tabs.Open(pane, sessionId);
+        if (ModeFor(sessionId) == InspectorMode.Hidden) SetMode(InspectorMode.Split, sessionId);
+        Opened?.Invoke(sessionId);
+    }
     public void Select(InspectorPane pane, string sessionId) => _tabs.Select(pane, sessionId);
     public void Close(InspectorPane pane, string sessionId) => _tabs.Close(pane, sessionId);
-    public void Forget(string sessionId) => _tabs.Forget(sessionId);
+    public void Forget(string sessionId)
+    {
+        _modes.SetMode(InspectorMode.Hidden, sessionId);
+        _tabs.Forget(sessionId);
+    }
 
     /// <summary>A tab's title: the pane's name, with the running task count on Tasks and the number of changed files on Changes.</summary>
     public string Title(InspectorPane pane, string sessionId)

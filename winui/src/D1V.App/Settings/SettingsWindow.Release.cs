@@ -5,6 +5,7 @@ using D1V.Platform.Settings;
 using D1V.Platform.Shell;
 using D1V.Platform.Update;
 using D1V.Workbench.Common;
+using D1V.Workbench.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel.DataTransfer;
@@ -29,12 +30,12 @@ public sealed partial class SettingsWindow
 
         var cards = new List<UIElement>
         {
-            Card("About_Version", null, new TextBlock { Text = versionText, IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 }, ""),
-            Card("About_Daemon", null, daemonText, ""),
+            Card("About_Version", null, new TextBlock { Text = versionText, IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 }, "\uE946"),
+            Card("About_Daemon", null, daemonText, "\uE950"),
         };
         cards.AddRange(identity.IsPackaged ? PackagedUpdateCards() : InstallerUpdateCards());
 
-        var logs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var logs = new WrapRow();
         logs.Children.Add(LinkButton("About_OpenLogs", () => OpenFolder(AppLog.Directory)));
         logs.Children.Add(LinkButton("About_Daemon", () => OpenFolder(Path.GetDirectoryName(AppServices.Get<DaemonOptions>().LogPath)!)));
         var copy = new Button { Content = Loc.Get("About_CopyDiagnostics") };
@@ -51,12 +52,12 @@ public sealed partial class SettingsWindow
         });
         logs.Children.Add(copy);
         cards.Add(Section("About_Diagnostics"));
-        cards.Add(Card("About_Diagnostics", "About_DiagnosticsDescription", logs, ""));
+        cards.Add(Card("About_Diagnostics", "About_DiagnosticsDescription", logs, "\uEBE8"));
 
         var notices = Path.Combine(AppContext.BaseDirectory, "THIRD-PARTY-NOTICES.txt");
-        if (File.Exists(notices)) cards.Add(Card("About_Notices", null, LinkButton("Common_Open", () => AppServices.Get<IShellLauncher>().Open(notices)), ""));
-        cards.Add(Card("About_DataFolder", null, LinkButton("Common_Open", () => OpenFolder(AppPaths.AppDataRoot())), ""));
-        cards.Add(Card("About_Website", null, LinkButton("Common_Open", () => AppServices.Get<IShellLauncher>().Open("https://d1v.ai/")), ""));
+        if (File.Exists(notices)) cards.Add(Card("About_Notices", null, LinkButton("Common_Open", () => AppServices.Get<IShellLauncher>().Open(notices)), "\uE8A5"));
+        cards.Add(Card("About_DataFolder", null, LinkButton("Common_Open", () => OpenFolder(AppPaths.AppDataRoot())), "\uE8B7"));
+        cards.Add(Card("About_Website", null, LinkButton("Common_Open", () => AppServices.Get<IShellLauncher>().Open("https://d1v.ai/")), "\uE774"));
         return Group(cards.ToArray());
     }
 
@@ -93,7 +94,7 @@ public sealed partial class SettingsWindow
                 Title = info is null ? Loc.Get("Update_None") : Loc.Format("Update_Available", info.Version),
             });
         });
-        yield return Card("About_Updates", "Update_DescriptionPackaged", updateButton, "");
+        yield return Card("About_Updates", "Update_DescriptionPackaged", updateButton, "\uE895");
     }
 
     /// <summary>"Update available → Install and restart", plus the opt-out. Off when the build has no feed.</summary>
@@ -102,15 +103,15 @@ public sealed partial class SettingsWindow
         var updates = AppServices.Updates;
         if (!updates.IsConfigured)
         {
-            yield return Card("About_Updates", "Update_NotConfigured", null, "");
+            yield return Card("About_Updates", "Update_NotConfigured", null, "\uE895");
             yield break;
         }
 
-        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 260, VerticalAlignment = VerticalAlignment.Center };
+        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxWidth = 260, Padding = new Thickness(0, 6, 0, 0) };
         var action = new Button();
         var skip = new HyperlinkButton { Content = Loc.Get("Update_Skip") };
         var notes = new HyperlinkButton { Content = Loc.Get("Update_ReleaseNotes") };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var row = new WrapRow();
         row.Children.Add(status);
         row.Children.Add(notes);
         row.Children.Add(skip);
@@ -156,10 +157,10 @@ public sealed partial class SettingsWindow
         });
         Refresh();
 
-        yield return Card("About_Updates", "Update_DescriptionInstaller", row, "");
+        yield return Card("About_Updates", "Update_DescriptionInstaller", row, "\uE895");
         var auto = new ToggleSwitch { IsOn = updates.Preferences.AutomaticChecks, OnContent = Loc.Get("Common_On"), OffContent = Loc.Get("Common_Off"), MinWidth = 0 };
         auto.Toggled += (_, _) => updates.SetAutomaticChecks(auto.IsOn);
-        yield return Card("Update_Automatic", null, auto, "");
+        yield return Card("Update_Automatic", null, auto, "\uE895");
     }
 
     /// <summary>Asked before an update stops running sessions or background tasks (as the Mac asks before replacing a busy app).</summary>

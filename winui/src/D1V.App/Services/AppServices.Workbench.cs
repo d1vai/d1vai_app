@@ -58,6 +58,14 @@ public static partial class AppServices
             settings: settings,
             clientVersion: ClientVersion);
         var (account, openSignInPage) = LiveAccount(ui, settings, options);
+        // "Can we reach D1V": the account's requests report what they got (any answer, or a network error),
+        // and while the server is unreachable the monitor asks it the same way the Mac does.
+        var connectivity = sp.GetRequiredService<ConnectivityMonitor>();
+        connectivity.Probe = ServerProbe.For(account.Api.BaseUrl);
+        account.Api.Reachability += reachable => ui.Post(() =>
+        {
+            if (reachable) connectivity.ReportServerAnswered(); else connectivity.ReportNetworkError();
+        });
         var workbench = new WorkbenchServices
         {
             Store = store,
@@ -85,7 +93,7 @@ public static partial class AppServices
         var automated = options.ScreenshotPath is not null;
         var daemon = new DemoLocalDaemon(TimeSpan.FromSeconds(automated ? 0.15 : 0.6), tickInterval: TimeSpan.FromSeconds(2),
             titleDelay: TimeSpan.FromSeconds(automated ? 0.3 : 1.5), codeRoot: DemoCodeRoot);
-        var state = new DemoWorkbenchState().WithOllama();
+        var state = new DemoWorkbenchState(DemoCodeRoot).WithOllama();
         var settings = new InMemorySettingsStore();
         if (!Environment.GetCommandLineArgs().Contains("--entry", StringComparer.OrdinalIgnoreCase)) settings.SetBool(EntryModel.LocalOnlyKey, true);
         var store = LocalAgentStore.Scripted(() => new DemoWorkbenchTransport(daemon.Connect(), state), ui, settings: settings);

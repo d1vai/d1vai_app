@@ -1,60 +1,74 @@
 using System.ComponentModel;
 using D1V.Controls;
-using D1V.Controls.Diff;
-using D1V.Controls.Markdown;
 using D1V.Controls.Theme;
 using D1V.Core.Composer;
+using D1V.Core.Environments;
 using D1V.Core.Options;
 using D1V.Core.Protocol;
+using D1V.Platform.Security;
 using D1V.Workbench.Common;
+using D1V.Workbench.Composer;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.System;
 
 namespace D1V.Workbench.NewSession;
 
 /// <summary>
-/// The New Session page: folder (recent folders, Choose Folder…, drop a folder from Explorer),
-/// environment (the folder's own, a new one, or none), model, effort, permission mode (Bypass
-/// asks once), worktree, the first message, and Start (Ctrl+Enter). Start is disabled with the
-/// reason shown while something is missing. A first message the daemon did not take waits in
-/// <see cref="NewSessionDrafts"/> for the session's composer.
+/// The New Session page (NewSessionPage.swift and NewSessionOptionsBar.swift): a centred title, the
+/// sessions' own composer (@, /, attachments, Enter or Ctrl+Enter starts), and under it the folder,
+/// environment, worktree, model, effort and permission mode. Why Send is disabled shows under the
+/// options. The draft is the composer's, so it survives leaving the page. A first message the daemon
+/// did not take goes to the new session's composer.
 /// </summary>
 public sealed partial class NewSessionPage : UserControl
 {
+    private const double ContentWidth = 760;
+
     private readonly WorkbenchServices _services;
     private readonly IWorkbenchNavigator _navigator;
     private readonly NewSessionModel _model;
-    private readonly DropDownButton _folderButton;
-    private readonly StackPanel _environment;
-    private readonly DropDownButton _modelButton, _effortButton, _presetButton;
-    private readonly ToggleSwitch _worktree;
-    private readonly TextBox _text;
-    private readonly Button _start;
-    private readonly TextBlock _blocker;
-    private readonly InfoBar _error;
-    private readonly InfoBar _notice;
-    private readonly TextBlock _isolation;
-    private readonly InfoBar _fromLink;
-    private readonly D1V.Platform.Security.IUserConsentService? _consent;
+    private readonly ConversationComposerView _composer;
+    private readonly IUserConsentService? _consent;
     private readonly FrameCoalescer _refresh;
+    private readonly TextBlock _title;
+    private readonly InfoBar _fromLink;
+    private readonly Button _folder = ComposerOptionButtons.Create();
+    private readonly Button _environment = ComposerOptionButtons.Create();
+    private readonly ToggleButton _worktree = ComposerOptionButtons.CreateToggle();
+    private readonly Button _import = ComposerOptionButtons.Create();
+    private readonly Grid _worktreeHost = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button _modelButton = ComposerOptionButtons.Create();
+    private readonly Button _effort = ComposerOptionButtons.Create();
+    private readonly Button _preset = ComposerOptionButtons.Create();
+    private string _key = "";
     private bool _updating;
 
     /// <param name="fromOutside">Opened from a d1v:// link, the Explorer verb, a share or the jump list (see <see cref="NewSessionModel.FromOutside"/>).</param>
     /// <param name="consent">Windows Hello, for Bypass Permissions (the same confirmation as the composer's).</param>
     public NewSessionPage(WorkbenchServices services, IWorkbenchNavigator navigator, string? folder = null, bool fromOutside = false,
-        D1V.Platform.Security.IUserConsentService? consent = null)
+        IUserConsentService? consent = null)
     {
         _services = services;
         _navigator = navigator;
         _consent = consent;
-        _model = new NewSessionModel(services.Store, services.Settings, services.Files, services.Entry.Cloud == CloudAvailability.Available, services.Online.IsOnline,
-            fromOutside);
+        _model = new NewSessionModel(services.Store, services.Settings, services.Files, services.Entry.Cloud == CloudAvailability.Available,
+            services.Online.IsOnline, fromOutside, services.Account is { } signedIn ? new ProjectEnvironmentApi(signedIn.Api) : null);
+        _model.SetAccount(services.Entry.IsSignedIn, services.Entry.Cloud == CloudAvailability.Available);
         if (folder is not null) _model.Request(folder);
-        var p = Ui.Palette;
+
+        var draft = ComposerCenter.Shared.DraftState(services.Store, _model);
+        _model.AttachComposer(draft);
+        _composer = new ConversationComposerView(services.Store, ComposerCenter.NewSessionDraftId, services: new ComposerServices
+        {
+            FilePicker = services.Picker, Drop = services.Drops, Consent = consent, WindowHandle = () => navigator.WindowHandle,
+        }, draft: draft);
+        _composer.DraftSend = () => (_model.CanStart, _model.AwaitsFolderConfirmation ? LinkText.ConfirmFirst
+            : _model.Blocker?.Message ?? ViewStrings.T("NewSession_StartHelp"));
 
         // A folder from outside is shown in full and read only after the user confirms it.
         _fromLink = new InfoBar
@@ -62,87 +76,69 @@ public sealed partial class NewSessionPage : UserControl
             Severity = InfoBarSeverity.Warning,
             IsClosable = false,
             Title = LinkText.BannerTitle,
+            Margin = new Thickness(0, 0, 0, 8),
             ActionButton = Ui.Button(LinkText.Confirm, (_, _) => AsyncHandler.Run(() => _model.ConfirmFolderAsync())),
         };
 
-        var title = Ui.Text(ViewStrings.T("NewSession_Title"), D1VTypography.PageTitle, p.Text, D1VTypography.SemiBold);
-
-        _folderButton = new DropDownButton { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, MinHeight = 36 };
-        AutomationProperties.SetName(_folderButton, ViewStrings.T("NewSession_Folder"));
-        _environment = Ui.Column(6);
-        _modelButton = new DropDownButton { MinWidth = 180 };
-        AutomationProperties.SetName(_modelButton, ViewStrings.T("NewSession_Model"));
-        _effortButton = new DropDownButton();
-        AutomationProperties.SetName(_effortButton, ViewStrings.T("NewSession_Effort"));
-        _presetButton = new DropDownButton();
-        AutomationProperties.SetName(_presetButton, ViewStrings.T("NewSession_Permissions"));
-        _worktree = new ToggleSwitch { OnContent = ViewStrings.T("NewSession_Worktree"), OffContent = ViewStrings.T("NewSession_Worktree") };
-        ToolTipService.SetToolTip(_worktree, ViewStrings.T("NewSession_WorktreeHelp"));
-        _worktree.Toggled += (_, _) => { if (!_updating) { _model.Worktree = _worktree.IsOn; Update(); } };
-        _isolation = Ui.Text("", D1VTypography.Caption, p.Waiting, wrap: true);
-
-        _text = new TextBox
+        _title = new TextBlock
         {
-            PlaceholderText = ViewStrings.T("NewSession_Placeholder"),
-            AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 120, MaxHeight = 320,
+            Text = ViewStrings.T("NewSession_Title"), FontSize = D1VTypography.PageTitle, FontWeight = D1VTypography.SemiBold,
+            FontFamily = D1VTypography.Display, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 16),
         };
-        AutomationProperties.SetName(_text, ViewStrings.T("NewSession_FirstMessage"));
-        _text.TextChanged += (_, _) => { if (!_updating) { _model.Text = _text.Text; UpdateStart(); } };
-        var send = new KeyboardAccelerator { Key = VirtualKey.Enter, Modifiers = VirtualKeyModifiers.Control };
-        send.Invoked += (_, e) => { e.Handled = true; AsyncHandler.Run(StartAsync); };
-        _text.KeyboardAccelerators.Add(send);
-        // Enter starts the session and Shift+Enter adds a line, as in the Mac's New Session page
-        // (ComposerTextView); a key an input method is composing with stays with it.
-        _text.TextCompositionStarted += (_, _) => _composing = true;
-        _text.TextCompositionEnded += (_, _) => _composing = false;
-        _text.PreviewKeyDown += (_, e) =>
+        AutomationProperties.SetHeadingLevel(_title, AutomationHeadingLevel.Level1);
+
+        _worktree.Click += (_, _) =>
         {
-            if (e.Key != VirtualKey.Enter) return;
-            var ime = _composing || e.OriginalKey == (VirtualKey)229;
-            if (NewSessionKeys.Enter(Down(VirtualKey.Shift), Down(VirtualKey.Control), Down(VirtualKey.Menu), ime) != NewSessionKeyAction.Start) return;
-            e.Handled = true;
-            AsyncHandler.Run(StartAsync);
+            if (_updating) return;
+            _model.Worktree = _worktree.IsChecked == true;
+            _key = "";
+            Update();
         };
+        _worktreeHost.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        _worktreeHost.Children.Add(_worktree);
+        _modelButton.Click += (_, _) => OpenModels();
 
-        _start = Ui.Button(ViewStrings.T("NewSession_Start"), (_, _) => AsyncHandler.Run(StartAsync), accent: true, glyph: Glyph.Up);
-        ToolTipService.SetToolTip(_start, ViewStrings.T("NewSession_StartHelp"));
-        _blocker = Ui.Text("", D1VTypography.Caption, p.SecondaryText, wrap: true);
-        _error = new InfoBar { Severity = InfoBarSeverity.Error, IsClosable = true };
-        _error.Closed += (_, _) => _model.Error = null;
-        _notice = new InfoBar { Severity = InfoBarSeverity.Informational, IsClosable = false };
+        var options = new WrapRow { Margin = new Thickness(2, 8, 2, 0) };
+        foreach (var option in new FrameworkElement[] { _folder, _environment, _worktreeHost, _modelButton, _effort, _preset })
+            options.Children.Add(option);
 
-        var optionsRow = Ui.Row(8, _modelButton, _effortButton, _presetButton);
-        var import = Ui.Button(Core.Localization.L.T("Import Sessions"), (_, _) => AsyncHandler.Run(() =>
-            SessionImportDialog.ShowAsync(services, navigator.ShowSession, XamlRoot, ActualTheme)));
-        var column = Ui.Column(14,
-            Ui.Columns("*,Auto", 12, title, import),
-            _fromLink,
-            Section(ViewStrings.T("NewSession_Folder"), _folderButton, p),
-            Section(ViewStrings.T("NewSession_Environment"), _environment, p),
-            Section(ViewStrings.T("NewSession_ModelAndPermissions"), Ui.Column(8, optionsRow, _worktree, _isolation), p),
-            Section(ViewStrings.T("NewSession_FirstMessage"), _text, p),
-            _error, _notice,
-            Ui.Columns("*,Auto", 12, _blocker, _start));
-        column.MaxWidth = 720;
-        column.Padding = new Thickness(28, 24, 28, 28);
+        _notes.Margin = new Thickness(10, 0, 10, 0);
+
+        var column = Ui.Column(0, _title, _fromLink, _composer, options, _notes);
+        column.Padding = new Thickness(24, 16, 24, 48);
+        column.VerticalAlignment = VerticalAlignment.Center;
         // Left-aligned and centred by margin below: HorizontalAlignment.Center inside the ScrollViewer was
         // laid out off-centre and clipped (WinAppSDK 2.7).
         column.HorizontalAlignment = HorizontalAlignment.Left;
-        var root = new Grid { AllowDrop = true, Background = p.Transparent };
-        root.Children.Add(Ui.PageScroller(column));
+        var page = new Grid();
+        page.Children.Add(column);
+        var scroller = Ui.PageScroller(page);
+
+        _import.Click += (_, _) => AsyncHandler.Run(() => SessionImportDialog.ShowAsync(services, navigator.ShowSession, XamlRoot, ActualTheme));
+        _import.HorizontalAlignment = HorizontalAlignment.Right;
+        // The text ends at the page's 24 px margin: 16 here and the button's own 8.
+        _import.Margin = new Thickness(0, 8, 16, 0);
+
+        var root = Ui.Rows("Auto,*", _import, scroller);
+        root.AllowDrop = true;
+        root.Background = Ui.Palette.Transparent;
         root.DragOver += OnDragOver;
         root.Drop += OnDrop;
         // A width of its own, centred like the Mac's page: sized to its content, the column grew and
-        // shrank as a folder was picked or a banner appeared, and Import Sessions moved with it.
+        // shrank as a folder was picked or a banner appeared.
         root.SizeChanged += (_, e) =>
         {
-            column.Width = Math.Min(column.MaxWidth, e.NewSize.Width);
+            column.Width = Math.Min(ContentWidth + column.Padding.Left + column.Padding.Right, e.NewSize.Width);
             column.Margin = new Thickness(Math.Max(0, (e.NewSize.Width - column.Width) / 2), 0, 0, 0);
         };
+        scroller.SizeChanged += (_, e) => page.MinHeight = e.NewSize.Height;
         Content = root;
 
         _refresh = new FrameCoalescer(Update);
         PropertyChangedEventHandler changed = (_, _) => _refresh.Request();
+        Action submit = () => AsyncHandler.Run(StartAsync);
+        Action bypass = () => AsyncHandler.Run(ConfirmBypassAsync);
         PropertyChangedEventHandler storeChanged = (_, e) =>
         {
             if (e.PropertyName is nameof(Core.Store.LocalAgentStore.Connection) && _services.Store.Connection.IsConnected && _model.Catalog is null) _ = _model.ReloadAsync();
@@ -152,31 +148,38 @@ public sealed partial class NewSessionPage : UserControl
         Action<bool> online = isOnline =>
         {
             _model.SetOnline(isOnline);
-            _model.SetCloudAvailable(_services.Entry.Cloud == CloudAvailability.Available);
+            _model.SetAccount(_services.Entry.IsSignedIn, _services.Entry.Cloud == CloudAvailability.Available);
         };
         // Signing in or out changes what needs the cloud and the model picker's note.
         PropertyChangedEventHandler account = (_, _) =>
         {
-            _model.SetCloudAvailable(_services.Entry.Cloud == CloudAvailability.Available);
+            _model.SetAccount(_services.Entry.IsSignedIn, _services.Entry.Cloud == CloudAvailability.Available);
             _refresh.Request();
         };
+        ActualThemeChanged += (_, _) => { _key = ""; Update(); };
         Loaded += (_, _) =>
         {
             _services.Entry.PropertyChanged += account;
             _model.PropertyChanged += changed;
+            _model.SubmitRequested += submit;
+            _model.BypassRequested += bypass;
             _services.Store.PropertyChanged += storeChanged;
             _services.Online.Changed += online;
+            // What changed while the page was not on screen: signing in happens on the entry screen, over it.
+            online(_services.Online.IsOnline);
             Update();
             AsyncHandler.Run(async () =>
             {
                 await _model.PrepareAsync();
-                _text.Focus(FocusState.Programmatic);
+                _composer.FocusField();
             });
         };
         Unloaded += (_, _) =>
         {
             _services.Entry.PropertyChanged -= account;
             _model.PropertyChanged -= changed;
+            _model.SubmitRequested -= submit;
+            _model.BypassRequested -= bypass;
             _services.Store.PropertyChanged -= storeChanged;
             _services.Online.Changed -= online;
             _refresh.Cancel();
@@ -185,64 +188,97 @@ public sealed partial class NewSessionPage : UserControl
 
     public NewSessionModel Model => _model;
 
-    private bool _composing;
-
-    private static bool Down(VirtualKey key) =>
-        Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
-
     /// <summary>Puts the caret in the first message.</summary>
-    public void FocusMessage() => _text.Focus(FocusState.Programmatic);
+    public void FocusMessage() => _composer.FocusField();
 
     /// <summary>Switches to a folder (the sidebar's "New Session in This Folder", a dropped folder).</summary>
     public async Task ShowFolderAsync(string folder) => await _model.SelectFolderAsync(folder);
-
-    private static FrameworkElement Section(string title, UIElement content, D1VPalette p) =>
-        Ui.Column(6, Ui.SectionTitle(title, p), content);
 
     private void Update()
     {
         _updating = true;
         var p = Ui.PaletteOf(this);
-        UpdateFolder(p);
-        UpdateEnvironment(p);
-        UpdateOptions(p);
-        if (_text.Text != _model.Text) _text.Text = _model.Text;
-        _error.Message = _model.Error ?? "";
-        _error.IsOpen = _model.Error is not null;
-        _notice.Message = _model.Notice ?? "";
-        _notice.IsOpen = _model.Notice is not null;
+        _title.Foreground = p.Text;
         _fromLink.Message = _model.AwaitsFolderConfirmation ? LinkText.BannerMessage(_model.Folder!) : "";
         _fromLink.IsOpen = _model.AwaitsFolderConfirmation;
+        _fromLink.Visibility = _fromLink.IsOpen ? Visibility.Visible : Visibility.Collapsed;
+        UpdateOptions(p);
+        UpdateNotes(p);
         _updating = false;
-        UpdateStart();
+        _composer.RefreshSend();
+        // Asked whenever variables wait for a .env that already exists; one dialog at a time.
+        if (_model.Environment.PendingMerge is not null && !_dialogOpen && IsLoaded) AsyncHandler.Run(ShowMergeAsync);
     }
 
-    private void UpdateStart()
-    {
-        var blocker = _model.Blocker;
-        _start.IsEnabled = _model.CanStart;
-        _blocker.Text = _model.AwaitsFolderConfirmation ? LinkText.ConfirmFirst
-            : blocker is { Kind: not NewSessionBlockerKind.EmptyText } b ? b.Message : _model.IsLoading ? ViewStrings.T("Common_Loading") : "";
-        AutomationProperties.SetHelpText(_start, _model.AwaitsFolderConfirmation ? LinkText.ConfirmFirst : blocker?.Message ?? "");
-    }
+    private static string FolderName(string folder) =>
+        Path.GetFileName(folder.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : folder;
 
-    private void UpdateFolder(D1VPalette p)
+    private void UpdateOptions(D1VPalette p)
     {
         var folder = _model.Folder;
-        _folderButton.Content = Ui.Row(8, Ui.Icon(Glyph.Folder, 14, p.SecondaryText),
-            Ui.Column(0,
-                Ui.Text(folder is null ? ViewStrings.T("NewSession_ChooseFolder") : Path.GetFileName(folder.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : folder, D1VTypography.RowTitle, p.Text),
-                folder is null ? null : Ui.Text(folder, D1VTypography.Chip + 1, p.SecondaryText)));
-        var menu = new MenuFlyout();
+        var readable = folder is not null && !_model.AwaitsFolderConfirmation;
+        var supportsEffort = _model.Model?.SupportsEffort == true && _model.SupportsOptions;
+        var catalog = _model.Catalog;
+        var modelTitle = _model.Model?.DisplayName ?? (catalog is not null ? ViewStrings.T("NewSession_ModelNone")
+            // Models are read per folder: without one (or before it is confirmed) nothing is loading.
+            : ViewStrings.T(_model.IsLoading ? "NewSession_ModelLoading" : "NewSession_Model"));
+
+        _worktreeHost.Visibility = readable ? Visibility.Visible : Visibility.Collapsed;
+        _worktree.IsEnabled = _model.IsGitRepository && _model.SupportsOptions;
+                ToolTipService.SetToolTip(_worktreeHost, ViewStrings.T(_model.IsGitRepository ? "NewSession_WorktreeHelp" : "NewSession_WorktreeNeedsGit"));
+
+        // Rebuilding an option while its menu is open would close the menu.
+        var key = string.Join("|", folder, string.Join(";", _model.Recents), readable, _model.EnvironmentChoice, _model.Env?.EnvFile, _model.Env?.ProjectId,
+            _model.Env?.KeyNames.Count, _model.IsLoading, _model.NewEnvironmentGate,
+            _model.Environment.Title, _model.Environment.IsBusy, _model.Environment.IsSupported, _model.Environment.Choice?.Project?.Id, modelTitle, supportsEffort, _model.Choice?.Effort, _model.Preset,
+            _model.SupportsOptions, _model.Worktree, _worktree.IsEnabled, ActualTheme);
+        if (key == _key) return;
+        _key = key;
+
+        ComposerOptionButtons.ShowToggle(_worktree, ViewStrings.T("NewSession_Worktree"), _model.Worktree, p);
+        var import = Core.Localization.L.T("Import Sessions");
+        ComposerOptionButtons.Show(_import, Glyph.Download, import, import, p, chevron: false);
+        AutomationProperties.SetName(_import, import);
+        ToolTipService.SetToolTip(_import, null);
+        ComposerOptionButtons.Show(_folder, Glyph.Folder, folder is null ? ViewStrings.T("NewSession_ChooseFolder") : FolderName(folder),
+            ViewStrings.T("NewSession_Folder"), p);
+        if (folder is not null) ToolTipService.SetToolTip(_folder, folder);
+        _folder.Flyout = FolderMenu();
+
+        ComposerOptionButtons.Show(_environment, "\uE753", EnvironmentTitle(), EnvironmentStrings.Environment, p,
+            described: EnvironmentStrings.Environment + ": " + PlainEnvironmentTitle());
+        _environment.IsEnabled = readable && !_model.Environment.IsBusy && (_model.Env is not null || !_model.Environment.IsSupported);
+        _environment.Flyout = EnvironmentMenu();
+
+        ComposerOptionButtons.Show(_modelButton, ComposerOptionButtons.ModelGlyph, modelTitle, ViewStrings.T("NewSession_Model"), p);
+        if (_model.Provider is { } provider) ToolTipService.SetToolTip(_modelButton, provider.DisplayName + " · " + modelTitle);
+        _modelButton.IsEnabled = readable;
+
+        _effort.Visibility = supportsEffort ? Visibility.Visible : Visibility.Collapsed;
+        var effort = _model.Choice?.Effort ?? LocalEffort.Medium;
+        ComposerOptionButtons.Show(_effort, ComposerOptionButtons.EffortGlyph, effort.Title(), ViewStrings.T("NewSession_Effort"), p);
+        _effort.Flyout = ComposerOptionButtons.EffortMenu(_model.Choice?.Effort, _model.PickEffort);
+
+        ComposerOptionButtons.Show(_preset, ComposerIcons.Preset(_model.Preset), ComposerOptions.PresetTitle(_model.Preset),
+            ViewStrings.T("NewSession_Permissions"), p, _model.Preset == LocalPermissionPreset.FullAccess ? p.Waiting : null);
+        _preset.Flyout = ComposerOptionButtons.PresetMenu(_model.Preset, value => AsyncHandler.Run(() => PickPresetAsync(value)));
+    }
+
+    private MenuFlyout FolderMenu()
+    {
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
         foreach (var recent in _model.Recents)
         {
             var path = recent;
-            var item = Ui.MenuItem(Path.GetFileName(path.TrimEnd('\\', '/')) + "  —  " + path, Glyph.Folder, () => _ = _model.SelectFolderAsync(path));
+            var item = new ToggleMenuFlyoutItem { Text = FolderName(path), IsChecked = path == _model.Folder };
+            ToolTipService.SetToolTip(item, path);
+            AutomationProperties.SetHelpText(item, path);
+            item.Click += (_, _) => AsyncHandler.Run(() => _model.SelectFolderAsync(path));
             menu.Items.Add(item);
         }
         if (_model.Recents.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(Ui.MenuItem(ViewStrings.T("NewSession_ChooseFolderEllipsis"), Glyph.FolderOpen, PickFolder));
-        _folderButton.Flyout = menu;
+        return menu;
     }
 
     private async void PickFolder()
@@ -254,144 +290,56 @@ public sealed partial class NewSessionPage : UserControl
         catch (Exception error) { AsyncHandler.Report(error); }
     }
 
-    private void UpdateEnvironment(D1VPalette p)
+    private void OpenModels()
     {
-        _environment.Children.Clear();
-        if (_model.Folder is null)
-        {
-            _environment.Children.Add(Ui.Text(ViewStrings.T("NewSession_EnvNeedsFolder"), D1VTypography.Caption, p.SecondaryText));
-            return;
-        }
-        if (_model.Env is not { } env)
-        {
-            _environment.Children.Add(Ui.Text(_model.IsLoading ? ViewStrings.T("Common_Loading") : ViewStrings.T("NewSession_EnvUnknown"), D1VTypography.Caption, p.SecondaryText, wrap: true));
-            return;
-        }
-        var choice = _model.EnvironmentChoice;
-        var group = Ui.Column(4);
-        if (_model.HasOwnEnvironment)
-            group.Children.Add(Choice(EnvironmentChoice.Folder, ViewStrings.T("NewSession_EnvFolder"),
-                env.IsBound ? ViewStrings.T("NewSession_EnvFolderBound") : ViewStrings.TF("NewSession_EnvFolderKeys", env.KeyNames.Count), choice, p));
-        var create = Choice(EnvironmentChoice.CreateNew, ViewStrings.T("NewSession_EnvNew"), ViewStrings.T("NewSession_EnvNewDetail"), choice, p);
-        var gate = _model.NewEnvironmentGate;
-        if (OnlineGates.IsBlocked(gate))
-        {
-            create.IsEnabled = false;
-            create.Opacity = OnlineGates.DimmedOpacity;
-            ToolTipService.SetToolTip(create, OnlineGates.Message(gate));
-            group.Children.Add(Ui.Row(6, create, Ui.Help(Ui.Icon(gate == OnlineGate.Offline ? "" : "", 12, p.TertiaryText), OnlineGates.Message(gate) ?? "")));
-        }
-        else group.Children.Add(create);
-        group.Children.Add(Choice(EnvironmentChoice.WithoutEnvironment, ViewStrings.T("NewSession_EnvNone"), ViewStrings.T("NewSession_EnvNoneDetail"), choice, p));
-        _environment.Children.Add(group);
-        if (env.EnvFile && !_model.HasOwnEnvironment)
-            _environment.Children.Add(Ui.Text(ViewStrings.TF("NewSession_EnvFileFound", env.KeyNames.Count), D1VTypography.Caption, p.SecondaryText, wrap: true));
-        if (_model.ShowsNoEnvironmentHint)
-            _environment.Children.Add(Ui.Text(ViewStrings.T("NewSession_NoEnvHint"), D1VTypography.Caption, p.Waiting, wrap: true));
-    }
-
-    private RadioButton Choice(EnvironmentChoice value, string title, string detail, EnvironmentChoice? current, D1VPalette p)
-    {
-        var radio = new RadioButton
-        {
-            GroupName = "env",
-            IsChecked = current == value,
-            Content = Ui.Column(0, Ui.Text(title, D1VTypography.RowTitle, p.Text), Ui.Text(detail, D1VTypography.Caption, p.SecondaryText, wrap: true)),
-        };
-        AutomationProperties.SetName(radio, title);
-        radio.Checked += (_, _) => { if (!_updating) _model.ChooseEnvironment(value); };
-        return radio;
-    }
-
-    private void UpdateOptions(D1VPalette p)
-    {
-        // Model
-        var catalog = _model.Catalog;
-        _modelButton.Content = _model.Model?.DisplayName ?? (catalog is not null ? ViewStrings.T("NewSession_ModelNone")
-            // Models are read per folder: without one (or before it is confirmed) nothing is loading.
-            : ViewStrings.T(_model.IsLoading ? "NewSession_ModelLoading" : "NewSession_Model"));
-        if (_model.Provider is { } provider) ToolTipService.SetToolTip(_modelButton, provider.Name);
-        _modelButton.Flyout = catalog is null ? null : ModelBrowser.Create(catalog, _model.Choice?.Provider,
-            _model.Choice?.Model, _model.PickModel, catalog.Providers.Any(pr => pr.IsPai && pr.Available) ? null : _services.Entry.HostedModelsNote,
-            D1V.Core.Agents.AgentUsageCenter.For(_services.Store));
-        _modelButton.IsEnabled = catalog is not null;
-
-        // Effort
-        var supportsEffort = _model.Model?.SupportsEffort == true && _model.SupportsOptions;
-        _effortButton.Visibility = supportsEffort ? Visibility.Visible : Visibility.Collapsed;
-        _effortButton.Content = (_model.Choice?.Effort ?? LocalEffort.Unknown).Title();
-        var efforts = new MenuFlyout();
-        foreach (var effort in LocalEffortTitles.Offered)
-        {
-            var e = effort;
-            efforts.Items.Add(new ToggleMenuFlyoutItem { Text = e.Title(), IsChecked = _model.Choice?.Effort == e });
-            ((ToggleMenuFlyoutItem)efforts.Items[^1]).Click += (_, _) => _model.PickEffort(e);
-        }
-        _effortButton.Flyout = efforts;
-
-        // Permission mode
-        _presetButton.Content = Ui.Row(6, Ui.Icon(PresetGlyph(_model.Preset), 12, _model.Preset == LocalPermissionPreset.FullAccess ? p.Waiting : p.SecondaryText),
-            new TextBlock { Text = ComposerOptions.PresetTitle(_model.Preset) });
-        var presets = new MenuFlyout();
-        foreach (var preset in PermissionPresets.Offered)
-        {
-            var value = preset;
-            var item = new ToggleMenuFlyoutItem
+        ModelBrowser.Create(_model.Catalog, _model.Choice?.Provider, _model.Choice?.Model, (m, pr) =>
             {
-                Text = ComposerOptions.PresetTitle(value), IsChecked = _model.Preset == value,
-                Icon = new FontIcon { Glyph = PresetGlyph(value), FontFamily = D1VTypography.Icons },
-            };
-            ToolTipService.SetToolTip(item, ComposerOptions.PresetDetail(value));
-            item.Click += (_, _) => AsyncHandler.Run(() => PickPresetAsync(value));
-            presets.Items.Add(item);
-        }
-        _presetButton.Flyout = presets;
-
-        // Worktree
-        _worktree.IsEnabled = _model.IsGitRepository && _model.SupportsOptions;
-        _worktree.IsOn = _model.Worktree;
-        _worktree.Visibility = _model.Folder is null ? Visibility.Collapsed : Visibility.Visible;
-        if (!_model.IsGitRepository) ToolTipService.SetToolTip(_worktree, ViewStrings.T("NewSession_WorktreeNeedsGit"));
-
-        // Isolation: another session already works in this folder.
-        var shared = _model.Folder is { } folder && !_model.Worktree && _services.Store.Sessions.Any(s =>
-            s.State is LocalSessionState.Running or LocalSessionState.Waiting &&
-            Core.Workbench.WorkbenchPaths.FolderComparer.Equals(s.Cwd, folder));
-        _isolation.Text = shared ? ViewStrings.T(_model.IsGitRepository ? "NewSession_SharedFolderWorktree" : "NewSession_SharedFolder") : "";
-        _isolation.Visibility = shared ? Visibility.Visible : Visibility.Collapsed;
+                _model.PickModel(m, pr);
+                FocusMessage();
+            },
+            _model.Catalog?.Providers.Any(pr => pr.IsPai && pr.Available) == true ? null : _services.Entry.HostedModelsNote,
+            D1V.Core.Agents.AgentUsageCenter.For(_services.Store), _services.Online.IsOnline, _navigator.ShowSettings,
+            ReadCatalogAsync).ShowAt(_modelButton);
     }
 
-    private static string PresetGlyph(LocalPermissionPreset preset) => preset switch
+    private async Task<LocalModelsListResult?> ReadCatalogAsync()
     {
-        LocalPermissionPreset.ReadOnly => "",
-        LocalPermissionPreset.Ask => "",
-        LocalPermissionPreset.AcceptEdits => Glyph.Edit,
-        LocalPermissionPreset.FullAccess => "",
-        _ => "",
-    };
+        await _model.ReloadAsync();
+        return _model.Catalog;
+    }
 
     /// <summary>Bypass Permissions goes through the composer's confirmation: Windows Hello, or a dialog where Hello is not set up.</summary>
     private async Task PickPresetAsync(LocalPermissionPreset preset)
     {
-        if (_model.PickPreset(preset)) return;
-        var services = new D1V.Workbench.Composer.ComposerServices { Consent = _consent, WindowHandle = () => _navigator.WindowHandle };
-        if (await D1V.Workbench.Composer.BypassConfirmation.ConfirmAsync(services, XamlRoot, ActualTheme)) _model.ConfirmBypass();
+        if (!_model.PickPreset(preset)) await ConfirmBypassAsync();
+        _key = "";
+        _refresh.Request();
     }
 
-    private async Task StartAsync()
+    private async Task ConfirmBypassAsync()
     {
-        if (!_model.CanStart) return;
-        if (await _model.StartAsync() is { } sessionId) _navigator.ShowSession(sessionId);
+        var services = new ComposerServices { Consent = _consent, WindowHandle = () => _navigator.WindowHandle };
+        if (await BypassConfirmation.ConfirmAsync(services, XamlRoot, ActualTheme)) _model.ConfirmBypass();
+    }
+
+    private async Task StartAsync() => await FollowAsync(await _model.SendAsync());
+
+    /// <summary>Shows the session that started, or the create dialog where one has to be made first.</summary>
+    private async Task FollowAsync(SendResult result)
+    {
+        if (result.SessionId is { } sessionId) _navigator.ShowSession(sessionId);
+        else if (result.Step == SendStep.NeedsCreate) await ShowCreateAsync(startAfter: true);
     }
 
     private void OnDragOver(object sender, DragEventArgs e)
     {
         if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
-        e.AcceptedOperation = DataPackageOperation.Link;
-        e.DragUIOverride.Caption = ViewStrings.T("NewSession_DropFolder");
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = ViewStrings.T("NewSession_Drop");
         e.Handled = true;
     }
 
+    /// <summary>A folder picks the folder; files become attachments of the first message.</summary>
     private async void OnDrop(object sender, DragEventArgs e)
     {
         if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
@@ -400,9 +348,10 @@ public sealed partial class NewSessionPage : UserControl
         try
         {
             var items = await e.DataView.GetStorageItemsAsync();
-            var folder = items.OfType<Windows.Storage.StorageFolder>().Select(f => f.Path).FirstOrDefault()
-                ?? items.OfType<Windows.Storage.StorageFile>().Select(f => Path.GetDirectoryName(f.Path)).FirstOrDefault();
-            if (folder is not null) await _model.SelectFolderAsync(folder);
+            var files = items.OfType<Windows.Storage.StorageFile>().Select(f => f.Path).Where(path => path.Length > 0).ToList();
+            if (files.Count > 0) _composer.State.AddFiles(files);
+            if (items.OfType<Windows.Storage.StorageFolder>().Select(f => f.Path).FirstOrDefault() is { } folder)
+                await _model.SelectFolderAsync(folder);
         }
         catch (Exception error) { AsyncHandler.Report(error); }
         finally

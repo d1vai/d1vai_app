@@ -43,6 +43,7 @@
   <data name="Done" xml:space="preserve"><value>Done</value></data>
   <data name="InProgress" xml:space="preserve"><value>In progress</value></data>
   <data name="NotStarted" xml:space="preserve"><value>Not started</value></data>
+  <data name="AllowShortcutHint" xml:space="preserve"><value>Ctrl+Shift+A goes to a waiting request</value></data>
   <data name="AllowOnce" xml:space="preserve"><value>Allow Once</value></data>
   <data name="Allow" xml:space="preserve"><value>Allow</value></data>
   <data name="AlwaysAllow" xml:space="preserve"><value>Always Allow</value></data>

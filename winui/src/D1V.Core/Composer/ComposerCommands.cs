@@ -42,7 +42,9 @@ public sealed partial class ComposerSessionState
                 }));
                 break;
             case ComposerBuiltin.New:
-                Center.NewSessionHandler?.Invoke(session.Folder);
+                if (Center.NewSessionHandler is not { } openNewSession) { Error = Unavailable(builtin); return; }
+                try { openNewSession(session.Id, session.Folder); }
+                catch (Exception error) { Error = ComposerErrors.Message(error); }
                 break;
             case ComposerBuiltin.Compact:
                 Show(new ComposerNotice(L.T("Compacting the conversation…"), SystemImage: "rectangle.compress.vertical"));
@@ -80,12 +82,15 @@ public sealed partial class ComposerSessionState
                     Error = L.T("There is no reply to copy yet.");
                     return;
                 }
-                Center.CopyHandler?.Invoke(reply);
+                if (Center.CopyHandler is not { } copy) { Error = Unavailable(builtin); return; }
+                try { copy(session.Id, reply); }
+                catch (Exception error) { Error = L.T("Could not copy the reply: {0}", ComposerErrors.Message(error)); return; }
                 Show(new ComposerNotice(L.T("Copied the last reply."), SystemImage: "doc.on.doc"));
                 break;
             case ComposerBuiltin.Export:
-                Center.ExportHandler?.Invoke(ComposerTranscriptExport.Markdown(session.Title, Host.TranscriptItems(session.Id)),
-                    ComposerTranscriptExport.FileName(session.Title));
+                if (Center.ExportHandler is not { } export) { Error = Unavailable(builtin); return; }
+                Track(ExportAsync(export, session.Id, ComposerTranscriptExport.Markdown(session.Title, Host.TranscriptItems(session.Id)),
+                    ComposerTranscriptExport.FileName(session.Title)));
                 break;
             case ComposerBuiltin.Interrupt:
                 Host.Interrupt(session.Id);
@@ -134,6 +139,22 @@ public sealed partial class ComposerSessionState
             Fail(error, method, builtin);
         }
     }
+
+    /// <summary><c>/export</c>: the Save dialog runs in the platform; the notice shows only once the file was written.</summary>
+    private async Task ExportAsync(Func<string, string, string, Task<bool>> export, string sessionId, string markdown, string fileName)
+    {
+        try
+        {
+            if (await export(sessionId, markdown, fileName))
+                Show(new ComposerNotice(L.T("Saved the conversation."), SystemImage: "square.and.arrow.down"));
+        }
+        catch (Exception error)
+        {
+            Error = L.T("Could not save the conversation: {0}", ComposerErrors.Message(error));
+        }
+    }
+
+    private static string Unavailable(ComposerBuiltin builtin) => L.T("/{0} is not available here.", builtin.Name());
 
     private void NeedsArguments(ComposerBuiltin builtin)
     {

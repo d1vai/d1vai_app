@@ -193,6 +193,7 @@ public sealed class ConversationMemoryTests(ITestOutputHelper output)
         var observersBefore = ids.ToDictionary(id => id, id => f.Store.TranscriptState(id).ObserverCount);
         var storeBefore = HandlerCount(f.Store, "PropertyChanged");
         var centerBefore = HandlerCount(f.Center, "PropertyChanged");
+        var workingBefore = HandlerCount(f.Store, "WorkingChanged");
 
         var references = new List<WeakReference>();
         const int switches = 16;
@@ -214,6 +215,7 @@ public sealed class ConversationMemoryTests(ITestOutputHelper output)
         foreach (var id in ids) Assert.Equal(observersBefore[id], f.Store.TranscriptState(id).ObserverCount);
         Assert.Equal(storeBefore, HandlerCount(f.Store, "PropertyChanged"));
         Assert.Equal(centerBefore, HandlerCount(f.Center, "PropertyChanged"));
+        Assert.Equal(workingBefore, HandlerCount(f.Store, "WorkingChanged"));
     });
 
     [MethodImpl(MethodImplOptions.NoInlining)]

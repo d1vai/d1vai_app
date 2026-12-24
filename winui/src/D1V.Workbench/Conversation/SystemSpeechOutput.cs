@@ -74,8 +74,10 @@ public sealed class SystemSpeechOutput : ISpeechOutput
             _player.Source = MediaSource.CreateFromStream(stream, stream.ContentType);
             _player.Play();
         }
-        catch (Exception)
+        catch (Exception error)
         {
+            // Read aloud that says nothing must say why.
+            D1V.Controls.AsyncHandler.Report(error);
             if (generation == _generation) Finished();
         }
     }
@@ -95,7 +97,11 @@ public sealed class SystemSpeechOutput : ISpeechOutput
     {
         var player = new MediaPlayer { AudioCategory = MediaPlayerAudioCategory.Speech };
         player.MediaEnded += (_, _) => Finished();
-        player.MediaFailed += (_, _) => Finished();
+        player.MediaFailed += (_, e) =>
+        {
+            _dispatcher.TryEnqueue(() => D1V.Controls.AsyncHandler.Report(new InvalidOperationException("Speech playback failed: " + e.ErrorMessage)));
+            Finished();
+        };
         return player;
     }
 

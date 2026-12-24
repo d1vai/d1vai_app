@@ -23,7 +23,12 @@ public static class D1VTypography
     public const double PageTitle = 22;
 
     /// <summary>Segoe UI Variable for text, with Chinese and emoji fallbacks named explicitly.</summary>
-    public static readonly FontFamily Text = new("Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, Microsoft JhengHei UI, Yu Gothic UI, Malgun Gothic, Segoe UI Emoji, Segoe UI Symbol");
+    public static readonly FontFamily Text = new(TextFamilies);
+    private const string TextFamilies = "Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, Microsoft JhengHei UI, Yu Gothic UI, Malgun Gothic, Segoe UI Emoji, Segoe UI Symbol";
+
+    /// <summary><see cref="Text"/> with the fallback order that suits <paramref name="sample"/> (Japanese, Korean).</summary>
+    public static FontFamily TextFor(string sample) =>
+        D1V.Controls.Text.ScriptFonts.Order(TextFamilies, sample) is var order && order == TextFamilies ? Text : new FontFamily(order);
     public static readonly FontFamily Display = new("Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI, Segoe UI Emoji");
     /// <summary>Cascadia Mono (Windows 11), then Cascadia Code and Consolas; YaHei for CJK inside code.</summary>
     public static readonly FontFamily Code = new("Cascadia Mono, Cascadia Code, Consolas, Courier New, Microsoft YaHei UI, Segoe UI Emoji");

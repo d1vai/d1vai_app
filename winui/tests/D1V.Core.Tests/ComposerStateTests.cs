@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using D1V.Core.Options;
 using D1V.Core.Workbench;
 using D1V.Core.Client;
@@ -19,14 +20,25 @@ public sealed class ComposerStateTests : IDisposable
     private readonly List<(string Text, string Name)> _exported = [];
     private readonly List<string> _copied = [];
     private readonly List<string> _newSessions = [];
+    private Exception? _copyFailure;
+    private Exception? _exportFailure;
+    private bool _exportSaves = true;
 
     public ComposerStateTests()
     {
         Directory.CreateDirectory(_folder);
         ComposerOutbox.OverrideDirectory = Path.Combine(_folder, "outbox");
-        _center.ExportHandler = (text, name) => _exported.Add((text, name));
-        _center.CopyHandler = _copied.Add;
-        _center.NewSessionHandler = _newSessions.Add;
+        _center.ExportHandler = (_, text, name) =>
+        {
+            _exported.Add((text, name));
+            return _exportFailure is { } failure ? Task.FromException<bool>(failure) : Task.FromResult(_exportSaves);
+        };
+        _center.CopyHandler = (_, text) =>
+        {
+            if (_copyFailure is { } failure) throw failure;
+            _copied.Add(text);
+        };
+        _center.NewSessionHandler = (_, folder) => _newSessions.Add(folder);
     }
 
     public void Dispose()
@@ -46,6 +58,79 @@ public sealed class ComposerStateTests : IDisposable
 
     private static IReadOnlyList<string> Titles(ComposerSessionState state, string? section = null) =>
         state.Menu?.Items.Where(r => section is null || r.Section == section).Select(r => r.Title).ToList() ?? [];
+
+    // MARK: Built-in commands that the platform performs
+
+    [Fact]
+    public void CopyWithoutAHandlerSaysItIsNotAvailableAndCopiesNothing()
+    {
+        var state = ComposerKeys.Center().State(FakeComposerHost.Docs, _host);
+        state.RunFromMenu("copy");
+        Assert.Null(state.Notice);
+        Assert.Equal("/copy is not available here.", state.Error);
+    }
+
+    [Fact]
+    public void CopyFailureShowsTheErrorNotTheSuccessNotice()
+    {
+        _copyFailure = new InvalidOperationException("The clipboard is in use by another app. Try again.");
+        var state = State();
+        state.RunFromMenu("copy");
+        Assert.Empty(_copied);
+        Assert.Null(state.Notice);
+        Assert.Equal("Could not copy the reply: The clipboard is in use by another app. Try again.", state.Error);
+    }
+
+    [Fact]
+    public async Task ExportShowsNothingWhenTheSaveDialogIsCancelled()
+    {
+        _exportSaves = false;
+        var state = State();
+        state.RunFromMenu("export");
+        await state.WhenIdleAsync();
+        Assert.Single(_exported);
+        Assert.Null(state.Notice);
+        Assert.Null(state.Error);
+    }
+
+    [Fact]
+    public async Task ExportReportsSavedOnlyAfterTheFileWasWritten()
+    {
+        var state = State();
+        state.RunFromMenu("export");
+        await state.WhenIdleAsync();
+        Assert.Equal("Saved the conversation.", state.Notice?.Text);
+        Assert.Null(state.Error);
+    }
+
+    [Fact]
+    public async Task ExportFailureShowsTheError()
+    {
+        _exportFailure = new UnauthorizedAccessException("Access to the path is denied.");
+        var state = State();
+        state.RunFromMenu("export");
+        await state.WhenIdleAsync();
+        Assert.Null(state.Notice);
+        Assert.Equal("Could not save the conversation: Access to the path is denied.", state.Error);
+    }
+
+    [Fact]
+    public async Task ExportWithoutAHandlerSaysItIsNotAvailable()
+    {
+        var state = ComposerKeys.Center().State(FakeComposerHost.Docs, _host);
+        state.RunFromMenu("export");
+        await state.WhenIdleAsync();
+        Assert.Null(state.Notice);
+        Assert.Equal("/export is not available here.", state.Error);
+    }
+
+    [Fact]
+    public void NewWithoutAHandlerSaysItIsNotAvailable()
+    {
+        var state = ComposerKeys.Center().State(FakeComposerHost.Docs, _host);
+        state.RunFromMenu("new");
+        Assert.Equal("/new is not available here.", state.Error);
+    }
 
     // MARK: ComposerStateTests.swift
 
@@ -837,5 +922,44 @@ public sealed class ComposerStateTests : IDisposable
         public void SetModel(string sessionId, LocalModelChoice choice) => inner.SetModel(sessionId, choice);
         public void SetPreset(string sessionId, LocalPermissionPreset preset) => inner.SetPreset(sessionId, preset);
         public void RememberModelChoice(LocalModelChoice choice) => inner.RememberModelChoice(choice);
+    }
+}
+
+/// <summary>
+/// The app's wiring of <see cref="ComposerCenter"/>'s platform handlers, read from the source (the WinUI app
+/// project cannot be loaded by these tests). Fails when a handler that <c>/copy</c>, <c>/export</c> or <c>/new</c>
+/// calls is never assigned, or when the wiring is never run.
+/// </summary>
+public sealed class ComposerWiringSourceTests
+{
+    private static readonly string[] Handlers = ["CopyHandler", "ExportHandler", "NewSessionHandler"];
+
+    [Fact]
+    public void EveryComposerHandlerIsAssignedByTheAppWiring()
+    {
+        var wiring = ReadSource("src/D1V.App/Hosting/ComposerCommandWiring.cs");
+        foreach (var handler in Handlers)
+            Assert.True(Regex.IsMatch(wiring, $@"\bcenter\.{handler}\s*="), $"{handler} is never assigned by ComposerCommandWiring.Attach");
+    }
+
+    [Fact]
+    public void TheWiringRunsOnTheAppsSharedCenter()
+    {
+        var host = ReadSource("src/D1V.App/Hosting/WorkbenchHost.cs");
+        Assert.Contains("ComposerCommandWiring.Attach(D1V.Core.Composer.ComposerCenter.Shared);", host);
+        // The center the composers use by default is the shared one.
+        var center = ReadSource("src/D1V.Core/Composer/ComposerCenter.cs");
+        Assert.Contains("public static ComposerCenter Shared { get; } = new();", center);
+    }
+
+    /// <summary>Reads a file of winui/ by walking up from the test binaries to the folder that holds src/D1V.App.</summary>
+    private static string ReadSource(string relative)
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var path = Path.Combine(dir.FullName, relative);
+            if (File.Exists(path)) return File.ReadAllText(path).ReplaceLineEndings("\n");
+        }
+        throw new FileNotFoundException("winui source not found above " + AppContext.BaseDirectory + ": " + relative);
     }
 }

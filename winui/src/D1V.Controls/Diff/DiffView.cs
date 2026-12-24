@@ -70,6 +70,8 @@ public sealed class DiffView : D1VControl
             MinWidth = metrics.RowWidth,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
+        // A first hunk header is the box's header line: its band starts at the top edge.
+        var top = compact && diff.Lines.FirstOrDefault(l => l.Kind != DiffLineKind.Header)?.Kind == DiffLineKind.Hunk ? 0.0 : 4;
         Scroller = new ScrollViewer
         {
             Content = repeater,
@@ -78,11 +80,20 @@ public sealed class DiffView : D1VControl
             VerticalScrollMode = ScrollMode.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             IsTabStop = true,
-            Padding = new Thickness(0, 4, 0, 4),
+            Padding = new Thickness(0, top, 0, 4),
         };
         AutomationProperties.SetName(Scroller, Strings.Format("DiffSummary", diff.Additions, diff.Deletions));
         // Row colours reach the right edge when the lines are shorter than the view.
-        Scroller.SizeChanged += (_, e) => repeater.MinWidth = Math.Max(metrics.RowWidth, e.NewSize.Width);
+        // With lines wider than the view, the horizontal scroll bar lies over the bottom: leave it a
+        // row of its own so it never covers the last line.
+        Scroller.SizeChanged += (_, e) =>
+        {
+            repeater.MinWidth = Math.Max(metrics.RowWidth, e.NewSize.Width);
+            var sideways = metrics.RowWidth > e.NewSize.Width + 0.5;
+            repeater.Margin = new Thickness(0, 0, 0, sideways ? 12 : 0);
+            // The scroll bar's strip is room enough under the last line.
+            if (Scroller is { } scroller) scroller.Padding = new Thickness(0, top, 0, sideways ? 0 : 4);
+        };
         var maxHeight = double.IsInfinity(MaxViewHeight) && compact ? 260 : MaxViewHeight;
         if (!double.IsInfinity(maxHeight)) Scroller.MaxHeight = maxHeight;
         WheelPassthrough.Attach(Scroller);
@@ -104,10 +115,23 @@ public sealed class DiffView : D1VControl
         {
             copy.HorizontalAlignment = HorizontalAlignment.Right;
             copy.VerticalAlignment = VerticalAlignment.Top;
-            copy.Margin = new Thickness(0, 4, 8, 0);
+            // No taller than the header line it lies on.
+            copy.MinHeight = copy.Height = Math.Max(22, metrics.RowHeight);
+            copy.Width = 28;
+            copy.Padding = new Thickness(0);
+            copy.Margin = new Thickness(0, 0, 4, 0);
             copy.Background = p.CodeBackground;
             root.Children.Add(Scroller);
             root.Children.Add(copy);
+            // Over the code's corner, so only while the pointer or the keyboard is there.
+            copy.Opacity = 0;
+            var over = false;
+            void Reveal() => copy.Opacity = over || copy.FocusState == FocusState.Keyboard ? 1 : 0;
+            root.Background = p.Transparent;
+            root.PointerEntered += (_, _) => { over = true; Reveal(); };
+            root.PointerExited += (_, _) => { over = false; Reveal(); };
+            copy.GotFocus += (_, _) => Reveal();
+            copy.LostFocus += (_, _) => Reveal();
         }
         else
         {

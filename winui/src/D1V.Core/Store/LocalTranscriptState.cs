@@ -29,6 +29,17 @@ public sealed class LocalTranscriptState : INotifyPropertyChanged
     /// <summary>The first read of the session's log has finished (or failed): until then the rows are not the session's yet.</summary>
     public bool IsLoaded { get; private set; }
 
+    /// <summary>Why the first read of the session failed (Retry is offered); null otherwise.</summary>
+    public string? LoadError { get; private set; }
+
+    internal void SetLoadError(string? message)
+    {
+        if (LoadError == message) return;
+        LoadError = message;
+        _changed.Add(nameof(LoadError));
+        EventsChangedNow();
+    }
+
     /// <summary>Why the last read of an earlier page failed; null otherwise.</summary>
     public string? EarlierError { get; private set; }
 
@@ -170,9 +181,9 @@ public sealed class LocalTranscriptState : INotifyPropertyChanged
     /// Ends a turn the daemon no longer runs (it stopped mid-turn and never wrote the turn's end):
     /// the live text and the working indicator go, and the rows get the interrupted notice.
     /// </summary>
-    internal bool EndOrphanedTurn()
+    internal bool EndOrphanedTurn(bool daemonStopped = false)
     {
-        if (!_storage.EndOrphanedTurn()) return false;
+        if (!_storage.EndOrphanedTurn(daemonStopped)) return false;
         EventsVersion++;
         LiveVersion++;
         _eventsDirty = _liveDirty = true;

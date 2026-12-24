@@ -16,6 +16,12 @@ public static class ConversationStrings
     public static readonly IReadOnlyDictionary<string, string> English = new Dictionary<string, string>
     {
         ["OriginForked"] = "Forked from {0}",
+        ["TaskFinished"] = "\u201C{0}\u201D finished",
+        ["TaskStopped"] = "\u201C{0}\u201D was stopped",
+        ["TaskFailed"] = "\u201C{0}\u201D failed",
+        ["TaskFailedCode"] = "\u201C{0}\u201D failed (exit code {1})",
+        ["TaskTimedOut"] = "\u201C{0}\u201D timed out",
+        ["TaskLost"] = "Lost track of \u201C{0}\u201D",
         ["PasteFailed"] = "Could not paste: {0}",
         ["OriginSubtask"] = "Subtask of {0}",
         ["SessionIdle"] = "{0} is idle",
@@ -56,6 +62,9 @@ public static class ConversationStrings
         ["ShowTask"] = "Show Task",
         ["CopyAnswer"] = "Copy answer",
         ["CodeSaved"] = "Saved {0}",
+        ["SaveFailed"] = "Could not save the file: {0}",
+        ["BrowserOpenFailed"] = "Could not open the browser. Open this address yourself: {0}",
+        ["FolderOpenFailed"] = "Could not open the folder: {0}",
     };
 
     public static string Get(string key)

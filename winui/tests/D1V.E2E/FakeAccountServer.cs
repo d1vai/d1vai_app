@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json.Nodes;
 using D1V.Core.Account;
 
 namespace D1V.E2E;
@@ -19,8 +20,12 @@ public sealed class FakeAccountServer : IDisposable
 
     public DemoAccountBackend Backend { get; } = new();
 
-    public FakeAccountServer(int port = 0)
+    /// <summary>Stands in for the hosted (PAI) models in every project's environment; a closed port unless given.</summary>
+    private readonly string _modelBaseUrl;
+
+    public FakeAccountServer(int port = 0, string? modelBaseUrl = null)
     {
+        _modelBaseUrl = modelBaseUrl ?? "http://127.0.0.1:9/v1";
         _listener = new TcpListener(IPAddress.Loopback, port);
         _listener.Start();
         _ = Task.Run(AcceptLoopAsync);
@@ -81,9 +86,24 @@ public sealed class FakeAccountServer : IDisposable
             try { response = await Backend.SendAsync(request); }
             catch (AccountTransportException) { return; }
             Console.WriteLine($"{parts[0]} {target.Split('?')[0]} -> {response.Status}");
-            await WriteAsync(stream, response.Status, "application/json", response.Body);
+            await WriteAsync(stream, response.Status, "application/json", Localize(target.Split('?')[0], response.Body));
         }
         catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException) { }
+    }
+
+    /// <summary>
+    /// The demo backend's create answer names an unreachable PAI host and its .env export names none, which
+    /// d1vd reads as the real one. Both must name the local stand-in.
+    /// </summary>
+    private byte[] Localize(string path, byte[] body)
+    {
+        var text = Encoding.UTF8.GetString(body);
+        if (path.EndsWith("/env-vars/export", StringComparison.Ordinal) && JsonNode.Parse(text) is JsonObject export && export["content"] is { } content)
+        {
+            export["content"] = $"{content.GetValue<string>()}\nD1V_PAI_BASE_URL={_modelBaseUrl}\n";
+            return Encoding.UTF8.GetBytes(export.ToJsonString());
+        }
+        return Encoding.UTF8.GetBytes(text.Replace("https://pai.example.invalid/v1", _modelBaseUrl, StringComparison.Ordinal));
     }
 
     private string Revoke()

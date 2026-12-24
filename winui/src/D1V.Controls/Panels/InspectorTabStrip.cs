@@ -34,6 +34,9 @@ public sealed class InspectorTabStrip : D1VControl
     /// <summary>A "+" flyout entry was chosen (its id).</summary>
     public event EventHandler<TextEventArgs>? TabAdded;
 
+    /// <summary>No fill and no line of its own: the host draws the header the strip sits in.</summary>
+    public bool IsBare { get; set; }
+
     public InspectorTabStrip() : this(true) { }
 
     // A workbench handles Ctrl+W once at the window, including when focus is outside the strip.
@@ -74,7 +77,8 @@ public sealed class InspectorTabStrip : D1VControl
         add.Width = 32;
         add.Padding = new Thickness(0);
         ActionTooltip.Attach(add, Strings.Get("AddTab"));
-        var addMenu = new MenuFlyout();
+        // Opens leftwards: the button sits at the window's right edge.
+        var addMenu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
         foreach (var entry in AddableTabs ?? Array.Empty<InspectorTab>())
         {
             var item = new MenuFlyoutItem { Text = entry.Title, Icon = new FontIcon { Glyph = entry.Glyph, FontFamily = D1VTypography.Icons } };
@@ -89,7 +93,7 @@ public sealed class InspectorTabStrip : D1VControl
         var count = UI.Text("", D1VTypography.Caption, p.SecondaryText);
         var overflow = UI.Ghost(UI.Row(3, count, UI.Icon(Glyph.ChevronDown, 9, p.SecondaryText)), p, minHeight: 32);
         overflow.Visibility = Visibility.Collapsed;
-        var menu = new MenuFlyout();
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
         foreach (var tab in tabs)
         {
             var item = new ToggleMenuFlyoutItem { Text = tab.Title, IsChecked = tab.Id == SelectedId };
@@ -103,12 +107,14 @@ public sealed class InspectorTabStrip : D1VControl
             count.Text = hidden.ToString();
             overflow.Visibility = hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
             ActionTooltip.Attach(overflow, Strings.Format("MoreTabs", hidden));
+            AutomationProperties.SetName(overflow, Strings.Format("MoreTabs", hidden));
             // Hidden tabs leave the tab order.
             for (var i = 0; i < _tabButtons.Count; i++) _tabButtons[i].IsTabStop = !strip.IsHidden(i);
         };
 
         var row = UI.Columns("*,auto,auto", 2, strip, overflow, add);
         row.Padding = new Thickness(2, 4, 6, 4);
+        if (IsBare) return new Border { Child = row };
         return new Border { Child = row, BorderBrush = p.Divider, BorderThickness = new Thickness(0, 0, 0, 1), Background = p.Sidebar };
     }
 
@@ -126,6 +132,8 @@ public sealed class InspectorTabStrip : D1VControl
             close.Width = 20;
             close.Height = 20;
             close.Padding = new Thickness(0);
+            // Not a tab stop: Delete on the focused tab (and Ctrl+W) closes it.
+            ActionTooltip.Attach(close, Strings.Format("CloseTab", tab.Title) + " (Ctrl+W)");
             close.IsTabStop = false;
             close.Opacity = selected ? 1 : 0;
             content.Children.Add(close);
@@ -135,7 +143,7 @@ public sealed class InspectorTabStrip : D1VControl
             Content = content,
             MinHeight = 32,
             Padding = new Thickness(10, 4, close is null ? 10 : 4, 4),
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(4),
             BorderThickness = new Thickness(0),
         };
         UI.StyleButton(button, selected ? p.Selected : p.Transparent, selected ? p.Selected : p.Hover, p.Pressed, p.Text);

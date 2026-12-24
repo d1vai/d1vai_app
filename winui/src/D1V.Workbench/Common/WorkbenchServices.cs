@@ -14,6 +14,8 @@ public interface IWorkbenchNavigator
     void ShowSession(string sessionId);
     void ShowNewSession(string? folder);
     void ShowBackgroundTasks();
+    /// <summary>Opens the Background Tasks page with this task selected (the session's task list).</summary>
+    void ShowBackgroundTask(string taskId);
     /// <summary>Opens (or selects) a side panel tab of the current session.</summary>
     void OpenPane(InspectorPane pane);
     void OpenSessionInNewWindow(string sessionId);

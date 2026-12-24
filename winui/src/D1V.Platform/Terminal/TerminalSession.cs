@@ -81,6 +81,10 @@ public sealed class TerminalSession : IDisposable
     public string WorkingDirectory { get; }
     public TerminalScreen Screen { get; }
     public bool IsRunning => _process is { HasExited: false };
+    /// <summary>The program the session started (its shell), once started.</summary>
+    public string? ShellExecutable { get; private set; }
+    /// <summary>The shell's process id while it runs (null when not running); its children are the programs it runs.</summary>
+    public int? ProcessId => _process is { HasExited: false } process ? process.ProcessId : null;
     public int? ExitCode { get; private set; }
 
     /// <summary>The screen changed (raised on the output thread; marshal to the UI thread).</summary>
@@ -97,6 +101,7 @@ public sealed class TerminalSession : IDisposable
         process.Exited += OnExited;
         process.Output += OnOutput;
         _process = process;
+        ShellExecutable = shell;
     }
 
     private void OnOutput(ReadOnlyMemory<byte> data)

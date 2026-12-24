@@ -74,7 +74,7 @@ public sealed record ScheduleModelChoice(LocalEngine Engine, string? Provider, s
     public string Title => string.Join(" · ", new[]
     {
         Engine == LocalEngine.Native ? null : Engine == LocalEngine.ClaudeCode ? "Claude Code" : Engine.ToString(),
-        Provider is { } p ? ScheduleText.ProviderName(p) : null, Model,
+        Provider is { } p && !p.StartsWith("prov_", StringComparison.Ordinal) ? ScheduleText.ProviderName(p) : null, Model,
     }.Where(s => !string.IsNullOrEmpty(s)));
 
     /// <summary>The task's own choice first, then what sessions used, newest first.</summary>

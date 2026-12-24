@@ -185,6 +185,13 @@ public static class Probe
                 return Describe(AutomationElement.FocusedElement);
             case "find":
                 return Describe(Element(rest));
+            case "where":
+            {
+                // Without waiting: the top edge of each on-screen group or text named like this (scroll positions).
+                var seen = _ui.Windows().SelectMany(Ui.All).Where(e => Ui.TypeOf(e) == ControlType.Group && Ui.NameOf(e).Contains(rest, StringComparison.Ordinal) && !e.Current.IsOffscreen)
+                    .Select(e => $"{Ui.NameOf(e)} @ {e.Current.BoundingRectangle.Top:F0}");
+                return string.Join(" | ", seen.Distinct());
+            }
             case "count":
                 return _ui.Windows().SelectMany(Ui.All).Count(e => Ui.NameOf(e).Contains(rest, StringComparison.Ordinal)).ToString();
             case "value":

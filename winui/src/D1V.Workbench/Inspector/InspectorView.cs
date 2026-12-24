@@ -70,6 +70,7 @@ public sealed partial class InspectorView : UserControl
             ComposerCenter.Shared.PropertyChanged -= paneRequested;
             _refresh.Cancel();
         };
+        ActualThemeChanged += (_, _) => OnThemeChanged();
         AddShortcut(VirtualKey.D, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, InspectorPane.Changes);
         AddShortcut(VirtualKey.F, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, InspectorPane.Files);
         AddShortcut(VirtualKey.J, VirtualKeyModifiers.Control, InspectorPane.Terminal);
@@ -79,6 +80,9 @@ public sealed partial class InspectorView : UserControl
     public Func<string, FrameworkElement?>? TerminalFactory { get; set; }
 
     public string? SessionId => _sessionId;
+
+    /// <summary>The tabs and mode of every session's panel.</summary>
+    public InspectorModel Model => _model;
 
     /// <summary>The pane shown now (screenshots, tests).</summary>
     public FrameworkElement? CurrentPane => _host.Children.FirstOrDefault() as FrameworkElement;
@@ -190,6 +194,8 @@ public sealed partial class InspectorView : UserControl
             Release(_panes[gone]);
             _panes.Remove(gone);
         }
+        // A closed panel makes nothing: a Terminal pane would start its shell and take the focus.
+        if (_header is not null && _model.ModeFor(sessionId) == InspectorMode.Hidden) return;
         if (tabs.Selected is not { } selected)
         {
             Emptied?.Invoke();

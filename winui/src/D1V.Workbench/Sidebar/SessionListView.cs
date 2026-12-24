@@ -52,6 +52,9 @@ public sealed partial class SessionListView : UserControl
         UseSystemFocusVisuals = true;
         AutomationProperties.SetName(this, ViewStrings.T("Sidebar_Sessions"));
         KeyDown += OnKeyDown;
+        // Keyboard focus on the list shows the selected row's actions, as hovering does.
+        GotFocus += (_, e) => { if (ReferenceEquals(e.OriginalSource, this)) UpdateRowActions(); };
+        LostFocus += (_, e) => { if (ReferenceEquals(e.OriginalSource, this)) UpdateRowActions(); };
         AddAccelerators();
         Loaded += (_, _) => { _model.Refresh(); Apply(); };
         Unloaded += (_, _) => _refresh.Cancel();
@@ -118,10 +121,48 @@ public sealed partial class SessionListView : UserControl
         SidebarEmptyKind.Connecting => Ui.EmptyState("", row.Title, row.Detail, P, spinner: true),
         SidebarEmptyKind.LaunchProblem => Ui.EmptyState(Glyph.Warning, row.Title, row.Detail, P, ViewStrings.T("Agent_TryAgain"), (_, _) => _services.Store.RetryLaunch()),
         SidebarEmptyKind.NoMatches => Ui.EmptyState(Glyph.Search, row.Title, row.Detail, P),
-        _ => Ui.EmptyState(Glyph.Chat, row.Title, row.Detail, P, ViewStrings.T("Sidebar_NewSession"), (_, _) => _navigator.ShowNewSession(null)),
+        _ => NoSessions(row),
     };
 
+    /// <summary>A link, not a filled button: the New Session item sits just above.</summary>
+    private FrameworkElement NoSessions(SidebarEmptyRow row)
+    {
+        var state = Ui.EmptyState(Glyph.Chat, row.Title, row.Detail, P);
+        var start = new HyperlinkButton { Content = ViewStrings.T("Sidebar_NewSession"), FontSize = D1VTypography.Caption, HorizontalAlignment = HorizontalAlignment.Center };
+        start.Click += (_, _) => _navigator.ShowNewSession(null);
+        if (state is Panel panel) panel.Children.Add(start);
+        return state;
+    }
+
     // MARK: Actions
+
+    internal bool HasKeyboardFocus => FocusState == FocusState.Keyboard;
+
+    private void UpdateRowActions()
+    {
+        var pending = new Stack<DependencyObject>([_list]);
+        while (pending.TryPop(out var node))
+        {
+            if (node is SessionRowView row) { row.UpdateHover(); continue; }
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) pending.Push(VisualTreeHelper.GetChild(node, i));
+        }
+    }
+
+    /// <summary>The menu key and Shift+F10: the selected session's menu, which focus on the list cannot reach by itself.</summary>
+    private bool ShowMenuForSelected()
+    {
+        if (_model.SelectedId is not { } id || Row(id) is not { } row) return false;
+        Reveal(id);
+        var pending = new Stack<DependencyObject>([_list]);
+        while (pending.TryPop(out var node))
+        {
+            if (node is SessionRowView view && view.RowId == id) { ShowMenu(row, view, null); return true; }
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) pending.Push(VisualTreeHelper.GetChild(node, i));
+        }
+        return false;
+    }
+
+    internal Task PreloadAsync(string sessionId) => _services.Store.PreloadAsync(sessionId);
 
     internal void Open(string sessionId)
     {
@@ -169,6 +210,9 @@ public sealed partial class SessionListView : UserControl
         menu.Items.Add(Ui.MenuItem(ViewStrings.T("Menu_CopyPath"), Glyph.Copy, () => Ui.CopyText(row.Cwd)));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(Ui.MenuItem(ViewStrings.T("Menu_StopAllTasks"), Glyph.Stop, () => _model.StopAllTasks(row.Id), enabled: running > 0));
+        var close = Ui.MenuItem(ViewStrings.T("Menu_CloseSession"), Glyph.Close, () => CloseView(row.Id));
+        close.KeyboardAcceleratorTextOverride = "Ctrl+W";
+        menu.Items.Add(close);
         menu.Items.Add(Ui.MenuItem(ViewStrings.T("Menu_Archive"), Glyph.Archive, () => _model.Archive(row.Id)));
         if (at is { } point) menu.ShowAt(target, new FlyoutShowOptions { Position = point });
         else menu.ShowAt(target as FrameworkElement);
@@ -190,10 +234,12 @@ public sealed partial class SessionListView : UserControl
         else menu.ShowAt(target as FrameworkElement);
     }
 
+    internal void ShowEmojiPicker(SidebarSessionRow row, UIElement target) =>
+        EmojiPicker(P, row.Emoji, emoji => _model.SetEmoji(row.Id, emoji)).ShowAt(target as FrameworkElement ?? this);
+
     /// <summary>Change Emoji…: the 30 gitmoji the daemon picks from, and a field for any emoji (Win+. opens the emoji panel).</summary>
-    internal void ShowEmojiPicker(SidebarSessionRow row, UIElement target)
+    public static Flyout EmojiPicker(D1VPalette p, string current, Action<string> pick)
     {
-        var p = P;
         var flyout = new Flyout();
         var grid = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = 6, ItemWidth = 34, ItemHeight = 34 };
         foreach (var emoji in SidebarModel.EmojiChoices)
@@ -202,11 +248,11 @@ public sealed partial class SessionListView : UserControl
             {
                 Content = new TextBlock { Text = emoji, FontFamily = Ui.Emoji, FontSize = 16 },
                 Width = 32, Height = 32, Padding = new Thickness(0),
-                Background = emoji == row.Emoji ? p.Selected : p.Transparent,
+                Background = emoji == current ? p.Selected : p.Transparent,
                 BorderThickness = new Thickness(0),
             };
             Ui.Help(button, emoji);
-            button.Click += (_, _) => { _model.SetEmoji(row.Id, emoji); flyout.Hide(); };
+            button.Click += (_, _) => { pick(emoji); flyout.Hide(); };
             grid.Children.Add(button);
         }
         var custom = new TextBox { PlaceholderText = ViewStrings.T("Emoji_AnyPlaceholder"), FontFamily = Ui.Emoji, Width = 204 };
@@ -215,12 +261,12 @@ public sealed partial class SessionListView : UserControl
         {
             if (SidebarModel.FirstEmoji(custom.Text) is { } picked)
             {
-                _model.SetEmoji(row.Id, picked);
+                pick(picked);
                 flyout.Hide();
             }
         };
         flyout.Content = Ui.Column(8, grid, custom, Ui.Text(ViewStrings.T("Emoji_Hint"), D1VTypography.Caption, p.TertiaryText, wrap: true));
-        flyout.ShowAt(target as FrameworkElement ?? this);
+        return flyout;
     }
 
     internal async void ConfirmArchive(string sessionId)
@@ -273,6 +319,12 @@ public sealed partial class SessionListView : UserControl
     {
         if (_model.RenamingId is not null) return;
         var selected = _model.SelectedId;
+        var shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (e.Key == VirtualKey.Application || (e.Key == VirtualKey.F10 && shift))
+        {
+            e.Handled = ShowMenuForSelected();
+            return;
+        }
         switch (e.Key)
         {
             case VirtualKey.Down:
@@ -398,7 +450,7 @@ internal sealed partial class FolderRowView : Grid
         var p = Ui.PaletteOf(owner);
         Height = 30;
         Padding = new Thickness(6, 0, 4, 0);
-        CornerRadius = new CornerRadius(6);
+        CornerRadius = new CornerRadius(4);
         Background = p.Transparent;
         _chevron = Ui.Icon(Glyph.ChevronDown, D1VTypography.Chevron, p.TertiaryText);
         _folder = new ProjectAvatar();
@@ -408,6 +460,11 @@ internal sealed partial class FolderRowView : Grid
         _more = Ui.IconButton(Glyph.More, ViewStrings.T("Common_More"), p, (_, _) => { if (_row is { } r) _owner.ShowFolderMenu(r, _more!, null); }, 12);
         _add.Opacity = 0;
         _more.Opacity = 0;
+        foreach (var action in new[] { _add, _more })
+        {
+            action.GotFocus += (_, _) => { _add.Opacity = 1; _more.Opacity = 1; };
+            action.LostFocus += (_, _) => { _add.Opacity = 0; _more.Opacity = 0; };
+        }
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         title.Children.Add(_title);
         title.Children.Add(_chevron);
@@ -434,7 +491,7 @@ internal sealed partial class FolderRowView : Grid
         _folder.Bind(row.Folder, row.Title);
         _title.Text = row.Title;
         _count.Text = row.Count.ToString(System.Globalization.CultureInfo.CurrentCulture);
-        ToolTipService.SetToolTip(this, row.Folder);
+        RowToolTip.Set(this, row.Folder);
         AutomationProperties.SetName(this, row.Title);
         AutomationProperties.SetHelpText(this, ViewStrings.T(row.IsExpanded ? "Common_Expanded" : "Common_Collapsed"));
     }
@@ -453,8 +510,9 @@ internal sealed partial class SessionRowView : Grid
     private readonly TextBlock _emoji;
     private readonly TextBlock _title;
     private readonly TextBox _rename;
-    private readonly TextBlock _children;
     private readonly StackPanel _tasks;
+    private readonly StackPanel _accessories;
+    private readonly StackPanel _actions;
     private readonly TextBlock _taskCount;
     private readonly ProgressRing _spinner;
     private readonly Microsoft.UI.Xaml.Shapes.Ellipse _dot;
@@ -471,9 +529,9 @@ internal sealed partial class SessionRowView : Grid
         _owner = owner;
         var p = Ui.PaletteOf(owner);
         MinHeight = 32;
-        CornerRadius = new CornerRadius(6);
+        CornerRadius = new CornerRadius(4);
         Background = p.Transparent;
-        _selection = new Border { CornerRadius = new CornerRadius(6), Background = p.Transparent, IsHitTestVisible = false };
+        _selection = new Border { CornerRadius = new CornerRadius(4), Background = p.Transparent, IsHitTestVisible = false };
         _indent = new Border { Width = 0 };
         _disclosure = new Button
         {
@@ -494,10 +552,8 @@ internal sealed partial class SessionRowView : Grid
         AutomationProperties.SetName(_rename, ViewStrings.T("Sidebar_SessionTitle"));
         _rename.KeyDown += OnRenameKey;
         _rename.LostFocus += (_, _) => { if (_row?.IsRenaming == true) _owner.Model.CommitRename(_rename.Text); };
-        _children = Ui.Text("", D1VTypography.Chip, p.TertiaryText);
         _taskCount = Ui.Text("", D1VTypography.Caption, p.SecondaryText);
-        _tasks = Ui.Row(2, Ui.Icon(Glyph.Branch, 10, p.SecondaryText), _taskCount);
-        Ui.Help(_tasks, ViewStrings.T("Sidebar_BackgroundTasksRunning"));
+        _tasks = Ui.Row(2, Ui.Icon(Glyph.Tasks, 11, p.SecondaryText), _taskCount);
         _spinner = new ProgressRing { IsActive = false, Width = 12, Height = 12, MinWidth = 12, MinHeight = 12, Visibility = Visibility.Collapsed };
         _dot = Ui.Dot(p.Waiting);
         _warning = Ui.Icon(Glyph.Warning, 11, p.Waiting);
@@ -505,25 +561,27 @@ internal sealed partial class SessionRowView : Grid
         state.Children.Add(_spinner);
         state.Children.Add(_dot);
         state.Children.Add(_warning);
-        _more = Ui.IconButton(Glyph.More, ViewStrings.T("Common_More"), p, (_, _) => { if (_row is { } r) _owner.ShowMenu(r, _more!, null); }, 12);
-        // A bigger, lit target with a visible glyph, so it reads on the sidebar and on the selected row.
-        _more.Content = Ui.Icon(Glyph.More, 14, p.Text);
-        _more.Width = 28;
-        _more.Height = 24;
-        _more.MinHeight = 24;
-        _more.Padding = new Thickness(0);
-        _more.CornerRadius = new CornerRadius(6);
-        _more.Background = p.Hover;
-        _more.Visibility = Visibility.Collapsed;
-        _more.IsTabStop = false;
-
+        _more = Ui.IconButton(Glyph.More, ViewStrings.T("Common_More"), p, (_, _) => { if (_row is { } r) _owner.ShowMenu(r, _more!, null); }, 14);
         _close = Ui.IconButton(Glyph.Close, ViewStrings.T("Menu_CloseSession"), p, (_, _) =>
         {
             if (_row is { } r) _owner.CloseView(r.Id);
         }, 10);
-        _close.IsTabStop = false;
-        _close.Visibility = Visibility.Collapsed;
-        var accessories = Ui.Row(5, _children, _tasks, state, _close, _more);
+        // Not tab stops: the list is one stop, with Ctrl+W, Delete and the menu key for these.
+        foreach (var action in new[] { _close, _more })
+        {
+            action.Width = action.MinWidth = 24;
+            action.Height = action.MinHeight = 24;
+            action.Padding = new Thickness(0);
+            action.CornerRadius = new CornerRadius(4);
+            action.IsTabStop = false;
+        }
+        // The actions take the place of the state on hover, so at rest the title has all the width.
+        _accessories = Ui.Row(4, _tasks, state);
+        _actions = Ui.Row(0, _close, _more);
+        _actions.Visibility = Visibility.Collapsed;
+        var accessories = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        accessories.Children.Add(_accessories);
+        accessories.Children.Add(_actions);
         var titleArea = new Grid();
         titleArea.Children.Add(_title);
         titleArea.Children.Add(_rename);
@@ -532,8 +590,8 @@ internal sealed partial class SessionRowView : Grid
         Children.Add(_selection);
         Children.Add(columns);
 
-        PointerEntered += (_, _) => { _hovering = true; UpdateHover(); };
-        PointerExited += (_, _) => { _hovering = false; UpdateHover(); };
+        PointerEntered += (_, _) => { _hovering = true; UpdateHover(); PreloadAfterRest(); };
+        PointerExited += (_, _) => { _hovering = false; _hoverRest++; UpdateHover(); };
         Tapped += (_, e) =>
         {
             if (_row is not { } r || r.IsRenaming || IsInside(e.OriginalSource, _disclosure) || IsInside(e.OriginalSource, _more) || IsInside(e.OriginalSource, _close)) return;
@@ -549,6 +607,20 @@ internal sealed partial class SessionRowView : Grid
         };
     }
 
+    private int _hoverRest;
+
+    /// <summary>The pointer resting on a row reads that session ahead, so selecting it shows it at once.</summary>
+    private void PreloadAfterRest()
+    {
+        var rest = ++_hoverRest;
+        if (_row is not { } row) return;
+        AsyncHandler.Run(async () =>
+        {
+            await Task.Delay(100);
+            if (rest == _hoverRest && _hovering && _row?.Id == row.Id) await _owner.PreloadAsync(row.Id);
+        });
+    }
+
     private static bool IsInside(object source, DependencyObject container)
     {
         for (var current = source as DependencyObject; current is not null; current = VisualTreeHelper.GetParent(current))
@@ -556,12 +628,22 @@ internal sealed partial class SessionRowView : Grid
         return false;
     }
 
-    private void UpdateHover()
+    internal string? RowId => _row?.Id;
+
+    internal void UpdateHover()
     {
         var p = Ui.PaletteOf(this);
-        Background = _hovering && _row?.IsSelected != true ? p.Hover : p.Transparent;
-        _close.Visibility = _hovering && _row is { IsRenaming: false } ? Visibility.Visible : Visibility.Collapsed;
-        _more.Visibility = _hovering && _row?.IsRenaming != true ? Visibility.Visible : Visibility.Collapsed;
+        var selected = _row?.IsSelected == true;
+        Background = _hovering && !selected ? p.Hover : p.Transparent;
+        var actions = _row is { IsRenaming: false } && (_hovering || (selected && _owner.HasKeyboardFocus));
+        _actions.Visibility = actions ? Visibility.Visible : Visibility.Collapsed;
+        _accessories.Visibility = actions || _row?.IsRenaming == true ? Visibility.Collapsed : Visibility.Visible;
+        // In high contrast the selected and hovered fills are the highlight colour: its own text colour goes on them.
+        var onHighlight = p.IsHighContrast && (selected || _hovering);
+        _title.Foreground = onHighlight ? p.OnAccent : _row?.IsPlaceholderTitle == true ? p.TertiaryText : selected ? p.Text : p.SidebarText;
+        var glyph = onHighlight ? p.OnAccent : p.SecondaryText;
+        foreach (var button in new[] { _close, _more })
+            if (button.Content is FontIcon icon) icon.Foreground = glyph;
     }
 
     private void OnRenameKey(object sender, KeyRoutedEventArgs e)
@@ -598,14 +680,14 @@ internal sealed partial class SessionRowView : Grid
 
         var titleChanged = previous?.Id == row.Id && previous.Title != row.Title;
         _title.Text = row.Title;
-        _title.Foreground = row.IsPlaceholderTitle ? p.TertiaryText : row.IsSelected ? p.Text : p.SidebarText;
         _title.FontWeight = row.IsSelected ? D1VTypography.Medium : D1VTypography.Regular;
         if (titleChanged && SystemTheme.AnimationsEnabled) FadeIn(_title);
 
-        _children.Text = row.HasChildren && !row.IsExpanded ? (row.ForkCount + row.SubtaskCount).ToString(System.Globalization.CultureInfo.CurrentCulture) : "";
-        _children.Visibility = _children.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         _tasks.Visibility = row.RunningTasks > 0 ? Visibility.Visible : Visibility.Collapsed;
         _taskCount.Text = row.RunningTasks.ToString(System.Globalization.CultureInfo.CurrentCulture);
+        var tasks = ViewStrings.TF("Sidebar_BackgroundTasksRunning", row.RunningTasks);
+        ToolTipService.SetToolTip(_tasks, tasks);
+        AutomationProperties.SetName(_taskCount, tasks);
 
         _spinner.Visibility = row.IsRunning ? Visibility.Visible : Visibility.Collapsed;
         _spinner.IsActive = row.IsRunning;
@@ -614,7 +696,7 @@ internal sealed partial class SessionRowView : Grid
         ToolTipService.SetToolTip(_state, row.State == LocalSessionState.Idle ? null : LocalStateTitle(row.State));
 
         _selection.Background = row.IsSelected ? p.SessionSelected : p.Transparent;
-        ToolTipService.SetToolTip(this, row.Tooltip);
+        RowToolTip.Set(this, row.Tooltip);
         AutomationProperties.SetName(this, row.Title);
         AutomationProperties.SetItemStatus(this, row.AccessibleStatus);
 
@@ -651,5 +733,22 @@ internal sealed partial class SessionRowView : Grid
         var storyboard = new Storyboard();
         storyboard.Children.Add(animation);
         storyboard.Begin();
+    }
+}
+
+/// <summary>A row's tooltip, placed beside the whole row so it never lies over the title being read.</summary>
+internal static class RowToolTip
+{
+    public static void Set(FrameworkElement row, string text)
+    {
+        if (ToolTipService.GetToolTip(row) is not ToolTip tip)
+        {
+            tip = new ToolTip { Placement = PlacementMode.Right };
+            // Without a rectangle a pointer's tooltip opens at the pointer, on top of the row.
+            tip.Opened += (_, _) => tip.PlacementRect = new Windows.Foundation.Rect(0, 0, row.ActualWidth, row.ActualHeight);
+            row.SizeChanged += (_, e) => tip.PlacementRect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height);
+            ToolTipService.SetToolTip(row, tip);
+        }
+        tip.Content = text;
     }
 }

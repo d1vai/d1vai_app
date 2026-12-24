@@ -201,11 +201,16 @@ public sealed class LocalTranscript
     /// The daemon says the session is not working and every event it has was applied, yet this
     /// transcript still has a running turn or live text: the turn died with the daemon and its
     /// <c>turn_finished</c> will never come. Ends it here (live text, running turn) and remembers it
-    /// as interrupted. Returns false when there was nothing to end.
+    /// as interrupted. Approvals and questions that waited in the dead turn are closed as
+    /// unavailable; with <paramref name="daemonStopped"/> (the session is <c>interrupted</c>) also
+    /// when no turn is left running here. Returns false when there was nothing to end.
     /// </summary>
-    public bool EndOrphanedTurn()
+    public bool EndOrphanedTurn(bool daemonStopped = false)
     {
-        if (!LooksBusy) return false;
+        var closed = false;
+        if (daemonStopped || LooksBusy)
+            foreach (var approval in PendingApprovals.ToArray()) closed |= CloseApproval(approval.Approval.Id);
+        if (!LooksBusy) return closed;
         var turnId = RunningTurnId ?? _live.Select(l => l.Key.TurnId).FirstOrDefault(t => t.Length > 0) ?? "";
         // What had streamed stays, marked as interrupted, before the notice.
         KeepPartialAnswer(turnId, LastSeq, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), LocalTurnOutcome.Interrupted);
@@ -231,6 +236,14 @@ public sealed class LocalTranscript
     /// </summary>
     public static string? RetryMessage(IReadOnlyList<LocalTranscriptItem> items, int end)
     {
+        // Asked for a turn's end that newer turns follow (also one that never got its own end):
+        // that turn is history, and sending its message again would repeat an old request.
+        if (end >= 0 && end < items.Count && items[end].Kind is LocalTranscriptKind.TurnFinished)
+            for (var i = end + 1; i < items.Count; i++)
+                if (!items[i].IsFromSubagent && items[i].Kind is LocalTranscriptKind.Message or LocalTranscriptKind.Assistant
+                        or LocalTranscriptKind.Tool or LocalTranscriptKind.Approval or LocalTranscriptKind.PartialAnswer
+                        or LocalTranscriptKind.TurnFinished)
+                    return null;
         for (var i = Math.Min(end, items.Count) - 1; i >= 0; i--)
         {
             if (items[i].IsFromSubagent) continue;

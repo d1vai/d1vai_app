@@ -37,13 +37,21 @@ public sealed class ConversationHost
 /// </summary>
 public sealed class ConversationTranscriptView : UserControl
 {
+    /// <summary>Width of the text column, as on the Mac (the composer's too).</summary>
     public const double ContentWidth = 760;
+    /// <summary>The column with its side margins.</summary>
+    public const double ColumnWidth = ContentWidth + 2 * TranscriptLayout.SidePadding;
 
     private readonly ConversationHost _host;
     private readonly RowElementFactory _factory;
     private readonly Grid _root = new();
     private readonly Border _content;
     private readonly TextBlock _empty;
+    private readonly StackPanel _loadPanel;
+    private readonly ProgressRing _loading;
+    private readonly TextBlock _loadError;
+    private readonly Button _retryLoad;
+    private bool _spinnerDue;
     private readonly Button _jump;
     private readonly TextBlock _announcer;
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
@@ -63,7 +71,7 @@ public sealed class ConversationTranscriptView : UserControl
             Layout = new StackLayout { Spacing = 16 },
             ItemTemplate = _factory,
             ItemsSource = model.Rows,
-            TabFocusNavigation = KeyboardNavigationMode.Once,
+            TabFocusNavigation = KeyboardNavigationMode.Local,
             VerticalCacheLength = 4,
         };
         AutomationProperties.SetName(Repeater, ConversationStrings.Get("Conversation"));
@@ -71,7 +79,7 @@ public sealed class ConversationTranscriptView : UserControl
         _content = new Border
         {
             Child = Repeater,
-            MaxWidth = ContentWidth,
+            MaxWidth = ColumnWidth,
             Padding = new Thickness(TranscriptLayout.SidePadding, _topInset, TranscriptLayout.SidePadding, 20),
             // Centred at an explicit width (see ApplyColumn): every row is measured with the space it is shown in.
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -88,6 +96,13 @@ public sealed class ConversationTranscriptView : UserControl
             Margin = new Thickness(0, 1, 0, 0),
         };
         Model.Follow.RequiresUserInput = true;
+        // The end moves whenever the measured height does, also after a settle pass has given up.
+        // Without this a followed transcript could stop short of a message just sent, with no
+        // "Jump to latest" to reach it.
+        Scroller.RegisterPropertyChangedCallback(ScrollViewer.ScrollableHeightProperty, (_, _) =>
+        {
+            if (Model!.Follow.IsFollowing && !_userScrolling) ScrollToEnd();
+        });
         Scroller.ViewChanged += (_, e) =>
         {
             UpdateFollow();
@@ -97,6 +112,7 @@ public sealed class ConversationTranscriptView : UserControl
         Scroller.SizeChanged += (_, e) =>
         {
             ApplyColumn();
+            foreach (var approval in _factory.Realized.OfType<ApprovalRowElement>()) approval.ViewportChanged(Scroller.ViewportHeight);
             if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > 0.5) OnWidthChanged();
             else if (Model.Follow.IsFollowing) ScrollToEnd();
         };
@@ -120,6 +136,14 @@ public sealed class ConversationTranscriptView : UserControl
             if (e.Key is Windows.System.VirtualKey.PageUp or Windows.System.VirtualKey.PageDown or Windows.System.VirtualKey.Home or Windows.System.VirtualKey.End or Windows.System.VirtualKey.Up or Windows.System.VirtualKey.Down or Windows.System.VirtualKey.Space)
                 NoteUserInput();
         }), true);
+        // Opening a step group, a tool call or a diff: its row stays where the reader is looking.
+        Scroller.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, e) => HoldForDisclosure(e.OriginalSource)), true);
+        var toggled = new KeyEventHandler((_, e) =>
+        {
+            if (e.Key is Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Space) HoldForDisclosure(e.OriginalSource);
+        });
+        Scroller.AddHandler(KeyDownEvent, toggled, true);
+        Scroller.AddHandler(KeyUpEvent, toggled, true);
         Scroller.DirectManipulationStarted += (_, _) => _userScrolling = true;
         Scroller.DirectManipulationCompleted += (_, _) =>
         {
@@ -128,6 +152,11 @@ public sealed class ConversationTranscriptView : UserControl
         };
         Repeater.SizeChanged += (_, _) =>
         {
+            if (_hold is not null)
+            {
+                KeepHeldRow();
+                return;
+            }
             // Also for a session shorter than the view, which never scrolls.
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, LoadEarlierIfNearTop);
             if (Model.Follow.IsFollowing && !_userScrolling) ScrollToEnd();
@@ -164,6 +193,17 @@ public sealed class ConversationTranscriptView : UserControl
 
         _root.Children.Add(Scroller);
         _root.Children.Add(_empty);
+        // The first read of a session: a spinner when it takes a moment, the reason and Retry when it failed.
+        _loading = new ProgressRing { Width = 20, Height = 20, IsActive = true, Visibility = Visibility.Collapsed };
+        _loadError = new TextBlock { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, IsTextSelectionEnabled = true };
+        _retryLoad = new Button { Content = D1V.Core.Localization.L.T("Retry"), HorizontalAlignment = HorizontalAlignment.Center };
+        _retryLoad.Click += (_, _) => Model.RetryLoad();
+        _loadPanel = new StackPanel
+        {
+            Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            MaxWidth = 420, Padding = new Thickness(16), Children = { _loading, _loadError, _retryLoad },
+        };
+        _root.Children.Add(_loadPanel);
         _root.Children.Add(_jump);
         _root.Children.Add(_announcer);
         Content = _root;
@@ -184,6 +224,7 @@ public sealed class ConversationTranscriptView : UserControl
         Model.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ConversationViewModel.IsEmpty)) ApplyEmpty();
+            else if (e.PropertyName == nameof(ConversationViewModel.LoadError)) ApplyLoading();
         };
         ActualThemeChanged += (_, _) => ApplyTheme();
         Loaded += (_, _) =>
@@ -193,6 +234,9 @@ public sealed class ConversationTranscriptView : UserControl
             ApplyTheme();
             ApplyEmpty();
             ApplyColumn();
+            ApplyLoading();
+            // Not for a session that is there at once: the spinner waits a moment.
+            if (Model.IsLoading) D1V.Controls.AsyncHandler.Run(async () => { await Task.Delay(120); _spinnerDue = true; ApplyLoading(); });
             // Opening a session shows its end, also when the reader had scrolled up the last time it was
             // shown; and its history, which may still be on its way from the daemon, lands at the end too.
             _anchor = null;
@@ -233,6 +277,25 @@ public sealed class ConversationTranscriptView : UserControl
     /// <summary>Raised when an action wants the composer focused (after Cancel and edit, Rewind).</summary>
     public event Action? ComposerFocusRequested;
 
+    /// <summary>
+    /// Scrolls to the oldest request still waiting for an answer and puts the keyboard on its Allow
+    /// button. False when none is waiting.
+    /// </summary>
+    public bool FocusPendingApproval()
+    {
+        for (var i = 0; i < Model.Rows.Count; i++)
+        {
+            if (Model.Rows[i].Row is not ApprovalRow row || CoreAdapters.Approval(row.Entry).Decision is not null) continue;
+            if (Repeater.GetOrCreateElement(i) is not ApprovalRowElement element) return false;
+            element.UpdateLayout();
+            element.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+            // The card builds its buttons when it loads: a row realized just now has none yet.
+            if (!element.FocusAllow()) DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => element.FocusAllow());
+            return true;
+        }
+        return false;
+    }
+
     internal TurnHoverState Hover { get; } = new();
     internal string? EditingKey { get; private set; }
 
@@ -255,7 +318,7 @@ public sealed class ConversationTranscriptView : UserControl
         _jump.Visibility = following ? Visibility.Collapsed : Visibility.Visible;
         // The scroller's own anchoring: at the end while following (growth keeps the end in view),
         // else the row at the top (a resize or rows measured above keep what the reader reads).
-        Scroller.VerticalAnchorRatio = following ? 1.0 : 0.0;
+        Scroller.VerticalAnchorRatio = _hold is not null ? double.NaN : following ? 1.0 : 0.0;
     }
 
     private int _settlePasses;
@@ -286,7 +349,7 @@ public sealed class ConversationTranscriptView : UserControl
     private void SettleAtEnd()
     {
         _scrollQueued = false;
-        if (!Model!.Follow.IsFollowing || _userScrolling)
+        if (!Model!.Follow.IsFollowing || _userScrolling || _hold is not null)
         {
             _settlePasses = 0;
             _settleHard = false;
@@ -320,6 +383,53 @@ public sealed class ConversationTranscriptView : UserControl
     {
         Model.JumpToLatest();
         ScrollToEnd(hard: true);
+    }
+
+    // MARK: Opening a row
+
+    private sealed record HeldRow(RowElement Row, double Top);
+
+    private HeldRow? _hold;
+
+    /// <summary>How long a row opened by the reader is kept in place (its content is built and measured in this time).</summary>
+    private static readonly TimeSpan HoldTime = TimeSpan.FromMilliseconds(500);
+
+    private void HoldForDisclosure(object source)
+    {
+        var marked = false;
+        RowElement? row = null;
+        for (var current = source as DependencyObject; current is not null && !ReferenceEquals(current, Scroller) && row is null; current = VisualTreeHelper.GetParent(current))
+        {
+            marked |= Disclosure.IsMarked(current);
+            row = current as RowElement;
+        }
+        if (!marked || row?.XamlRoot is null) return;
+        var held = _hold = new HeldRow(row, RowTop(row));
+        // Neither the end nor the top row is the anchor while it grows.
+        Scroller.VerticalAnchorRatio = double.NaN;
+        D1V.Controls.AsyncHandler.Run(async () =>
+        {
+            await Task.Delay(HoldTime);
+            if (!ReferenceEquals(_hold, held)) return;
+            _hold = null;
+            ApplyFollow();
+        });
+    }
+
+    private double RowTop(FrameworkElement row) => row.TransformToVisual(Scroller).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+
+    private void KeepHeldRow()
+    {
+        if (_hold is not { Row.XamlRoot: not null } hold) return;
+        var moved = RowTop(hold.Row) - hold.Top;
+        if (Math.Abs(moved) > 0.5) Scroller.ChangeView(null, Math.Max(0, Scroller.VerticalOffset + moved), null, disableAnimation: true);
+        // The content now reaches below the view: that is the reader's doing, so stop following it
+        // (the next delta would otherwise scroll the opened row away).
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            NoteUserInput();
+            UpdateFollow();
+        });
     }
 
     // MARK: Earlier messages
@@ -383,7 +493,7 @@ public sealed class ConversationTranscriptView : UserControl
     /// <summary>Sizes the reading column to the viewport (never wider) and keeps its text clear of the scroll bar.</summary>
     private void ApplyColumn()
     {
-        var (width, right) = TranscriptLayout.Column(Scroller.ViewportWidth > 0 ? Scroller.ViewportWidth : Scroller.ActualWidth, ContentWidth);
+        var (width, right) = TranscriptLayout.Column(Scroller.ViewportWidth > 0 ? Scroller.ViewportWidth : Scroller.ActualWidth, ColumnWidth);
         if (width <= 0) return;
         if (Math.Abs(_content.Width - width) > 0.5 || double.IsNaN(_content.Width)) _content.Width = width;
         var padding = new Thickness(TranscriptLayout.SidePadding, _topInset, right, 20);
@@ -537,11 +647,22 @@ public sealed class ConversationTranscriptView : UserControl
     {
         var p = D1VPalette.For(ActualTheme);
         _empty.Foreground = p.TertiaryText;
+        _loadError.Foreground = p.SecondaryText;
         _jump.Content = UI.Row(6, UI.Icon("", 12, p.Text), UI.Text(ConversationStrings.Get("JumpToLatest"), D1VTypography.Caption, p.Text));
         _jump.Background = p.Surface;
         _jump.BorderBrush = p.Divider;
         _jump.BorderThickness = new Thickness(1);
         Background = p.Page;
+    }
+
+    private void ApplyLoading()
+    {
+        var error = Model!.LoadError;
+        var loading = Model.IsLoading;
+        _loadPanel.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
+        _loading.Visibility = loading && error is null && _spinnerDue ? Visibility.Visible : Visibility.Collapsed;
+        _loadError.Text = error ?? "";
+        _loadError.Visibility = _retryLoad.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void ApplyEmpty() => _empty.Visibility = Model!.IsEmpty ? Visibility.Visible : Visibility.Collapsed;
@@ -605,8 +726,9 @@ public sealed class ConversationTranscriptView : UserControl
     }
 
     /// <summary>An action handler failed (handlers are async void): the composer shows why.</summary>
-    internal void ReportFailure(Exception error) =>
-        Model.Center.State(Model.SessionId, Model.Store).Error = D1V.Core.Store.LocalAgentStore.Message(error);
+    internal void ReportFailure(Exception error) => ShowError(D1V.Core.Store.LocalAgentStore.Message(error));
+
+    private void ShowError(string message) => Model.Center.State(Model.SessionId, Model.Store).Error = message;
 
     internal async void ConfirmRewind(UserMessageRow row)
     {
@@ -699,7 +821,7 @@ public sealed class ConversationTranscriptView : UserControl
             if (row is UserMessageRow user)
             {
                 var a = user.Actions;
-                if (a.ShowsFork) menu.Items.Add(Item(TurnActions.ForkTitle, Glyph.Branch, () => { if (a.ForkEndSeq is { } end) Fork(end, false); }, a.ForkEnabled));
+                if (a.ShowsFork) menu.Items.Add(Item(TurnActions.ForkTitle, ForkSymbol.MenuIcon(), () => { if (a.ForkEndSeq is { } end) Fork(end, false); }, a.ForkEnabled));
                 if (a.ShowsRewind) menu.Items.Add(Item(ConversationStrings.Get("RewindEllipsis"), Glyph.Undo, () => ConfirmRewind(user), a.RewindEnabled));
                 if (a.ShowsEdit) menu.Items.Add(Item(UserMessageActionsModel.EditTitle, Glyph.Edit, () => BeginEdit(user.Key), a.EditEnabled));
             }
@@ -710,7 +832,7 @@ public sealed class ConversationTranscriptView : UserControl
                     menu.Items.Add(Item(ConversationStrings.Get("CopyAnswer"), Glyph.Copy, () => UI.CopyText(answer)));
                 if (end?.Actions is { } actions)
                 {
-                    if (actions.ShowsFork) menu.Items.Add(Item(TurnActions.ForkTitle, Glyph.Branch, () => Fork(endSeq, true), actions.ForkEnabled));
+                    if (actions.ShowsFork) menu.Items.Add(Item(TurnActions.ForkTitle, ForkSymbol.MenuIcon(), () => Fork(endSeq, true), actions.ForkEnabled));
                     if (actions.ShowsReadAloud)
                         menu.Items.Add(Item(actions.IsSpeaking ? L.T("Stop reading") : L.T("Read aloud"), actions.IsSpeaking ? Glyph.StopSpeaking : Glyph.Speaker,
                             () => Model.ToggleReadAloud(endSeq)));
@@ -724,9 +846,12 @@ public sealed class ConversationTranscriptView : UserControl
         return true;
     }
 
-    private static MenuFlyoutItem Item(string text, string glyph, Action action, bool enabled = true)
+    private static MenuFlyoutItem Item(string text, string glyph, Action action, bool enabled = true) =>
+        Item(text, new FontIcon { Glyph = glyph, FontFamily = D1VTypography.Icons }, action, enabled);
+
+    private static MenuFlyoutItem Item(string text, IconElement icon, Action action, bool enabled = true)
     {
-        var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph, FontFamily = D1VTypography.Icons }, IsEnabled = enabled };
+        var item = new MenuFlyoutItem { Text = text, Icon = icon, IsEnabled = enabled };
         item.Click += (_, _) => action();
         return item;
     }
@@ -743,9 +868,10 @@ public sealed class ConversationTranscriptView : UserControl
             if (file is null) return;
             await File.WriteAllTextAsync(file.Path, code);
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            // No window to parent the picker to (a headless host): nothing to save into.
+            D1V.Controls.AsyncHandler.Report(error);
+            ShowError(ConversationStrings.Format("SaveFailed", error.Message));
         }
     }
 

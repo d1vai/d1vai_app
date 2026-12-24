@@ -25,7 +25,8 @@ public sealed partial class SplitterHandle : Grid
         Width = 8;
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         IsTabStop = true;
-        UseSystemFocusVisuals = true;
+        // The system frame around this 8 DIP grid reads as a thick bar: the thin line is the focus mark.
+        UseSystemFocusVisuals = false;
         _line = new Rectangle { Width = 2, HorizontalAlignment = HorizontalAlignment.Center, Opacity = 0, RadiusX = 1, RadiusY = 1 };
         _line.Fill = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
         Children.Add(_line);
@@ -35,6 +36,8 @@ public sealed partial class SplitterHandle : Grid
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
         AutomationProperties.SetAutomationControlType(this, Microsoft.UI.Xaml.Automation.Peers.AutomationControlType.Thumb);
 
+        // Only Tab and arrow keys bring focus here, never a menu or dialog handing it back.
+        GettingFocus += (_, e) => { if (e.FocusState == FocusState.Programmatic) e.TryCancel(); };
         PointerEntered += (_, _) => _line.Opacity = 1;
         PointerExited += (_, _) => { if (!_dragging) _line.Opacity = 0; };
         // Only keyboard focus shows the line: focus that lands here by pointer or programmatically

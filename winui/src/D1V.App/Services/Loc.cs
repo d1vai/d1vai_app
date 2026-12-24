@@ -21,12 +21,29 @@ public static class Loc
         catch (Exception) { }
         try
         {
+            // Ask Windows to use this language for what it draws in this process; only installed
+            // languages work. The window menu is renamed separately (SystemMenu).
+            var name = System.Globalization.CultureInfo.GetCultureInfo(language).Name;
+            if (name.Equals("zh-Hans", StringComparison.OrdinalIgnoreCase)) name = "zh-CN";
+            SetProcessPreferredUILanguages(MuiLanguageName, name + "\0", out _);
+        }
+        catch (Exception) { }
+        try
+        {
             _manager = new ResourceManager();
             _context = _manager.CreateResourceContext();
             _context.QualifierValues["Language"] = language;
         }
         catch (Exception) { _manager = null; _context = null; }
     }
+
+    /// <summary>The app was given a language instead of following Windows.</summary>
+    public static bool IsOverridden => _context is not null;
+
+    private const uint MuiLanguageName = 0x8;
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern bool SetProcessPreferredUILanguages(uint flags, string languages, out uint count);
 
     public static string Get(string key)
     {

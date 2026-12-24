@@ -49,15 +49,18 @@ internal sealed class MarkdownRenderer(D1VPalette palette, MarkdownStyle style)
                     _ => Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level6,
                 });
                 MarkdownSelection.SetCopyPrefix(rtb, new string('#', heading.Level) + " ");
-                FinishText(rtb);
-                return rtb;
+                var host = Host(rtb, heading.Text);
+                host.Margin = rtb.Margin;
+                rtb.Margin = default;
+                return host;
             }
             case MarkdownBlock.Paragraph paragraphBlock:
             {
                 var rtb = NewText(Style.BodySize, context);
-                FillParagraph(rtb, paragraphBlock, context);
+                var host = new InlineCodeHost(rtb);
+                FillParagraph(host, paragraphBlock, context);
                 if (context == default) rtb.Tag = ParagraphTag;
-                return rtb;
+                return host;
             }
             case MarkdownBlock.Image image:
             {
@@ -66,8 +69,7 @@ internal sealed class MarkdownRenderer(D1VPalette palette, MarkdownStyle style)
                 paragraph.Inlines.Add(new Run { Text = "\U0001F5BC️ ", Foreground = Palette.SecondaryText });
                 paragraph.Inlines.Add(Link(string.IsNullOrWhiteSpace(image.Alt) ? image.Source : image.Alt, image.Source, Style.BodySize, InlineStyle.None, context));
                 rtb.Blocks.Add(paragraph);
-                FinishText(rtb);
-                return rtb;
+                return Host(rtb, image.Alt);
             }
             case MarkdownBlock.Rule:
                 return new Border { Height = 1, Background = Palette.Divider, Margin = new Thickness(0, 4, 0, 4) };
@@ -91,7 +93,7 @@ internal sealed class MarkdownRenderer(D1VPalette palette, MarkdownStyle style)
         for (var i = 0; i < quote.Blocks.Count; i++)
         {
             var element = Render(quote.Blocks[i], inner, i == 0);
-            if (element is RichTextBlock rtb) MarkdownSelection.SetCopyPrefix(rtb, "> " + MarkdownSelection.GetCopyPrefix(rtb));
+            if (element is InlineCodeHost { Text: var rtb }) MarkdownSelection.SetCopyPrefix(rtb, "> " + MarkdownSelection.GetCopyPrefix(rtb));
             content.Children.Add(element);
         }
         var bar = new Border { Width = 3, CornerRadius = new CornerRadius(1.5), Background = Palette.QuoteBar };
@@ -128,7 +130,7 @@ internal sealed class MarkdownRenderer(D1VPalette palette, MarkdownStyle style)
             for (var b = 0; b < item.Blocks.Count; b++)
             {
                 var element = Render(item.Blocks[b], inner, b == 0);
-                if (b == 0 && element is RichTextBlock rtb) MarkdownSelection.SetCopyPrefix(rtb, prefix);
+                if (b == 0 && element is InlineCodeHost { Text: var rtb }) MarkdownSelection.SetCopyPrefix(rtb, prefix);
                 content.Children.Add(element);
             }
             if (item.Blocks.Count == 0) content.Children.Add(NewText(Style.BodySize, inner));
@@ -182,12 +184,13 @@ internal sealed class MarkdownRenderer(D1VPalette palette, MarkdownStyle style)
     /// <summary>Marks a top-level paragraph's text block, which <see cref="TryUpdate"/> can refill in place.</summary>
     private static readonly object ParagraphTag = new();
 
-    private void FillParagraph(RichTextBlock rtb, MarkdownBlock.Paragraph block, Context context)
+    private void FillParagraph(InlineCodeHost host, MarkdownBlock.Paragraph block, Context context)
     {
+        var rtb = host.Text;
         var paragraph = new Paragraph();
         AddInlines(paragraph.Inlines, block.Text, Style.BodySize, bold: false, context);
         rtb.Blocks.Add(paragraph);
-        FinishText(rtb);
+        FinishText(host, block.Text);
     }
 
     /// <summary>
@@ -197,11 +200,10 @@ internal sealed class MarkdownRenderer(D1VPalette palette, MarkdownStyle style)
     /// </summary>
     public bool TryUpdate(UIElement element, MarkdownBlock block)
     {
-        if (element is not RichTextBlock { Tag: var tag } rtb || !ReferenceEquals(tag, ParagraphTag) || block is not MarkdownBlock.Paragraph paragraph)
+        if (element is not InlineCodeHost { Text: { Tag: var tag } rtb } host || !ReferenceEquals(tag, ParagraphTag) || block is not MarkdownBlock.Paragraph paragraph)
             return false;
-        rtb.TextHighlighters.Clear();
         rtb.Blocks.Clear();
-        FillParagraph(rtb, paragraph, default);
+        FillParagraph(host, paragraph, default);
         return true;
     }
 
@@ -226,18 +228,17 @@ internal sealed class MarkdownRenderer(D1VPalette palette, MarkdownStyle style)
     }
 
     /// <summary>A text block of table cells and other callers, styled like paragraphs.</summary>
-    public RichTextBlock CellText(string markdown, bool header, TextAlignment alignment)
+    public InlineCodeHost CellText(string markdown, bool header, TextAlignment alignment)
     {
         var rtb = NewText(Style.BodySize - 1, new Context(false, 0));
         rtb.TextAlignment = alignment;
         var paragraph = new Paragraph();
         AddInlines(paragraph.Inlines, markdown, Style.BodySize - 1, header, new Context(false, 0));
         rtb.Blocks.Add(paragraph);
-        FinishText(rtb);
-        return rtb;
+        return Host(rtb, markdown);
     }
 
-    private readonly List<(Run Run, int Length)> _codeRuns = new();
+    private readonly List<InlineCodeHost.CodeSpan> _code = new();
 
     /// <summary>
     /// Characters of one block that are shown. A block far longer than anyone reads in a chat (an
@@ -276,6 +277,10 @@ internal sealed class MarkdownRenderer(D1VPalette palette, MarkdownStyle style)
             if (i > 0) inlines.Add(new LineBreak());
             if (lines[i].Length == 0) continue;
             var run = new Run { Text = lines[i] };
+            var code = (styles & InlineStyle.Code) != 0;
+            // Room for the code's background: spacing after the character before it (copy is unaffected).
+            var codeSize = Math.Round(size * 0.9);
+            if (code && inlines.Count > 0 && inlines[^1] is Run before) SpaceAfter(inlines, before, CodePills.Padding(codeSize));
             if ((styles & InlineStyle.Bold) != 0) run.FontWeight = D1VTypography.SemiBold;
             if ((styles & InlineStyle.Italic) != 0) run.FontStyle = Windows.UI.Text.FontStyle.Italic;
             if ((styles & InlineStyle.Strikethrough) != 0)
@@ -283,15 +288,40 @@ internal sealed class MarkdownRenderer(D1VPalette palette, MarkdownStyle style)
                 run.TextDecorations = Windows.UI.Text.TextDecorations.Strikethrough;
                 run.Foreground = Palette.SecondaryText;
             }
-            if ((styles & InlineStyle.Code) != 0)
+            if (code)
             {
                 run.FontFamily = D1VTypography.Code;
-                run.FontSize = Math.Round(size * 0.9);
-                _codeRuns.Add((run, lines[i].Length));
+                run.FontSize = codeSize;
             }
             if (foreground is not null) run.Foreground = foreground;
             inlines.Add(run);
+            if (code) _code.Add(new InlineCodeHost.CodeSpan(SpaceAfter(inlines, run, CodePills.Padding(codeSize)), codeSize));
         }
+    }
+
+    // Widens the gap after the last character of the last inline, which gets a run of its own for it.
+    private static IReadOnlyList<Run> SpaceAfter(InlineCollection inlines, Run run, double room)
+    {
+        var start = CodePills.LastElementStart(run.Text);
+        var spacing = (int)Math.Round(room / (run.ReadLocalValue(TextElement.FontSizeProperty) is double size ? size : room / 0.3) * 1000);
+        if (start <= 0)
+        {
+            run.CharacterSpacing = spacing;
+            return [run];
+        }
+        var last = new Run
+        {
+            Text = run.Text[start..],
+            FontWeight = run.FontWeight,
+            FontStyle = run.FontStyle,
+            TextDecorations = run.TextDecorations,
+            CharacterSpacing = spacing,
+        };
+        foreach (var property in new[] { TextElement.FontFamilyProperty, TextElement.FontSizeProperty, TextElement.ForegroundProperty })
+            if (run.ReadLocalValue(property) is var value && value != DependencyProperty.UnsetValue) last.SetValue(property, value);
+        run.Text = run.Text[..start];
+        inlines.Add(last);
+        return [run, last];
     }
 
     private Hyperlink Link(string text, string target, double size, InlineStyle styles, Context context)
@@ -306,44 +336,20 @@ internal sealed class MarkdownRenderer(D1VPalette palette, MarkdownStyle style)
         return hyperlink;
     }
 
-    /// <summary>Puts the inline code pills (text highlighters) on a finished text block.</summary>
-    private void FinishText(RichTextBlock rtb)
+    /// <summary>A finished text block with the backgrounds of its inline code.</summary>
+    private InlineCodeHost Host(RichTextBlock rtb, string text)
     {
-        if (_codeRuns.Count == 0) return;
-        // TextRange counts characters of the block's plain text. TextPointer.Offset also counts
-        // element boundaries, so the offsets are computed by walking the inlines instead.
-        var wanted = _codeRuns.ToDictionary(c => (Inline)c.Run, c => c.Length);
-        // A highlighter without a foreground paints its text black (unreadable in dark mode), so it carries the body colour.
-        var highlighter = new TextHighlighter { Background = Palette.InlineCodeBackground, Foreground = Palette.Text };
-        var position = 0;
-        void Walk(InlineCollection inlines)
-        {
-            foreach (var inline in inlines)
-            {
-                switch (inline)
-                {
-                    case Run run:
-                        if (wanted.TryGetValue(run, out var length)) highlighter.Ranges.Add(new TextRange(position, length));
-                        position += run.Text?.Length ?? 0;
-                        break;
-                    case Span span:
-                        Walk(span.Inlines);
-                        break;
-                    default:
-                        position += 1;
-                        break;
-                }
-            }
-        }
-        var first = true;
-        foreach (var block in rtb.Blocks)
-        {
-            if (!first) position += 1;
-            first = false;
-            if (block is Paragraph paragraph) Walk(paragraph.Inlines);
-        }
-        _codeRuns.Clear();
-        if (highlighter.Ranges.Count > 0) rtb.TextHighlighters.Add(highlighter);
+        var host = new InlineCodeHost(rtb);
+        FinishText(host, text);
+        return host;
+    }
+
+    private void FinishText(InlineCodeHost host, string text)
+    {
+        // Japanese and Korean text take their own fonts before the Chinese ones.
+        if (ScriptFonts.Preferred(text) is not null) host.Text.FontFamily = D1VTypography.TextFor(text);
+        host.SetCode(_code.ToArray(), Palette.InlineCodeBackground);
+        _code.Clear();
     }
 }
 
@@ -378,14 +384,21 @@ public static class MarkdownLinks
             if (args.Handled) return;
             if (LinkSafety.OpenableUri(target) is not { } openable) return;
             uri = openable;
-            await Windows.System.Launcher.LaunchUriAsync(uri);
+            // False, without an exception, when Windows has nothing to open it with.
+            if (!await Windows.System.Launcher.LaunchUriAsync(uri)) OpenWithShell(uri);
         }
         catch (Exception error)
         {
-            if (uri is null) { AsyncHandler.Report(error); return; }
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
-            catch (Exception) { }
+            if (uri is null) AsyncHandler.Report(error);
+            else OpenWithShell(uri);
         }
+    }
+
+    // The second way to open a link; when that fails too the window says something went wrong.
+    private static void OpenWithShell(Uri uri)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
+        catch (Exception error) { AsyncHandler.Report(error); }
     }
 }
 

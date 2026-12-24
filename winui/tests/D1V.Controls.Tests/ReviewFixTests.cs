@@ -18,6 +18,8 @@ public class ApprovalCardRulesTests
         Assert.True(ApprovalCardRules.ShowsUnsandboxedNote(unsandboxed: true, pending: true));
         Assert.False(ApprovalCardRules.ShowsUnsandboxedNote(unsandboxed: true, pending: false));
         Assert.False(ApprovalCardRules.ShowsUnsandboxedNote(unsandboxed: false, pending: true));
+        // An MCP server is allowed for later sessions too.
+        Assert.False(ApprovalCardRules.ShowsUnsandboxedNote(unsandboxed: true, pending: true, tool: "mcp"));
     }
 
     [Fact]

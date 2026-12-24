@@ -28,7 +28,8 @@ public sealed partial class UsageFooter : UserControl
     {
         _center = AgentUsageCenter.For(store);
         _openSettings = openSettings;
-        _button = new Button { Width = 32, Height = 32, Padding = new Thickness(0) };
+        // Quiet at rest, like the account button beside it.
+        _button = new Button { Width = 32, Height = 32, Padding = new Thickness(0), Style = (Style)Application.Current.Resources["SubtleButtonStyle"] };
         AutomationProperties.SetName(_button, ViewStrings.T("Usage_Title"));
         ToolTipService.SetToolTip(_button, ViewStrings.T("Usage_Title"));
         _flyout.Content = new ScrollViewer { Content = _card, MaxHeight = 560, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -145,16 +146,17 @@ public sealed partial class UsageFooter : UserControl
         return Ui.Card(column, p, 10, 10);
     }
 
+    /// <summary>One limit a line: two side by side do not fit a tile in Chinese or with larger text.</summary>
     private StackPanel Limits(LocalAgentUsage.Provider agent, D1VPalette p)
     {
-        var row = Ui.Row(10);
+        var row = Ui.Column(2);
         for (var i = 0; i < agent.Windows.Length && i < 3; i++)
         {
             var window = agent.Windows[i];
             var dot = Ui.Dot(new Microsoft.UI.Xaml.Media.SolidColorBrush(AgentIcon.Tint(agent.Id, ActualTheme)), 6);
             dot.Opacity = i == 0 ? 1 : 0.55;
             dot.VerticalAlignment = VerticalAlignment.Center;
-            row.Children.Add(Ui.Row(4, dot, Caption(AgentText.WindowTitle(window), p),
+            row.Children.Add(Ui.Row(4, dot, Caption(UsageText.Window(window), p),
                 Ui.Text(window.Percent, D1VTypography.Caption, p.Text, D1VTypography.Medium)));
         }
         return row;
@@ -162,8 +164,9 @@ public sealed partial class UsageFooter : UserControl
 
     private Grid Row(LocalAgentUsage.Provider agent, D1VPalette p)
     {
-        var detail = agent.GroupLines.Length > 0 ? string.Join("\n", agent.GroupLines)
-            : agent.Windows.FirstOrDefault() is { } window ? AgentText.CreditsLeft(window) ?? AgentText.WindowTitle(window)
+        var groups = UsageText.GroupLines(agent);
+        var detail = groups.Length > 0 ? string.Join("\n", groups)
+            : agent.Windows.FirstOrDefault() is { } window ? AgentText.CreditsLeft(window) ?? UsageText.Window(window)
             : agent.IsSignedIn && agent.Week is { } week ? AgentText.Week(week)
             : AgentText.Detail(agent);
         var text = Ui.Column(1, Ui.Text(agent.Name, D1VTypography.RowTitle, p.Text, D1VTypography.Medium), Caption(detail, p));

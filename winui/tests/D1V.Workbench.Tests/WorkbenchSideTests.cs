@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using D1V.Core.Environments;
 using D1V.Core.Demo;
 using D1V.Core.Protocol;
 using D1V.Core.Store;
@@ -402,17 +403,17 @@ public sealed class ProvidersAndEntryTests
         var model = new NewSessionModel(f.Store, f.Settings, DemoFiles.Create(), cloudAvailable: true, isOnline: true);
         await model.SelectFolderAsync(DemoFiles.Shop);
         Assert.True(model.HasOwnEnvironment);
-        Assert.Equal(EnvironmentChoice.Folder, model.EnvironmentChoice);
+        Assert.Equal(SessionEnvironmentKind.Folder, model.EnvironmentChoice);
 
         // bloom-docs has a .env without a D1V key: a new environment by default, none while the cloud is unavailable.
         await model.SelectFolderAsync(DemoFiles.Docs);
-        Assert.Equal(EnvironmentChoice.CreateNew, model.EnvironmentChoice);
+        Assert.Equal(SessionEnvironmentKind.CreateNew, model.EnvironmentChoice);
         model.SetCloudAvailable(false);
-        Assert.Equal(EnvironmentChoice.WithoutEnvironment, model.EnvironmentChoice);
-        Assert.False(model.ChooseEnvironment(EnvironmentChoice.CreateNew));
+        Assert.Equal(SessionEnvironmentKind.None, model.EnvironmentChoice);
+        Assert.False(model.ChooseEnvironment(SessionEnvironmentChoice.CreateNew));
         Assert.True(model.NewEnvironmentGate.IsBlocked());
         model.SetCloudAvailable(true);
-        Assert.Equal(EnvironmentChoice.CreateNew, model.EnvironmentChoice);
+        Assert.Equal(SessionEnvironmentKind.CreateNew, model.EnvironmentChoice);
 
         // Bypass asks once.
         Assert.False(model.PickPreset(LocalPermissionPreset.FullAccess));

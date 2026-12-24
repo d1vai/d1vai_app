@@ -268,11 +268,17 @@ public sealed class ShellCoordinator
 
         if (settings.TrayIcon) _tray.Show("D1V", TrayMenu); else _tray.Hide();
 
+        // The results are kept (and announced) so Settings can say what really happened.
         if (settings.GlobalHotkeyEnabled && HotkeyGesture.Parse(settings.GlobalHotkey) is { } gesture)
         {
-            if (!_hotkey.Register(gesture)) Diagnostics.Log($"hotkey {gesture} is taken by another app");
+            HotkeyRegistered = _hotkey.Register(gesture);
+            if (HotkeyRegistered != true) Diagnostics.Log($"hotkey {gesture} is taken by another app");
         }
-        else _hotkey.Unregister();
+        else
+        {
+            _hotkey.Unregister();
+            HotkeyRegistered = null;
+        }
 
         _ = SyncStartupAsync(settings.StartAtLogin);
 
@@ -281,15 +287,30 @@ public sealed class ShellCoordinator
             // IsCurrent: an older command form (or another exe) is rewritten.
             if (settings.ExplorerContextMenu && !_explorerMenu.IsCurrent) _explorerMenu.Install(Loc.Get("Explorer_OpenInD1V"));
             else if (!settings.ExplorerContextMenu && _explorerMenu.IsInstalled) _explorerMenu.Uninstall();
+            ExplorerError = null;
         }
-        catch (Exception e) { Diagnostics.Log($"explorer menu: {e.Message}"); }
+        catch (Exception e)
+        {
+            Diagnostics.Log($"explorer menu: {e.Message}");
+            ExplorerError = e.Message;
+        }
+        IntegrationsChanged?.Invoke();
 
         // Theme and backdrop are applied by App.WatchAppearance (for every run, not only those touching the system).
         UpdateAttention();
     }
 
+    /// <summary>Whether the global hotkey got registered: false when another app has it; null when it is off.</summary>
+    public bool? HotkeyRegistered { get; private set; }
+
+    /// <summary>Why the Explorer menu could not be changed (null when it did, or nothing was asked).</summary>
+    public string? ExplorerError { get; private set; }
+
     /// <summary>Last result of a startup change; the user or policy can refuse it (packaged startup tasks).</summary>
     public bool? StartupState { get; private set; }
+
+    /// <summary>Raised when a result above changed, so an open Settings page can show it.</summary>
+    public event Action? IntegrationsChanged;
 
     private async Task SyncStartupAsync(bool wanted)
     {
@@ -298,7 +319,12 @@ public sealed class ShellCoordinator
             var current = await _startup.IsEnabledAsync();
             StartupState = current == wanted ? current : await _startup.SetEnabledAsync(wanted);
         }
-        catch (Exception e) { Diagnostics.Log($"startup task: {e.Message}"); }
+        catch (Exception e)
+        {
+            Diagnostics.Log($"startup task: {e.Message}");
+            StartupState = null;
+        }
+        IntegrationsChanged?.Invoke();
     }
 
     private IReadOnlyList<TrayMenuItem> TrayMenu()

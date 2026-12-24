@@ -48,6 +48,26 @@ public static class UI
         return block;
     }
 
+    /// <summary>Keeps a wrapping field's placeholder on one line, ending in an ellipsis when the field is narrow.</summary>
+    public static void SingleLinePlaceholder(TextBox box)
+    {
+        box.Loaded += (_, _) => Apply(box);
+
+        static void Apply(DependencyObject parent)
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is TextBlock { Name: "PlaceholderTextContentPresenter" } placeholder)
+                {
+                    placeholder.TextWrapping = TextWrapping.NoWrap;
+                    placeholder.TextTrimming = TextTrimming.CharacterEllipsis;
+                }
+                else Apply(child);
+            }
+        }
+    }
+
     public static FontIcon Icon(string glyph, double size, Brush foreground) => new()
     {
         Glyph = glyph,
@@ -166,7 +186,7 @@ public static class UI
         {
             Content = content,
             Padding = new Thickness(6, 3, 6, 3),
-            CornerRadius = new CornerRadius(5),
+            CornerRadius = new CornerRadius(4),
             MinHeight = minHeight,
             BorderThickness = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
@@ -186,7 +206,7 @@ public static class UI
             FontSize = 12,
             FontWeight = FontWeights.SemiBold,
             Padding = new Thickness(10, 5, 10, 6),
-            CornerRadius = new CornerRadius(5),
+            CornerRadius = new CornerRadius(4),
             MinHeight = 32,
             BorderThickness = new Thickness(0),
         };
@@ -206,7 +226,7 @@ public static class UI
             FontSize = 12,
             FontWeight = FontWeights.Medium,
             Padding = new Thickness(10, 5, 10, 6),
-            CornerRadius = new CornerRadius(5),
+            CornerRadius = new CornerRadius(4),
             MinHeight = 32,
             BorderThickness = new Thickness(1),
         };

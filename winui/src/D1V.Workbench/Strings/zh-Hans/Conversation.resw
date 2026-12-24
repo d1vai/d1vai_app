@@ -11,9 +11,9 @@
   <data name="FromRemote" xml:space="preserve"><value>来自手机或网页</value></data>
   <data name="Thinking" xml:space="preserve"><value>思考</value></data>
   <data name="JumpToLatest" xml:space="preserve"><value>跳到最新消息</value></data>
-  <data name="EmptyTranscript" xml:space="preserve"><value>让 agent 在这个目录里做点什么。</value></data>
+  <data name="EmptyTranscript" xml:space="preserve"><value>让智能体在这个文件夹里做点什么。</value></data>
   <data name="PlaceholderRunning" xml:space="preserve"><value>随时补充指示，Ctrl+Enter 排到本轮之后</value></data>
-  <data name="PlaceholderIdle" xml:space="preserve"><value>给 agent 发消息，/ 调用命令，@ 引用文件…</value></data>
+  <data name="PlaceholderIdle" xml:space="preserve"><value>给智能体发消息，/ 调用命令，@ 引用文件…</value></data>
   <data name="Stop" xml:space="preserve"><value>停止 (Ctrl+.)</value></data>
   <data name="Send" xml:space="preserve"><value>发送</value></data>
   <data name="Queue" xml:space="preserve"><value>排队 (Ctrl+Enter)</value></data>
@@ -46,4 +46,13 @@
   <data name="CodeSaved" xml:space="preserve"><value>已保存 {0}</value></data>
   <data name="PasteFailed" xml:space="preserve"><value>无法粘贴：{0}</value></data>
   <data name="TextFileType" xml:space="preserve"><value>文本文件</value></data>
+  <data name="SaveFailed" xml:space="preserve"><value>无法保存文件：{0}</value></data>
+  <data name="BrowserOpenFailed" xml:space="preserve"><value>无法打开浏览器，请自行打开此地址：{0}</value></data>
+  <data name="FolderOpenFailed" xml:space="preserve"><value>无法打开文件夹：{0}</value></data>
+  <data name="TaskFinished" xml:space="preserve"><value>“{0}”已完成</value></data>
+  <data name="TaskStopped" xml:space="preserve"><value>“{0}”已停止</value></data>
+  <data name="TaskFailed" xml:space="preserve"><value>“{0}”失败</value></data>
+  <data name="TaskFailedCode" xml:space="preserve"><value>“{0}”失败（退出码 {1}）</value></data>
+  <data name="TaskTimedOut" xml:space="preserve"><value>“{0}”超时</value></data>
+  <data name="TaskLost" xml:space="preserve"><value>“{0}”失去联系</value></data>
 </root>

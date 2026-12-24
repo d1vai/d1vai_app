@@ -13,12 +13,18 @@ namespace D1V.Controls;
 /// <summary>
 /// A tool call waiting for permission: summary, tool chip, subject, the diff (compact), and
 /// Allow Once / Always Allow / Reject / Reject with Note…. The note field opens in place; Ctrl+Enter
-/// rejects with the note, Esc closes it. Once decided, the buttons give way to the decision.
+/// rejects with the note, Esc closes it. Once decided, the card becomes one quiet line ("Allowed ·
+/// Run …") that opens to the subject, diff and note.
 /// Allow Once is the default button (Enter) while the note field is closed.
 /// </summary>
 public sealed class ApprovalCard : D1VControl
 {
     public static readonly DependencyProperty ApprovalProperty = Register<ApprovalCard, IApprovalData?>(nameof(Approval));
+
+    public static readonly DependencyProperty IsExpandedProperty = Register<ApprovalCard, bool>(nameof(IsExpanded), false);
+
+    /// <summary>An answered request is open (a pending one always shows everything).</summary>
+    public bool IsExpanded { get => (bool)GetValue(IsExpandedProperty); set => SetValue(IsExpandedProperty, value); }
 
     private bool _composingNote;
     private string _note = "";
@@ -26,6 +32,27 @@ public sealed class ApprovalCard : D1VControl
     public IApprovalData? Approval { get => (IApprovalData?)GetValue(ApprovalProperty); set => SetValue(ApprovalProperty, value); }
 
     public event EventHandler<ApprovalDecidedEventArgs>? Decided;
+
+    private DiffView? _diff;
+    private Button? _allow;
+    private double _maxDiffHeight = D1V.Controls.Text.ApprovalCardRules.DiffHeight(0);
+
+    /// <summary>Height cap of the diff, so the buttons under it stay in view. Changing it does not rebuild the card.</summary>
+    public double MaxDiffHeight
+    {
+        get => _maxDiffHeight;
+        set
+        {
+            if (Math.Abs(_maxDiffHeight - value) < 0.5) return;
+            _maxDiffHeight = value;
+            // The scroller takes it directly; setting the diff's property would rebuild it and lose its place.
+            if (_diff?.Scroller is { } scroller) scroller.MaxHeight = value;
+            else if (_diff is not null) _diff.MaxViewHeight = value;
+        }
+    }
+
+    /// <summary>Puts the focus on Allow (Ctrl+Shift+A and F6); false once the request is answered.</summary>
+    public bool FocusAllow(FocusState state) => Approval?.Decision is null && _allow?.Focus(state) == true;
 
     private string? Feedback => string.IsNullOrWhiteSpace(_note) ? null : _note.Trim();
 
@@ -37,31 +64,36 @@ public sealed class ApprovalCard : D1VControl
         if (approval is null) return column;
         var pending = approval.Decision is null;
 
-        var header = UI.Columns("auto,*,auto", 8,
-            UI.Icon(pending ? Glyph.Permissions : Glyph.Shield, 14, pending ? p.Waiting : p.SecondaryText),
-            UI.Text(approval.Summary, D1VTypography.RowTitle, p.Text, D1VTypography.Medium, wrap: true),
-            UI.Chip(approval.Tool, p.SecondaryText, p));
-        column.Children.Add(header);
-        var subject = UI.Text(approval.Subject, D1VTypography.Mono, p.SecondaryText, mono: true, wrap: true, selectable: true);
+        // The tool's name, quiet: the summary above it says what the request is.
+        var tool = UI.Text(approval.Tool, D1VTypography.Caption, p.TertiaryText, mono: true);
+        tool.VerticalAlignment = VerticalAlignment.Center;
+        if (pending)
+            column.Children.Add(UI.Columns("auto,*,auto", 8,
+                UI.Icon(Glyph.Permissions, 14, p.Waiting),
+                UI.Text(approval.Summary, D1VTypography.RowTitle, p.Text, D1VTypography.Medium, wrap: true),
+                tool));
+        else
+        {
+            _allow = null;
+            _diff = null;
+            if (!IsExpanded) return Answered(approval, p, null);
+            column.Children.Add(tool);
+        }
+        // A file edit's subject is its path: one line, cut in the middle. A command is shown whole.
+        FrameworkElement subject = string.IsNullOrEmpty(approval.Diff)
+            ? UI.Text(approval.Subject, D1VTypography.Mono, p.SecondaryText, mono: true, wrap: true, selectable: true)
+            : new MiddleText(approval.Subject, D1VTypography.Mono, p.SecondaryText, mono: true, copyMenu: true);
         column.Children.Add(subject);
-        if (!string.IsNullOrEmpty(approval.Diff)) column.Children.Add(new DiffView { DiffText = approval.Diff!, IsCompact = true, MaxViewHeight = 260 });
-        if (D1V.Controls.Text.ApprovalCardRules.ShowsUnsandboxedNote(approval is ApprovalData { Unsandboxed: true }, pending))
+        _diff = string.IsNullOrEmpty(approval.Diff) ? null : new DiffView { DiffText = approval.Diff!, IsCompact = true, MaxViewHeight = MaxDiffHeight };
+        if (_diff is not null) column.Children.Add(_diff);
+        if (D1V.Controls.Text.ApprovalCardRules.ShowsUnsandboxedNote(approval is ApprovalData { Unsandboxed: true }, pending, approval.Tool))
             column.Children.Add(UI.Row(6, UI.Icon(Glyph.Shield, 12, p.Waiting),
                 UI.Text(Strings.Get("Unsandboxed"), D1VTypography.Caption, p.SecondaryText, wrap: true)));
 
-        if (approval.Decision is { } decision)
+        if (!pending)
         {
-            var allows = decision != ApprovalDecision.Reject;
-            var label = Strings.Get(decision switch
-            {
-                ApprovalDecision.AllowOnce => "Allowed",
-                ApprovalDecision.AllowAlways => "AllowedAlways",
-                _ => "Rejected",
-            });
-            column.Children.Add(UI.Row(6, UI.Icon(allows ? Glyph.Completed : Glyph.Error, 12, allows ? p.Success : p.Failure),
-                                       UI.Text(label, D1VTypography.Caption, p.SecondaryText)));
             // The note sent with a rejection stays on the card (as on the Mac).
-            if (D1V.Controls.Text.ApprovalCardRules.RejectionNote(decision == ApprovalDecision.Reject, (approval as ApprovalData)?.Feedback) is { } feedback)
+            if (Note(approval) is { } feedback)
                 column.Children.Add(UI.Text(Strings.Format("RejectedNote", feedback), D1VTypography.Caption, p.SecondaryText, wrap: true, selectable: true));
         }
         else
@@ -75,21 +107,68 @@ public sealed class ApprovalCard : D1VControl
             Child = column,
             Padding = new Thickness(12),
             Background = p.Surface,
-            BorderBrush = pending ? ToolCallRow.Translucent(p.Waiting, p.IsHighContrast ? 1 : 0.6) : p.Divider,
-            BorderThickness = new Thickness(pending ? 1.5 : 1),
+            BorderBrush = pending ? ToolCallRow.Translucent(p.Waiting, p.IsHighContrast ? 1 : 0.55) : p.Divider,
+            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
         };
         AutomationProperties.SetName(card, approval.Summary);
         AutomationProperties.SetLandmarkType(card, AutomationLandmarkType.Custom);
         AutomationProperties.SetLocalizedLandmarkType(card, Strings.Get("Permissions"));
-        return card;
+        return pending ? card : Answered(approval, p, card);
+    }
+
+    private static string? Note(IApprovalData approval) =>
+        D1V.Controls.Text.ApprovalCardRules.RejectionNote(approval.Decision == ApprovalDecision.Reject, (approval as ApprovalData)?.Feedback);
+
+    // One line for an answered request, the outcome first so trimming never hides it; the detail under it when open.
+    private FrameworkElement Answered(IApprovalData approval, D1VPalette p, FrameworkElement? detail)
+    {
+        var allows = approval.Decision != ApprovalDecision.Reject;
+        var label = Strings.Get(approval.Decision switch
+        {
+            ApprovalDecision.AllowOnce => "Allowed",
+            ApprovalDecision.AllowAlways => "AllowedAlways",
+            _ => "Rejected",
+        });
+        var line = new TextBlock
+        {
+            FontFamily = D1VTypography.Text,
+            FontSize = D1VTypography.Step,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            TextWrapping = TextWrapping.NoWrap,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var summary = string.Join(' ', approval.Summary.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+        line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = label, Foreground = allows ? p.SecondaryText : p.Failure });
+        line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " \u00B7 " + summary, Foreground = p.SecondaryText });
+        var row = UI.Columns("14,*,auto", 6,
+            new Border { Width = 14, Child = UI.Icon(allows ? Glyph.Completed : Glyph.Error, 12, allows ? p.Success : p.Failure) },
+            line, UI.Chevron(p, IsExpanded));
+        var button = new Button
+        {
+            Content = row,
+            Height = 30,
+            MinHeight = 30,
+            Padding = new Thickness(4, 3, 6, 3),
+            Margin = new Thickness(-4, 0, 0, 0),
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        UI.StyleButton(button, p.Transparent, p.Hover, p.Pressed, p.SecondaryText);
+        Disclosure.Mark(button);
+        button.Click += (_, _) => IsExpanded = !IsExpanded;
+        AutomationProperties.SetName(button, label + ", " + summary);
+        AutomationProperties.SetItemStatus(button, Strings.Get(IsExpanded ? "Expanded" : "Collapsed"));
+        ToolTipService.SetToolTip(button, summary);
+        return detail is null ? button : UI.Column(6, button, detail);
     }
 
     private FrameworkElement Buttons(IApprovalData approval, D1VPalette p)
     {
         // Wraps when the card is narrow (side chat, large text) instead of clipping the last button.
         var row = new WrapPanel { HorizontalSpacing = 8, VerticalSpacing = 8 };
-        var allow = UI.Filled(Strings.Get(D1V.Controls.Text.ApprovalCardRules.AllowButtonKey(approval.Tool)), p, (_, _) => Decide(ApprovalDecision.AllowOnce, null));
+        var allow = _allow = UI.Filled(Strings.Get(D1V.Controls.Text.ApprovalCardRules.AllowButtonKey(approval.Tool)), p, (_, _) => Decide(ApprovalDecision.AllowOnce, null));
         if (!_composingNote)
         {
             var enter = new KeyboardAccelerator { Key = VirtualKey.Enter, ScopeOwner = this };
@@ -103,6 +182,7 @@ public sealed class ApprovalCard : D1VControl
             allow.KeyboardAccelerators.Add(enter);
             allow.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         }
+        ToolTipService.SetToolTip(allow, Strings.Get("AllowShortcutHint"));
         row.Children.Add(allow);
         // Unsandboxed calls (shell commands on Windows) are approved each time, never granted.
         if (D1V.Controls.Text.ApprovalCardRules.ShowsAlwaysAllow(approval.GrantPattern, approval is ApprovalData { Unsandboxed: true }) && approval.GrantPattern is { } pattern)
@@ -284,7 +364,7 @@ public sealed class TranscriptMarker : D1VControl
         {
             var label = UI.Row(8, UI.Icon(Glyph.Compress, 12, p.SecondaryText),
                                UI.Text(Text ?? Strings.Get("EarlierMessagesSummarized"), D1VTypography.Caption, p.SecondaryText));
-            var button = UI.Ghost(label, p, (_, _) => { _expanded = !_expanded; Rebuild(); }, minHeight: 30);
+            var button = Disclosure.Mark(UI.Ghost(label, p, (_, _) => { _expanded = !_expanded; Rebuild(); }, minHeight: 30));
             AutomationProperties.SetItemStatus(button, Strings.Get(_expanded ? "Expanded" : "Collapsed"));
             var line = UI.Columns("*,auto,*", 8, UI.Divider(p.Divider), button, UI.Divider(p.Divider));
             ((FrameworkElement)line.Children[0]).VerticalAlignment = VerticalAlignment.Center;
@@ -317,6 +397,7 @@ public sealed class TranscriptMarker : D1VControl
         {
             details = UI.Ghost(UI.Text(Strings.Get(_expanded ? "HideDetails" : "ShowDetails"), D1VTypography.Caption, p.SecondaryText), p,
                 (_, _) => { _expanded = !_expanded; Rebuild(); }, minHeight: 26);
+            Disclosure.Mark(details);
             details.Padding = new Thickness(8, 2, 8, 2);
             details.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetItemStatus(details, Strings.Get(_expanded ? "Expanded" : "Collapsed"));
@@ -324,9 +405,9 @@ public sealed class TranscriptMarker : D1VControl
         Button? action = null;
         if (!string.IsNullOrEmpty(ActionText))
         {
-            action = UI.Ghost(UI.Text(ActionText!, D1VTypography.Caption, p.Link, D1VTypography.Medium), p,
-                (_, _) => ActionInvoked?.Invoke(this, EventArgs.Empty), minHeight: 26);
-            action.Padding = new Thickness(8, 2, 8, 2);
+            action = UI.Outline(ActionText!, p, (_, _) => ActionInvoked?.Invoke(this, EventArgs.Empty));
+            action.MinHeight = 28;
+            action.Padding = new Thickness(12, 3, 12, 4);
             action.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetName(action, ActionText);
         }

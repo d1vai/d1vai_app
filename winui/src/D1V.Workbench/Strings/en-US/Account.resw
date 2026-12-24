@@ -21,6 +21,7 @@
   <data name="Acct_ContinueWith" xml:space="preserve"><value>Continue with {0}</value></data>
   <data name="Acct_CouldNotSignIn" xml:space="preserve"><value>Couldn't Sign In</value></data>
   <data name="Acct_Email" xml:space="preserve"><value>Email</value></data>
+  <data name="Acct_BadEmail" xml:space="preserve"><value>Enter an email address such as name@example.com.</value></data>
   <data name="Acct_EmailPrompt" xml:space="preserve"><value>We'll email you a code to sign in.</value></data>
   <data name="Acct_EmailTitle" xml:space="preserve"><value>Sign In with Email</value></data>
   <data name="Acct_ErrCancelled" xml:space="preserve"><value>The request was cancelled.</value></data>
@@ -63,7 +64,9 @@
   <data name="Acct_SourceGrant" xml:space="preserve"><value>Granted by D1V</value></data>
   <data name="Acct_SourceSubscription" xml:space="preserve"><value>Subscription</value></data>
   <data name="Acct_Tagline" xml:space="preserve"><value>Describe an idea. Ship a real app.</value></data>
-  <data name="Acct_Terms" xml:space="preserve"><value>By continuing you agree to the D1V Terms of Service and Privacy Policy.</value></data>
+  <data name="Acct_Terms" xml:space="preserve"><value>By continuing you agree to the D1V {0} and {1}.</value></data>
+  <data name="Acct_TermsLink" xml:space="preserve"><value>Terms of Service</value></data>
+  <data name="Acct_PrivacyLink" xml:space="preserve"><value>Privacy Policy</value></data>
   <data name="Acct_Title" xml:space="preserve"><value>Sign in to D1V</value></data>
   <data name="Acct_Until" xml:space="preserve"><value>until {0}</value></data>
   <data name="Acct_UseCode" xml:space="preserve"><value>Use Email Code Instead</value></data>

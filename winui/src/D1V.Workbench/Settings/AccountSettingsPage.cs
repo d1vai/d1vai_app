@@ -20,15 +20,14 @@ public sealed partial class AccountSettingsPage : UserControl
 {
     private readonly WorkbenchServices _services;
     private readonly AccountSettingsModel _model;
-    private readonly StackPanel _body = Ui.Column(22);
+    private readonly StackPanel _body = Ui.Column(SettingsKit.GroupSpacing);
 
     public AccountSettingsPage(WorkbenchServices services)
     {
         _services = services;
         _model = new AccountSettingsModel(services.Entry);
-        var p = Ui.Palette;
-        _body.Padding = new Thickness(32, 8, 32, 32);
-        Content = Ui.SettingsScroller(_body, 824);
+        _body.Padding = SettingsKit.PagePadding;
+        Content = Ui.SettingsScroller(_body, SettingsKit.PageMaxWidth);
         PropertyChangedEventHandler changed = (_, _) => DispatcherQueue?.TryEnqueue(Update);
         Loaded += (_, _) =>
         {
@@ -46,50 +45,45 @@ public sealed partial class AccountSettingsPage : UserControl
     {
         var p = Ui.PaletteOf(this);
         _body.Children.Clear();
-        _body.Children.Add(Ui.Text(AccountStrings.T("Acct_Account"), D1VTypography.PageTitle, p.Text, Microsoft.UI.Text.FontWeights.Bold));
+        var title = SettingsKit.Title(AccountStrings.T("Acct_Account"));
+        title.Margin = new Thickness(0, 0, 0, SettingsKit.TitleSpacing - SettingsKit.GroupSpacing);
+        _body.Children.Add(title);
         var summary = _model.Summary;
         if (!_model.IsSignedIn)
         {
             var signIn = Ui.Button(AccountStrings.T("Acct_SignIn"), (_, _) => _model.SignIn(), accent: true);
-            var gated = new RequiresOnline(signIn, () => _services.Entry.SignInGate) { HorizontalAlignment = HorizontalAlignment.Left };
-            _body.Children.Add(Card(p,
-                Ui.Columns("Auto,*", 12, Avatar(summary, p), Ui.Column(2, Ui.Text(summary.Title, D1VTypography.RowTitle, p.Text, D1VTypography.SemiBold),
-                    Ui.Text(summary.Subtitle, D1VTypography.Caption, p.SecondaryText))),
-                Ui.Text(AccountStrings.T("Acct_SignedOutDetail"), D1VTypography.Caption, p.SecondaryText, wrap: true),
-                gated));
-            if (_model.HostedModelsNote is { } note) _body.Children.Add(Ui.Text(note, D1VTypography.Caption, p.SecondaryText, wrap: true));
+            var gated = new RequiresOnline(signIn, () => _services.Entry.SignInGate);
+            var identity = SettingsKit.Card(null, summary.Title, summary.Subtitle, gated, leading: Avatar(summary, p));
+            var about = SettingsKit.Card("\uE946", "D1V PAI", _model.HostedModelsNote ?? AccountStrings.T("Acct_SignedOutDetail"), null);
+            _body.Children.Add(Ui.Column(SettingsKit.CardSpacing, identity, about));
             return;
         }
 
-        var name = Ui.Column(2, Ui.Text(summary.Title, D1VTypography.RowTitle, p.Text, D1VTypography.SemiBold),
-            summary.Subtitle.Length > 0 ? Ui.Text(summary.Subtitle, D1VTypography.Caption, p.SecondaryText) : null);
         var badge = summary.PlanBadge is { } plan ? Ui.Chip(plan, p.OnAccent, p.Accent) : null;
-        _body.Children.Add(Card(p, Ui.Columns("Auto,*,Auto", 12, Avatar(summary, p), name, badge)));
+        _body.Children.Add(SettingsKit.Card(null, summary.Title, summary.Subtitle, badge, leading: Avatar(summary, p)));
 
-        var planRows = Ui.Column(10);
-        planRows.Children.Add(Row(p, AccountStrings.T("Acct_Plan"), summary.PlanBadge ?? "", _model.PlanSource));
+        var rows = Ui.Column(SettingsKit.CardSpacing,
+            SettingsKit.Card("\uE8EC", AccountStrings.T("Acct_Plan"), _model.PlanSource, Value(p, summary.PlanBadge ?? "")));
         foreach (var line in _model.Usage)
         {
-            var row = Row(p, line.Label, line.Value, null);
-            if (line.Fraction is { } fraction)
-                row.Children.Add(new ProgressBar { Value = fraction * 100, Maximum = 100, Margin = new Thickness(0, 4, 0, 0) });
-            planRows.Children.Add(row);
+            var meter = line.Fraction is { } fraction ? SettingsKit.Meter(fraction, null, p, $"{line.Label} {line.Value}") : null;
+            // Projects, or cloud workspace hours.
+            var glyph = line.Label == AccountStrings.T("Acct_Projects") ? "\uE8B7" : "\uE823";
+            rows.Children.Add(SettingsKit.Card(glyph, line.Label, null, Value(p, line.Value), footer: meter));
         }
-        var manage = Ui.Button(AccountStrings.T("Acct_ManageOnWeb"), (_, _) => Open(AccountSettingsModel.ManageUrl), glyph: "");
-        var pricing = Ui.Button(AccountStrings.T("Acct_Pricing"), (_, _) => Open(AccountSettingsModel.PricingUrl), glyph: "");
-        planRows.Children.Add(Ui.Row(8, Gate(manage), Gate(pricing)));
-        _body.Children.Add(Ui.Column(6, Ui.SectionTitle(AccountStrings.T("Acct_PlanUsage"), p), Card(p, planRows)));
+        var manage = Ui.Button(AccountStrings.T("Acct_ManageOnWeb"), (_, _) => Open(AccountSettingsModel.ManageUrl), glyph: "\uE8A7");
+        var pricing = Ui.Button(AccountStrings.T("Acct_Pricing"), (_, _) => Open(AccountSettingsModel.PricingUrl), glyph: "\uE8A7");
+        rows.Children.Add(new WrapRow(Gate(manage), Gate(pricing)));
+        _body.Children.Add(Ui.Column(6, Ui.SectionTitle(AccountStrings.T("Acct_PlanUsage"), p), rows));
 
         if (_model.HostedModelsNote is { } models)
-            _body.Children.Add(new InfoBar
-            {
-                IsOpen = true, IsClosable = false, Title = "D1V PAI", Message = models,
-                Severity = _services.Entry.HostedModels == HostedModels.Available ? InfoBarSeverity.Success : InfoBarSeverity.Informational,
-            });
+            _body.Children.Add(SettingsKit.Card("\uE946", "D1V PAI", models, null));
 
         var signOut = Ui.Button(AccountStrings.T("Acct_SignOut"), (_, _) => AsyncHandler.Run(() => ConfirmSignOutAsync()));
         _body.Children.Add(signOut);
     }
+
+    private static TextBlock Value(D1VPalette p, string value) => Ui.Text(value, D1VTypography.RowTitle, p.SecondaryText);
 
     private async Task ConfirmSignOutAsync()
     {
@@ -102,8 +96,9 @@ public sealed partial class AccountSettingsPage : UserControl
             PrimaryButtonText = AccountStrings.T("Acct_SignOut"),
             CloseButtonText = AccountStrings.T("Acct_Cancel"),
             DefaultButton = ContentDialogButton.Close,
+            RequestedTheme = ActualTheme,
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary) _model.SignOut();
+        if (await D1V.Controls.UI.ShowDialogAsync(dialog) == ContentDialogResult.Primary) _model.SignOut();
     }
 
     private void Open(Uri url)
@@ -112,16 +107,6 @@ public sealed partial class AccountSettingsPage : UserControl
     }
 
     private RequiresOnline Gate(Button button) => new(button, () => _services.Entry.SignInGate);
-
-    private static StackPanel Row(D1VPalette p, string label, string value, string? detail)
-    {
-        var left = Ui.Column(1, Ui.Text(label, D1VTypography.Caption + 1, p.Text), detail is null ? null : Ui.Text(detail, D1VTypography.Caption, p.SecondaryText));
-        var right = Ui.Text(value, D1VTypography.Caption + 1, p.SecondaryText);
-        right.HorizontalAlignment = HorizontalAlignment.Right;
-        return Ui.Column(0, Ui.Columns("*,Auto", 12, left, right));
-    }
-
-    private static FrameworkElement Card(D1VPalette p, params UIElement?[] content) => Ui.Card(Ui.Column(10, content), p);
 
     internal static PersonPicture Avatar(AccountSummary summary, D1VPalette p)
     {

@@ -251,9 +251,10 @@ public sealed class TaskOutputModel(LocalAgentStore store, string taskId)
     /// <summary>Reads what was written since the last call; true when there was something new.</summary>
     public async Task<bool> PollAsync()
     {
-        var before = _buffer.Text.Length;
+        // Compared as text: once the buffer is full its length stops changing while the output goes on.
+        var before = _buffer.Text;
         if (await store.TailAsync(TaskId, _buffer.NextOffset) is { } result) _buffer.Append(result);
-        return _buffer.Text.Length != before;
+        return !string.Equals(_buffer.Text, before, StringComparison.Ordinal);
     }
 
     /// <summary>The last <paramref name="lines"/> lines (cards show a short tail).</summary>

@@ -1,3 +1,4 @@
+using D1V.Core.Environments;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using D1V.Core.Protocol;
@@ -16,24 +17,24 @@ public sealed class NewSessionEnvironmentHintTests
     [Fact]
     public void Shows_for_a_D1V_model_without_an_environment()
     {
-        Assert.True(NewSessionModel.NeedsEnvironmentHint(EnvironmentChoice.WithoutEnvironment, hasOwnEnvironment: false, Pai));
+        Assert.True(NewSessionModel.NeedsEnvironmentHint(SessionEnvironmentKind.None, hasOwnEnvironment: false, Pai));
     }
 
     [Fact]
     public void Not_for_another_provider()
     {
         // A provider profile or a custom OpenAI-compatible endpoint needs no D1V environment.
-        Assert.False(NewSessionModel.NeedsEnvironmentHint(EnvironmentChoice.WithoutEnvironment, hasOwnEnvironment: false, Custom));
+        Assert.False(NewSessionModel.NeedsEnvironmentHint(SessionEnvironmentKind.None, hasOwnEnvironment: false, Custom));
     }
 
     [Fact]
     public void Not_when_nothing_is_missing_or_nothing_is_chosen()
     {
-        Assert.False(NewSessionModel.NeedsEnvironmentHint(EnvironmentChoice.WithoutEnvironment, hasOwnEnvironment: false, PaiWithAccountDefault));
-        Assert.False(NewSessionModel.NeedsEnvironmentHint(EnvironmentChoice.WithoutEnvironment, hasOwnEnvironment: false, provider: null));
-        Assert.False(NewSessionModel.NeedsEnvironmentHint(EnvironmentChoice.WithoutEnvironment, hasOwnEnvironment: true, Pai));
-        Assert.False(NewSessionModel.NeedsEnvironmentHint(EnvironmentChoice.CreateNew, hasOwnEnvironment: false, Pai));
-        Assert.False(NewSessionModel.NeedsEnvironmentHint(EnvironmentChoice.Folder, hasOwnEnvironment: true, Pai));
+        Assert.False(NewSessionModel.NeedsEnvironmentHint(SessionEnvironmentKind.None, hasOwnEnvironment: false, PaiWithAccountDefault));
+        Assert.False(NewSessionModel.NeedsEnvironmentHint(SessionEnvironmentKind.None, hasOwnEnvironment: false, provider: null));
+        Assert.False(NewSessionModel.NeedsEnvironmentHint(SessionEnvironmentKind.None, hasOwnEnvironment: true, Pai));
+        Assert.False(NewSessionModel.NeedsEnvironmentHint(SessionEnvironmentKind.CreateNew, hasOwnEnvironment: false, Pai));
+        Assert.False(NewSessionModel.NeedsEnvironmentHint(SessionEnvironmentKind.Folder, hasOwnEnvironment: true, Pai));
         Assert.False(NewSessionModel.NeedsEnvironmentHint(null, hasOwnEnvironment: false, Pai));
     }
 }
@@ -97,7 +98,7 @@ public sealed class DesktopQaRound2SourceTests
     [SourceFact]
     public void New_app_strings_exist_in_both_languages()
     {
-        string[] keys = ["Hotkey_InputName", "Hotkey_EnabledName", "Notifications_IsolatedTitle", "Notifications_Isolated", "PanelToggle_ToolTip", "PanelToggle_NoRoom"];
+        string[] keys = ["Hotkey_InputName", "Hotkey_EnabledName", "Notifications_IsolatedTitle", "Notifications_Isolated", "PanelToggle_ToolTip"];
         foreach (var language in new[] { "en-US", "zh-Hans" })
         {
             var names = XDocument.Parse(Read("src", "D1V.App", "Strings", language, "Resources.resw")).Root!

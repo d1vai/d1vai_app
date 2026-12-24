@@ -15,7 +15,19 @@ public sealed class Ui(int processId)
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
 
-    private readonly PropertyCondition _process = new(AutomationElement.ProcessIdProperty, processId);
+    private readonly PropertyCondition _process = Target(processId);
+
+    /// <summary>
+    /// The app under test. Real input is refused unless it would reach this process (or this one, or the
+    /// system file picker): other windows on the desktop may hold the user's own work.
+    /// </summary>
+    private static int _targetPid;
+
+    private static PropertyCondition Target(int processId)
+    {
+        _targetPid = processId;
+        return new PropertyCondition(AutomationElement.ProcessIdProperty, processId);
+    }
 
     /// <summary>The process's top-level windows (main window, Settings, popups), newest first is not guaranteed.</summary>
     public IEnumerable<AutomationElement> Windows() =>
@@ -181,13 +193,16 @@ public sealed class Ui(int processId)
 
     public static void MoveTo(int x, int y)
     {
-        SetCursorPos(x, y);
-        // A real move event too: SetCursorPos alone does not always raise pointer-entered.
-        // An absolute move to the same point (normalized to the virtual screen), so pointer moves carry real coordinates.
+        // Real move events: SetCursorPos alone, or a move to where the cursor already is, does not reach the
+        // app's pointer events, which leaves the row it was on looking hovered. So arrive from one pixel away.
         var vx = GetSystemMetrics(76); var vy = GetSystemMetrics(77); var vw = Math.Max(1, GetSystemMetrics(78)); var vh = Math.Max(1, GetSystemMetrics(79));
-        Send(new INPUT { type = INPUT_MOUSE, u = new InputUnion { mi = new MOUSEINPUT {
-            dx = (int)Math.Round((x - vx) * 65535.0 / (vw - 1)), dy = (int)Math.Round((y - vy) * 65535.0 / (vh - 1)),
-            dwFlags = 0x0001 /* MOVE */ | 0x8000 /* ABSOLUTE */ | 0x4000 /* VIRTUALDESK */ } } });
+        foreach (var px in new[] { x + 2, x })
+        {
+            Send(new INPUT { type = INPUT_MOUSE, u = new InputUnion { mi = new MOUSEINPUT {
+                dx = (int)Math.Round((px - vx) * 65535.0 / (vw - 1)), dy = (int)Math.Round((y - vy) * 65535.0 / (vh - 1)),
+                dwFlags = 0x0001 /* MOVE */ | 0x8000 /* ABSOLUTE */ | 0x4000 /* VIRTUALDESK */ } } });
+            Thread.Sleep(30);
+        }
         Thread.Sleep(60);
     }
 
@@ -447,7 +462,29 @@ public sealed class Ui(int processId)
     private static INPUT MouseInput(uint flags) => new() { type = INPUT_MOUSE, u = new InputUnion { mi = new MOUSEINPUT { dwFlags = flags } } };
     private static INPUT KeyInput(ushort vk, char ch, uint flags) => new() { type = INPUT_KEYBOARD, u = new InputUnion { ki = new KEYBDINPUT { wVk = vk, wScan = ch, dwFlags = flags } } };
 
-    private static void Send(params INPUT[] inputs) => SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+    private static void Send(params INPUT[] inputs)
+    {
+        // Key and button releases always go through, so nothing stays held down after a refusal.
+        if (inputs.Any(i => i.type == INPUT_KEYBOARD && (i.u.ki.dwFlags & KEYEVENTF_KEYUP) == 0)) Require(GetForegroundWindow(), "the keyboard");
+        if (inputs.Any(i => i.type == INPUT_MOUSE && (i.u.mi.dwFlags & (MOUSEEVENTF_LEFTDOWN | MOUSEEVENTF_RIGHTDOWN | MOUSEEVENTF_WHEEL)) != 0))
+        {
+            GetCursorPos(out var point);
+            Require(WindowFromPoint(point), $"the pointer at {point.X},{point.Y}");
+        }
+        SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+    }
+
+    private static void Require(IntPtr hwnd, string what)
+    {
+        GetWindowThreadProcessId(hwnd, out var pid);
+        if (pid == _targetPid || pid == Environment.ProcessId) return;
+        var name = "?";
+        try { name = Process.GetProcessById((int)pid).ProcessName; } catch (Exception) { }
+        if (name == "PickerHost") return;
+        throw new InvalidOperationException($"input refused: {what} would reach {name}, not the app under test");
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(POINT point);
 
     [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, INPUT[] inputs, int size);
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);

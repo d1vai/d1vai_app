@@ -1,6 +1,8 @@
 using D1V.App.Hosting;
 using D1V.App.Services;
 using D1V.App.Shell;
+using D1V.Workbench.Common;
+using D1V.Workbench.Settings;
 using D1V.Platform.Daemon;
 using D1V.Platform.Notifications;
 using D1V.Platform.Settings;
@@ -32,6 +34,7 @@ public sealed partial class SettingsWindow : Window
     {
         Title = Loc.Get("Settings_Title");
         ExtendsContentIntoTitleBar = true;
+        D1V.App.Shell.SystemMenu.Localize(WinRT.Interop.WindowNative.GetWindowHandle(this));
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "D1V.ico"));
 
@@ -47,12 +50,12 @@ public sealed partial class SettingsWindow : Window
             OpenPaneLength = 240,
         };
         AddItem("account", "\uE77B");
-        AddItem("general", "");
-        AddItem("appearance", "");
-        AddItem("notifications", "");
-        AddItem("providers", "");
-        AddItem("integrations", "");
-        AddItem("about", "");
+        AddItem("general", "\uE713");
+        AddItem("appearance", "\uE790");
+        AddItem("notifications", "\uEA8F");
+        AddItem("providers", "\uE8D7");
+        AddItem("integrations", "\uE71B");
+        AddItem("about", "\uE946");
         _nav.SelectionChanged += (_, e) => { if (e.SelectedItem is NavigationViewItem { Tag: string page }) Show(page); };
 
         _root = new Grid();
@@ -135,8 +138,9 @@ public sealed partial class SettingsWindow : Window
         var item = _nav.MenuItems.OfType<NavigationViewItem>().First(i => (string)i.Tag == page);
         if (!ReferenceEquals(_nav.SelectedItem, item)) _nav.SelectedItem = item;
         else Show(page);
-        // The keyboard starts on the page shown, not on the first row of the list.
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => item.Focus(FocusState.Programmatic));
+        // The keyboard starts on the page shown, not on the first row of the list. Pointer focus draws
+        // no frame; the first Tab or arrow key shows it.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => item.Focus(FocusState.Pointer));
     }
 
     private void Show(string page)
@@ -155,56 +159,35 @@ public sealed partial class SettingsWindow : Window
             "about" => About(),
             _ => General(),
         };
-        var stack = new StackPanel { Spacing = 4, Padding = new Thickness(32, 8, 32, 32) };
-        stack.Children.Add(new TextBlock { Text = Loc.Get("SettingsPage_" + page), Style = (Style)Application.Current.Resources["WorkbenchPageTitleTextStyle"], Margin = new Thickness(0, 0, 0, 16) });
+        // The same page grid as the workbench's settings, so every page's title and cards start at the same place.
+        var stack = new StackPanel { Spacing = SettingsKit.TitleSpacing, Padding = SettingsKit.PagePadding };
+        stack.Children.Add(SettingsKit.Title(Loc.Get("SettingsPage_" + page)));
         stack.Children.Add(content);
-        // As wide as the window allows up to 860, not as wide as the longest line of this page.
-        var column = new Grid();
-        column.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = 860 });
-        column.Children.Add(stack);
-        _nav.Content = new ScrollViewer { Content = column, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        _nav.Content = Ui.SettingsScroller(stack, SettingsKit.PageMaxWidth);
     }
 
     // MARK: - Building blocks
 
-    private static StackPanel Group(params UIElement[] cards)
+    private StackPanel Group(params UIElement[] cards)
     {
-        var panel = new StackPanel { Spacing = 4 };
+        var panel = new StackPanel { Spacing = SettingsKit.CardSpacing };
         foreach (var card in cards) panel.Children.Add(card);
         return panel;
     }
 
-    private static TextBlock Section(string key) => new()
+    /// <summary>A section header inside a page: the same header as the workbench's settings groups.</summary>
+    private TextBlock Section(string key)
     {
-        Text = Loc.Get(key), Style = (Style)Application.Current.Resources["WorkbenchSectionTextStyle"], Margin = new Thickness(0, 20, 0, 6),
-    };
+        var text = Ui.SectionTitle(Loc.Get(key), Ui.PaletteOf(_root));
+        text.Margin = new Thickness(0, 16, 0, 0);
+        return text;
+    }
 
-    /// <summary>A Windows-Settings-like card: title and description on the left, a control on the right.</summary>
-    private Grid Card(string titleKey, string? descriptionKey, FrameworkElement? control, string? glyph = null)
+    /// <summary>The settings card (SettingsKit.Card) from string keys; the control is named after the title.</summary>
+    private static Grid Card(string titleKey, string? descriptionKey, FrameworkElement? control, string? glyph = null)
     {
-        var card = new Grid { Style = (Style)Application.Current.Resources["SettingsCardStyle"], ColumnSpacing = 16 };
-        card.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        card.ColumnDefinitions.Add(new ColumnDefinition());
-        card.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        if (glyph is not null) card.Children.Add(new FontIcon { Glyph = glyph, FontSize = 18, VerticalAlignment = VerticalAlignment.Center });
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
-        text.Children.Add(new TextBlock { Text = Loc.Get(titleKey), TextWrapping = TextWrapping.Wrap });
-        if (descriptionKey is not null)
-            text.Children.Add(new TextBlock
-            {
-                Text = Loc.Get(descriptionKey), TextWrapping = TextWrapping.Wrap,
-                Style = (Style)Application.Current.Resources["WorkbenchCaptionTextStyle"],
-            });
-        Grid.SetColumn(text, 1);
-        card.Children.Add(text);
-        if (control is not null)
-        {
-            control.VerticalAlignment = VerticalAlignment.Center;
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(control, Loc.Get(titleKey));
-            Grid.SetColumn(control, 2);
-            card.Children.Add(control);
-        }
-        return card;
+        if (control is not null) Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(control, Loc.Get(titleKey));
+        return SettingsKit.Card(glyph, Loc.Get(titleKey), descriptionKey is null ? null : Loc.Get(descriptionKey), control);
     }
 
     private ToggleSwitch Toggle(Func<AppSettings, bool> get, Action<AppSettings, bool> set)
@@ -248,10 +231,13 @@ public sealed partial class SettingsWindow : Window
     {
         var language = Choice(new[] { ("", "Language_System"), ("en-US", "Language_English"), ("zh-Hans", "Language_Chinese") },
             _settings.Current.Language, value => _settings.Update(s => s.Language = value));
-        var restartNote = new InfoBar { IsOpen = false, Severity = InfoBarSeverity.Informational, Message = Loc.Get("Language_RestartNote"), IsClosable = true };
-        language.SelectionChanged += (_, _) => restartNote.IsOpen = true;
+        var restartNote = new InfoBar { IsOpen = false, Severity = InfoBarSeverity.Informational, Message = Loc.Get("Language_RestartNote"), IsClosable = true,
+            Visibility = Visibility.Collapsed };
+        // A closed InfoBar would still take the cards' spacing.
+        restartNote.Closed += (_, _) => restartNote.Visibility = Visibility.Collapsed;
+        language.SelectionChanged += (_, _) => { restartNote.Visibility = Visibility.Visible; restartNote.IsOpen = true; };
 
-        var shell = new TextBox { MinWidth = 240, PlaceholderText = Loc.Get("Terminal_ShellAuto"), Text = _settings.Current.TerminalShell ?? "" };
+        var shell = new TextBox { Width = 240, PlaceholderText = Loc.Get("Terminal_ShellAuto"), Text = _settings.Current.TerminalShell ?? "" };
         shell.LostFocus += (_, _) =>
         {
             var value = string.IsNullOrWhiteSpace(shell.Text) ? null : shell.Text.Trim();
@@ -262,15 +248,21 @@ public sealed partial class SettingsWindow : Window
             _settings.Update(s => s.TerminalShell = value);
         };
 
+        // Off is something to fix, so it comes with the way to fix it.
+        var longPaths = D1V.Platform.Storage.FolderAdvisor.LongPathsEnabled();
+        var developer = longPaths ? null : LinkButton("FolderHints_OpenSettings", () => AppServices.Get<IShellLauncher>().Open("ms-settings:developers"));
+        var folders = SettingsKit.Card("\uE8B7", Loc.Get("FolderHints_Title"),
+            Loc.Get(longPaths ? "FolderHints_LongPathsOn" : "FolderHints_LongPathsOff"), developer);
+        if (developer is not null) Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(developer, Loc.Get("FolderHints_OpenSettings"));
+
         return Group(
-            Card("Language_Title", "Language_Description", language, ""),
+            Card("Language_Title", "Language_Description", language, "\uF2B7"),
             restartNote,
-            Card("KeepAwake_Title", "KeepAwake_Description", Toggle(s => s.KeepAwakeWhileRunning, (s, v) => s.KeepAwakeWhileRunning = v), ""),
+            Card("KeepAwake_Title", "KeepAwake_Description", Toggle(s => s.KeepAwakeWhileRunning, (s, v) => s.KeepAwakeWhileRunning = v), "\uE706"),
             Section("Settings_TerminalSection"),
-            Card("Terminal_ShellTitle", "Terminal_ShellDescription", shell, ""),
+            Card("Terminal_ShellTitle", "Terminal_ShellDescription", shell, "\uE756"),
             Section("Settings_FoldersSection"),
-            Card("FolderHints_Title", D1V.Platform.Storage.FolderAdvisor.LongPathsEnabled()
-                ? "FolderHints_LongPathsOn" : "FolderHints_LongPathsOff", null, ""));
+            folders);
     }
 
     private UIElement Appearance()
@@ -284,11 +276,11 @@ public sealed partial class SettingsWindow : Window
         var font = new TextBox { Text = _settings.Current.TerminalFontFamily, MinWidth = 240 };
         font.LostFocus += (_, _) => _settings.Update(s => s.TerminalFontFamily = string.IsNullOrWhiteSpace(font.Text) ? "Cascadia Mono, Consolas" : font.Text.Trim());
         return Group(
-            Card("Theme_Title", "Theme_Description", theme, ""),
-            Card("Backdrop_Title", "Backdrop_Description", backdrop, ""),
+            Card("Theme_Title", "Theme_Description", theme, "\uE790"),
+            Card("Backdrop_Title", "Backdrop_Description", backdrop, "\uE771"),
             Section("Settings_TerminalSection"),
-            Card("TerminalFont_Title", null, font, ""),
-            Card("TerminalFontSize_Title", null, fontSize, ""));
+            Card("TerminalFont_Title", null, font, "\uE8D2"),
+            Card("TerminalFontSize_Title", null, fontSize, "\uE8E9"));
     }
 
     private UIElement Notifications()
@@ -304,7 +296,8 @@ public sealed partial class SettingsWindow : Window
         {
             // Read whether or not this run registered, so "turned off" shows as soon as the page opens.
             var state = NotificationStatus.Decide(touchesSystem, notifications.IsRegistered, notifications.Permission);
-            if (!state.IsShown) { status.IsOpen = false; return; }
+            if (!state.IsShown) { status.IsOpen = false; status.Visibility = Visibility.Collapsed; return; }
+            status.Visibility = Visibility.Visible;
             status.Title = Loc.Get(state.Kind == NotificationStatusKind.IsolatedRun ? "Notifications_IsolatedTitle" : "Notifications_OffTitle");
             status.Message = state.Kind switch
             {
@@ -344,39 +337,58 @@ public sealed partial class SettingsWindow : Window
         testColumn.Children.Add(test);
         return Group(
             status,
-            Card("Notify_TurnFinished", "Notify_TurnFinishedDescription", Toggle(s => s.NotifyTurnFinished, (s, v) => s.NotifyTurnFinished = v), ""),
-            Card("Notify_NeedsApproval", "Notify_NeedsApprovalDescription", Toggle(s => s.NotifyNeedsApproval, (s, v) => s.NotifyNeedsApproval = v), ""),
-            Card("Notify_OnlyInactive", "Notify_OnlyInactiveDescription", Toggle(s => s.NotifyOnlyWhenInactive, (s, v) => s.NotifyOnlyWhenInactive = v), ""),
+            Card("Notify_TurnFinished", "Notify_TurnFinishedDescription", Toggle(s => s.NotifyTurnFinished, (s, v) => s.NotifyTurnFinished = v), "\uE930"),
+            Card("Notify_NeedsApproval", "Notify_NeedsApprovalDescription", Toggle(s => s.NotifyNeedsApproval, (s, v) => s.NotifyNeedsApproval = v), "\uEA18"),
+            Card("Notify_OnlyInactive", "Notify_OnlyInactiveDescription", Toggle(s => s.NotifyOnlyWhenInactive, (s, v) => s.NotifyOnlyWhenInactive = v), "\uE7C4"),
             Section("Settings_TaskbarSection"),
-            Card("Taskbar_Badge", "Taskbar_BadgeDescription", Toggle(s => s.TaskbarBadge, (s, v) => s.TaskbarBadge = v), ""),
-            Card("Taskbar_Progress", "Taskbar_ProgressDescription", Toggle(s => s.TaskbarProgress, (s, v) => s.TaskbarProgress = v), ""),
-            Card("Taskbar_Flash", "Taskbar_FlashDescription", Toggle(s => s.FlashOnAttention, (s, v) => s.FlashOnAttention = v), ""),
+            Card("Taskbar_Badge", "Taskbar_BadgeDescription", Toggle(s => s.TaskbarBadge, (s, v) => s.TaskbarBadge = v), "\uE915"),
+            Card("Taskbar_Progress", "Taskbar_ProgressDescription", Toggle(s => s.TaskbarProgress, (s, v) => s.TaskbarProgress = v), "\uF16A"),
+            Card("Taskbar_Flash", "Taskbar_FlashDescription", Toggle(s => s.FlashOnAttention, (s, v) => s.FlashOnAttention = v), "\uE7C1"),
             Section("Settings_TrySection"),
-            Card("Notifications_TestTitle", null, testColumn, ""),
+            Card("Notifications_TestTitle", null, testColumn, "\uE724"),
             result,
-            Card("Notifications_System", null, LinkButton("Common_Open", () => AppServices.Get<IShellLauncher>().Open("ms-settings:notifications")), ""));
+            Card("Notifications_System", null, LinkButton("Common_Open", () => AppServices.Get<IShellLauncher>().Open("ms-settings:notifications")), "\uE713"));
     }
 
     private Action? _refreshNotificationStatus;
 
     private UIElement Integrations()
     {
-        var hotkey = new TextBox { Text = _settings.Current.GlobalHotkey, MinWidth = 160 };
-        var hotkeyError = new TextBlock { Foreground = WindowChrome.ThemeResource<Brush>(_root, "StatusFailureBrush"), Visibility = Visibility.Collapsed, Text = Loc.Get("Hotkey_Invalid") };
-        hotkey.LostFocus += (_, _) =>
-        {
-            var gesture = HotkeyGesture.Parse(hotkey.Text);
-            hotkeyError.Visibility = gesture is null ? Visibility.Visible : Visibility.Collapsed;
-            if (gesture is not null) { hotkey.Text = gesture.ToString(); _settings.Update(s => s.GlobalHotkey = gesture.ToString()); }
-        };
-        var hotkeyRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        // Card names the row; the box and the switch inside it need names of their own (the switch
-        // would otherwise be read as its "On"/"Off" text).
+        var hotkey = new ShortcutRecorder(_settings.Current.GlobalHotkey, (Style)Application.Current.Resources["WorkbenchCaptionTextStyle"]);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(hotkey, Loc.Get("Hotkey_InputName"));
-        hotkeyRow.Children.Add(hotkey);
         var hotkeyToggle = Toggle(s => s.GlobalHotkeyEnabled, (s, v) => s.GlobalHotkeyEnabled = v);
+        // The box and the switch need names of their own (the switch would otherwise be read as its "On"/"Off" text).
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(hotkeyToggle, Loc.Get("Hotkey_EnabledName"));
-        hotkeyRow.Children.Add(hotkeyToggle);
+        hotkeyToggle.IsEnabled = hotkey.Gesture.Length > 0;
+        hotkey.Changed += gesture =>
+        {
+            // With no shortcut there is nothing to switch on.
+            hotkeyToggle.IsEnabled = gesture.Length > 0;
+            if (gesture.Length == 0) hotkeyToggle.IsOn = false;
+            _settings.Update(s => s.GlobalHotkey = gesture);
+        };
+        hotkey.RecordingChanged += SuspendHotkey;
+        var hotkeyRow = new WrapRow(hotkey, hotkeyToggle) { Spacing = 12 };
+
+        // What Windows and the shell actually did with each setting (the coordinator's results, see ApplyIntegrations).
+        var coordinator = AppServices.Get<ShellCoordinator>();
+        var hotkeyNote = StatusNote();
+        var startupNote = StatusNote();
+        var explorerNote = StatusNote();
+        void UpdateNotes()
+        {
+            var current = _settings.Current;
+            hotkeyNote.Text = current.GlobalHotkeyEnabled && coordinator.HotkeyRegistered == false ? Loc.Get("Hotkey_Taken") : "";
+            startupNote.Text = current.StartAtLogin && coordinator.StartupState == false ? Loc.Get("Startup_Refused") : "";
+            explorerNote.Text = coordinator.ExplorerError is { } error ? Loc.Get("Explorer_Failed") + " " + error : "";
+            hotkeyNote.Visibility = hotkeyNote.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            startupNote.Visibility = startupNote.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            explorerNote.Visibility = explorerNote.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
+        UpdateNotes();
+        // Results arrive after the setting changed (startup is asked of Windows asynchronously): refresh while this page is shown.
+        coordinator.IntegrationsChanged += UpdateNotes;
+        hotkeyNote.Unloaded += (_, _) => coordinator.IntegrationsChanged -= UpdateNotes;
 
         var identity = AppServices.Get<IAppIdentity>();
         var hello = LinkButton("Bypass_Try", async () =>
@@ -396,15 +408,35 @@ public sealed partial class SettingsWindow : Window
 
         return Group(
             Card("Explorer_Title", identity.IsPackaged ? "Explorer_DescriptionPackaged" : "Explorer_Description",
-                Toggle(s => s.ExplorerContextMenu, (s, v) => s.ExplorerContextMenu = v), ""),
-            Card("Startup_Title", "Startup_Description", Toggle(s => s.StartAtLogin, (s, v) => s.StartAtLogin = v), ""),
-            Card("Tray_Title", "Tray_Description", Toggle(s => s.TrayIcon, (s, v) => s.TrayIcon = v), ""),
-            Card("Background_Title", "Background_Description", Toggle(s => s.KeepRunningInBackground, (s, v) => s.KeepRunningInBackground = v), ""),
-            Card("Hotkey_Title", "Hotkey_Description", hotkeyRow, ""),
-            hotkeyError,
+                Toggle(s => s.ExplorerContextMenu, (s, v) => s.ExplorerContextMenu = v), "\uEC50"),
+            explorerNote,
+            Card("Startup_Title", "Startup_Description", Toggle(s => s.StartAtLogin, (s, v) => s.StartAtLogin = v), "\uE7E8"),
+            startupNote,
+            Card("Tray_Title", "Tray_Description", Toggle(s => s.TrayIcon, (s, v) => s.TrayIcon = v), "\uE90E"),
+            Card("Background_Title", "Background_Description", Toggle(s => s.KeepRunningInBackground, (s, v) => s.KeepRunningInBackground = v), "\uE9F5"),
+            Card("Hotkey_Title", "Hotkey_Description", hotkeyRow, "\uE765"),
+            hotkeyNote,
             Section("Settings_SecuritySection"),
-            Card("Bypass_SettingTitle", "Bypass_SettingDescription", hello, ""));
+            Card("Bypass_SettingTitle", "Bypass_SettingDescription", hello, "\uE928"));
     }
 
     private UIElement About() => ReleaseAbout();
+
+    /// <summary>While a shortcut is being typed the registered one is let go, or pressing it would hide the window.</summary>
+    private void SuspendHotkey(bool recording)
+    {
+        if (App.Current?.Options.TouchesSystem != true) return;
+        var service = AppServices.Get<IGlobalHotkeyService>();
+        var current = _settings.Current;
+        if (recording) service.Unregister();
+        else if (current.GlobalHotkeyEnabled && HotkeyGesture.Parse(current.GlobalHotkey) is { } gesture) service.Register(gesture);
+    }
+
+    /// <summary>A line under a setting that says what did not happen (shown only when there is something to say).</summary>
+    private TextBlock StatusNote() => new()
+    {
+        TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Margin = new Thickness(4, 0, 4, 0),
+        Style = (Style)Application.Current.Resources["WorkbenchCaptionTextStyle"],
+        Foreground = WindowChrome.ThemeResource<Brush>(_root, "StatusFailureBrush"),
+    };
 }

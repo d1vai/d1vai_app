@@ -36,11 +36,11 @@ internal sealed class MarkdownTableView : UserControl
                     MarkdownTableAlignment.Trailing => TextAlignment.Right,
                     _ => TextAlignment.Left,
                 });
-                if (c == 0 && r > 0) MarkdownSelection.SetCopyPrefix(text, "| ");
+                if (c == 0 && r > 0) MarkdownSelection.SetCopyPrefix(text.Text, "| ");
                 var cell = new Border
                 {
                     Child = text,
-                    Padding = new Thickness(10, 6, 10, 6),
+                    Padding = new Thickness(12, 7, 12, 7),
                     BorderBrush = p.Divider,
                     BorderThickness = new Thickness(0, 0, c < columns - 1 ? 1 : 0, r < rows.Count - 1 ? 1 : 0),
                     Background = r == 0 ? p.TableHeader : r % 2 == 0 ? p.TableStripe : p.Transparent,

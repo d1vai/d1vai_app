@@ -120,12 +120,17 @@ public sealed class DemoWorkbenchState
     private string? _defaultId;
     private int _counter;
 
-    public DemoWorkbenchState()
+    /// <param name="codeRoot">The folder the demo projects live in (a Windows path in the Windows app's demo).</param>
+    public DemoWorkbenchState(string codeRoot = D1V.Core.Demo.DemoLocalDaemon.DefaultCodeRoot)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        _grants.Add(new LocalGrant("grant_1", null, "/Users/avery/code/bloom-shop", "bash", "npm test*", now - 86_400_000));
-        _grants.Add(new LocalGrant("grant_2", DemoLocalDaemon.CheckoutSession, "/Users/avery/code/bloom-shop", "edit", "src/checkout/**", now - 3_600_000));
-        _grants.Add(new LocalGrant("grant_3", null, "/Users/avery/code/bloom-docs", "bash", "npx markdownlint*", now - 7_200_000));
+        // Windows has no standing shell grants (each command is approved), so its demo shows file grants only.
+        var windows = codeRoot.Contains('\\');
+        var shop = codeRoot + (windows ? "\\" : "/") + "bloom-shop";
+        var docs = codeRoot + (windows ? "\\" : "/") + "bloom-docs";
+        _grants.Add(new LocalGrant("grant_1", null, shop, windows ? "write" : "bash", windows ? "tests/**" : "npm test*", now - 86_400_000));
+        _grants.Add(new LocalGrant("grant_2", DemoLocalDaemon.CheckoutSession, shop, "edit", "src/checkout/**", now - 3_600_000));
+        _grants.Add(new LocalGrant("grant_3", null, docs, windows ? "edit" : "bash", windows ? "docs/**" : "npx markdownlint*", now - 7_200_000));
     }
 
     /// <summary>Starts with Ollama on this PC, so the providers page and the model menus show a local model.</summary>

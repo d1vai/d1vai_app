@@ -14,7 +14,8 @@ namespace D1V.E2E;
 /// <list type="bullet">
 /// <item>"write" asks for the <c>write</c> tool (notes.txt), "background" for <c>shell</c> with
 /// <c>run_in_background</c>; after a tool result it answers "Done: …".</item>
-/// <item>"slow" streams for about 20 seconds (queueing, Send now, interrupt); "restart test please" for about 14 (the daemon killed mid-answer).</item>
+/// <item>"slow" streams for about 20 seconds (queueing, Send now, interrupt); "restart test please" for minutes the first time (the daemon is killed mid-answer), quickly after.</item>
+/// <item>"steps please N" runs N <c>ls</c> calls, then answers (histories longer than one page).</item>
 /// <item>Anything else streams "Hello from the fake model. You said: …" in a few chunks.</item>
 /// </list>
 /// Title requests get a JSON title. Every chat request body is kept for checks.
@@ -22,9 +23,12 @@ namespace D1V.E2E;
 public sealed class FakeModelServer : IDisposable
 {
     public const string ModelId = "fake-coder";
+    /// <summary>A made-up key for checks of PAI's model list (a scratch folder's <c>.env</c> names it).</summary>
+    public const string PaiKey = "fake-test-key-not-real";
     private const string TitlePromptStart = "You write the sidebar title";
 
     private TcpListener _listener;
+    private int _restartRequests;
     private readonly CancellationTokenSource _stop = new();
     private readonly List<JsonNode> _chats = [];
     private int _keyedRequests;
@@ -80,10 +84,22 @@ public sealed class FakeModelServer : IDisposable
             var (head, body) = await ReadRequestAsync(stream);
             if (head.Length == 0) return;
             var requestLine = head.Split("\r\n")[0];
-            if (head.Contains("authorization:", StringComparison.OrdinalIgnoreCase))
+            // The made-up key of the PAI stand-in (see PaiKey) is the only one accepted.
+            if (head.Contains("authorization:", StringComparison.OrdinalIgnoreCase) && !head.Contains("Bearer " + PaiKey, StringComparison.Ordinal))
             {
                 Interlocked.Increment(ref _keyedRequests);
                 await WriteAsync(stream, "HTTP/1.1 400 Bad Request\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+            }
+            else if (requestLine.StartsWith("GET /api/public/models", StringComparison.Ordinal))
+            {
+                // PAI's public catalog: which of the listed models are free of charge.
+                const string catalog = """{"data":[{"id":"fake-coder","free":true},{"id":"fake-pro"},{"id":"fake-mini","free":true}]}""";
+                await WriteAsync(stream, $"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {catalog.Length}\r\nconnection: close\r\n\r\n{catalog}");
+            }
+            else if (requestLine.StartsWith("GET /v1/models", StringComparison.Ordinal) && head.Contains("Bearer " + PaiKey, StringComparison.Ordinal))
+            {
+                const string listed = """{"object":"list","data":[{"id":"fake-coder","object":"model"},{"id":"fake-pro","object":"model"},{"id":"fake-mini","object":"model"}]}""";
+                await WriteAsync(stream, $"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {listed.Length}\r\nconnection: close\r\n\r\n{listed}");
             }
             else if (requestLine.StartsWith("GET /v1/models", StringComparison.Ordinal))
             {
@@ -190,11 +206,27 @@ public sealed class FakeModelServer : IDisposable
         var lastUserIndex = messages.ToList().FindLastIndex(m => m?["role"]?.GetValue<string>() == "user");
         var toolResults = messages.Skip(lastUserIndex + 1).Count(m => m?["role"]?.GetValue<string>() == "tool");
         if (lower.Contains("plan please") && await PlanStepAsync(stream, toolResults)) return;
+        if (lower.Contains("steps please"))
+        {
+            // steps please N: N quiet tool calls one after another, for histories longer than one page.
+            var wanted = int.TryParse(lower.Split(' ').LastOrDefault(), out var steps) ? steps : 12;
+            // A different pattern each time: the daemon stops a model that repeats one call.
+            if (toolResults < wanted) await ReplyToolAsync(stream, "grep", new JsonObject { ["pattern"] = $"needle-{toolResults}" });
+            else await ReplyTextAsync(stream, streaming, $"Steps finished: {userText.Trim()}", chunks: 2, delay: TimeSpan.Zero);
+            return;
+        }
         if (lastRole == "tool")
         {
             var tool = messages.Reverse().Select(m => m?["tool_calls"]?.AsArray().FirstOrDefault()?["function"]?["name"]?.ToString())
                 .FirstOrDefault(n => n is not null) ?? "tool";
             await ReplyTextAsync(stream, streaming, $"Done: the {tool} tool finished.", chunks: 3, delay: TimeSpan.FromMilliseconds(120));
+            return;
+        }
+        if (userText.Contains("Background task \"", StringComparison.Ordinal))
+        {
+            // The note a finished background task leaves (after the daemon's system prefix): it mentions
+            // "background" but asks for nothing.
+            await ReplyTextAsync(stream, streaming, "Noted.", chunks: 1, delay: TimeSpan.Zero);
             return;
         }
         if (userText.StartsWith("call ", StringComparison.Ordinal))
@@ -273,9 +305,11 @@ public sealed class FakeModelServer : IDisposable
         }
         if (lower.Contains("restart test please"))
         {
-            // Streams for about 14 seconds and ends with "restart-done" (the daemon is killed mid-answer, then Retry).
+            // Ends with "restart-done". The first answer takes about two minutes, so the daemon is certainly killed
+            // mid-answer however long the screen takes to be read; the Retry answers in about 2 seconds.
+            var first = Interlocked.Increment(ref _restartRequests) == 1;
             var words = Enumerable.Range(1, 20).Select(i => $"part{i} ");
-            await ReplyTextAsync(stream, streaming, "Restart answer: " + string.Concat(words) + "restart-done", chunks: 22, delay: TimeSpan.FromMilliseconds(650));
+            await ReplyTextAsync(stream, streaming, "Restart answer: " + string.Concat(words) + "restart-done", chunks: 22, delay: TimeSpan.FromMilliseconds(first ? 5000 : 100));
             return;
         }
         if (lower.Contains("slow"))

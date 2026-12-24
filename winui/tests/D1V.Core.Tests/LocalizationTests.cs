@@ -1,6 +1,7 @@
 using D1V.Core.Client;
 using D1V.Core.Localization;
 using D1V.Core.Store;
+using D1V.Core.Workbench;
 using D1V.Core.Transcript;
 using Xunit;
 
@@ -23,8 +24,31 @@ public sealed class LocalizationTests
     public void StoreMessagesAreTranslated()
     {
         using var _ = L.Use("zh-CN");
-        Assert.Equal("本地 agent 未连接。", LocalAgentStore.Message(LocalClientException.NotConnected()));
-        Assert.Equal("本地 agent 没有及时响应。", LocalAgentStore.Message(LocalClientException.TimedOut("hello")));
+        Assert.Equal("本地智能体服务未连接。", LocalAgentStore.Message(LocalClientException.NotConnected()));
+        Assert.Equal("本地智能体服务没有及时响应。", LocalAgentStore.Message(LocalClientException.TimedOut("hello")));
+    }
+
+    [Theory]
+    [InlineData("authentication failed: invalid API key", LocalErrorCategory.AuthenticationFailed)]
+    [InlineData("provider returned 403: {\"error\":\"forbidden\"}", LocalErrorCategory.AuthenticationFailed)]
+    [InlineData("rate limited", LocalErrorCategory.RateLimited)]
+    [InlineData("context window exceeded: 300000 tokens", LocalErrorCategory.ContextTooLong)]
+    [InlineData("provider returned 503: upstream timed out", LocalErrorCategory.ProviderError)]
+    [InlineData("provider returned 404: no such model", LocalErrorCategory.RequestRefused)]
+    [InlineData("connection failed: error sending request", LocalErrorCategory.ConnectionFailed)]
+    [InlineData("no model available: authentication failed: x", LocalErrorCategory.Other)]
+    public void DaemonErrorsReadInBothLanguagesWithTheRawTextAsDetail(string raw, LocalErrorCategory category)
+    {
+        Assert.Equal(category, LocalErrorText.Classify(raw));
+        foreach (var language in new[] { "en", "zh-Hans" })
+        {
+            using var _ = L.Use(language);
+            var (text, detail) = LocalErrorText.Describe(raw);
+            if (category == LocalErrorCategory.Other) { Assert.Equal((raw, null), (text, detail)); continue; }
+            Assert.Equal(raw, detail);
+            Assert.NotEqual(raw, text);
+            Assert.Equal(language == "zh-Hans", text.Any(c => c >= '\u4e00' && c <= '\u9fff'));
+        }
     }
 
     [Fact]

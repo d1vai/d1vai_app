@@ -26,6 +26,10 @@ public sealed record LocalAgentStoreTiming
 
     /// <summary>How long a transcript gap may last before <c>events.list</c> fills it.</summary>
     public TimeSpan BackfillDelay { get; init; } = TimeSpan.FromMilliseconds(300);
+    /// <summary>Before a failed first read of a session is tried again.</summary>
+    public TimeSpan OpenRetryDelay { get; init; } = TimeSpan.FromMilliseconds(150);
+    /// <summary>After connecting, before the recent sessions are read ahead.</summary>
+    public TimeSpan PreloadDelay { get; init; } = TimeSpan.FromMilliseconds(450);
 
     public TimeProvider Time { get; init; } = TimeProvider.System;
 }
@@ -307,6 +311,7 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
             var count = bySession.Values.Sum();
             if (count != _activeTaskCount) ActiveTaskCount = count;
         }
+        if (_batchDepth == 0) PublishWorking();
     }
 
     private static bool SameCounts(IReadOnlyDictionary<string, int> a, IReadOnlyDictionary<string, int> b) =>
@@ -457,6 +462,7 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
                         break;
                     case LocalNotification.Connection { State: var state }:
                         Connection = state;
+                        if (!state.IsConnected) _warmPages.Clear();
                         var problem = state.IsConnected ? null : _launchPolicy?.Problem;
                         if (problem != _launchProblem) LaunchProblem = problem;
                         if (state.IsConnected)
@@ -467,6 +473,8 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
                             if (!_inboxSupported)
                                 foreach (var id in _inbox.Keys.ToArray()) ReceiveInbox([], id);
                             _ = ReloadAsync();
+                            // Sessions whose first read failed are read again.
+                            foreach (var unread in _states.Where(s => s.Value.LoadError is not null).Select(s => s.Key).ToArray()) Open(unread);
                             // The first list is the baseline that later finished runs are compared with.
                             _ = Schedules.RefreshAsync();
                             OnConnected?.Invoke();
@@ -510,6 +518,7 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
             _boardDirty = true;
             RefreshDerived();
             if (SelectedSessionId is null) SelectedSessionId = _sessions.FirstOrDefault()?.Id;
+            _ = PreloadRecentAsync();
             foreach (var sessionId in _openedSessions.ToArray())
             {
                 await RefreshLiveTextAsync(sessionId);
@@ -532,9 +541,26 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
     private async Task OpenAsync(string sessionId)
     {
         var afterSeq = TranscriptFor(sessionId).LastSeq;
+        var opening = TranscriptState(sessionId);
+        opening.SetLoadError(null);
+        Touched(opening);
+        if (afterSeq == 0)
+        {
+            try
+            {
+                afterSeq = await ReadTailAsync(sessionId);
+            }
+            catch (Exception e)
+            {
+                // Not opened: Retry (or the next connection) reads it again.
+                _openedSessions.Remove(sessionId);
+                if (!opening.IsLoaded) opening.SetLoadError(Message(e));
+                Touched(opening);
+                return;
+            }
+        }
         try
         {
-            if (afterSeq == 0) afterSeq = await ReadTailAsync(sessionId);
             await OnUi(_client.SubscribeAsync(sessionId, afterSeq));
             await RefreshLiveTextAsync(sessionId);
             await RefreshPendingAsync(sessionId);
@@ -594,7 +620,7 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
             return;
         }
         _orphanChecks.Remove(sessionId);
-        if (applied == daemon.LastSeq && state.EndOrphanedTurn()) Touched(state);
+        if (applied == daemon.LastSeq && state.EndOrphanedTurn(daemon.State == LocalSessionState.Interrupted)) Touched(state);
     }
 
     /// <summary>The replay a waiting check needed has been applied: check again with the session as the directory has it now.</summary>
@@ -605,7 +631,7 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
         if (_directory[sessionId] is not { } session || session.State is LocalSessionState.Running or LocalSessionState.Waiting) return;
         // A directory copy that already knows of later events is about those, not this replay.
         if (session.LastSeq > state.Transcript.LastSeq) return;
-        if (state.EndOrphanedTurn()) Touched(state);
+        if (state.EndOrphanedTurn(session.State == LocalSessionState.Interrupted)) Touched(state);
     }
 
     /// <summary>The page size <c>events.list</c> is asked for (the daemon caps it at 500).</summary>
@@ -976,11 +1002,34 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
     /// <summary>The user's messages a session has not taken yet, oldest first.</summary>
     public IReadOnlyList<LocalInboxEntry> PendingMessagesFor(string sessionId) => _pendingMessages.GetValueOrDefault(sessionId) ?? [];
 
-    /// <summary>Whether the session is in the middle of a turn (or waiting for an answer in one).</summary>
+    /// <summary>
+    /// Whether the session is in the middle of a turn (or waiting for an answer in one): the one
+    /// answer for the composer, the rows, queueing and steering. A turn the transcript still holds
+    /// does not count once the daemon, knowing at least as much, says the session is stopped.
+    /// </summary>
     public bool IsWorking(string sessionId)
     {
-        if (_directory[sessionId]?.State is LocalSessionState.Running or LocalSessionState.Waiting) return true;
-        return _states.GetValueOrDefault(sessionId)?.RunningTurnId is not null;
+        var session = _directory[sessionId];
+        if (session?.State is LocalSessionState.Running or LocalSessionState.Waiting) return true;
+        if (_states.GetValueOrDefault(sessionId)?.Transcript is not { RunningTurnId: not null } transcript) return false;
+        return session is not { State: LocalSessionState.Interrupted or LocalSessionState.Archived } || session.LastSeq < transcript.LastSeq;
+    }
+
+    /// <summary>
+    /// <see cref="IsWorking"/> changed for a session. Raised for every cause, a turn ended here
+    /// after a daemon restart included, which changes neither the session list nor the connection.
+    /// </summary>
+    public event Action<string>? WorkingChanged;
+
+    private readonly HashSet<string> _working = new(StringComparer.Ordinal);
+
+    private void PublishWorking()
+    {
+        List<string>? changed = null;
+        foreach (var id in _states.Keys)
+            if (IsWorking(id) ? _working.Add(id) : _working.Remove(id)) (changed ??= []).Add(id);
+        if (changed is null) return;
+        foreach (var id in changed) WorkingChanged?.Invoke(id);
     }
 
     /// <summary>Reads a session's pending messages with <c>inbox.list</c>. Silent on a daemon without it.</summary>
@@ -1165,13 +1214,18 @@ public sealed partial class LocalAgentStore : INotifyPropertyChanged
             _touchedStates.Clear();
             foreach (var state in states) state.Publish();
         }
+        PublishWorking();
     }
 
     /// <summary>A transcript state changed: announced at the end of the batch, or now outside one.</summary>
     private void Touched(LocalTranscriptState state)
     {
         if (_batchDepth > 0) _touchedStates.Add(state);
-        else state.Publish();
+        else
+        {
+            state.Publish();
+            PublishWorking();
+        }
     }
 
     private void Raise(string name)

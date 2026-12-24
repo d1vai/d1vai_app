@@ -11,7 +11,21 @@ public static class TranscriptLayout
     public const double ScrollBarGutter = 16;
 
     /// <summary>Padding inside the column on each side.</summary>
-    public const double SidePadding = 28;
+    public const double SidePadding = 24;
+
+    /// <summary>
+    /// A row's space above and below beyond the list's even spacing, so the gaps the reader sees
+    /// are even: rows of one run sit closer (<paramref name="tight"/>), a quiet one-line button has
+    /// its own padding (<paramref name="quietLine"/>), the line of actions under an answer is empty
+    /// until pointed at and hugs its answer (<paramref name="actionsOnly"/>), and the one under a
+    /// user message takes less room below (<paramref name="userMessage"/>).
+    /// </summary>
+    public static (double Top, double Bottom) RowOverlap(bool tight, bool quietLine, bool actionsOnly, bool userMessage)
+    {
+        var top = tight ? -8.0 : actionsOnly ? -12 : quietLine ? -4 : 0;
+        var bottom = userMessage ? -10.0 : quietLine ? -4 : 0;
+        return (top, bottom);
+    }
 
     /// <summary>How many times "scroll to the end" checks again after the list measured rows it had only estimated.</summary>
     public const int SettlePasses = 8;

@@ -1,4 +1,5 @@
 using D1V.Controls;
+using D1V.Core.Agents;
 using D1V.Controls.Theme;
 using D1V.Core.Localization;
 using D1V.Core.Protocol;
@@ -6,7 +7,11 @@ using D1V.Core.Workbench;
 using D1V.Workbench.Common;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 
 namespace D1V.Workbench.Tasks;
 
@@ -17,7 +22,11 @@ public sealed partial class SchedulesView : UserControl
     private readonly IWorkbenchNavigator _navigator;
     private readonly StackPanel _cards = new() { Spacing = 8 };
     private readonly Button _new;
-    private readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap };
+    private string? _refocus;
+    /// <summary>The daemon's answer is in (or failed): until then the list says it is loading, not that there are none.</summary>
+    private bool _loaded;
+    private readonly InfoBar _error;
+    private readonly Button _retry;
 
     public SchedulesView(WorkbenchServices services, IWorkbenchNavigator navigator)
     {
@@ -25,38 +34,87 @@ public sealed partial class SchedulesView : UserControl
         _navigator = navigator;
         var p = Ui.Palette;
         _new = Ui.Button(L.T("New Scheduled Task"), (_, _) => Edit(NewSpec()), accent: true, glyph: Glyph.Add);
-        _error.Foreground = p.Failure;
-        var header = Ui.Columns("*,Auto", 16,
-            Ui.Text(L.T("Tasks run while the D1V background service is running. Times missed while the computer was asleep run once."),
-                D1VTypography.Caption, p.SecondaryText, wrap: true), _new);
-        var column = Ui.Column(12, header, _error, _cards);
-        column.MaxWidth = 760;
-        column.Padding = new Thickness(16);
-        Content = Ui.PageScroller(column);
+        _retry = Ui.Button(L.T("Try again"), (_, _) => AsyncHandler.Run(ReloadAsync));
+        _error = new InfoBar { Severity = InfoBarSeverity.Error, IsClosable = false, IsOpen = false, ActionButton = _retry };
+        // The Tasks section's grid: a toolbar, a divider, then rows from 16 to 16.
+        var note = Ui.Text(L.T("Tasks run while the D1V background service is running. Times missed while the computer was asleep run once."),
+            D1VTypography.Caption, p.SecondaryText, wrap: true);
+        note.VerticalAlignment = VerticalAlignment.Center;
+        var toolbar = TaskParts.Toolbar(Ui.Columns("*,Auto", 16, note, _new));
+        var column = Ui.Column(8, _error, _cards);
+        column.Padding = new Thickness(16, 12, 16, 16);
+        Content = Ui.Rows("Auto,Auto,*", toolbar, new Border { Height = 1, Background = p.Divider }, Ui.PageScroller(column));
         Loaded += (_, _) =>
         {
             services.Store.Schedules.Changed += Render;
             Render();
-            AsyncHandler.Run(services.Store.Schedules.RefreshAsync);
+            AsyncHandler.Run(ReloadAsync);
         };
         Unloaded += (_, _) => services.Store.Schedules.Changed -= Render;
+    }
+
+    private async Task ReloadAsync()
+    {
+        try { await _services.Store.Schedules.RefreshAsync(); }
+        finally
+        {
+            _loaded = true;
+            Render();
+        }
     }
 
     private void Render()
     {
         var schedules = _services.Store.Schedules;
         _new.IsEnabled = schedules.IsSupported;
-        _error.Text = schedules.Error ?? "";
-        _error.Visibility = schedules.Error is null ? Visibility.Collapsed : Visibility.Visible;
+        _error.Message = schedules.Error ?? "";
+        _error.IsOpen = schedules.Error is not null;
+        // Rebuilding the cards takes the focused control away, and XAML then focuses the window's first one.
+        var focused = XamlRoot is null ? null : FocusManager.GetFocusedElement(XamlRoot) as FrameworkElement;
+        // Kept until a rebuilt card takes it: a second change can arrive before the first cards load.
+        if (focused?.Tag is string key) _refocus = key;
+        TaskParts.CloseToolTips(this);
         _cards.Children.Clear();
         if (schedules.All.Count == 0)
         {
-            _cards.Children.Add(Ui.EmptyState(Glyph.Tasks,
-                schedules.IsSupported ? L.T("No scheduled tasks yet.") : L.T("Update the D1V background service to use scheduled tasks."), null, Ui.Palette));
+            var p = Ui.Palette;
+            // One action per state: create a task when there are none, try again after a failed load.
+            if (!_loaded && schedules.Error is null && schedules.IsSupported)
+                _cards.Children.Add(Ui.EmptyState(Glyph.Tasks, L.T("Loading scheduled tasks…"), null, p, spinner: true));
+            else if (!schedules.IsSupported)
+                _cards.Children.Add(Ui.EmptyState(Glyph.Tasks, L.T("Update the D1V background service to use scheduled tasks."), null, p));
+            else if (schedules.Error is not null)
+                _cards.Children.Add(Ui.EmptyState(Glyph.Tasks, L.T("Scheduled tasks could not be loaded."), null, p, L.T("Try again"), (_, _) => AsyncHandler.Run(ReloadAsync)));
+            else
+                // The button above the list is the only one, as on macOS.
+                _cards.Children.Add(Ui.EmptyState(Glyph.Tasks, L.T("No scheduled tasks yet."), L.T("Create one to run a prompt on a schedule."), p));
+            if (_refocus is not null) { _refocus = null; DispatcherQueue.TryEnqueue(() => _new.Focus(FocusState.Programmatic)); }
             return;
         }
         foreach (var schedule in schedules.All) _cards.Children.Add(Card(schedule));
+        if (_refocus is { } wanted)
+        {
+            if (Find(_cards, wanted) is Control target) target.Loaded += (_, _) => Refocus(wanted);
+            else { _refocus = null; DispatcherQueue.TryEnqueue(() => _new.Focus(FocusState.Programmatic)); }
+        }
     }
+
+    private void Refocus(string tag)
+    {
+        if (_refocus != tag || Find(_cards, tag) is not Control { IsLoaded: true } target) return;
+        _refocus = null;
+        if (target.Focus(FocusState.Programmatic)) return;
+        // Run Now is disabled while the task runs: stay on the same card.
+        var edit = Find(_cards, "edit:" + tag[(tag.IndexOf(':') + 1)..]) as Control;
+        if (edit?.Focus(FocusState.Programmatic) != true) _new.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>
+    /// A dialog gives the focus back to the button that opened it, but saving or deleting has rebuilt
+    /// the cards by then; this puts it on the new one.
+    /// </summary>
+    private void FocusAfterDialog(string tag) =>
+        DispatcherQueue.TryEnqueue(() => (Find(_cards, tag) as Control ?? _new).Focus(FocusState.Programmatic));
 
     private Border Card(LocalSchedule schedule)
     {
@@ -86,14 +144,31 @@ public sealed partial class SchedulesView : UserControl
         AutomationProperties.SetName(enabled, L.T("Enabled") + ": " + spec.Name);
         enabled.Toggled += (_, _) => AsyncHandler.Run(() => schedules.SaveAsync(spec with { Enabled = enabled.IsOn }));
 
+        run.Tag = "run:" + schedule.Id;
+        edit.Tag = "edit:" + schedule.Id;
+        delete.Tag = "delete:" + schedule.Id;
+        enabled.Tag = "enabled:" + schedule.Id;
+
         return new Border
         {
             Child = Ui.Columns("*,Auto,Auto", 12, text, Ui.Row(2, run, edit, delete), enabled),
             Padding = new Thickness(16, 12, 8, 12),
+            Background = p.Surface,
             BorderBrush = p.Divider,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = new CornerRadius(8),
         };
+    }
+
+    private static FrameworkElement? Find(DependencyObject root, string tag)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is FrameworkElement element && element.Tag as string == tag) return element;
+            if (Find(child, tag) is { } found) return found;
+        }
+        return null;
     }
 
     private async Task DeleteAsync(LocalSchedule schedule)
@@ -108,6 +183,7 @@ public sealed partial class SchedulesView : UserControl
             DefaultButton = ContentDialogButton.Close,
         };
         if (await UI.ShowDialogAsync(dialog) == ContentDialogResult.Primary) await _services.Store.Schedules.DeleteAsync(schedule.Id);
+        FocusAfterDialog("delete:" + schedule.Id);
     }
 
     /// <summary>Folder and model of the latest session that has one.</summary>
@@ -127,6 +203,7 @@ public sealed partial class SchedulesView : UserControl
         if (XamlRoot is null) return;
         var form = new ScheduleDialog(_services, _navigator, spec) { XamlRoot = XamlRoot, RequestedTheme = ActualTheme };
         await UI.ShowDialogAsync(form);
+        FocusAfterDialog("edit:" + (spec.Id ?? ""));
     });
 }
 
@@ -143,22 +220,40 @@ internal sealed class ScheduleDialog : ContentDialog
         CloseButtonText = L.T("Cancel");
         DefaultButton = ContentDialogButton.Primary;
 
+        // Why Save is off (or failed) is said right above the buttons, in a line that is always there.
+        var p = Ui.Palette;
+        _hint = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = D1VTypography.Caption, Foreground = p.SecondaryText, VerticalAlignment = VerticalAlignment.Center };
         var name = new TextBox { Header = L.T("Name"), Text = _draft.Name };
         name.TextChanged += (_, _) => { _draft.Name = name.Text; Validate(); };
-        var prompt = new TextBox { Header = L.T("What to do"), Text = _draft.Prompt, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 80, MaxHeight = 180 };
+        var prompt = new TextBox { Header = L.T("What to do"), Text = _draft.Prompt, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 72, MaxHeight = 160 };
         prompt.TextChanged += (_, _) => { _draft.Prompt = prompt.Text; Validate(); };
 
-        var time = new TimePicker { Header = L.T("Time"), ClockIdentifier = "24HourClock", SelectedTime = _draft.TimeOfDay };
-        time.SelectedTimeChanged += (_, _) => { if (time.SelectedTime is { } value) _draft.TimeOfDay = value; };
-        var days = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        var time = TimeField(_draft.TimeOfDay, value => _draft.TimeOfDay = value);
+
+        var days = new FlowPanel { Gap = 4, LineGap = 4 };
+        var everyDay = new ToggleButton { Content = L.T("Every day"), IsChecked = _draft.Weekdays.Count == 0, MinWidth = 0, Padding = new Thickness(8, 4, 8, 4) };
+        var dayToggles = new List<ToggleButton>();
+        days.Children.Add(everyDay);
         for (var i = 1; i <= 7; i++)
         {
             var day = i;
-            var toggle = new Microsoft.UI.Xaml.Controls.Primitives.ToggleButton { Content = ScheduleText.Weekday(day), IsChecked = _draft.Weekdays.Contains(day), MinWidth = 0, Padding = new Thickness(8, 4, 8, 4) };
-            toggle.Click += (_, _) => { if (toggle.IsChecked == true) _draft.Weekdays.Add(day); else _draft.Weekdays.Remove(day); };
+            var toggle = new ToggleButton { Content = ScheduleText.Weekday(day), IsChecked = _draft.Weekdays.Contains(day), MinWidth = 0, Padding = new Thickness(8, 4, 8, 4) };
+            toggle.Click += (_, _) =>
+            {
+                if (toggle.IsChecked == true) _draft.Weekdays.Add(day); else _draft.Weekdays.Remove(day);
+                everyDay.IsChecked = _draft.Weekdays.Count == 0;
+            };
+            dayToggles.Add(toggle);
             days.Children.Add(toggle);
         }
-        var daily = Ui.Column(8, time, new TextBlock { Text = L.T("Days (none means every day)") }, days);
+        // "Every day" is what no chosen day means, so it is shown as the choice it is.
+        everyDay.Click += (_, _) =>
+        {
+            _draft.Weekdays.Clear();
+            foreach (var toggle in dayToggles) toggle.IsChecked = false;
+            everyDay.IsChecked = true;
+        };
+        var daily = Ui.Column(12, time, Ui.Column(4, FieldLabel(L.T("Days")), days));
 
         var minutes = new NumberBox
         {
@@ -168,14 +263,14 @@ internal sealed class ScheduleDialog : ContentDialog
         minutes.ValueChanged += (_, e) => { if (!double.IsNaN(e.NewValue)) _draft.Minutes = (int)e.NewValue; };
 
         var date = new CalendarDatePicker { Header = L.T("Date"), Date = _draft.Date, MinDate = DateTimeOffset.Now.Date };
-        var at = new TimePicker { Header = L.T("Time"), ClockIdentifier = "24HourClock", SelectedTime = _draft.Date.TimeOfDay };
+        var atTime = _draft.Date.TimeOfDay;
         void SetDate()
         {
-            var day = (date.Date ?? _draft.Date).ToLocalTime().Date + (at.SelectedTime ?? _draft.Date.TimeOfDay);
+            var day = (date.Date ?? _draft.Date).ToLocalTime().Date + atTime;
             _draft.Date = new DateTimeOffset(day, TimeZoneInfo.Local.GetUtcOffset(day));
         }
+        var at = TimeField(atTime, value => { atTime = value; SetDate(); });
         date.DateChanged += (_, _) => SetDate();
-        at.SelectedTimeChanged += (_, _) => SetDate();
         var once = Ui.Column(8, date, at);
 
         var kind = new ComboBox
@@ -193,21 +288,42 @@ internal sealed class ScheduleDialog : ContentDialog
         ShowKind();
 
         var folderText = new TextBlock { Text = _draft.Cwd, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        ToolTipService.SetToolTip(folderText, _draft.Cwd);
         var choose = Ui.Button(L.T("Choose…"), (_, _) => AsyncHandler.Run(async () =>
         {
             if (await services.Picker.PickFolderAsync(navigator.WindowHandle) is not { } folder) return;
             _draft.Cwd = folder;
             folderText.Text = folder;
+            ToolTipService.SetToolTip(folderText, folder);
             Validate();
         }));
 
-        var choices = ScheduleModelChoice.Choices(spec, services.Store.Sessions);
-        var model = new ComboBox
+        // The model is picked the way the composer picks one (ModelBrowser, from the folder's catalogue). The
+        // schedule keeps its saved model; "Use Default" (there only while a model is chosen) clears it so the run
+        // uses the account's default.
+        var modelText = new TextBlock { Text = _draft.Model?.Title ?? L.T("Default model"), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        // The chevron says it opens a list, and the text starts where the other fields' text does.
+        var modelButton = new DropDownButton { Content = modelText, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left };
+        AutomationProperties.SetName(modelButton, L.T("Model"));
+        Button? defaultModel = null;
+        void PickModel(LocalModelInfo picked, LocalModelProvider provider)
         {
-            Header = L.T("Model"), PlaceholderText = L.T("Default"), ItemsSource = choices.Select(c => c.Title).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch,
-            SelectedIndex = _draft.Model is { } current ? choices.ToList().IndexOf(current) : -1,
-        };
-        model.SelectionChanged += (_, _) => { if (model.SelectedIndex >= 0) _draft.Model = choices[model.SelectedIndex]; };
+            if (!provider.Available) return;
+            _draft.Model = new ScheduleModelChoice(spec.Engine, provider.Id, picked.Id);
+            modelText.Text = _draft.Model.Title;
+            defaultModel!.Visibility = Visibility.Visible;
+        }
+        modelButton.Click += (_, _) => ModelBrowser.Create(services.Store.ModelCatalog(_draft.Cwd), _draft.Model?.Provider, _draft.Model?.Model,
+            PickModel, agents: AgentUsageCenter.For(services.Store), load: () => services.Store.LoadCatalogAsync(_draft.Cwd)).ShowAt(modelButton);
+        defaultModel = Ui.Button(L.T("Use Default"), (_, _) =>
+        {
+            _draft.Model = null;
+            modelText.Text = L.T("Default model");
+            defaultModel!.Visibility = Visibility.Collapsed;
+            modelButton.Focus(FocusState.Programmatic);
+        });
+        defaultModel.Visibility = _draft.Model is null ? Visibility.Collapsed : Visibility.Visible;
+        var model = Ui.Column(4, FieldLabel(L.T("Model")), Ui.Columns("*,Auto", 8, modelButton, defaultModel));
 
         var presets = new[] { LocalPermissionPreset.ReadOnly, LocalPermissionPreset.AcceptEdits, LocalPermissionPreset.FullAccess };
         var preset = new ComboBox
@@ -220,16 +336,35 @@ internal sealed class ScheduleDialog : ContentDialog
         preset.SelectionChanged += (_, _) => { if (preset.SelectedIndex >= 0) _draft.Preset = presets[preset.SelectedIndex]; ShowWarning(); };
         ShowWarning();
 
-        var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Palette.Failure, Visibility = Visibility.Collapsed };
         var form = Ui.Column(12, name, prompt, kind, daily, minutes, once,
-            Ui.Column(4, new TextBlock { Text = L.T("Folder") }, Ui.Columns("*,Auto", 8, folderText, choose)),
+            Ui.Column(4, FieldLabel(L.T("Folder")), Ui.Columns("*,Auto", 8, folderText, choose)),
             model, preset,
-            new TextBlock { Text = L.T("Chosen now and never asked while it runs: anything beyond it is refused."), TextWrapping = TextWrapping.Wrap, Opacity = 0.65, FontSize = 12 },
-            warning, error);
+            new TextBlock { Text = L.T("Chosen now and never asked while it runs: anything beyond it is refused."), TextWrapping = TextWrapping.Wrap, Foreground = p.SecondaryText, FontSize = D1VTypography.SectionLabel },
+            warning);
         form.MinWidth = 420;
         // Room for the scroll bar, which otherwise lies over the right edge of the fields.
         form.Margin = new Thickness(0, 0, 16, 0);
-        Content = new ScrollViewer { Content = form, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var scroll = new ScrollViewer { Content = form, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+
+        // In a short window the form is cut off; say so, in space that is reserved either way.
+        var more = Ui.Row(4, Ui.Icon(Glyph.ChevronDown, D1VTypography.Chevron, p.SecondaryText), Ui.Text(L.T("Scroll for more"), D1VTypography.SectionLabel, p.SecondaryText));
+        more.VerticalAlignment = VerticalAlignment.Center;
+        more.Opacity = 0;
+        AutomationProperties.SetAccessibilityView(more, AccessibilityView.Raw);
+        var bottom = Ui.Columns("*,Auto", 12, _hint, more);
+        bottom.MinHeight = 36;
+        bottom.Margin = new Thickness(0, 0, 16, 0);
+        var edge = new Border { Child = bottom, BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = p.Transparent };
+        void ShowMore()
+        {
+            var below = scroll.ScrollableHeight - scroll.VerticalOffset > 4;
+            more.Opacity = below ? 1 : 0;
+            edge.BorderBrush = below ? p.Divider : p.Transparent;
+        }
+        scroll.ViewChanged += (_, _) => ShowMore();
+        scroll.SizeChanged += (_, _) => ShowMore();
+        form.SizeChanged += (_, _) => DispatcherQueue.TryEnqueue(ShowMore);
+        Content = Ui.Rows("*,Auto", scroll, edge);
         Validate();
 
         PrimaryButtonClick += (_, args) =>
@@ -240,12 +375,50 @@ internal sealed class ScheduleDialog : ContentDialog
             AsyncHandler.Run(async () =>
             {
                 if (await services.Store.Schedules.SaveAsync(_draft.Spec())) { Hide(); return; }
-                error.Text = services.Store.Schedules.Error ?? "";
-                error.Visibility = Visibility.Visible;
                 Validate();
+                if (services.Store.Schedules.Error is { } failure)
+                {
+                    _hint.Text = failure;
+                    _hint.Foreground = p.Failure;
+                }
             });
         };
     }
 
-    private void Validate() => IsPrimaryButtonEnabled = _draft.CanSave;
+    private readonly TextBlock _hint;
+
+    /// <summary>A time as a drop-down button showing the chosen clock time, opening the system time picker.</summary>
+    private static StackPanel TimeField(TimeSpan initial, Action<TimeSpan> changed)
+    {
+        var chinese = L.IsChinese;
+        var text = new TextBlock { Text = ScheduleClock.Text(initial, chinese), MinWidth = 72 };
+        var flyout = new TimePickerFlyout { ClockIdentifier = ScheduleClock.Identifier(chinese), Time = initial };
+        var button = new DropDownButton { Content = Ui.Row(8, new FontIcon { Glyph = Glyph.Clock, FontFamily = D1VTypography.Icons, FontSize = 14 }, text), Flyout = flyout };
+        AutomationProperties.SetName(button, L.T("Time") + ": " + text.Text);
+        flyout.TimePicked += (_, e) =>
+        {
+            text.Text = ScheduleClock.Text(e.NewTime, chinese);
+            AutomationProperties.SetName(button, L.T("Time") + ": " + text.Text);
+            changed(e.NewTime);
+        };
+        return Ui.Column(4, FieldLabel(L.T("Time")), button);
+    }
+
+    /// <summary>A label of a field that is not a control with a header of its own.</summary>
+    private static TextBlock FieldLabel(string text) => new() { Text = text, Margin = new Thickness(0, 0, 0, 4) };
+
+    /// <summary>What is missing before the task can be saved; null when Save is on.</summary>
+    private string? SaveProblem() =>
+        _draft.Name.Trim().Length == 0 ? L.T("Enter a name to save.")
+        : _draft.Prompt.Trim().Length == 0 ? L.T("Describe what to do to save.")
+        : _draft.Cwd.Length == 0 ? L.T("Choose a folder to save.")
+        : null;
+
+    private void Validate()
+    {
+        var problem = SaveProblem();
+        IsPrimaryButtonEnabled = problem is null && _draft.CanSave;
+        _hint.Text = problem ?? "";
+        _hint.Foreground = Ui.Palette.SecondaryText;
+    }
 }

@@ -36,7 +36,8 @@ public enum ShellPage { Empty, Session, NewSession, BackgroundTasks, Cloud }
 /// </summary>
 public sealed partial class ShellWindow : Window, IShellContext
 {
-    private const double DefaultSidebarWidth = 280, DefaultPanelWidth = 540, MinSidebar = 200, MaxSidebar = 480, MinPanel = 260, MaxPanel = 720;
+    private const double DefaultSidebarWidth = 280, DefaultPanelWidth = InspectorSizing.AutomaticWidth, MinSidebar = 200, MaxSidebar = 480,
+        MinPanel = InspectorSizing.MinWidth, MaxPanel = InspectorSizing.MaxWidth;
     // Smallest window, in DIPs. Below WindowGeometry.CompactWidth the sidebar becomes an overlay.
     private const double MinMainWidth = 480, MinSessionWidth = 420, MinWindowHeight = 360;
 
@@ -45,7 +46,7 @@ public sealed partial class ShellWindow : Window, IShellContext
     private readonly InspectorView _inspector;
     private SessionListView? _sessionList;
     private ShellSession? _session;
-    private bool _panelExpanded, _panelMinimized;
+    private bool _panelOverlayOpen;
     private ShellPage _page = ShellPage.Empty;
     private bool _closingForExit;
     private bool _focusedOnce;
@@ -53,7 +54,6 @@ public sealed partial class ShellWindow : Window, IShellContext
     // A session asked for before the store listed it (start-up, links): shown when it arrives.
     private string? _pendingSessionId;
     private InspectorPane? _pendingPane;
-    private string _pageTitle = "D1V";
 
     public ShellWindow(ShellWindowKind kind, string? sessionId)
     {
@@ -65,31 +65,32 @@ public sealed partial class ShellWindow : Window, IShellContext
         if (kind == ShellWindowKind.Main) UsageHost.Content = _host.CreateUsageFooter();
 
         _inspector = _host.CreateSidePanel(this, CreateTerminal);
-        SidePanelHost.Content = _inspector;
-        PanelHeader.Content = _inspector.MoveHeaderToTitleBar();
+        _inspector.ShowPanelControls();
+        SidePanelHost.Children.Add(_inspector);
         PanelPreviews.Content = _inspector.Previews;
         PanelControls.SizeChanged += (_, _) => RequestTitleBarUpdate();
+        // Shortcuts, "/tasks", "/btw" and preview cards all open a pane through the model.
+        Action<string> paneOpened = OnPaneOpened;
+        _inspector.Model.Opened += paneOpened;
         _inspector.PresentationRequested += expanded =>
         {
-            if (_page != ShellPage.Session) return;
-            _panelMinimized = false;
-            _panelExpanded = expanded || !DecideColumns().PanelFits;
-            if (!_settings.Current.SidePanelVisible) SetPanelVisible(true, save: true);
-            else ApplyLayout();
-        };
-        _inspector.LastTabMinimized += () =>
-        {
-            _panelExpanded = false;
-            _panelMinimized = true;
+            if (_page != ShellPage.Session || _session is null) return;
+            var leavingFull = PanelMode == InspectorMode.Expanded && !expanded;
+            _inspector.Model.SetMode(expanded ? InspectorMode.Expanded : InspectorMode.Split, _session.Id);
+            // "Show session" in a narrow window means the conversation, not the panel over it.
+            _panelOverlayOpen = !expanded && !leavingFull && !DecideColumns().PanelFits;
             ApplyLayout();
         };
+        _inspector.LastTabMinimized += () => SetPanelMode(InspectorMode.Hidden);
         _inspector.Emptied += () =>
         {
-            if (!_panelExpanded) return;
-            _panelExpanded = false;
-            ApplyLayout();
+            if (PanelMode == InspectorMode.Expanded) SetPanelMode(InspectorMode.Split);
         };
 
+        EmojiButton.Click += (_, _) => ShowEmojiPicker();
+        ToolTipService.SetToolTip(EmojiButton, Loc.Get("EmojiButton_ToolTip"));
+        var workbench = AppServices.Get<D1V.Workbench.Common.WorkbenchServices>();
+        AgentStatusHost.Content = new AgentStatusView(workbench.Entry, ShowDaemonLog);
         SetUpChrome();
         SetUpSidebar();
         SetUpKeyboard();
@@ -111,14 +112,21 @@ public sealed partial class ShellWindow : Window, IShellContext
             if (Root.XamlRoot is { } xamlRoot)
                 xamlRoot.Changed += (_, _) => { Guarded("xaml root changed", UpdateAdaptiveLayout); RequestTitleBarUpdate(); };
         };
+        SessionTitleBox.SizeChanged += (_, _) => UpdateTitleEllipsis();
+        SessionTitleBox.TextChanged += (_, _) => UpdateTitleEllipsis();
+        SessionTitleBox.GotFocus += (_, _) => UpdateTitleEllipsis();
+        SessionTitleBox.LostFocus += (_, _) => UpdateTitleEllipsis();
+        Root.KeyDown += OnPanelKeyDown;
         TitleBar.SizeChanged += (_, _) => RequestTitleBarUpdate();
         // What the title bar shows changed width (a chip appeared, the title grew): fit it again.
         TitleSessionArea.SizeChanged += (_, _) => RequestTitleBarUpdate();
         TitleAccessories.SizeChanged += (_, _) => RequestTitleBarUpdate();
         Root.SizeChanged += (_, _) => Guarded("size changed", UpdateAdaptiveLayout);
         Root.ActualThemeChanged += (_, _) => Guarded("theme changed", OnThemeChanged);
-        AppServices.Get<D1V.Platform.SystemServices.ConnectivityMonitor>().Changed += online =>
-            DispatcherQueue.TryEnqueue(() => SetTitleItem(OfflineChip, !online));
+        var connectivity = AppServices.Get<D1V.Platform.SystemServices.ConnectivityMonitor>();
+        UpdateCloudButtons(connectivity.IsOnline);
+        connectivity.Changed += online =>
+            DispatcherQueue.TryEnqueue(() => { SetTitleItem(OfflineChip, !online); UpdateCloudButtons(online); });
         _host.Catalog.Sessions.CollectionChanged += OnSessionsChanged;
         foreach (var session in _host.Catalog.Sessions) session.PropertyChanged += OnSessionPropertyChanged;
         _host.EntryChanged += UpdateEntry;
@@ -145,6 +153,8 @@ public sealed partial class ShellWindow : Window, IShellContext
             _host.SessionSelected -= selected;
             _host.Catalog.ConnectionChanged -= connection;
             _host.AccountChanged -= account;
+            _inspector.Model.Opened -= paneOpened;
+            AgentStatusHost.Content = null;
             ReleaseConversation();
             _inspector.ShowSession(null);
             _titleBarRecheck?.Stop();
@@ -180,6 +190,7 @@ public sealed partial class ShellWindow : Window, IShellContext
     {
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
+        SystemMenu.Localize(WindowHandle);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "D1V.ico"));
         UpdateMinimumSize();
@@ -237,12 +248,13 @@ public sealed partial class ShellWindow : Window, IShellContext
         (OfflineChip, 3, true),
         (StateChip, 4, true),
         (FolderButton, 5, true),
-        (TitleSessionArea, 6, false),
-        (InterruptButton, 8, true),
+        (TitleSessionArea, 8, false),
         (PanelToggleButton, 9, true),
     ];
 
-    private const double TitleBoxMinWidth = 160, TitleBoxMaxWidth = 460, TitleBoxShrunkWidth = 96, AccessorySpacing = 8;
+    // The title gives way to nothing but the panel toggle: status, branch and folder go first, so it keeps
+    // TitleBoxComfortWidth where the window allows.
+    private const double TitleBoxMinWidth = 64, TitleBoxMaxWidth = 460, TitleBoxShrunkWidth = 96, TitleBoxComfortWidth = 220, AccessorySpacing = 8;
 
     // Which title bar items the window wants shown; FitTitleBar hides some of them when there is no room.
     private readonly Dictionary<FrameworkElement, bool> _titleWanted = new();
@@ -322,7 +334,7 @@ public sealed partial class ShellWindow : Window, IShellContext
             FitTitleBar(ClientWidth(), left, right);
             TitleBar.UpdateLayout();
             var rects = new List<RectInt32>();
-            foreach (var element in new FrameworkElement[] { SidebarToggleButton, EmojiButton, SessionTitleBox, TitleAccessories, PanelControls })
+            foreach (var element in new FrameworkElement[] { SidebarToggleButton, EmojiButton, SessionTitleBox, StateChip, BranchChip, FolderButton, PanelControls })
             {
                 if (element.Visibility != Visibility.Visible || element.ActualWidth <= 0 || element.XamlRoot is null) continue;
                 var parentVisible = element.Parent is not FrameworkElement { Visibility: Visibility.Collapsed };
@@ -355,8 +367,11 @@ public sealed partial class ShellWindow : Window, IShellContext
         var accessoriesShown = TitleAccessories.Visibility == Visibility.Visible;
         var infinite = new Size(double.PositiveInfinity, double.PositiveInfinity);
         // Measure everything the window wants at its natural width.
-        SessionTitleBox.MinWidth = TitleBoxMinWidth;
+        // A TextBox's own desired width can be a few pixels short of its text, which then trims with room
+        // to spare: ask for the text's width.
+        SessionTitleBox.MinWidth = Math.Clamp(TitleTextWidth() + 20, TitleBoxMinWidth, TitleBoxMaxWidth);
         SessionTitleBox.MaxWidth = TitleBoxMaxWidth;
+        ShowStateWords(true);
         var candidates = new List<(FrameworkElement Element, TitleBarItem Item)>();
         foreach (var (element, priority, inAccessories) in TitleItems)
         {
@@ -369,15 +384,25 @@ public sealed partial class ShellWindow : Window, IShellContext
             if (ReferenceEquals(element, TitleSessionArea))
             {
                 SessionTitleBox.Measure(infinite);
-                min = Math.Max(0, width - SessionTitleBox.DesiredSize.Width + TitleBoxShrunkWidth);
+                var comfort = Math.Clamp(clientWidth - leftInset - rightInset - 180, TitleBoxShrunkWidth, TitleBoxComfortWidth);
+                min = Math.Max(0, width - SessionTitleBox.DesiredSize.Width + comfort);
             }
             candidates.Add((element, new TitleBarItem(element.Name, width, priority, Math.Min(min, width))));
         }
         TitleAppArea.Measure(infinite);
         var appFixed = TitleAppArea.DesiredSize.Width - (_titleWanted.GetValueOrDefault(AppTitleText) ? AppTitleText.DesiredSize.Width : 0);
         var available = clientWidth - leftInset - rightInset - appFixed - (accessoriesShown ? AccessorySpacing : 0);
-        if (PanelHeader.Visibility == Visibility.Visible) available -= PanelHeader.Width + 4;
         var fit = WindowLayout.FitTitleBar(available, candidates.Select(c => c.Item).ToList());
+        var state = candidates.FindIndex(c => ReferenceEquals(c.Element, StateChip));
+        if (state >= 0 && fit.Hidden.Contains(StateChip.Name))
+        {
+            // The dot alone takes little room and says whether the session waits for the user: it goes late.
+            ShowStateWords(false);
+            StateChip.Measure(infinite);
+            var dot = StateChip.DesiredSize.Width + AccessorySpacing;
+            candidates[state] = (StateChip, new TitleBarItem(StateChip.Name, dot, DotPriority, dot));
+            fit = WindowLayout.FitTitleBar(available, candidates.Select(c => c.Item).ToList());
+        }
 
         _titleHidden.Clear();
         foreach (var (element, _, _) in TitleItems)
@@ -388,7 +413,7 @@ public sealed partial class ShellWindow : Window, IShellContext
             var visibility = wanted && !hidden ? Visibility.Visible : Visibility.Collapsed;
             if (element.Visibility != visibility) element.Visibility = visibility;
         }
-        // The session title gives up width before anything else of equal or higher priority goes.
+        // The session title gives up width only as far as it must.
         if (candidates.FirstOrDefault(c => ReferenceEquals(c.Element, TitleSessionArea)) is { Element: not null } session
             && fit.Widths.TryGetValue(session.Item.Key, out var given) && given < session.Item.Width)
         {
@@ -396,6 +421,41 @@ public sealed partial class ShellWindow : Window, IShellContext
             SessionTitleBox.MinWidth = Math.Min(TitleBoxMinWidth, box);
             SessionTitleBox.MaxWidth = box;
         }
+    }
+
+    private const int DotPriority = 7;
+
+    /// <summary>The words stay in the tree at no width, so screen readers still read the state.</summary>
+    private void ShowStateWords(bool show)
+    {
+        StateText.MaxWidth = show ? double.PositiveInfinity : 0;
+        StateText.Opacity = show ? 1 : 0;
+    }
+
+    private double TitleTextWidth()
+    {
+        var natural = new TextBlock { Text = SessionTitleBox.Text, FontWeight = SessionTitleBox.FontWeight, FontSize = SessionTitleBox.FontSize, FontFamily = SessionTitleBox.FontFamily };
+        natural.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return natural.DesiredSize.Width;
+    }
+
+    /// <summary>Ends a title that does not fit its box with an ellipsis, while the box is not being edited.</summary>
+    private void UpdateTitleEllipsis()
+    {
+        var width = SessionTitleBox.ActualWidth;
+        var trim = false;
+        if (SessionTitleBox.FocusState == FocusState.Unfocused && width > 0 && SessionTitleBox.Text.Length > 0)
+        {
+            trim = TitleTextWidth() + SessionTitleBox.Padding.Left + SessionTitleBox.Padding.Right > width + 0.5;
+        }
+        if (trim)
+        {
+            SessionTitleTrimmed.Text = SessionTitleBox.Text;
+            SessionTitleTrimmed.FontSize = SessionTitleBox.FontSize;
+            SessionTitleTrimmed.Width = width;
+        }
+        SessionTitleTrimmed.Visibility = trim ? Visibility.Visible : Visibility.Collapsed;
+        SessionTitleBox.Opacity = trim ? 0 : 1;
     }
 
     /// <summary>The window's client width in DIPs (the XAML island's size), never the root grid's.</summary>
@@ -559,7 +619,12 @@ public sealed partial class ShellWindow : Window, IShellContext
     {
         if (Kind != ShellWindowKind.Main || _coveredByEntry) return;
         // A narrow window opens the sidebar over the content and does not change the saved choice.
-        if (_compact) { SetOverlayOpen(!_overlayOpen); return; }
+        if (_compact)
+        {
+            _overlayFocus = SidebarToggleButton.FocusState == FocusState.Keyboard ? FocusState.Keyboard : FocusState.Pointer;
+            SetOverlayOpen(!_overlayOpen);
+            return;
+        }
         var show = !_settings.Current.SidebarVisible;
         _settings.Update(s => s.SidebarVisible = show);
         ApplyLayout();
@@ -593,30 +658,50 @@ public sealed partial class ShellWindow : Window, IShellContext
         ApplyLayout();
     }
 
-    private ShellColumns DecideColumns() => WindowLayout.DecideColumns(_clientWidth, Kind == ShellWindowKind.Main,
-        _settings.Current.SidebarVisible, _sidebarWidth, MinSidebar,
-        _page == ShellPage.Session && !_panelMinimized && _settings.Current.SidePanelVisible, _panelWidth, MinPanel);
+    private ShellColumns DecideColumns()
+    {
+        var columns = WindowLayout.DecideColumns(_clientWidth, Kind == ShellWindowKind.Main,
+            _settings.Current.SidebarVisible, _sidebarWidth, MinSidebar, false, 0, MinPanel);
+        var (width, fits) = InspectorSizing.Beside(_clientWidth - columns.Sidebar, _panelWidth);
+        return columns with { Panel = PanelMode == InspectorMode.Split ? width : 0, PanelFits = fits };
+    }
+
+    /// <summary>The shown session's panel: each session remembers its own, closed until that session opens it.</summary>
+    private InspectorMode PanelMode =>
+        _page == ShellPage.Session && _session is { } session ? _inspector.Model.ModeFor(session.Id) : InspectorMode.Hidden;
 
     /// <summary>The one place that decides the columns: where the sidebar is and whether it and the side panel show.</summary>
     private void ApplyLayout()
     {
         var columns = DecideColumns();
         ApplySidebarLayout(columns);
-        // The side panel: only beside a session, and only when it fits beside the conversation.
-        var expanded = _panelExpanded && _page == ShellPage.Session && _settings.Current.SidePanelVisible;
-        SidePanel.Visibility = expanded || columns.Panel > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // The side panel: only beside a session. Beside the conversation when it fits there, else over it when asked for.
+        var mode = PanelMode;
+        var expanded = mode == InspectorMode.Expanded;
+        if (columns.PanelFits || mode == InspectorMode.Hidden) _panelOverlayOpen = false;
+        var overlay = _panelOverlayOpen && !expanded && !_coveredByEntry;
+        var overlayWidth = overlay ? InspectorSizing.Over(_clientWidth, _panelWidth) : 0;
+        SidePanel.Visibility = expanded || overlay || columns.Panel > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetColumn(SidePanel, overlay ? 0 : 2);
+        Grid.SetColumnSpan(SidePanel, overlay ? 3 : 1);
+        Canvas.SetZIndex(SidePanel, overlay ? 10 : 0);
+        SidePanel.HorizontalAlignment = overlay ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
+        SidePanel.Width = overlay ? overlayWidth : double.NaN;
+        SidePanel.BorderThickness = new Thickness(overlay ? 1 : 0, 1, 0, 0);
+        PanelOverlayFill.Width = overlayWidth;
+        PanelOverlayFill.Visibility = PanelScrim.Visibility = overlay ? Visibility.Visible : Visibility.Collapsed;
         _inspector.SetExpanded(expanded);
-        PanelSplitter.Visibility = expanded ? Visibility.Collapsed : SidePanel.Visibility;
+        PanelSplitter.Visibility = expanded || overlay ? Visibility.Collapsed : SidePanel.Visibility;
         ContentLayer.Visibility = expanded || _coveredByEntry ? Visibility.Collapsed : Visibility.Visible;
         PanelColumn.Width = new GridLength(expanded ? Math.Max(0, _clientWidth - columns.Sidebar) : columns.Panel);
-        // The tabs start at the panel's left edge: the toggle and the caption buttons after them sit over the panel too.
-        var afterTabs = TitleRightInset.Width.Value + PanelToggleButton.Width + PanelControls.Spacing + PanelControls.Padding.Right;
-        PanelHeader.Width = Math.Max(214, Math.Min(_clientWidth - 420, expanded ? _clientWidth - columns.Sidebar - 200 : columns.Panel - afterTabs));
-        PanelHeader.Visibility = SidePanel.Visibility;
-        var sessionPage = _page == ShellPage.Session;
-        PanelToggleButton.IsEnabled = sessionPage && (expanded || columns.PanelFits);
-        PanelToggleButton.IsChecked = SidePanel.Visibility == Visibility.Visible;
-        ToolTipService.SetToolTip(PanelToggleButton, Loc.Get(sessionPage && !columns.PanelFits ? "PanelToggle_NoRoom" : "PanelToggle_ToolTip"));
+        // The title starts where the conversation does when the sidebar has its column.
+        TitleAppArea.MinWidth = WindowGeometry.SafeLength(columns.Sidebar - TitleLeftInset.Width.Value);
+        AppLogo.Visibility = _compact && _page == ShellPage.Session ? Visibility.Collapsed : Visibility.Visible;
+        // Pages have no side panel, so no toggle.
+        SetTitleItem(PanelToggleButton, _page == ShellPage.Session);
+        var shown = SidePanel.Visibility == Visibility.Visible;
+        PanelToggleButton.IsChecked = shown;
+        ToolTipService.SetToolTip(PanelToggleButton, Loc.Get(shown ? "PanelToggle_Hide" : "PanelToggle_Show"));
     }
 
     private void ApplySidebarLayout(ShellColumns columns)
@@ -630,6 +715,7 @@ public sealed partial class ShellWindow : Window, IShellContext
             SidebarSplitter.Visibility = Visibility.Collapsed;
             Grid.SetColumnSpan(Sidebar, 2);
             Canvas.SetZIndex(Sidebar, 7);
+            Sidebar.Padding = new Thickness(8, 8, 8, 8);
             Sidebar.HorizontalAlignment = HorizontalAlignment.Left;
             Sidebar.Width = WindowGeometry.SafeLength(width, DefaultSidebarWidth);
             SidebarOverlayFill.Width = Sidebar.Width;
@@ -640,6 +726,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         {
             var show = _settings.Current.SidebarVisible && !_coveredByEntry;
             Grid.SetColumnSpan(Sidebar, 1);
+            Sidebar.Padding = new Thickness(8, 0, 8, 8);
             Canvas.SetZIndex(Sidebar, 0);
             Sidebar.HorizontalAlignment = HorizontalAlignment.Stretch;
             Sidebar.Width = double.NaN;
@@ -651,6 +738,9 @@ public sealed partial class ShellWindow : Window, IShellContext
         }
     }
 
+    // How the overlay sidebar was last asked for: pointer focus draws no frame.
+    private FocusState _overlayFocus = FocusState.Pointer;
+
     private void SetOverlayOpen(bool open)
     {
         if (!_compact && open) return;
@@ -658,8 +748,8 @@ public sealed partial class ShellWindow : Window, IShellContext
         var focusInside = !open && FocusIsWithin(Sidebar);
         _overlayOpen = open;
         ApplyLayout();
-        if (open) DispatcherQueue.TryEnqueue(() => NewSessionButton.Focus(FocusState.Programmatic));
-        else if (focusInside) SidebarToggleButton.Focus(FocusState.Programmatic);
+        if (open) DispatcherQueue.TryEnqueue(() => NewSessionButton.Focus(_overlayFocus));
+        else if (focusInside) SidebarToggleButton.Focus(_overlayFocus);
     }
 
     private void OnScrimTapped(object sender, TappedRoutedEventArgs e) => SetOverlayOpen(false);
@@ -693,14 +783,48 @@ public sealed partial class ShellWindow : Window, IShellContext
         ApplyLayout();
     }
 
-    private void OnTogglePanel(object sender, RoutedEventArgs e) => SetPanelVisible(PanelToggleButton.IsChecked == true, save: true);
-
-    private void SetPanelVisible(bool visible, bool save)
+    private void OnTogglePanel(object sender, RoutedEventArgs e)
     {
-        _panelMinimized = false;
-        if (!visible) _panelExpanded = false;
-        if (save) _settings.Update(s => s.SidePanelVisible = visible);
+        var show = PanelToggleButton.IsChecked == true;
+        if (!show) { SetPanelMode(InspectorMode.Hidden); return; }
+        if (PanelMode == InspectorMode.Hidden) SetPanelMode(InspectorMode.Split);
+        // No room beside the conversation: the panel opens over it.
+        if (PanelMode == InspectorMode.Split && !DecideColumns().PanelFits) SetPanelOverlay(true);
+    }
+
+    private void SetPanelMode(InspectorMode mode)
+    {
+        if (_session is null) return;
+        var focusInside = mode == InspectorMode.Hidden && FocusIsWithin(SidePanel);
+        if (mode == InspectorMode.Hidden) _panelOverlayOpen = false;
+        _inspector.Model.SetMode(mode, _session.Id);
         ApplyLayout();
+        if (focusInside) PanelToggleButton.Focus(FocusState.Programmatic);
+    }
+
+    private void SetPanelOverlay(bool open)
+    {
+        var focusInside = !open && FocusIsWithin(SidePanel);
+        _panelOverlayOpen = open;
+        if (open) SetOverlayOpen(false);
+        ApplyLayout();
+        if (focusInside) PanelToggleButton.Focus(FocusState.Programmatic);
+    }
+
+    private void OnPaneOpened(string sessionId)
+    {
+        if (_page != ShellPage.Session || _session?.Id != sessionId) return;
+        if (PanelMode == InspectorMode.Split && !DecideColumns().PanelFits) SetPanelOverlay(true);
+        else ApplyLayout();
+    }
+
+    private void OnPanelScrimTapped(object sender, TappedRoutedEventArgs e) => SetPanelOverlay(false);
+
+    private void OnPanelKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (!_panelOverlayOpen || e.Key != VirtualKey.Escape || e.Handled) return;
+        e.Handled = true;
+        SetPanelOverlay(false);
     }
 
     // MARK: - Sidebar
@@ -712,6 +836,9 @@ public sealed partial class ShellWindow : Window, IShellContext
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(BackgroundTasksButton, Loc.Get("BackgroundTasksText/Text"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ProjectsButton, Loc.Get("ProjectsText/Text"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(CommunityButton, Loc.Get("CommunityText/Text"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(OpenFolderButton, Loc.Get("OpenFolder_Name"));
+        ToolTipService.SetToolTip(OpenFolderButton, Loc.Get("OpenFolder_Name") + " (Ctrl+O)");
+        ToolTipService.SetToolTip(SessionsHeaderText, Loc.Get("Sessions_Shortcuts"));
         if (Kind == ShellWindowKind.Main)
         {
             _sessionList = _host.CreateSessionList(this);
@@ -809,6 +936,19 @@ public sealed partial class ShellWindow : Window, IShellContext
         };
     }
 
+    /// <summary>A line of the account menu's header: read, not chosen, in the normal text colour.</summary>
+    private static MenuFlyoutItem MenuHeader(string text, string? trailing)
+    {
+        var item = new MenuFlyoutItem { Text = text, IsEnabled = false };
+        if (trailing is { Length: > 0 }) item.KeyboardAcceleratorTextOverride = trailing;
+        if (Application.Current.Resources.TryGetValue("TextFillColorPrimaryBrush", out var primary)) item.Resources["MenuFlyoutItemForegroundDisabled"] = primary;
+        if (Application.Current.Resources.TryGetValue("TextFillColorSecondaryBrush", out var secondary)) item.Resources["MenuFlyoutItemKeyboardAcceleratorTextForegroundDisabled"] = secondary;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, trailing is { Length: > 0 } ? text + ", " + trailing : text);
+        return item;
+    }
+
+    private static readonly Uri HelpDocs = new("https://www.d1v.ai/docs");
+
     private void BuildAccountMenu()
     {
         var account = _host.Account;
@@ -818,11 +958,20 @@ public sealed partial class ShellWindow : Window, IShellContext
         ToolTipService.SetToolTip(AccountButton, account.IsSignedIn && account.Subtitle.Length > 0 ? $"{account.Title}\n{account.Subtitle}" : account.Title);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(AccountButton, account.Title);
         AccountMenu.Items.Clear();
+        // Who and where: the name with the plan, and this PC's name (as the computer is known to D1V).
+        AccountMenu.Items.Add(MenuHeader(account.Title, account.PlanBadge));
+        AccountMenu.Items.Add(MenuHeader(Loc.Format("Menu_ThisPC", AppServices.DeviceIdentity().DisplayName), null));
+        AccountMenu.Items.Add(new MenuFlyoutSeparator());
         AccountMenu.Items.Add(MenuItem("Update_New", "\uE735", () => _ = ShowReleaseTourAsync(replay: true)));
-        AccountMenu.Items.Add(MenuItem("Menu_Settings", "", () => App.Current?.ShowSettings()));
+        var settings = MenuItem("Menu_Settings", "", () => App.Current?.ShowSettings());
+        settings.KeyboardAcceleratorTextOverride = "Ctrl+,";
+        AccountMenu.Items.Add(settings);
+        var help = MenuItem("Menu_Help", "\uE897", () => OpenWeb(HelpDocs));
+        help.KeyboardAcceleratorTextOverride = "F1";
+        AccountMenu.Items.Add(help);
         if (account.IsSignedIn)
         {
-            AccountMenu.Items.Add(MenuItem("Menu_Account", "\uE77B", () => App.Current?.ShowSettings("account")));
+            AccountMenu.Items.Add(MenuItem("Menu_PlanUsage", "\uE77B", () => App.Current?.ShowSettings("account")));
             AccountMenu.Items.Add(MenuItem("Menu_SignOut", "\uF3B1", () => _ = ConfirmSignOutAsync()));
         }
         else
@@ -869,7 +1018,7 @@ public sealed partial class ShellWindow : Window, IShellContext
             own.BringToFront();
             return;
         }
-        if (SessionId != session.Id) _panelMinimized = _panelExpanded = false;
+        if (SessionId != session.Id) _panelOverlayOpen = false;
         _session = session;
         SessionId = session.Id;
         // Removing the focused page moves focus to the next tab stop (the sidebar's splitter) with a
@@ -929,8 +1078,7 @@ public sealed partial class ShellWindow : Window, IShellContext
         _pendingSessionId = null;
         if (_overlayOpen) SetOverlayOpen(false);
         var refocus = ContentHasFocus();
-        _pageTitle = title;
-        _panelMinimized = _panelExpanded = false;
+        _panelOverlayOpen = false;
         _page = page;
         _session = null;
         if (Kind == ShellWindowKind.Main) SessionId = null;
@@ -940,15 +1088,16 @@ public sealed partial class ShellWindow : Window, IShellContext
         ReleaseConversation();
         TranscriptHost.Content = ComposerHost.Content = null;
         TranscriptHost.Visibility = ComposerHost.Visibility = Visibility.Collapsed;
-        // Pages have no side panel; the toggle comes back with a session.
+        // Pages have no side panel; its toggle comes back with a session.
         ApplyLayout();
         _inspector.ShowSession(null);
         if (Kind == ShellWindowKind.Main) _host.SelectSession(null);
         SetTitleItem(TitleSessionArea, false);
-        // While the entry screen covers the window the title stays "D1V"; UpdateEntry restores this one.
-        AppTitleText.Text = EntryLayer.Visibility == Visibility.Visible ? "D1V" : title;
         Title = $"{title} – D1V";
-        foreach (var chip in new FrameworkElement[] { StateChip, BranchChip, FolderButton, InterruptButton }) SetTitleItem(chip, false);
+        // The page has its own heading; the title bar does not say it twice. Under the entry screen it says "D1V".
+        AppTitleText.Text = "D1V";
+        SetTitleItem(AppTitleText, EntryLayer.Visibility == Visibility.Visible);
+        foreach (var chip in new FrameworkElement[] { StateChip, BranchChip, FolderButton }) SetTitleItem(chip, false);
         SessionShown?.Invoke(this);
         DispatcherQueue.TryEnqueue(UpdateTitleBarRegions);
         if (refocus) DispatcherQueue.TryEnqueue(FocusContent);
@@ -1025,7 +1174,9 @@ public sealed partial class ShellWindow : Window, IShellContext
     {
         if (_session is not { } session) return;
         SetTitleItem(TitleSessionArea, true);
-        AppTitleText.Text = Kind == ShellWindowKind.Main ? "D1V" : session.FolderName;
+        // The session title is the window's heading; a session window, which has no sidebar, names its folder too.
+        AppTitleText.Text = session.FolderName;
+        SetTitleItem(AppTitleText, Kind == ShellWindowKind.Session);
         EmojiText.Text = string.IsNullOrEmpty(session.Emoji) ? "💬" : session.Emoji;
         if (SessionTitleBox.FocusState == FocusState.Unfocused) SessionTitleBox.Text = session.Title;
         Title = $"{session.Title} – D1V";
@@ -1035,17 +1186,19 @@ public sealed partial class ShellWindow : Window, IShellContext
         var brush = SessionStatus.BrushFor(session, Root);
         StateDot.Fill = brush;
         StateText.Text = session.NeedsYou ? Loc.Get("State_NeedsYou") : SessionStatus.StateTitle(session);
-        StateChip.Background = new SolidColorBrush(((SolidColorBrush)brush).Color) { Opacity = 0.14 };
+        ToolTipService.SetToolTip(StateChip, StateText.Text);
+        // Quiet, except when the session is waiting for the user.
+        StateText.Foreground = WindowChrome.ThemeResource<Brush>(Root, session.NeedsYou ? "TextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush");
 
         SetTitleItem(BranchChip, session.Branch is not null);
         BranchText.Text = session.Branch ?? "";
-        BranchGlyph.Glyph = session.IsWorktree ? "" : "";
+        BranchGlyph.Visibility = session.IsWorktree ? Visibility.Collapsed : Visibility.Visible;
+        WorktreeGlyph.Visibility = session.IsWorktree ? Visibility.Visible : Visibility.Collapsed;
         ToolTipService.SetToolTip(BranchChip, Loc.Get(session.IsWorktree ? "Branch_Worktree" : "Branch_Plain") + " · " + session.Branch);
 
         SetTitleItem(FolderButton, true);
-        ToolTipService.SetToolTip(FolderButton, session.Folder);
+        ToolTipService.SetToolTip(FolderButton, Loc.Get("FolderButton_ToolTip") + "\n" + session.Folder);
 
-        SetTitleItem(InterruptButton, session.IsActive);
         DispatcherQueue.TryEnqueue(UpdateTitleBarRegions);
     }
 
@@ -1061,6 +1214,9 @@ public sealed partial class ShellWindow : Window, IShellContext
             _ = ProjectEditors.LoadIconAsync(item, exe);
         }
         FolderMenu.Items.Add(MenuItem("Menu_OpenInTerminal", "", () => launcher.OpenInTerminal(session.Folder)));
+        var reload = MenuItem("Menu_Reload", "\uE72C", Refresh);
+        reload.KeyboardAcceleratorTextOverride = "F5";
+        FolderMenu.Items.Add(reload);
         FolderMenu.Items.Add(new MenuFlyoutSeparator());
         FolderMenu.Items.Add(MenuItem("Menu_CopyPath", "", () => CopyText(session.Folder)));
         if (Kind == ShellWindowKind.Main)
@@ -1085,8 +1241,6 @@ public sealed partial class ShellWindow : Window, IShellContext
         _ = _host.Catalog.RenameAsync(session.Id, title);
     }
 
-    private void OnInterrupt(object sender, RoutedEventArgs e) => Interrupt();
-
     private void Interrupt()
     {
         if (_session is { IsActive: true } session) _ = _host.Catalog.InterruptAsync(session.Id);
@@ -1096,8 +1250,61 @@ public sealed partial class ShellWindow : Window, IShellContext
     private void OnImportSessions(object sender, RoutedEventArgs e) => D1V.Controls.AsyncHandler.Run(() => _host.ShowSessionImportAsync(this));
 
     private void OnBackgroundTasks(object sender, RoutedEventArgs e) => ShowBackgroundTasks(bringToFront: false);
-    private void OnProjects(object sender, RoutedEventArgs e) => ShowCloudPage(CloudPage.Projects);
-    private void OnCommunity(object sender, RoutedEventArgs e) => ShowCloudPage(CloudPage.Community);
+    private void OnProjects(object sender, RoutedEventArgs e) => OpenCloud(CloudPage.Projects);
+    private void OnCommunity(object sender, RoutedEventArgs e) => OpenCloud(CloudPage.Community);
+
+    /// <summary>The cloud pages are d1v.ai's: online they open in the browser, offline the page says why they cannot.</summary>
+    private void OpenCloud(CloudPage page)
+    {
+        if (AppServices.Get<D1V.Platform.SystemServices.ConnectivityMonitor>().IsOnline) OpenWeb(CloudPages.WebUrl(page));
+        else ShowCloudPage(page);
+    }
+
+    private static void OpenWeb(Uri url) => Guarded("open web page", () => AppServices.Get<IShellLauncher>().Open(url.ToString()));
+
+    private void UpdateCloudButtons(bool online)
+    {
+        foreach (var button in new[] { ProjectsButton, CommunityButton })
+        {
+            button.Opacity = online ? 1 : 0.6;
+            ToolTipService.SetToolTip(button, Loc.Get(online ? "Cloud_OpensInBrowser" : "Cloud_Offline"));
+        }
+    }
+
+    private void ShowDaemonLog() => Guarded("show log", () =>
+    {
+        var log = AppServices.Get<D1V.Platform.Daemon.DaemonOptions>().LogPath;
+        var launcher = AppServices.Get<IShellLauncher>();
+        if (File.Exists(log)) launcher.RevealInExplorer(log, select: true);
+        else launcher.RevealInExplorer(Path.GetDirectoryName(log)!, select: false);
+    });
+
+    private void ShowEmojiPicker()
+    {
+        if (_session is not { } session) return;
+        var id = session.Id;
+        SessionListView.EmojiPicker(D1V.Controls.Theme.D1VPalette.For(Root.ActualTheme), EmojiText.Text,
+            emoji => AppServices.Get<D1V.Workbench.Common.WorkbenchServices>().Store.SetEmoji(emoji, id)).ShowAt(EmojiButton);
+    }
+
+    private void OnOpenFolder(object sender, RoutedEventArgs e) => PickFolder();
+
+    /// <summary>Ctrl+O: a folder, then the New Session page for it.</summary>
+    private void PickFolder() => D1V.Controls.AsyncHandler.Run(async () =>
+    {
+        if (await AppServices.Get<D1V.Workbench.Common.WorkbenchServices>().Picker.PickFolderAsync(WindowHandle) is { } folder)
+            ShowNewSession(new NewSessionRequest(Folder: folder), bringToFront: false);
+    });
+
+    /// <summary>F5: reads the session (and its files) again; with the agent down, tries it again.</summary>
+    private void Refresh()
+    {
+        var workbench = AppServices.Get<D1V.Workbench.Common.WorkbenchServices>();
+        if (!workbench.Store.Connection.IsConnected) { workbench.Store.RetryLaunch(); return; }
+        if (_page != ShellPage.Session || _session is not { } session) return;
+        workbench.FilesCache.ModelFor(session.Id, session.Folder).Refresh();
+        _ = workbench.Store.RebuildTranscriptAsync(session.Id);
+    }
 
     public void ShowBanner(string title, string message, InfoBarSeverity severity)
     {
@@ -1165,8 +1372,6 @@ public sealed partial class ShellWindow : Window, IShellContext
             if (_pendingSessionId is not null) _pendingPane = pane;
             return;
         }
-        // In a window too narrow for the panel the pane is still selected; it shows once there is room.
-        if (_panelMinimized || !_settings.Current.SidePanelVisible) SetPanelVisible(true, save: true);
         _inspector.Open(pane);
     }
 
@@ -1207,10 +1412,11 @@ public sealed partial class ShellWindow : Window, IShellContext
         if (covered)
         {
             SetTitleItem(TitleSessionArea, false);
+            SetTitleItem(AppTitleText, true);
             AppTitleText.Text = "D1V";
         }
         else if (_session is not null) UpdateTitleArea();
-        else AppTitleText.Text = _pageTitle;
+        else SetTitleItem(AppTitleText, false);
         DispatcherQueue.TryEnqueue(UpdateTitleBarRegions);
     }
 
@@ -1247,13 +1453,15 @@ public sealed partial class ShellWindow : Window, IShellContext
 
     private void SetUpKeyboard()
     {
-        void Add(VirtualKey key, VirtualKeyModifiers modifiers, Action action)
+        void Add(VirtualKey key, VirtualKeyModifiers modifiers, Action action, bool terminalKeeps = false)
         {
             var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
             accelerator.Invoked += (_, args) =>
             {
                 // Under the entry screen the workbench's shortcuts do nothing (its own keys still work).
                 if (_coveredByEntry) return;
+                // A shell's programs use these keys themselves.
+                if (terminalKeeps && TerminalHasFocus()) return;
                 action();
                 args.Handled = true;
             };
@@ -1270,6 +1478,16 @@ public sealed partial class ShellWindow : Window, IShellContext
         Add((VirtualKey)190 /* VK_OEM_PERIOD */, ctrl, Interrupt);
         Add((VirtualKey)188 /* VK_OEM_COMMA */, ctrl, () => App.Current?.ShowSettings());
         Add(VirtualKey.B, ctrl, () => OnToggleSidebar(this, new RoutedEventArgs()));
+        Add(VirtualKey.O, ctrl, PickFolder, terminalKeeps: true);
+        Add(VirtualKey.F6, VirtualKeyModifiers.None, () => CycleRegion(1));
+        Add(VirtualKey.F6, VirtualKeyModifiers.Shift, () => CycleRegion(-1));
+        // The same with Ctrl, which the terminal leaves to the window.
+        Add(VirtualKey.F6, ctrl, () => CycleRegion(1));
+        Add(VirtualKey.F6, ctrlShift, () => CycleRegion(-1));
+        Add(VirtualKey.F5, VirtualKeyModifiers.None, Refresh, terminalKeeps: true);
+        Add(VirtualKey.F1, VirtualKeyModifiers.None, () => OpenWeb(HelpDocs), terminalKeeps: true);
+        Add((VirtualKey)219 /* VK_OEM_4 [ */, ctrlShift, () => CycleSession(-1));
+        Add((VirtualKey)221 /* VK_OEM_6 ] */, ctrlShift, () => CycleSession(1));
         // Route before the terminal and text editors can consume the key.
         Root.PreviewKeyDown += (_, e) =>
         {
@@ -1282,7 +1500,11 @@ public sealed partial class ShellWindow : Window, IShellContext
                     else
                     {
                         e.Handled = true;
-                        if (!e.KeyStatus.WasKeyDown) SetPanelVisible(false, save: true);
+                        if (!e.KeyStatus.WasKeyDown)
+                        {
+                            if (_panelOverlayOpen) SetPanelOverlay(false);
+                            else SetPanelMode(InspectorMode.Hidden);
+                        }
                     }
                 }
                 else if (CloseChord())
@@ -1296,6 +1518,19 @@ public sealed partial class ShellWindow : Window, IShellContext
                 }
                 return;
             }
+            // Ctrl+Shift+A: to the request waiting for an answer. Here: a text box takes it as Select All.
+            if (e.Key == VirtualKey.A && ControlShiftDown() && TranscriptHost.Content is D1V.Workbench.Conversation.ConversationTranscriptView transcript
+                && transcript.FocusPendingApproval())
+            {
+                e.Handled = true;
+                return;
+            }
+            // Ctrl+1..9 and Ctrl+Alt+Up/Down, taken here so the sidebar may be hidden and the terminal focused.
+            if (_sessionList is not null && SessionJump(e.Key))
+            {
+                e.Handled = true;
+                return;
+            }
             if (e.Key != VirtualKey.Tab) return;
             var state = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control);
             if ((state & Windows.UI.Core.CoreVirtualKeyStates.Down) == 0) return;
@@ -1303,6 +1538,86 @@ public sealed partial class ShellWindow : Window, IShellContext
             CycleSession(shift ? -1 : 1);
             e.Handled = true;
         };
+    }
+
+    // MARK: F6 regions
+
+    private readonly Dictionary<FrameworkElement, WeakReference<Control>> _regionFocus = [];
+
+    /// <summary>
+    /// F6 / Shift+F6: the next or previous part of the window (sidebar, title bar, conversation, composer,
+    /// side panel), back on what had the focus there, so none needs dozens of Tab presses.
+    /// </summary>
+    private void CycleRegion(int step)
+    {
+        if (Root.XamlRoot is not { } xamlRoot) return;
+        var regions = new FrameworkElement[] { Sidebar, TitleBar, AgentStatusHost, PageHost, TranscriptHost, ComposerHost, SidePanel }
+            .Where(r => r.Visibility == Visibility.Visible && r.ActualWidth > 0 && r.ActualHeight > 0).ToList();
+        var current = -1;
+        var focused = FocusManager.GetFocusedElement(xamlRoot) as Control;
+        for (var node = focused as DependencyObject; node is not null && current < 0; node = VisualTreeHelper.GetParent(node))
+            current = regions.IndexOf((node as FrameworkElement)!);
+        if (current >= 0) _regionFocus[regions[current]] = new WeakReference<Control>(focused!);
+        for (var i = 1; i <= regions.Count; i++)
+        {
+            var from = current < 0 && step < 0 ? 0 : current;
+            var region = regions[(((from + step * i) % regions.Count) + regions.Count) % regions.Count];
+            if (FocusRegion(region)) return;
+        }
+    }
+
+    private bool FocusRegion(FrameworkElement region)
+    {
+        // A request waiting for an answer is what the conversation is entered for.
+        if (region == TranscriptHost && (TranscriptHost.Content as D1V.Workbench.Conversation.ConversationTranscriptView)?.FocusPendingApproval() == true) return true;
+        if (region == ComposerHost && ComposerHost.Content is D1V.Workbench.Composer.ConversationComposerView composer)
+        {
+            composer.FocusField();
+            return true;
+        }
+        if (_regionFocus.TryGetValue(region, out var held) && held.TryGetTarget(out var last) && IsWithin(last, region)
+            && last.IsLoaded && last.Visibility == Visibility.Visible && last.Focus(FocusState.Keyboard)) return true;
+        return FocusManager.FindFirstFocusableElement(region) switch
+        {
+            Control control => control.Focus(FocusState.Keyboard),
+            Microsoft.UI.Xaml.Documents.Hyperlink link => link.Focus(FocusState.Keyboard),
+            UIElement element => element.Focus(FocusState.Keyboard),
+            _ => false,
+        };
+    }
+
+    private static bool IsWithin(DependencyObject node, DependencyObject ancestor)
+    {
+        for (var current = node; current is not null; current = VisualTreeHelper.GetParent(current))
+            if (current == ancestor) return true;
+        return false;
+    }
+
+    private bool TerminalHasFocus()
+    {
+        if (Root.XamlRoot is not { } xamlRoot) return false;
+        for (var node = FocusManager.GetFocusedElement(xamlRoot) as DependencyObject; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (node is TerminalView) return true;
+        return false;
+    }
+
+    private static bool ControlShiftDown()
+    {
+        static bool Down(VirtualKey key) =>
+            (InputKeyboardSource.GetKeyStateForCurrentThread(key) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
+        return Down(VirtualKey.Control) && Down(VirtualKey.Shift) && !Down(VirtualKey.Menu);
+    }
+
+    private bool SessionJump(VirtualKey key)
+    {
+        static bool Down(VirtualKey k) =>
+            (InputKeyboardSource.GetKeyStateForCurrentThread(k) & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
+        if (!Down(VirtualKey.Control) || Down(VirtualKey.Shift)) return false;
+        var alt = Down(VirtualKey.Menu);
+        // Ctrl+Alt+digit is AltGr on many keyboard layouts: it types characters and must stay theirs.
+        if (!alt && key >= VirtualKey.Number1 && key <= VirtualKey.Number9) return _sessionList!.SelectNth(key - VirtualKey.Number0);
+        if (alt && key == VirtualKey.Down) return _sessionList!.SelectNext();
+        return alt && key == VirtualKey.Up && _sessionList!.SelectPrevious();
     }
 
     private static bool CloseChord()

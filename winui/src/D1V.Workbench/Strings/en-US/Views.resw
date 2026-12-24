@@ -41,6 +41,8 @@
   <data name="Common_More" xml:space="preserve"><value>More</value></data>
   <data name="Free" xml:space="preserve"><value>Free</value></data>
   <data name="Common_Refresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Common_Retry" xml:space="preserve"><value>Try Again</value></data>
+  <data name="Settings_ModelListFailed" xml:space="preserve"><value>Could not load the model list.</value></data>
   <data name="Common_Remove" xml:space="preserve"><value>Remove</value></data>
   <data name="Common_Save" xml:space="preserve"><value>Save</value></data>
   <data name="Common_Search" xml:space="preserve"><value>Search</value></data>
@@ -93,20 +95,11 @@
   <data name="Menu_StopAllTasks" xml:space="preserve"><value>Stop All Tasks of This Session</value></data>
   <data name="NewSession_ChooseFolder" xml:space="preserve"><value>Choose a folder</value></data>
   <data name="NewSession_ChooseFolderEllipsis" xml:space="preserve"><value>Choose Folder…</value></data>
-  <data name="NewSession_CreateEnvNeedsAccount" xml:space="preserve"><value>Creating an environment needs a D1V account. Choose No Environment to start now.</value></data>
   <data name="NewSession_DropFolder" xml:space="preserve"><value>Start a session in this folder</value></data>
   <data name="NewSession_Effort" xml:space="preserve"><value>Effort</value></data>
   <data name="NewSession_EnvFileFound" xml:space="preserve"><value>This folder has a .env file ({0} keys) without a D1V key.</value></data>
-  <data name="NewSession_EnvFolder" xml:space="preserve"><value>This folder's environment</value></data>
-  <data name="NewSession_EnvFolderBound" xml:space="preserve"><value>Bound to a D1V project.</value></data>
-  <data name="NewSession_EnvFolderKeys" xml:space="preserve"><value>From .env ({0} keys).</value></data>
   <data name="NewSession_EnvNeedsFolder" xml:space="preserve"><value>Choose a folder first.</value></data>
-  <data name="NewSession_EnvNew" xml:space="preserve"><value>New Environment</value></data>
-  <data name="NewSession_EnvNewDetail" xml:space="preserve"><value>Creates a D1V environment with a model key and a database.</value></data>
-  <data name="NewSession_EnvNone" xml:space="preserve"><value>No Environment</value></data>
-  <data name="NewSession_EnvNoneDetail" xml:space="preserve"><value>Use your own provider keys or local models.</value></data>
   <data name="NewSession_EnvUnknown" xml:space="preserve"><value>The local agent can't read this folder's environment.</value></data>
-  <data name="NewSession_Environment" xml:space="preserve"><value>Environment</value></data>
   <data name="NewSession_FirstMessage" xml:space="preserve"><value>First message</value></data>
   <data name="NewSession_Folder" xml:space="preserve"><value>Folder</value></data>
   <data name="NewSession_Model" xml:space="preserve"><value>Model</value></data>
@@ -115,7 +108,7 @@
   <data name="NewSession_ModelNone" xml:space="preserve"><value>No model available</value></data>
   <data name="NewSession_NoEnvHint" xml:space="preserve"><value>D1V models need an environment. Pick one of your providers or a local model.</value></data>
   <data name="NewSession_Permissions" xml:space="preserve"><value>Permissions</value></data>
-  <data name="NewSession_Placeholder" xml:space="preserve"><value>What should the agent do?</value></data>
+  <data name="NewSession_Placeholder" xml:space="preserve"><value>Describe a task or ask a question</value></data>
   <data name="NewSession_SharedFolder" xml:space="preserve"><value>Another session is working in this folder. Their edits can collide.</value></data>
   <data name="NewSession_SharedFolderWorktree" xml:space="preserve"><value>Another session is working in this folder. Turn on Worktree to keep their changes apart.</value></data>
   <data name="NewSession_Start" xml:space="preserve"><value>Start</value></data>
@@ -189,7 +182,7 @@
   <data name="SideChat_Intro" xml:space="preserve"><value>Type /btw and a question to ask something on the side, without adding it to this session.</value></data>
   <data name="SideChat_Question" xml:space="preserve"><value>Side question</value></data>
   <data name="Sidebar_BackgroundTasks" xml:space="preserve"><value>Background Tasks</value></data>
-  <data name="Sidebar_BackgroundTasksRunning" xml:space="preserve"><value>Background tasks running</value></data>
+  <data name="Sidebar_BackgroundTasksRunning" xml:space="preserve"><value>Background tasks running: {0}</value></data>
   <data name="Sidebar_DropFolder" xml:space="preserve"><value>New session in this folder</value></data>
   <data name="Sidebar_OneFork" xml:space="preserve"><value>{0} fork</value></data>
   <data name="Sidebar_OneSubtask" xml:space="preserve"><value>{0} subtask</value></data>
@@ -252,6 +245,11 @@
   <data name="Tasks_ShowEarlier" xml:space="preserve"><value>Show {0} earlier finished</value></data>
   <data name="Tasks_Stop" xml:space="preserve"><value>Stop</value></data>
   <data name="Tasks_StopAll" xml:space="preserve"><value>Stop All</value></data>
+  <data name="Tasks_Back" xml:space="preserve"><value>Back to tasks</value></data>
+  <data name="Tasks_CopyOutput" xml:space="preserve"><value>Copy output</value></data>
+  <data name="Tasks_LoadingOutput" xml:space="preserve"><value>Loading output…</value></data>
+  <data name="Tasks_NoOutputEnded" xml:space="preserve"><value>This task ended without output.</value></data>
+  <data name="Tasks_Ended" xml:space="preserve"><value>Ended: {0}</value></data>
   <data name="Providers_OneModel" xml:space="preserve"><value>1 model</value></data>
   <data name="Providers_ConnectedOneModel" xml:space="preserve"><value>Connected · 1 model</value></data>
   <data name="Files_OpenRiskyTitle" xml:space="preserve"><value>Open This File?</value></data>
@@ -266,7 +264,7 @@ This file runs a program or follows a link when it is opened. It was written in 
   <data name="NewSession_FromLinkConfirmFirst" xml:space="preserve"><value>Confirm the folder above first.</value></data>
   <data name="Sidebar_ShowSubtasks" xml:space="preserve"><value>Show Subtasks</value></data>
   <data name="Sidebar_HideSubtasks" xml:space="preserve"><value>Hide Subtasks</value></data>
-  <data name="Panel_Minimize" xml:space="preserve"><value>Minimize</value></data>
+  <data name="Panel_Minimize" xml:space="preserve"><value>Minimize to preview</value></data>
   <data name="Panel_Expand" xml:space="preserve"><value>Expand</value></data>
   <data name="Panel_ShowSession" xml:space="preserve"><value>Show session</value></data>
   <data name="Panel_Open" xml:space="preserve"><value>Open in side panel</value></data>
@@ -326,4 +324,30 @@ This file runs a program or follows a link when it is opened. It was written in 
   <data name="Agent_ModelsAfter" xml:space="preserve"><value>Its models appear here once you are signed in.</value></data>
   <data name="Agent_ShowModels" xml:space="preserve"><value>Show its models anyway</value></data>
   <data name="Agent_NoAnswer" xml:space="preserve"><value>The local agent started but does not answer.</value></data>
+  <data name="Agent_ShowLog" xml:space="preserve"><value>Show Log</value></data>
+  <data name="Common_OK" xml:space="preserve"><value>OK</value></data>
+  <data name="ModelAddProvider" xml:space="preserve"><value>Add Model Provider…</value></data>
+  <data name="ModelNoneDetail" xml:space="preserve"><value>Check that the background service is running, or add a model provider.</value></data>
+  <data name="ModelUnavailable" xml:space="preserve"><value>Unavailable</value></data>
+  <data name="ModelNeedsInternet" xml:space="preserve"><value>Needs an internet connection</value></data>
+  <data name="ModelAccountDefault" xml:space="preserve"><value>Using your default D1V project</value></data>
+  <data name="ModelSignedOut" xml:space="preserve"><value>Signed out</value></data>
+  <data name="ModelCount" xml:space="preserve"><value>{0} models</value></data>
+  <data name="ModelLoadFailed" xml:space="preserve"><value>Couldn’t load the models.</value></data>
+  <data name="ModelRetry" xml:space="preserve"><value>Retry</value></data>
+  <data name="ComposerAddFiles" xml:space="preserve"><value>Add Files or Photos…</value></data>
+  <data name="ComposerPasteClipboard" xml:space="preserve"><value>Paste from Clipboard</value></data>
+  <data name="ComposerNotConnected" xml:space="preserve"><value>Not connected to the background service yet. You can keep typing.</value></data>
+  <data name="ComposerSendsWhenReady" xml:space="preserve"><value>Sends when the images are ready</value></data>
+  <data name="ComposerSendRunning" xml:space="preserve"><value>Enter sends now, Ctrl+Enter queues until the turn ends</value></data>
+  <data name="ComposerDismiss" xml:space="preserve"><value>Dismiss</value></data>
+  <data name="ComposerOpen" xml:space="preserve"><value>Open</value></data>
+  <data name="NewSession_Drop" xml:space="preserve"><value>Drop a folder to use it, or files to attach</value></data>
+  <data name="ComposerRunningHint" xml:space="preserve"><value>Enter steers · Ctrl+Enter queues</value></data>
+  <data name="ModelLoadFailedShort" xml:space="preserve"><value>Models didn’t load</value></data>
+  <data name="NewSession_EnvChip" xml:space="preserve"><value>Env: {0}</value></data>
+  <data name="Agent_Hours" xml:space="preserve"><value>{0} hours</value></data>
+  <data name="Agent_Days" xml:space="preserve"><value>{0} days</value></data>
+  <data name="Agent_GroupClaudeGpt" xml:space="preserve"><value>Claude and GPT</value></data>
+  <data name="Agent_AccountOf" xml:space="preserve"><value>{0} account</value></data>
 </root>

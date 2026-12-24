@@ -32,6 +32,7 @@ public sealed class EditGroupView : D1VControl
         var failed = group.FailedLabel is { } f ? UI.Text(f, D1VTypography.Caption, p.Failure) : null;
         var header = UI.Columns("14,*,auto,auto,auto,auto", 8, Status(latest, p), title, count, failed, Lines(group.Added, group.Removed, p), UI.Chevron(p, IsExpanded));
         var button = RowButton(header, p, new Thickness(10, 6, 10, 6));
+        Disclosure.Mark(button);
         button.Click += (_, _) => IsExpanded = !IsExpanded;
         AutomationProperties.SetName(button, string.Join(", ", new[] { latest.Title, group.CountLabel, group.FailedLabel }.Where(s => s is not null)));
         AutomationProperties.SetItemStatus(button, Strings.Get(IsExpanded ? "Expanded" : "Collapsed"));
@@ -49,10 +50,10 @@ public sealed class EditGroupView : D1VControl
         return new Border
         {
             Child = column,
-            Background = p.IsHighContrast ? p.Page : ToolCallRow.Translucent(p.Fill, 0.6),
+            Background = p.Surface,
             CornerRadius = new CornerRadius(8),
-            BorderBrush = p.IsHighContrast ? p.Divider : null,
-            BorderThickness = new Thickness(p.IsHighContrast ? 1 : 0),
+            BorderBrush = p.Divider,
+            BorderThickness = new Thickness(1),
         };
     }
 
@@ -60,10 +61,10 @@ public sealed class EditGroupView : D1VControl
     {
         var expanded = _expandedEdits.Contains(edit.Id);
         var name = UI.Text(edit.Name, D1VTypography.Caption, p.Text);
-        var folder = edit.Folder is { } dir ? UI.Text(dir, D1VTypography.Caption, p.TertiaryText) : null;
-        if (folder is not null) folder.TextTrimming = TextTrimming.CharacterEllipsis;
+        var folder = edit.Folder is { } dir ? new MiddleText(dir, D1VTypography.Caption, p.TertiaryText) : null;
         var header = UI.Columns("14,auto,*,auto,auto", 8, Status(edit, p), name, folder, Lines(edit.Added, edit.Removed, p), UI.Chevron(p, expanded));
         var button = RowButton(header, p, new Thickness(10, 5, 10, 5));
+        Disclosure.Mark(button);
         button.Click += (_, _) =>
         {
             if (!_expandedEdits.Add(edit.Id)) _expandedEdits.Remove(edit.Id);

@@ -1,6 +1,10 @@
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using D1V.Core.Client;
+using D1V.Core.Account;
+using D1V.Core.Composer;
+using D1V.Core.Environments;
 using D1V.Core.Json;
 using D1V.Core.Options;
 using D1V.Core.Protocol;
@@ -10,32 +14,30 @@ using D1V.Workbench.Common;
 
 namespace D1V.Workbench.NewSession;
 
-/// <summary>What a folder's session uses for its D1V environment (NewSessionModel.swift).</summary>
-public enum EnvironmentChoice
+/// <summary>What Send did.</summary>
+public enum SendStep
 {
-    /// <summary>The folder's own <c>.env</c> (bound to a project, or holding a PAI key).</summary>
-    Folder,
-    /// <summary>A new project environment, created when the session starts. Needs a D1V account.</summary>
-    CreateNew,
-    /// <summary>No environment: the account's default environment or a provider profile stands in.</summary>
-    WithoutEnvironment,
+    /// <summary>Nothing started: blocked, failed, cancelled, or waiting for the merge choice.</summary>
+    Nothing,
+    Started,
+    /// <summary>The environment has to be created first: the page opens the create dialog.</summary>
+    NeedsCreate,
 }
 
-/// <summary>The pure rules of the environment option.</summary>
-public static class NewSessionEnvironment
+public sealed record SendResult(SendStep Step, string? SessionId = null)
 {
-    /// <summary>True when the folder's <c>.env</c> is a D1V environment: bound to a project or holding a PAI key.</summary>
-    public static bool HasOwnEnvironment(LocalEnvStatus env) => env.EnvFile && (env.IsBound || env.HasPaiKey);
+    public static readonly SendResult Nothing = new(SendStep.Nothing);
+    public static readonly SendResult NeedsCreate = new(SendStep.NeedsCreate);
+}
 
-    /// <summary>A folder with its own environment keeps it; any other is offered a new one, so projects do not share databases and keys.</summary>
-    public static EnvironmentChoice DefaultChoice(LocalEnvStatus env) => HasOwnEnvironment(env) ? EnvironmentChoice.Folder : EnvironmentChoice.CreateNew;
-
-    /// <summary>Offline (or without an account) a folder without an environment starts with none, since a new one cannot be created.</summary>
-    public static EnvironmentChoice DefaultChoice(LocalEnvStatus env, bool cloudAvailable)
-    {
-        var choice = DefaultChoice(env);
-        return !cloudAvailable && choice == EnvironmentChoice.CreateNew ? EnvironmentChoice.WithoutEnvironment : choice;
-    }
+/// <summary>Stands in where the build has no account: nothing of the cloud is offered then.</summary>
+internal sealed class NoAccountEnvironmentApi : IProjectEnvironmentApi
+{
+    private static AccountApiException Fail() => new(AccountErrorKind.Unauthorized, EnvironmentStrings.SignInAgain);
+    public Task<IReadOnlyList<EnvironmentProject>> ListAsync(CancellationToken ct = default) => Task.FromException<IReadOnlyList<EnvironmentProject>>(Fail());
+    public Task<CreatedEnvironment> CreateAsync(string name, IReadOnlySet<EnvironmentService> services, CancellationToken ct = default) =>
+        Task.FromException<CreatedEnvironment>(Fail());
+    public Task<string> ExportAsync(string projectId, CancellationToken ct = default) => Task.FromException<string>(Fail());
 }
 
 /// <summary>A provider runs on this PC or the local network, so it works offline.</summary>
@@ -52,11 +54,10 @@ public static class LocalProviders
 /// <summary>
 /// The New Session page (NewSessionModel.swift): the folder (recent folders, a picker, a dropped
 /// folder), the first message, model, effort and permission mode (Bypass needs a confirmation),
-/// worktree, the folder's environment, and starting the session. Runs on the UI thread.
-/// Cloud-only work (creating or binding a D1V project environment) needs an account; in this
-/// build nobody is signed in, so a folder without an environment starts without one.
+/// worktree, the folder's environment (<see cref="SessionEnvironmentModel"/>), and starting the
+/// session. Runs on the UI thread.
 /// </summary>
-public sealed class NewSessionModel : INotifyPropertyChanged
+public sealed class NewSessionModel : INotifyPropertyChanged, IComposerDraftHost
 {
     public const string RecentFoldersKey = "localWorkbench.recentFolders";
     /// <summary>When offline, a new session starts on a local or LAN model if one is set up.</summary>
@@ -69,8 +70,15 @@ public sealed class NewSessionModel : INotifyPropertyChanged
     private readonly ModelChoiceMemory _models;
     private int _loadGeneration;
     private string? _requestedFolder;
-    private EnvironmentChoice? _choiceBeforeOffline;
-    private bool _envSupported = true;
+    private bool? _signedIn;
+    /// <summary>The folder and worktree choice of an unsent draft, so it survives leaving the page (the draft itself is the composer's).</summary>
+    private static readonly ConditionalWeakTable<LocalAgentStore, DraftPlace> Places = new();
+
+    private sealed class DraftPlace
+    {
+        public string? Folder;
+        public bool Worktree;
+    }
 
     /// <param name="fromOutside">
     /// The page was opened from outside the app's own UI (a d1v:// link, the Explorer verb, a share,
@@ -78,7 +86,9 @@ public sealed class NewSessionModel : INotifyPropertyChanged
     /// only shown until the user confirms it (<see cref="ConfirmFolderAsync"/>): no <c>.env</c>
     /// check, no model catalogue, no daemon call and no file system check about it before that.
     /// </param>
-    public NewSessionModel(LocalAgentStore store, ISettingsStore settings, IWorkbenchFileSystem fs, bool cloudAvailable, bool isOnline, bool fromOutside = false)
+    /// <param name="cloudAvailable">Signed in and online: new or existing project environments need it.</param>
+    public NewSessionModel(LocalAgentStore store, ISettingsStore settings, IWorkbenchFileSystem fs, bool cloudAvailable, bool isOnline, bool fromOutside = false,
+        IProjectEnvironmentApi? environments = null, IEnvFileStore? envFiles = null)
     {
         _store = store;
         _settings = settings;
@@ -88,9 +98,16 @@ public sealed class NewSessionModel : INotifyPropertyChanged
         FromOutside = fromOutside;
         // A link must never start a session in a remembered Bypass (or Accept Edits) default.
         Preset = fromOutside ? LocalPermissionPreset.Ask : _presets.DefaultPreset;
-        CloudAvailable = cloudAvailable;
         IsOnline = isOnline;
+        Environment = new SessionEnvironmentModel(environments ?? new NoAccountEnvironmentApi(), envFiles ?? new AgentEnvFileStore(store), cloudAvailable)
+        {
+            EnvFileWritten = ReloadCatalogAsync,
+        };
+        Environment.PropertyChanged += (_, _) => Raise();
     }
+
+    /// <summary>The environment option: the folder's <c>.env</c>, the choice, binding and creating.</summary>
+    public SessionEnvironmentModel Environment { get; }
 
     /// <summary>Opened from a link, the Explorer verb, a share or the jump list.</summary>
     public bool FromOutside { get; }
@@ -114,16 +131,25 @@ public sealed class NewSessionModel : INotifyPropertyChanged
     public string? Folder { get; private set; }
     public IReadOnlyList<string> Recents { get; private set; } = [];
     public string Text { get; set; } = "";
-    public bool Worktree { get; set; }
+    private bool _worktree;
+    public bool Worktree
+    {
+        get => _worktree;
+        set
+        {
+            _worktree = value;
+            Places.GetOrCreateValue(_store).Worktree = value;
+        }
+    }
     public LocalPermissionPreset Preset { get; private set; }
     public LocalModelChoice? Choice { get; private set; }
-    public LocalEnvStatus? Env { get; private set; }
-    public EnvironmentChoice? EnvironmentChoice { get; private set; }
+    public LocalEnvStatus? Env => Environment.Status;
+    public SessionEnvironmentKind? EnvironmentChoice => Environment.Choice?.Kind;
     public bool IsGitRepository { get; private set; }
     public LocalModelsListResult? Catalog { get; private set; }
     public bool IsSending { get; private set; }
     public bool IsLoading { get; private set; }
-    public bool CloudAvailable { get; private set; }
+    public bool CloudAvailable => Environment.CloudAvailable;
     public bool IsOnline { get; private set; }
     public string? Error { get; set; }
     public string? Notice { get; private set; }
@@ -138,7 +164,58 @@ public sealed class NewSessionModel : INotifyPropertyChanged
     public LocalModelInfo? Model => Choice is { } c ? Provider?.Model(c.Model) : null;
     public bool SupportsOptions => _store.SupportsOptions == true;
     public bool BypassAccepted => _presets.BypassAccepted;
-    public bool HasOwnEnvironment => Env is { } env && NewSessionEnvironment.HasOwnEnvironment(env);
+    public bool HasOwnEnvironment => Environment.HasOwnEnvironment;
+
+    // MARK: Composer (the first message is the sessions' own composer)
+
+    /// <summary>The composer holding the first message and its attachments; none in a headless use of the model.</summary>
+    public ComposerSessionState? Composer { get; private set; }
+
+    /// <summary>Takes over the draft composer, with whatever was typed or attached before the page was left.</summary>
+    public void AttachComposer(ComposerSessionState composer)
+    {
+        Composer = composer;
+        composer.DraftHost = this;
+        Text = composer.Exported.Text;
+        _attachmentCount = composer.Attachments.Count;
+        Raise();
+    }
+
+    private int _attachmentCount;
+
+    /// <summary>Enter in the field with something to send.</summary>
+    public event Action? SubmitRequested;
+    /// <summary><c>/mode</c> picked Bypass Permissions, which needs the user's confirmation.</summary>
+    public event Action? BypassRequested;
+
+    // Nothing in a folder from outside is read (not even for @) before it is confirmed.
+    string? IComposerDraftHost.ComposerFolder => FolderConfirmed ? Folder : null;
+    LocalModelsListResult? IComposerDraftHost.ComposerCatalog => Catalog;
+    LocalModelChoice? IComposerDraftHost.ComposerChoice => Choice;
+    LocalPermissionPreset IComposerDraftHost.ComposerPreset => Preset;
+    void IComposerDraftHost.ComposerPick(LocalModelChoice choice) => Pick(choice);
+
+    void IComposerDraftHost.ComposerPick(LocalPermissionPreset preset)
+    {
+        if (!PickPreset(preset)) BypassRequested?.Invoke();
+    }
+
+    void IComposerDraftHost.ComposerCyclePreset() => PickPreset(Preset.Next(BypassAccepted && !FromOutside));
+
+    void IComposerDraftHost.ComposerDraftChanged(ComposerSessionState state)
+    {
+        var wasEmpty = Text.Trim().Length == 0;
+        var attachments = state.Attachments.Count;
+        Text = state.Exported.Text;
+        // Typing changes nothing else the page shows.
+        if (wasEmpty == (Text.Trim().Length == 0) && attachments == _attachmentCount) return;
+        _attachmentCount = attachments;
+        Raise();
+    }
+
+    void IComposerDraftHost.ComposerSubmit() => SubmitRequested?.Invoke();
+
+    void IComposerDraftHost.ComposerDroppedFolder(string path) => _ = SelectFolderAsync(path);
 
     /// <summary>Choosing a new environment needs the cloud: say so next to the option.</summary>
     public OnlineGate NewEnvironmentGate => OnlineGates.Make(true, CloudAvailable ? CloudAvailability.Available : IsOnline ? CloudAvailability.SignedOut : CloudAvailability.Offline);
@@ -152,8 +229,8 @@ public sealed class NewSessionModel : INotifyPropertyChanged
     /// has no account default to stand in. Another provider (a profile, a custom OpenAI-compatible
     /// endpoint, a local model) needs no D1V environment, and with no model chosen there is nothing to say.
     /// </summary>
-    public static bool NeedsEnvironmentHint(EnvironmentChoice? choice, bool hasOwnEnvironment, LocalModelProvider? provider) =>
-        choice == NewSession.EnvironmentChoice.WithoutEnvironment && !hasOwnEnvironment
+    public static bool NeedsEnvironmentHint(SessionEnvironmentKind? choice, bool hasOwnEnvironment, LocalModelProvider? provider) =>
+        choice == SessionEnvironmentKind.None && !hasOwnEnvironment
         && provider is { IsPai: true, AccountDefault: false };
 
     /// <summary>Why Start is disabled; null when the session can start.</summary>
@@ -164,7 +241,8 @@ public sealed class NewSessionModel : INotifyPropertyChanged
             var state = new NewSessionDraftState
             {
                 IsConnected = _store.Connection.IsConnected,
-                IsSending = IsSending,
+                IsSending = IsSending || Composer?.IsSending == true,
+                HasAttachments = Composer is { Attachments.Count: > 0 },
                 Folder = Folder,
                 Text = Text,
                 Env = Env,
@@ -172,13 +250,8 @@ public sealed class NewSessionModel : INotifyPropertyChanged
                 Worktree = Worktree,
                 IsGitRepository = IsGitRepository,
             };
-            // Send creates the environment first, which writes a PAI key into the folder.
-            if (EnvironmentChoice == NewSession.EnvironmentChoice.CreateNew)
-            {
-                state = state with { Env = new LocalEnvStatus(true, HasPaiKey: true) };
-                if (state.Provider?.IsPai == true) state = state with { Provider = null };
-            }
-            return state.Blocker;
+            // Where Send sets the environment up first, that writes a PAI key into the folder.
+            return Environment.ForSend(state).Blocker;
         }
     }
 
@@ -199,14 +272,16 @@ public sealed class NewSessionModel : INotifyPropertyChanged
             _requestedFolder = null;
             Folder = outside;
             FolderConfirmed = false;
-            Env = null;
-            EnvironmentChoice = null;
             IsGitRepository = false;
             Worktree = false;
             Raise();
             return;
         }
-        var target = NewSessionFolders.Initial(_requestedFolder, Folder ?? stored.FirstOrDefault(), _store.SelectedSession, _store.Sessions);
+        // An unsent draft stays with the folder it was written for.
+        var place = !FromOutside && _requestedFolder is null && Folder is null && (Text.Length > 0 || _attachmentCount > 0)
+            && Places.TryGetValue(_store, out var kept) && kept.Folder is not null ? kept : null;
+        var keptWorktree = place?.Worktree == true;
+        var target = NewSessionFolders.Initial(_requestedFolder, Folder ?? place?.Folder ?? stored.FirstOrDefault(), _store.SelectedSession, _store.Sessions);
         _requestedFolder = null;
         if (target is null)
         {
@@ -214,6 +289,11 @@ public sealed class NewSessionModel : INotifyPropertyChanged
             return;
         }
         await SelectFolderAsync(target);
+        if (keptWorktree && IsGitRepository)
+        {
+            Worktree = true;
+            Raise();
+        }
     }
 
     /// <summary>The stored recent folders (last used first).</summary>
@@ -254,13 +334,12 @@ public sealed class NewSessionModel : INotifyPropertyChanged
         if (path != Folder)
         {
             Folder = path;
-            Env = null;
-            EnvironmentChoice = null;
             Notice = null;
             Error = null;
         }
         IsGitRepository = NewSessionFolders.IsGitRepository(path, _store.Sessions, p => _fs.DirectoryExists(p) || _fs.FileExists(p));
         if (!IsGitRepository) Worktree = false;
+        Places.GetOrCreateValue(_store).Folder = path;
         Raise();
         await ReloadAsync();
     }
@@ -270,16 +349,16 @@ public sealed class NewSessionModel : INotifyPropertyChanged
     {
         if (Folder is not { } folder || !FolderConfirmed) return;
         var generation = ++_loadGeneration;
+        // Forgets the previous folder's environment at once, then reads this one's.
+        var envTask = Environment.SetFolderAsync(folder);
         if (!_store.Connection.IsConnected) return;
         IsLoading = true;
         Raise();
-        var envTask = ReadEnvAsync(folder);
         var catalogTask = _store.LoadCatalogAsync(folder, force: true);
-        var env = await envTask;
+        await envTask;
         var catalog = await catalogTask;
         if (generation != _loadGeneration || folder != Folder) return;
         IsLoading = false;
-        UpdateEnv(env);
         Catalog = catalog;
         ResolveChoice();
         Raise();
@@ -298,60 +377,26 @@ public sealed class NewSessionModel : INotifyPropertyChanged
         Raise();
     }
 
-    private async Task<LocalEnvStatus?> ReadEnvAsync(string folder)
+    /// <summary>After <c>.env</c> was written: the folder's models may be others now.</summary>
+    private async Task ReloadCatalogAsync()
     {
-        if (!_envSupported) return null;
-        try { return await _store.EnvStatusAsync(folder); }
-        catch (Exception e)
-        {
-            if (e.IsMethodNotFound()) _envSupported = false;
-            return null;
-        }
-    }
-
-    /// <summary>Takes a newly read <c>.env</c> status; the choice falls back to the folder's default the first time and whenever the folder's environment changed.</summary>
-    public void UpdateEnv(LocalEnvStatus? env)
-    {
-        var previous = Env;
-        Env = env;
-        if (env is null)
-        {
-            EnvironmentChoice = null;
-            return;
-        }
-        var changed = previous?.EnvFile != env.EnvFile || previous?.ProjectId != env.ProjectId || previous?.HasPaiKey != env.HasPaiKey;
-        if (EnvironmentChoice is null || changed)
-        {
-            EnvironmentChoice = NewSessionEnvironment.DefaultChoice(env, CloudAvailable);
-            var online = NewSessionEnvironment.DefaultChoice(env);
-            _choiceBeforeOffline = online != EnvironmentChoice ? online : null;
-        }
+        if (Folder is not { } folder) return;
+        var catalog = await _store.LoadCatalogAsync(folder, force: true);
+        if (catalog is null || folder != Folder) return;
+        Catalog = catalog;
+        ResolveChoice();
         Raise();
     }
 
-    /// <summary>
-    /// The cloud became unavailable or available again. A new environment that still has to be
-    /// made becomes No Environment (the folder's own <c>.env</c> stays); coming back restores it
-    /// unless the user picked another meanwhile.
-    /// </summary>
-    public void SetCloudAvailable(bool available)
+    /// <summary>Offline or signed out, an environment still to be made or bound becomes No Environment.</summary>
+    public void SetCloudAvailable(bool available) => Environment.SetCloudAvailable(available);
+
+    /// <summary>The account changed: signing out also forgets the projects and any variables held.</summary>
+    public void SetAccount(bool signedIn, bool cloudAvailable)
     {
-        if (available == CloudAvailable) return;
-        CloudAvailable = available;
-        if (!available)
-        {
-            if (EnvironmentChoice == NewSession.EnvironmentChoice.CreateNew)
-            {
-                _choiceBeforeOffline = EnvironmentChoice;
-                EnvironmentChoice = NewSession.EnvironmentChoice.WithoutEnvironment;
-            }
-        }
-        else if (_choiceBeforeOffline is { } previous)
-        {
-            _choiceBeforeOffline = null;
-            if (EnvironmentChoice == NewSession.EnvironmentChoice.WithoutEnvironment) EnvironmentChoice = previous;
-        }
-        Raise();
+        Environment.SetCloudAvailable(cloudAvailable);
+        if (_signedIn == true && !signedIn) Environment.Reset();
+        _signedIn = signedIn;
     }
 
     public void SetOnline(bool online)
@@ -363,15 +408,7 @@ public sealed class NewSessionModel : INotifyPropertyChanged
     }
 
     /// <summary>Picks the folder's own environment, a new one (needs the cloud) or none.</summary>
-    public bool ChooseEnvironment(EnvironmentChoice choice)
-    {
-        if (choice == NewSession.EnvironmentChoice.CreateNew && !CloudAvailable) return false;
-        if (choice == NewSession.EnvironmentChoice.Folder && !HasOwnEnvironment) return false;
-        _choiceBeforeOffline = null;
-        EnvironmentChoice = choice;
-        Raise();
-        return true;
-    }
+    public bool ChooseEnvironment(SessionEnvironmentChoice choice) => Environment.Choose(choice);
 
     // MARK: Model and permissions
 
@@ -428,29 +465,48 @@ public sealed class NewSessionModel : INotifyPropertyChanged
 
     // MARK: Send
 
+    /// <summary>Send: sets the folder's environment up first where the choice needs it, then starts.</summary>
+    public async Task<SendResult> SendAsync()
+    {
+        if (!CanStart) return SendResult.Nothing;
+        return Environment.StartStep switch
+        {
+            SessionStartStep.Create => SendResult.NeedsCreate,
+            SessionStartStep.Bind => await ContinueAsync(await Environment.BindAsync(Environment.Choice!.Project!, thenStart: true)),
+            _ => Started(await StartSessionAsync()),
+        };
+    }
+
+    /// <summary>After an environment step (create, bind, merge, retry): starts when it says so.</summary>
+    public async Task<SendResult> ContinueAsync(EnvironmentOutcome outcome) =>
+        outcome.StartSession ? Started(await StartSessionAsync()) : SendResult.Nothing;
+
+    private static SendResult Started(string? id) => id is null ? SendResult.Nothing : new SendResult(SendStep.Started, id);
+
+    /// <summary>Starts at once where the environment needs no step first (<see cref="SendAsync"/> does them).</summary>
+    public async Task<string?> StartAsync() => Environment.StartStep == SessionStartStep.None ? await StartSessionAsync() : null;
+
     /// <summary>
     /// Starts the session and sends the first message in one go. On failure everything stays as
     /// it was. When only the message failed, the session is kept and the text waits in
     /// <see cref="NewSessionDrafts"/> for the session's composer. Returns the new session's id.
     /// </summary>
-    public async Task<string?> StartAsync()
+    private async Task<string?> StartSessionAsync()
     {
         if (Folder is not { } folder || Blocker is not null || !FolderConfirmed) return null;
-        if (EnvironmentChoice == NewSession.EnvironmentChoice.CreateNew)
-        {
-            // Only reachable while signed in, which this build cannot be yet.
-            Error = ViewStrings.T("NewSession_CreateEnvNeedsAccount");
-            Raise();
-            return null;
-        }
         IsSending = true;
         Error = null;
         Raise();
+        var composer = Composer;
         string? returned = null;
         void OnReturned(string sessionId, string text) => returned = text;
         _store.DraftReturned += OnReturned;
         try
         {
+            // Images finish encoding and a custom command of the folder is expanded first.
+            var message = composer is null
+                ? new ComposerOutgoingMessage(Text, null, ValueList<LocalAttachment>.Empty, ValueList<LocalMention>.Empty)
+                : await composer.OutgoingMessageAsync(folder);
             var options = SupportsOptions;
             var parameters = new LocalSessionsCreateParams
             {
@@ -461,13 +517,26 @@ public sealed class NewSessionModel : INotifyPropertyChanged
                 Effort = options ? Choice?.Effort : null,
                 Worktree = options && Worktree && IsGitRepository ? true : null,
             };
-            var session = await _store.StartSessionAsync(parameters, Text);
-            if (returned is { } draft) NewSessionDrafts.Put(session.Id, draft);
+            var session = await _store.StartSessionAsync(parameters, message.Text, message.Attachments, message.Mentions);
+            if (returned is { } draft)
+            {
+                // The message did not go: it waits in the new session's composer, attachments and all.
+                if (composer is null) NewSessionDrafts.Put(session.Id, draft);
+                else composer.Center.State(session.Id, _store).AdoptDraft(composer);
+            }
+            else composer?.DraftStarted(message, session.Id);
             RememberFolder(folder);
             if (Choice is { } choice) _models.Remember(choice);
+            Places.Remove(_store);
             Text = "";
+            _attachmentCount = 0;
             Notice = null;
             return session.Id;
+        }
+        catch (ComposerDraftException e)
+        {
+            Error = e.Message;
+            return null;
         }
         catch (Exception e)
         {

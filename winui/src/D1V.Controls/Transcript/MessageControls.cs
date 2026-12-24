@@ -89,14 +89,19 @@ public sealed class UserMessageBubble : D1VControl
             column.Children.Add(caption);
         }
         if (Attachments is { Count: > 0 } attachments)
-            column.Children.Add(AttachmentViews.Row(attachments, p, alignEnd: true));
+        {
+            var sent = AttachmentViews.Row(attachments, p, alignEnd: true);
+            // With the column's spacing: the Mac's gap between what was attached and what was said.
+            sent.Margin = new Thickness(0, 0, 0, 3);
+            column.Children.Add(sent);
+        }
         var shown = TypedCommand ?? Text ?? "";
         if (shown.Length > 0)
         {
             var text = new TextBlock
             {
                 Text = shown,
-                FontFamily = D1VTypography.Text,
+                FontFamily = D1VTypography.TextFor(shown),
                 FontSize = D1VTypography.Body,
                 Foreground = p.Text,
                 TextWrapping = TextWrapping.Wrap,
@@ -342,14 +347,103 @@ public sealed class PendingMessageBubble : D1VControl
     }
 }
 
-/// <summary>Attachment chips and image thumbnails shared by messages and the composer.</summary>
+/// <summary>The attachments of a sent message: image thumbnails and file pills.</summary>
 internal static class AttachmentViews
 {
-    public static WrapPanel Row(IReadOnlyList<AttachmentChipData> attachments, D1VPalette p, bool alignEnd, Action<AttachmentChipData>? remove = null)
+    /// <summary>A sent message's attachments: the pictures on one line, then files and mentions, as on the Mac.</summary>
+    public static FrameworkElement Row(IReadOnlyList<AttachmentChipData> attachments, D1VPalette p, bool alignEnd)
     {
-        var panel = new WrapPanel { AlignEnd = alignEnd, HorizontalAlignment = alignEnd ? HorizontalAlignment.Right : HorizontalAlignment.Left };
-        foreach (var attachment in attachments) panel.Children.Add(Chip(attachment, p, remove));
-        return panel;
+        var column = new StackPanel { Spacing = 6 };
+        foreach (var pictures in new[] { true, false })
+        {
+            var group = attachments.Where(a => (a.Kind == AttachmentKind.Image) == pictures).ToList();
+            if (group.Count == 0) continue;
+            var panel = new WrapPanel
+            {
+                AlignEnd = alignEnd, HorizontalSpacing = 6, VerticalSpacing = 6,
+                HorizontalAlignment = alignEnd ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+            };
+            foreach (var attachment in group) panel.Children.Add(Sent(attachment, p));
+            column.Children.Add(panel);
+        }
+        return column;
+    }
+
+    /// <summary>A sent attachment: a larger thumbnail or a tinted pill; a click opens the file.</summary>
+    private static FrameworkElement Sent(AttachmentChipData attachment, D1VPalette p)
+    {
+        var path = LocalFile(attachment);
+        FrameworkElement body;
+        string name;
+        var radius = new CornerRadius(8);
+        if (attachment.Kind == AttachmentKind.Image && Thumbnail(attachment, 72) is { } image)
+        {
+            body = new Border { Child = image, CornerRadius = radius, Background = p.Fill, BorderBrush = p.Divider, BorderThickness = new Thickness(1) };
+            name = Strings.Format("Image", attachment.Name);
+        }
+        else
+        {
+            var tint = p.IsHighContrast ? p.Text : p.Link;
+            var label = UI.Text(attachment.Name, D1VTypography.Caption, tint);
+            label.MaxWidth = 220;
+            label.TextTrimming = TextTrimming.CharacterEllipsis;
+            radius = new CornerRadius(12);
+            body = new Border
+            {
+                Child = UI.Row(5, UI.Icon(GlyphFor(attachment.Kind), 11, attachment.Error is null ? tint : p.Failure), label),
+                Padding = new Thickness(9, 3, 10, 3),
+                MinHeight = 24,
+                CornerRadius = radius,
+                Background = p.IsHighContrast ? p.Page : ToolCallRow.Translucent(p.Link, 0.12),
+                BorderBrush = p.IsHighContrast ? p.Divider : null,
+                BorderThickness = new Thickness(p.IsHighContrast ? 1 : 0),
+            };
+            name = attachment.Kind == AttachmentKind.Mention ? Strings.Format("Mentions", attachment.Name) : Strings.Format("Attachment", attachment.Name);
+        }
+        var tip = attachment.Error ?? attachment.Detail ?? path ?? attachment.Name;
+        if (path is null)
+        {
+            AutomationProperties.SetName(body, name);
+            ToolTipService.SetToolTip(body, tip);
+            return body;
+        }
+        var button = new Button { Content = body, Padding = new Thickness(0), MinHeight = 0, MinWidth = 0, BorderThickness = new Thickness(0), CornerRadius = radius };
+        UI.StyleButton(button, p.Transparent, p.Hover, p.Pressed, p.Text);
+        button.Click += (_, _) => Open(path);
+        AutomationProperties.SetName(button, name);
+        ToolTipService.SetToolTip(button, tip);
+        return button;
+    }
+
+    private static Image? Thumbnail(AttachmentChipData attachment, int size) =>
+        attachment.ThumbnailPath is { } path && File.Exists(path)
+            ? new Image
+            {
+                // Twice the size for scaled screens.
+                Source = new BitmapImage(new Uri(path)) { DecodePixelHeight = size * 2 },
+                Stretch = Stretch.UniformToFill,
+                Width = size,
+                Height = size,
+            }
+            : null;
+
+    // The file on this PC behind an attachment; null for one that is elsewhere or gone.
+    private static string? LocalFile(AttachmentChipData attachment)
+    {
+        var path = attachment.ThumbnailPath ?? attachment.Id;
+        return System.IO.Path.IsPathFullyQualified(path) && !path.StartsWith(@"\\", StringComparison.Ordinal) && File.Exists(path) ? path : null;
+    }
+
+    private static void Open(string path)
+    {
+        try
+        {
+            var start = AttachmentOpen.OpensDirectly(path)
+                ? new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }
+                : new System.Diagnostics.ProcessStartInfo("explorer.exe", "/select,\"" + path + "\"") { UseShellExecute = true };
+            System.Diagnostics.Process.Start(start);
+        }
+        catch (Exception error) { AsyncHandler.Report(error); }
     }
 
     public static string GlyphFor(AttachmentKind kind) => kind switch
@@ -360,62 +454,4 @@ internal static class AttachmentViews
         AttachmentKind.Mention => Glyph.Link,
         _ => Glyph.Document,
     };
-
-    public static FrameworkElement Chip(AttachmentChipData attachment, D1VPalette p, Action<AttachmentChipData>? remove)
-    {
-        FrameworkElement body;
-        if (attachment.Kind == AttachmentKind.Image && attachment.ThumbnailPath is { } path && File.Exists(path))
-        {
-            var image = new Image
-            {
-                Source = new BitmapImage(new Uri(path)) { DecodePixelWidth = 128 },
-                Stretch = Stretch.UniformToFill,
-                Width = 56,
-                Height = 56,
-            };
-            body = new Border { Child = image, CornerRadius = new CornerRadius(8), BorderBrush = p.Divider, BorderThickness = new Thickness(1) };
-            AutomationProperties.SetName(body, Strings.Format("Image", attachment.Name));
-        }
-        else
-        {
-            var row = UI.Row(6, UI.Icon(GlyphFor(attachment.Kind), 12, attachment.Error is null ? p.SecondaryText : p.Failure),
-                             UI.Text(attachment.Name, D1VTypography.Caption, p.Text));
-            ((TextBlock)row.Children[1]).MaxWidth = 220;
-            ((TextBlock)row.Children[1]).TextTrimming = TextTrimming.CharacterEllipsis;
-            if (attachment.IsPreparing) row.Children.Add(UI.Text(Strings.Get("Loading"), 11, p.TertiaryText));
-            body = new Border
-            {
-                Child = row,
-                Padding = new Thickness(8, 5, remove is null ? 9 : 4, 5),
-                CornerRadius = new CornerRadius(6),
-                Background = p.Fill,
-                BorderBrush = attachment.Error is null ? p.Divider : p.Failure,
-                BorderThickness = new Thickness(1),
-                MinHeight = 30,
-            };
-            AutomationProperties.SetName(body, attachment.Kind == AttachmentKind.Mention ? Strings.Format("Mentions", attachment.Name) : Strings.Format("Attachment", attachment.Name));
-            if (attachment.Detail is not null || attachment.Error is not null) ToolTipService.SetToolTip(body, attachment.Error ?? attachment.Detail);
-        }
-        if (remove is null) return body;
-
-        var close = UI.Ghost(UI.Icon(Glyph.Close, 9, p.SecondaryText), p, (_, _) => remove(attachment), Strings.Format("RemoveAttachment", attachment.Name), minHeight: 24);
-        close.Width = 24;
-        close.Height = 24;
-        close.Padding = new Thickness(0);
-        if (body is Border { Child: StackPanel chipRow })
-        {
-            chipRow.Children.Add(close);
-            return body;
-        }
-        // Thumbnails: the remove button sits on the corner.
-        close.Background = p.Surface;
-        close.CornerRadius = new CornerRadius(12);
-        close.HorizontalAlignment = HorizontalAlignment.Right;
-        close.VerticalAlignment = VerticalAlignment.Top;
-        close.Margin = new Thickness(0, -6, -6, 0);
-        var grid = new Grid();
-        grid.Children.Add(body);
-        grid.Children.Add(close);
-        return grid;
-    }
 }

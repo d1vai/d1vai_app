@@ -45,6 +45,7 @@ public static class InspectorPaneFactory
 public sealed partial class ChangesPane : UserControl
 {
     private readonly ChangesModel _model;
+    private readonly ContentControl _empty;
     private readonly WorkbenchServices _services;
     private readonly HashSet<(string Path, long Seq)> _undone = [];
 
@@ -71,10 +72,12 @@ public sealed partial class ChangesPane : UserControl
             _undone.Add((row.Path, row.LastSeq));
             _services.FilesCache.ModelFor(_model.SessionId, session.Cwd).Refresh();
         }
-        catch (Exception)
+        catch (Exception error)
         {
             if (XamlRoot != null) await UI.ShowDialogAsync(new ContentDialog { XamlRoot = XamlRoot, RequestedTheme = ActualTheme,
-                Title = ViewStrings.T("Review_Failed"), Content = row.Path, CloseButtonText = ViewStrings.T("Common_Cancel") });
+                Title = ViewStrings.T("Review_Failed"),
+                Content = new TextBlock { Text = row.Path + "\n\n" + error.Message, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true },
+                CloseButtonText = ViewStrings.T("Common_OK") });
         }
         finally
         {
@@ -97,13 +100,14 @@ public sealed partial class ChangesPane : UserControl
         // collector's sight: they and the rows reach this pane only weakly, or the pane (with its
         // diffs) would stay in memory after every session switch.
         var self = new WeakReference<ChangesPane>(this);
-        _list = new VirtualList(r => r is ChangedFileRow ? "file" : "empty",
+        _list = new VirtualList(_ => "file",
             kind => self.TryGetTarget(out var pane) ? pane.Create(kind) : new Border(),
             (element, row) => { if (self.TryGetTarget(out var pane)) pane.Bind(element, row); },
-            r => r is ChangedFileRow f ? f.Key : "empty", spacing: 2);
+            r => ((ChangedFileRow)r).Key, spacing: 2);
         _list.Margin = new Thickness(6, 6, 6, 0);
         _refresh = new FrameCoalescer(Apply);
-        Content = _list;
+        _empty = new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, Visibility = Visibility.Collapsed };
+        Content = new Grid { Children = { _list, _empty } };
         EventHandler changed = (_, _) => _refresh.Request();
         Loaded += (_, _) => { _state.EventsChanged += changed; Apply(); };
         Unloaded += (_, _) => { _state.EventsChanged -= changed; _refresh.Cancel(); };
@@ -118,13 +122,13 @@ public sealed partial class ChangesPane : UserControl
     private void Apply()
     {
         var rows = _model.Rows;
-        _list.Update(rows.Count == 0 ? ["empty"] : rows.Cast<object>().ToList());
+        _list.Update(rows.Cast<object>().ToList());
+        _empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (rows.Count == 0) _empty.Content ??= Ui.EmptyState("\uE70F", ViewStrings.T("Changes_Empty"), null, Ui.PaletteOf(this));
     }
 
     private FrameworkElement Create(string kind)
     {
-        var p = Ui.PaletteOf(this);
-        if (kind == "empty") return new ContentControl { Content = Ui.EmptyState("", ViewStrings.T("Changes_Empty"), null, p), HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false };
         return new ChangeRowView(this, new WeakReference<ChangesPane>(this));
     }
 
@@ -208,6 +212,7 @@ public sealed partial class FilesPane : UserControl
 {
     private readonly WorkbenchServices _services;
     private readonly FilesBrowserModel _model;
+    private readonly ContentControl _message;
     private readonly string _sessionId;
     private readonly VirtualList _list;
     private readonly TextBox _filter;
@@ -231,12 +236,13 @@ public sealed partial class FilesPane : UserControl
         bar.Padding = new Thickness(8, 8, 6, 6);
         // As in ChangesPane: the list's factory reaches this pane only weakly.
         var self = new WeakReference<FilesPane>(this);
-        _list = new VirtualList(r => r is FileRow ? "file" : "empty",
+        _list = new VirtualList(_ => "file",
             kind => self.TryGetTarget(out var pane) ? pane.Create(kind) : new Border(),
             (element, row) => { if (self.TryGetTarget(out var pane)) pane.Bind(element, row); },
-            r => r is FileRow f ? f.Node.RelativePath : (string)r);
+            r => ((FileRow)r).Node.RelativePath);
+        _message = new ContentControl { IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
         _previewHost = new Grid();
-        var split = Ui.Rows("*,Auto", _list, _previewHost);
+        var split = Ui.Rows("*,Auto", new Grid { Children = { _list, _message } }, _previewHost);
         Content = Ui.Rows("Auto,*", bar, split);
         _refresh = new FrameCoalescer(Apply);
         Action changed = _refresh.Request;
@@ -254,44 +260,49 @@ public sealed partial class FilesPane : UserControl
 
     private void Apply()
     {
-        IReadOnlyList<object> rows;
+        IReadOnlyList<FileRow> rows = [];
+        var state = "";
         if (_model.Results is { } results)
-            rows = results.Count == 0 ? ["nomatch"] : results.Select(n => (object)new FileRow(n, 0, false, _model.Selected?.RelativePath == n.RelativePath)).ToList();
-        else if (_model.Query.Trim().Length > 0)
-            rows = ["searching"];
-        else if (!_model.IsRootLoaded)
-            rows = ["loading"];
-        else if (_model.RootFailed)
-            rows = ["failed"];
+        {
+            rows = results.Select(n => new FileRow(n, 0, false, _model.Selected?.RelativePath == n.RelativePath)).ToList();
+            if (rows.Count == 0) state = "nomatch";
+        }
+        else if (_model.Query.Trim().Length > 0) state = "searching";
+        else if (!_model.IsRootLoaded) state = "loading";
+        else if (_model.RootFailed) state = "failed";
         else
         {
-            var visible = _model.VisibleRows;
-            rows = visible.Count == 0 ? ["emptyfolder"] : visible.Cast<object>().ToList();
+            rows = _model.VisibleRows;
+            if (rows.Count == 0) state = "emptyfolder";
         }
-        _list.Update(rows);
+        _list.Update(rows.Cast<object>().ToList());
+        ShowMessage(state);
         UpdatePreview();
     }
 
-    private FrameworkElement Create(string kind) => kind == "file"
-        ? new FileRowView(this, new WeakReference<FilesPane>(this))
-        : new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false };
+    private string _shownMessage = "";
+
+    private void ShowMessage(string state)
+    {
+        _message.Visibility = state.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (state == _shownMessage) return;
+        _shownMessage = state;
+        var p = Ui.PaletteOf(this);
+        _message.Content = state switch
+        {
+            "" => null,
+            "nomatch" => Ui.EmptyState(Glyph.Search, ViewStrings.T("Files_NoMatch"), null, p),
+            "searching" or "loading" => Ui.EmptyState("", ViewStrings.T("Common_Loading"), null, p, spinner: true),
+            "failed" => Ui.EmptyState(Glyph.Warning, ViewStrings.T("Files_CannotRead"), _model.Root, p),
+            _ => Ui.EmptyState(Glyph.Folder, ViewStrings.T("Files_EmptyFolder"), null, p),
+        };
+    }
+
+    private FrameworkElement Create(string kind) => new FileRowView(this, new WeakReference<FilesPane>(this));
 
     private void Bind(FrameworkElement element, object row)
     {
-        var p = Ui.PaletteOf(this);
-        switch (element, row)
-        {
-            case (FileRowView view, FileRow file): view.Bind(file, _model.Results is not null); break;
-            case (ContentControl control, string state):
-                control.Content = state switch
-                {
-                    "nomatch" => Ui.EmptyState(Glyph.Search, ViewStrings.T("Files_NoMatch"), null, p),
-                    "searching" or "loading" => Ui.EmptyState("", ViewStrings.T("Common_Loading"), null, p, spinner: true),
-                    "failed" => Ui.EmptyState(Glyph.Warning, ViewStrings.T("Files_CannotRead"), _model.Root, p),
-                    _ => Ui.EmptyState(Glyph.Folder, ViewStrings.T("Files_EmptyFolder"), null, p),
-                };
-                break;
-        }
+        if (element is FileRowView view && row is FileRow file) view.Bind(file, _model.Results is not null);
     }
 
     internal void Activate(FileNode node, bool open)
@@ -499,6 +510,7 @@ public sealed partial class SideChatPane : UserControl
     private readonly SideChatModel _model;
     private readonly StackPanel _tabs;
     private readonly ScrollViewer _tabScroll;
+    private readonly Grid _header;
     private readonly Grid _body;
     private readonly FrameCoalescer _refresh;
     private readonly Action? _onEmpty;
@@ -522,7 +534,8 @@ public sealed partial class SideChatPane : UserControl
             HorizontalScrollMode = ScrollMode.Enabled, VerticalScrollMode = ScrollMode.Disabled, Padding = new Thickness(8, 6, 8, 6),
         };
         _body = new Grid();
-        Content = Ui.Rows("Auto,*", _tabScroll, _body);
+        _header = new Grid();
+        Content = Ui.Rows("Auto,Auto,*", _tabScroll, _header, _body);
         _refresh = new FrameCoalescer(Apply);
         PropertyChangedEventHandler storeChanged = (_, e) => { if (e.PropertyName is nameof(LocalAgentStore.Sessions) or nameof(LocalAgentStore.Connection) or null) _refresh.Request(); };
         PropertyChangedEventHandler modelChanged = (_, _) => _refresh.Request();
@@ -559,11 +572,18 @@ public sealed partial class SideChatPane : UserControl
     {
         var p = Ui.PaletteOf(this);
         var tabs = _model.Tabs;
+        // One side chat needs no tabs: its title and the two actions.
+        var single = tabs.Count == 1 && !_model.IsComposing;
         _tabs.Children.Clear();
-        foreach (var tab in tabs) _tabs.Children.Add(TabButton(tab, p));
-        var add = Ui.IconButton(Glyph.Add, ViewStrings.T("Inspector_NewSideChat"), p, (_, _) => _model.StartNew(), 11);
-        if (tabs.Count > 0) _tabs.Children.Add(add);
-        _tabScroll.Visibility = tabs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _header.Children.Clear();
+        if (single) _header.Children.Add(SingleHeader(tabs[0], p));
+        else
+        {
+            foreach (var tab in tabs) _tabs.Children.Add(TabButton(tab, p));
+            if (tabs.Count > 0) _tabs.Children.Add(Ui.IconButton(Glyph.Add, ViewStrings.T("Inspector_NewSideChat"), p, (_, _) => _model.StartNew(), 11));
+        }
+        _tabScroll.Visibility = tabs.Count > 0 && !single ? Visibility.Visible : Visibility.Collapsed;
+        _header.Visibility = single ? Visibility.Visible : Visibility.Collapsed;
 
         if (_model.ShowsNewField)
         {
@@ -598,19 +618,38 @@ public sealed partial class SideChatPane : UserControl
         var select = new Button { Content = title, Background = p.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(6, 2, 2, 3) };
         Ui.Help(select, tab.Title);
         select.Click += (_, _) => _model.Select(tab.Id);
-        var close = Ui.IconButton(Glyph.Close, ViewStrings.TF("SideChat_CloseTab", tab.Title), p, (_, _) =>
-        {
-            var remaining = _model.Tabs.Count - 1;
-            _model.Close(tab.Id);
-            if (remaining == 0) _onEmpty?.Invoke();
-        }, 8);
-        Ui.Help(close, ViewStrings.T("SideChat_CloseHelp"));
+        var close = CloseButton(tab, p, 8);
         return new Border
         {
             Child = Ui.Row(0, select, close),
             Background = tab.IsSelected ? p.Selected : p.Transparent,
             CornerRadius = new CornerRadius(6),
         };
+    }
+
+    private FrameworkElement SingleHeader(SideChatTab tab, D1VPalette p)
+    {
+        var title = Ui.Text(tab.Title, D1VTypography.Caption, p.SecondaryText, D1VTypography.Medium, maxLines: 1);
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        title.VerticalAlignment = VerticalAlignment.Center;
+        Ui.Help(title, tab.Title);
+        var add = Ui.IconButton(Glyph.Add, ViewStrings.T("Inspector_NewSideChat"), p, (_, _) => _model.StartNew(), 11);
+        var row = Ui.Columns("*,Auto,Auto", 4, title, add, CloseButton(tab, p, 10));
+        row.Padding = new Thickness(12, 4, 8, 4);
+        return row;
+    }
+
+    private Button CloseButton(SideChatTab tab, D1VPalette p, double size)
+    {
+        var close = Ui.IconButton(Glyph.Close, ViewStrings.TF("SideChat_CloseTab", tab.Title), p, (_, _) =>
+        {
+            var remaining = _model.Tabs.Count - 1;
+            _model.Close(tab.Id);
+            if (remaining == 0) _onEmpty?.Invoke();
+        }, size);
+        // The tooltip says what closing does; the name stays "Close <title>".
+        ToolTipService.SetToolTip(close, ViewStrings.T("SideChat_CloseHelp"));
+        return close;
     }
 
     private void ShowNewField(D1VPalette p)
@@ -622,6 +661,7 @@ public sealed partial class SideChatPane : UserControl
             PlaceholderText = ViewStrings.T("SideChat_AskPlaceholder"), AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, MaxHeight = 140,
         };
         AutomationProperties.SetName(input, ViewStrings.T("SideChat_Question"));
+        D1V.Controls.UI.SingleLinePlaceholder(input);
         var send = Ui.IconButton(Glyph.Up, ViewStrings.T("Common_Send"), p, (_, _) => AsyncHandler.Run(AskAsync), 12);
         input.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; AsyncHandler.Run(AskAsync); } else if (e.Key == VirtualKey.Escape && _model.Sides.Count > 0) _model.CancelNew(); };
         var error = _model.Error is { } message ? Ui.Text(message, D1VTypography.Caption, p.Failure, wrap: true) : null;
@@ -669,6 +709,7 @@ public sealed partial class SideChatPane : UserControl
         _conversation = new ConversationTranscriptView(new ConversationViewModel(_services.Store, sideId, _model.Center, compact: true)) { TopInset = 8 };
         var input = _input = new TextBox { PlaceholderText = ViewStrings.T("SideChat_FollowUpPlaceholder"), TextWrapping = TextWrapping.Wrap, MaxHeight = 140 };
         AutomationProperties.SetName(input, ViewStrings.T("SideChat_FollowUp"));
+        D1V.Controls.UI.SingleLinePlaceholder(input);
         void Send()
         {
             if (!_model.CanSend(input.Text)) return;

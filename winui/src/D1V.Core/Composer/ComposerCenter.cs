@@ -55,14 +55,22 @@ public sealed class ComposerCenter : INotifyPropertyChanged
     /// <summary>Encodes images for sending; the platform installs its own.</summary>
     public IComposerImagePreparer ImagePreparer { get; set; } = new PassThroughImagePreparer();
 
-    /// <summary>Puts text on the clipboard (<c>/copy</c>). Unset, <c>/copy</c> only shows its notice.</summary>
-    public Action<string>? CopyHandler { get; set; }
+    /// <summary>
+    /// Puts text on the clipboard (<c>/copy</c>): (session id, text). Throws when the text was not put
+    /// on the clipboard; the composer then shows the error instead of the success notice. Unset, <c>/copy</c>
+    /// shows that it is not available.
+    /// </summary>
+    public Action<string, string>? CopyHandler { get; set; }
 
-    /// <summary>Saves <c>/export</c>'s Markdown: (text, suggested file name). The platform shows a Save dialog.</summary>
-    public Action<string, string>? ExportHandler { get; set; }
+    /// <summary>
+    /// Saves <c>/export</c>'s Markdown: (session id, text, suggested file name). Returns true when the file
+    /// was written, false when the user cancelled the Save dialog; throws when it could not be written.
+    /// Unset, <c>/export</c> shows that it is not available.
+    /// </summary>
+    public Func<string, string, string, Task<bool>>? ExportHandler { get; set; }
 
-    /// <summary>Opens the New Session page on a folder (<c>/new</c>).</summary>
-    public Action<string>? NewSessionHandler { get; set; }
+    /// <summary>Opens the New Session page on a folder (<c>/new</c>): (session id, folder). Throws when it cannot.</summary>
+    public Action<string, string>? NewSessionHandler { get; set; }
 
     // MARK: States
 

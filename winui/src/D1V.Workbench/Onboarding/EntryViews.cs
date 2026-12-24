@@ -4,12 +4,14 @@ using D1V.Controls.Diff;
 using D1V.Controls.Markdown;
 using D1V.Controls.Theme;
 using D1V.Core.Account;
+using D1V.Workbench.Settings;
 using D1V.Workbench.Common;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
 
@@ -37,6 +39,7 @@ public sealed partial class EntryView : UserControl
     private Button? _resend;
     private Button? _primary;
     private TextBox? _emailBox;
+    private readonly TextBlock _emailHint = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Foreground = Ui.Palette.Failure };
     private TextBox? _codeBox;
     private PasswordBox? _passwordBox;
 
@@ -64,8 +67,9 @@ public sealed partial class EntryView : UserControl
         localButton.Click += (_, _) => _model.ChooseLocalOnly();
         _offerDetail = new TextBlock { FontSize = 12, Foreground = p.SecondaryText, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
 
-        var terms = new TextBlock { Text = AccountStrings.T("Acct_Terms"), FontSize = 11, Foreground = p.TertiaryText, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
-        var column = Ui.Column(14, title, tagline, new Border { Height = 10 }, _expired, _offline, _error, _flow,
+        var terms = TermsLine(p);
+        // The error sits in the step it belongs to (BuildStep puts it under the fields), not above the page.
+        var column = Ui.Column(12, SignInLogo.Brand(), title, tagline, new Border { Height = 10 }, _expired, _offline, _flow,
             new Border { Height = 1, Background = p.Divider, Margin = new Thickness(0, 6, 0, 6) }, localButton, _offerDetail, new Border { Height = 8 }, terms);
         column.MaxWidth = 380;
         column.HorizontalAlignment = HorizontalAlignment.Center;
@@ -133,36 +137,44 @@ public sealed partial class EntryView : UserControl
         switch (step)
         {
             case SignInStep.Choose:
-                _flow.Children.Add(Gated(Wide(AccountStrings.TF("Acct_ContinueWith", "D1V"), "\uE774", accent: true, s.StartBrowserSignIn)));
+                // The main button has the keyboard focus; the focus frame of its accent colour is not an error.
+                var main = Wide(AccountStrings.TF("Acct_ContinueWith", "D1V"), "\uE774", accent: true, s.StartBrowserSignIn);
+                _flow.Children.Add(Gated(main));
+                Focus(main, _entryFocus);
                 _flow.Children.Add(Gated(Provider(OAuthProvider.Apple)));
                 _flow.Children.Add(Gated(Provider(OAuthProvider.Google)));
                 _flow.Children.Add(Gated(Link(AccountStrings.T("Acct_OtherOptions"), () => s.Show(SignInStep.OtherOptions))));
                 break;
             case SignInStep.OtherOptions:
-                _flow.Children.Add(Gated(Wide(AccountStrings.T("Acct_ContinueEmail"), "\uE715", accent: false, () => s.Show(SignInStep.Email))));
+                var email = Wide(AccountStrings.T("Acct_ContinueEmail"), "\uE715", accent: false, null);
+                email.Click += (_, _) => { _entryFocus = FocusOf(email); s.Show(SignInStep.Email); };
+                _flow.Children.Add(Gated(email));
+                Focus(email, _entryFocus);
                 foreach (var provider in SignInModel.OtherProviders) _flow.Children.Add(Gated(Provider(provider)));
-                _flow.Children.Add(Link(AccountStrings.T("Acct_Back"), () => s.Show(SignInStep.Choose)));
+                _flow.Children.Add(Link(AccountStrings.T("Acct_Back"), () => s.Show(SignInStep.Choose), "\uE76B"));
                 break;
             case SignInStep.Email:
                 _flow.Children.Add(Heading(AccountStrings.T("Acct_EmailTitle")));
                 _flow.Children.Add(Caption(AccountStrings.T("Acct_EmailPrompt")));
                 _flow.Children.Add(EmailBox(() => _ = s.SendCodeAsync()));
+                _flow.Children.Add(_emailHint);
                 _primary = Wide(PrimaryText(step), null, accent: true, () => _ = s.SendCodeAsync());
                 _flow.Children.Add(Gated(_primary));
-                _flow.Children.Add(Ui.Columns("*,*", 8, Link(AccountStrings.T("Acct_UsePassword"), () => s.Show(SignInStep.Password)), Link(AccountStrings.T("Acct_Back"), () => s.Show(SignInStep.Choose))));
+                _flow.Children.Add(Ui.Columns("*,*", 8, Link(AccountStrings.T("Acct_UsePassword"), () => s.Show(SignInStep.Password)), Link(AccountStrings.T("Acct_Back"), () => s.Show(SignInStep.Choose), "\uE76B")));
                 Focus(_emailBox);
                 break;
             case SignInStep.Code:
                 _flow.Children.Add(Heading(AccountStrings.T("Acct_EmailTitle")));
                 _flow.Children.Add(Caption(AccountStrings.TF("Acct_CodeSent", s.TrimmedEmail)));
-                _codeBox = new TextBox { PlaceholderText = AccountStrings.T("Acct_CodePlaceholder"), Text = s.Code, InputScope = Scope(InputScopeNameValue.NumberFullWidth), FontSize = 18, TextAlignment = TextAlignment.Center, MinHeight = 40 };
+                _codeBox = new TextBox { PlaceholderText = AccountStrings.T("Acct_CodePlaceholder"), Text = s.Code, InputScope = Scope(InputScopeNameValue.NumberFullWidth), MinHeight = 36 };
                 AutomationProperties.SetName(_codeBox, AccountStrings.T("Acct_CodePlaceholder"));
                 _codeBox.TextChanged += (_, _) => s.Code = _codeBox.Text;
                 _codeBox.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; _ = s.SubmitAsync(); } };
                 _flow.Children.Add(_codeBox);
                 _primary = Wide(PrimaryText(step), null, accent: true, () => _ = s.SubmitAsync());
                 _flow.Children.Add(Gated(_primary));
-                _resend = new Button { Padding = new Thickness(8, 2, 8, 3), HorizontalAlignment = HorizontalAlignment.Right };
+                _resend = SettingsKit.Quiet("", Ui.Palette);
+                _resend.HorizontalAlignment = HorizontalAlignment.Right;
                 _resend.Click += (_, _) => _ = s.SendCodeAsync();
                 _flow.Children.Add(Ui.Columns("*,Auto", 8, Link(AccountStrings.T("Acct_ChangeEmail"), () => s.Show(SignInStep.Email)), _resend));
                 Focus(_codeBox);
@@ -178,7 +190,7 @@ public sealed partial class EntryView : UserControl
                 _flow.Children.Add(_passwordBox);
                 _primary = Wide(PrimaryText(step), null, accent: true, () => _ = SubmitPasswordAsync());
                 _flow.Children.Add(Gated(_primary));
-                _flow.Children.Add(Ui.Columns("*,*", 8, Link(AccountStrings.T("Acct_UseCode"), () => s.Show(SignInStep.Email)), Link(AccountStrings.T("Acct_Back"), () => s.Show(SignInStep.Choose))));
+                _flow.Children.Add(Ui.Columns("*,*", 8, Link(AccountStrings.T("Acct_UseCode"), () => s.Show(SignInStep.Email)), Link(AccountStrings.T("Acct_Back"), () => s.Show(SignInStep.Choose), "\uE76B")));
                 Focus(s.TrimmedEmail.Length == 0 ? _emailBox : _passwordBox);
                 break;
             case SignInStep.Browser:
@@ -191,6 +203,8 @@ public sealed partial class EntryView : UserControl
                 _flow.Children.Add(Link(AccountStrings.T("Acct_Cancel"), () => s.Show(SignInStep.Choose)));
                 break;
         }
+        // The error of this step goes under its fields (the step is rebuilt when it changes).
+        _flow.Children.Add(_error);
     }
 
     private async Task SubmitPasswordAsync()
@@ -206,9 +220,32 @@ public sealed partial class EntryView : UserControl
         var s = _signIn!;
         _emailBox = new TextBox { PlaceholderText = AccountStrings.T("Acct_Email"), Text = s.Email, InputScope = Scope(InputScopeNameValue.EmailSmtpAddress), MinHeight = 36, IsSpellCheckEnabled = false };
         AutomationProperties.SetName(_emailBox, AccountStrings.T("Acct_Email"));
-        _emailBox.TextChanged += (_, _) => s.Email = _emailBox.Text;
-        _emailBox.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; submit(); } };
+        _emailTouched = false;
+        _emailBox.TextChanged += (_, _) => { s.Email = _emailBox.Text; UpdateEmailHint(); };
+        // The hint waits for the user to leave the box or press Enter; it then follows the text.
+        _emailBox.LostFocus += (_, _) => { _emailTouched = true; UpdateEmailHint(); };
+        UpdateEmailHint();
+        _emailBox.KeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.Enter) return;
+            e.Handled = true;
+            _emailTouched = true;
+            UpdateEmailHint();
+            submit();
+        };
         return _emailBox;
+    }
+
+    /// <summary>True once the email box has lost focus or Enter was pressed in this step.</summary>
+    private bool _emailTouched;
+
+    /// <summary>Under the email box: why Continue is off. Shown only after the box was left or Enter was pressed, and hidden as soon as the address is valid.</summary>
+    private void UpdateEmailHint()
+    {
+        var text = _emailBox?.Text ?? "";
+        var show = EmailHint.Visible(text, _emailTouched);
+        _emailHint.Text = show ? AccountStrings.T("Acct_BadEmail") : "";
+        _emailHint.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void UpdateResend()
@@ -219,11 +256,16 @@ public sealed partial class EntryView : UserControl
         _resend.IsEnabled = seconds == 0 && !_signIn.IsWorking && _model.IsOnline;
     }
 
-    private void Focus(Control? control)
+    /// <summary>How the last button that changed the step was used: a frame is drawn only for the keyboard.</summary>
+    private FocusState _entryFocus = FocusState.Pointer;
+
+    private static FocusState FocusOf(Control control) => control.FocusState == FocusState.Keyboard ? FocusState.Keyboard : FocusState.Pointer;
+
+    private void Focus(Control? control, FocusState state = FocusState.Programmatic)
     {
         if (control is null) return;
-        control.Loaded += (_, _) => control.Focus(FocusState.Programmatic);
-        DispatcherQueue?.TryEnqueue(() => control.Focus(FocusState.Programmatic));
+        control.Loaded += (_, _) => control.Focus(state);
+        DispatcherQueue?.TryEnqueue(() => control.Focus(state));
     }
 
     private RequiresOnline Gated(Control button)
@@ -233,7 +275,7 @@ public sealed partial class EntryView : UserControl
         return gated;
     }
 
-    private static Button Wide(string text, string? glyph, bool accent, Action click)
+    private static Button Wide(string text, string? glyph, bool accent, Action? click)
     {
         var button = new Button
         {
@@ -244,7 +286,7 @@ public sealed partial class EntryView : UserControl
         };
         if (accent && Application.Current?.Resources.TryGetValue("AccentButtonStyle", out var style) == true) button.Style = (Style)style;
         AutomationProperties.SetName(button, text);
-        button.Click += (_, _) => click();
+        if (click is not null) button.Click += (_, _) => click();
         return button;
     }
 
@@ -257,11 +299,30 @@ public sealed partial class EntryView : UserControl
         return button;
     }
 
-    private static HyperlinkButton Link(string text, Action click)
+    /// <summary>The ways out of a step ("Back", "Other Sign-In Options"): quiet buttons, below the main ones in the hierarchy.</summary>
+    private Button Link(string text, Action click, string? glyph = null)
     {
-        var link = new HyperlinkButton { Content = text, HorizontalAlignment = HorizontalAlignment.Center, FontSize = 13 };
-        link.Click += (_, _) => click();
-        return link;
+        var label = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+        var button = SettingsKit.Quiet(glyph is null ? label : Ui.Row(6, new FontIcon { Glyph = glyph, FontFamily = D1VTypography.Icons, FontSize = 10 }, label), Ui.Palette);
+        button.HorizontalAlignment = HorizontalAlignment.Center;
+        button.FontSize = 13;
+        button.FontWeight = FontWeights.Medium;
+        AutomationProperties.SetName(button, text);
+        button.Click += (_, _) => { _entryFocus = FocusOf(button); click(); };
+        return button;
+    }
+
+    private static TextBlock TermsLine(D1VPalette p)
+    {
+        var line = new TextBlock { FontSize = 12, Foreground = p.SecondaryText, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+        foreach (var part in TermsText.Parts(AccountStrings.T("Acct_Terms"), AccountStrings.T("Acct_TermsLink"), AccountStrings.T("Acct_PrivacyLink")))
+        {
+            if (part.Url is null) { line.Inlines.Add(new Run { Text = part.Text }); continue; }
+            var link = new Hyperlink { NavigateUri = part.Url };
+            link.Inlines.Add(new Run { Text = part.Text });
+            line.Inlines.Add(link);
+        }
+        return line;
     }
 
     private static TextBlock Heading(string text)
@@ -324,30 +385,45 @@ public sealed partial class CloudPlaceholderPage : UserControl
 }
 
 /// <summary>
-/// What a page shows while the local agent is not connected (LocalAgentConnectingView): a quiet
-/// "Starting the local agent…" after a short delay (a fast start shows nothing), "restarting",
-/// "too old", or why it could not start with Try Again.
+/// A bar above the content while the local agent is not connected (LocalAgentConnectingView): why it
+/// could not start or is too old, with Try Again and Show Log, at once; "starting", "restarting" and
+/// "not running" only after a short delay, so a normal start shows nothing.
 /// </summary>
 public sealed partial class AgentStatusView : UserControl
 {
     private readonly EntryModel _model;
     private readonly DispatcherTimer _delay;
-    private bool _visible;
+    private readonly InfoBar _bar;
+    private readonly StackPanel _actions;
+    private bool _waited;
 
-    public AgentStatusView(EntryModel model)
+    public AgentStatusView(EntryModel model, Action? showLog = null)
     {
         _model = model;
-        _delay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
-        _delay.Tick += (_, _) => { _delay.Stop(); _visible = true; Update(); };
-        _model.PropertyChanged += OnChanged;
-        Loaded += (_, _) => { _delay.Start(); Update(); };
+        IsTabStop = false;
+        _actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 12) };
+        var retry = new Button { Content = ViewStrings.T("Agent_TryAgain") };
+        retry.Click += (_, _) => _model.RetryAgent();
+        _actions.Children.Add(retry);
+        if (showLog is not null)
+        {
+            var log = new Button { Content = ViewStrings.T("Agent_ShowLog") };
+            log.Click += (_, _) => showLog();
+            _actions.Children.Add(log);
+        }
+        _bar = new InfoBar { IsOpen = true, IsClosable = false, Margin = new Thickness(12, 12, 12, 0) };
+        Content = _bar;
+        Visibility = Visibility.Collapsed;
+        _delay = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _delay.Tick += (_, _) => { _delay.Stop(); _waited = true; Update(); };
+        Loaded += (_, _) => { _model.PropertyChanged -= OnChanged; _model.PropertyChanged += OnChanged; Update(); };
         Unloaded += (_, _) => { _delay.Stop(); _model.PropertyChanged -= OnChanged; };
     }
 
     /// <summary>Shows at once (screenshots).</summary>
     public void ShowNow()
     {
-        _visible = true;
+        _waited = true;
         Update();
     }
 
@@ -355,17 +431,24 @@ public sealed partial class AgentStatusView : UserControl
 
     private void Update()
     {
-        var p = Ui.PaletteOf(this);
         if (_model.AgentMessage is not { } message)
         {
-            Content = null;
+            _delay.Stop();
+            _waited = false;
+            Visibility = Visibility.Collapsed;
             return;
         }
-        Content = _model.AgentStatus switch
+        var failed = _model.AgentStatus is AgentStatus.CouldNotStart or AgentStatus.TooOld;
+        if (!failed && !_waited)
         {
-            AgentStatus.CouldNotStart or AgentStatus.TooOld => Ui.EmptyState(Glyph.Warning, message.Title, message.Detail, p, ViewStrings.T("Agent_TryAgain"), (_, _) => _model.RetryAgent()),
-            _ when !_visible => null,
-            _ => Ui.EmptyState("", message.Title, message.Detail, p, spinner: true),
-        };
+            if (!_delay.IsEnabled) _delay.Start();
+            Visibility = Visibility.Collapsed;
+            return;
+        }
+        _bar.Severity = failed ? InfoBarSeverity.Error : InfoBarSeverity.Informational;
+        _bar.Title = message.Title;
+        _bar.Message = message.Detail;
+        _bar.Content = failed ? _actions : null;
+        Visibility = Visibility.Visible;
     }
 }

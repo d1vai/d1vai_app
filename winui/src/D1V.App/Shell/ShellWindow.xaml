@@ -43,7 +43,7 @@
                         Width="36" Height="32" Padding="0" Click="OnToggleSidebar" AccessKey="L">
                     <FontIcon Glyph="&#xE700;" FontSize="14" />
                 </Button>
-                <Image Source="ms-appx:///Assets/Square44x44Logo.targetsize-24_altform-unplated.png" Width="16" Height="16" Margin="6,0,4,0" VerticalAlignment="Center" />
+                <Image x:Name="AppLogo" Source="ms-appx:///Assets/Square44x44Logo.targetsize-24_altform-unplated.png" Width="16" Height="16" Margin="6,0,4,0" VerticalAlignment="Center" />
                 <TextBlock x:Name="AppTitleText" Text="D1V" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" Margin="0,0,12,0" />
             </StackPanel>
 
@@ -52,12 +52,19 @@
                 <Button x:Name="EmojiButton" x:Uid="EmojiButton" Style="{StaticResource SubtleButtonStyle}" Padding="4,2" MinWidth="32" Height="30">
                     <TextBlock x:Name="EmojiText" FontSize="15" Text="💬" />
                 </Button>
-                <TextBox x:Name="SessionTitleBox" x:Uid="SessionTitleBox" MinWidth="160" MaxWidth="460" Height="32"
-                         FontWeight="SemiBold" BorderThickness="0" Background="Transparent" VerticalAlignment="Center"
-                         KeyDown="OnTitleKeyDown" LostFocus="OnTitleLostFocus" />
+                <Grid>
+                    <TextBox x:Name="SessionTitleBox" x:Uid="SessionTitleBox" MinWidth="160" MaxWidth="460" Height="32"
+                             FontWeight="SemiBold" BorderThickness="0" Background="Transparent" VerticalAlignment="Center"
+                             KeyDown="OnTitleKeyDown" LostFocus="OnTitleLostFocus" />
+                    <!-- A text box cannot trim: a title too long for it is drawn here, ending in an ellipsis,
+                         until the box has the focus. Clicks go through to the box. -->
+                    <TextBlock x:Name="SessionTitleTrimmed" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                               HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0" Padding="11,0,8,0" IsHitTestVisible="False"
+                               AutomationProperties.AccessibilityView="Raw" Visibility="Collapsed" />
+                </Grid>
             </StackPanel>
 
-            <!-- Accessories: state chip, branch, folder, interrupt, side panel toggle. -->
+            <!-- Accessories, quiet metadata after the title: state, branch, open folder. Interrupting is the composer's Stop button. -->
             <StackPanel x:Name="TitleAccessories" Grid.Column="3" HorizontalAlignment="Left" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Padding="0,0,8,0">
                 <Border x:Name="OfflineChip" Style="{StaticResource TitleChipStyle}" Background="{ThemeResource SystemFillColorCautionBackgroundBrush}" Visibility="Collapsed">
                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -65,32 +72,63 @@
                         <TextBlock x:Uid="OfflineChipText" FontSize="11" FontWeight="SemiBold" />
                     </StackPanel>
                 </Border>
-                <Border x:Name="StateChip" Style="{StaticResource TitleChipStyle}" Visibility="Collapsed">
+                <!-- Too narrow for the words, the dot stays; the words remain its tooltip and its name. -->
+                <Border x:Name="StateChip" Background="Transparent" VerticalAlignment="Center" Padding="4,0" Visibility="Collapsed">
                     <StackPanel Orientation="Horizontal" Spacing="5">
-                        <Ellipse x:Name="StateDot" Width="7" Height="7" VerticalAlignment="Center" />
-                        <TextBlock x:Name="StateText" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" />
+                        <Ellipse x:Name="StateDot" Width="8" Height="8" VerticalAlignment="Center" />
+                        <TextBlock x:Name="StateText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                     </StackPanel>
                 </Border>
                 <StackPanel x:Name="BranchChip" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Visibility="Collapsed">
-                    <FontIcon x:Name="BranchGlyph" Glyph="&#xE8B7;" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <!-- Segoe Fluent Icons has no branch or worktree symbol, so both are drawn (as on the Mac). -->
+                    <Path x:Name="BranchGlyph" Width="12" Height="12" VerticalAlignment="Center" StrokeThickness="1.1"
+                          Stroke="{ThemeResource TextFillColorSecondaryBrush}"
+                          Data="M1.5,2.5 a1.5,1.5 0 1 0 3,0 a1.5,1.5 0 1 0 -3,0 M1.5,9.5 a1.5,1.5 0 1 0 3,0 a1.5,1.5 0 1 0 -3,0 M7.5,3.5 a1.5,1.5 0 1 0 3,0 a1.5,1.5 0 1 0 -3,0 M3,4 L3,8 M9,5 C9,7.5 5,6.5 3,8" />
+                    <Path x:Name="WorktreeGlyph" Width="12" Height="12" VerticalAlignment="Center" StrokeThickness="1.1" Visibility="Collapsed"
+                          Stroke="{ThemeResource TextFillColorSecondaryBrush}" Data="M1,1 H8 V8 H1 Z M4,8 V11 H11 V4 H8" />
                     <TextBlock x:Name="BranchText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxWidth="120" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <Button x:Name="FolderButton" x:Uid="FolderButton" Style="{StaticResource SubtleButtonStyle}" Width="34" Height="30" Padding="0" Visibility="Collapsed" AccessKey="O">
-                    <FontIcon Glyph="&#xE8B7;" FontSize="14" />
+                <Button x:Name="FolderButton" x:Uid="FolderButton" Style="{StaticResource SubtleButtonStyle}" MinWidth="0" Height="32" Padding="8,0" Visibility="Collapsed" AccessKey="O">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <FontIcon Glyph="&#xE838;" FontSize="14" />
+                        <FontIcon Glyph="&#xE70D;" FontSize="8" />
+                    </StackPanel>
                     <Button.Flyout>
                         <MenuFlyout x:Name="FolderMenu" Placement="BottomEdgeAlignedRight" />
                     </Button.Flyout>
                 </Button>
-                <Button x:Name="InterruptButton" x:Uid="InterruptButton" Style="{StaticResource SubtleButtonStyle}" Width="34" Height="30" Padding="0"
-                        Visibility="Collapsed" Click="OnInterrupt">
-                    <FontIcon Glyph="&#xE71A;" FontSize="13" />
-                </Button>
             </StackPanel>
-            <StackPanel x:Name="PanelControls" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4" Padding="0,0,8,0">
-                <ContentControl x:Name="PanelHeader" Visibility="Collapsed" HorizontalContentAlignment="Stretch" IsTabStop="False" />
-                <ToggleButton x:Name="PanelToggleButton" x:Uid="PanelToggleButton" Width="34" Height="30" Padding="0" Click="OnTogglePanel" AccessKey="P"
-                              Background="Transparent" BorderThickness="0">
-                    <FontIcon Glyph="&#xE89F;" FontSize="14" />
+            <!-- The side panel's toggle, a quiet dock glyph kept apart from the caption buttons. The panel's
+                 tabs and its own Minimize and Expand are inside the panel. -->
+            <StackPanel x:Name="PanelControls" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Padding="0,0,12,0">
+                <ToggleButton x:Name="PanelToggleButton" x:Uid="PanelToggleButton" Width="36" Height="32" Padding="0" Click="OnTogglePanel" AccessKey="P"
+                              Background="Transparent" BorderThickness="0" Visibility="Collapsed">
+                    <ToggleButton.Resources>
+                        <!-- Open is a soft fill, not the accent: it is a view setting, not an action. -->
+                        <ResourceDictionary>
+                            <ResourceDictionary.ThemeDictionaries>
+                                <ResourceDictionary x:Key="Default">
+                                    <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SubtleFillColorSecondaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SubtleFillColorTertiaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SubtleFillColorTertiaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorSecondaryBrush" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="Light">
+                                    <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SubtleFillColorSecondaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SubtleFillColorTertiaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SubtleFillColorTertiaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorSecondaryBrush" />
+                                </ResourceDictionary>
+                                <!-- High contrast keeps the system's own checked colours. -->
+                                <ResourceDictionary x:Key="HighContrast" />
+                            </ResourceDictionary.ThemeDictionaries>
+                        </ResourceDictionary>
+                    </ToggleButton.Resources>
+                    <FontIcon Glyph="&#xE90D;" FontSize="16" />
                 </ToggleButton>
             </StackPanel>
         </Grid>
@@ -100,8 +138,14 @@
         <Border x:Name="SidebarScrim" Grid.Row="1" Grid.ColumnSpan="3" Canvas.ZIndex="5" Visibility="Collapsed"
                 Background="{ThemeResource SmokeFillColorDefaultBrush}" Tapped="OnScrimTapped" />
         <Border x:Name="SidebarOverlayFill" Grid.Row="1" Grid.ColumnSpan="2" Canvas.ZIndex="6" Visibility="Collapsed"
-                HorizontalAlignment="Left" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                HorizontalAlignment="Left" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" CornerRadius="0,8,8,0"
                 BorderBrush="{ThemeResource WorkbenchContentStrokeBrush}" BorderThickness="0,1,1,0" />
+
+        <!-- A window too narrow for the side panel beside the conversation shows it over it, above a scrim that closes it. -->
+        <Border x:Name="PanelScrim" Grid.Row="1" Grid.ColumnSpan="3" Canvas.ZIndex="8" Visibility="Collapsed"
+                Background="{ThemeResource SmokeFillColorDefaultBrush}" Tapped="OnPanelScrimTapped" />
+        <Border x:Name="PanelOverlayFill" Grid.Row="1" Grid.ColumnSpan="3" Canvas.ZIndex="9" Visibility="Collapsed"
+                HorizontalAlignment="Right" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" />
 
         <!-- Sidebar (transparent: Mica shows through, like File Explorer's navigation pane). -->
         <Grid x:Name="Sidebar" Grid.Row="1" Padding="8,0,6,8" RowSpacing="2">
@@ -118,7 +162,7 @@
             <AutoSuggestBox x:Name="SearchBox" x:Uid="SearchBox" Margin="0,0,0,6" QueryIcon="Find" AccessKey="S"
                             TextChanged="OnSearchTextChanged" />
             <Button x:Name="NewSessionButton" Grid.Row="1" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Left" Height="34" Click="OnNewSession" AccessKey="N">
+                    HorizontalContentAlignment="Left" Height="32" Click="OnNewSession" AccessKey="N">
                 <Grid ColumnSpacing="10" HorizontalAlignment="Stretch">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="20" />
@@ -131,7 +175,7 @@
                 </Grid>
             </Button>
             <Button x:Name="BackgroundTasksButton" Grid.Row="2" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Left" Height="34" Click="OnBackgroundTasks" AccessKey="B">
+                    HorizontalContentAlignment="Left" Height="32" Click="OnBackgroundTasks" AccessKey="B">
                 <Grid ColumnSpacing="10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="20" />
@@ -146,22 +190,39 @@
             <!-- Cloud pages: placeholders in this build (they say why); dimmed while unavailable. -->
             <StackPanel Grid.Row="3" Spacing="2">
                 <Button x:Name="ProjectsButton" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Left" Height="34" Click="OnProjects" Opacity="0.6">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <FontIcon Glyph="&#xE74C;" FontSize="14" Width="20" />
-                        <TextBlock x:Uid="ProjectsText" FontSize="14" VerticalAlignment="Center" />
-                    </StackPanel>
+                        HorizontalContentAlignment="Left" Height="32" Click="OnProjects">
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE74C;" FontSize="14" />
+                        <TextBlock x:Uid="ProjectsText" Grid.Column="1" FontSize="14" VerticalAlignment="Center" />
+                        <!-- Opens d1v.ai in the browser. -->
+                        <FontIcon Grid.Column="2" Glyph="&#xE8A7;" FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    </Grid>
                 </Button>
                 <Button x:Name="CommunityButton" Style="{StaticResource SubtleButtonStyle}" HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Left" Height="34" Click="OnCommunity" Opacity="0.6">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <FontIcon Glyph="&#xE774;" FontSize="14" Width="20" />
-                        <TextBlock x:Uid="CommunityText" FontSize="14" VerticalAlignment="Center" />
-                    </StackPanel>
+                        HorizontalContentAlignment="Left" Height="32" Click="OnCommunity">
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE774;" FontSize="14" />
+                        <TextBlock x:Uid="CommunityText" Grid.Column="1" FontSize="14" VerticalAlignment="Center" />
+                        <!-- Opens d1v.ai in the browser. -->
+                        <FontIcon Grid.Column="2" Glyph="&#xE8A7;" FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    </Grid>
                 </Button>
             </StackPanel>
             <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="4" Margin="8,8,0,4">
-                <TextBlock x:Uid="SessionsHeader" Style="{StaticResource WorkbenchSectionTextStyle}" VerticalAlignment="Center" />
+                <TextBlock x:Name="SessionsHeaderText" x:Uid="SessionsHeader" Style="{StaticResource WorkbenchSectionTextStyle}" VerticalAlignment="Center" />
+                <Button x:Name="OpenFolderButton" Style="{StaticResource SubtleButtonStyle}" Width="28" Height="28" Padding="0" Click="OnOpenFolder">
+                    <FontIcon Glyph="&#xE8F4;" FontSize="12" />
+                </Button>
                 <Button x:Name="ImportSessionsButton" x:Uid="ImportSessionsButton" Style="{StaticResource SubtleButtonStyle}" Width="26" Height="26" Padding="0"
                         Click="OnImportSessions">
                     <FontIcon Glyph="&#xE896;" FontSize="12" />
@@ -205,8 +266,14 @@
         <!-- Content: the layer over Mica, rounded at the top start like Windows 11 apps. -->
         <Grid x:Name="ContentLayer" Grid.Row="1" Grid.Column="1" Background="{ThemeResource WorkbenchContentBrush}"
               BorderBrush="{ThemeResource WorkbenchContentStrokeBrush}" BorderThickness="1,1,1,0" CornerRadius="8,8,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <!-- Why the local agent is not connected (AgentStatusView), above whatever is shown. -->
+            <ContentControl x:Name="AgentStatusHost" HorizontalContentAlignment="Stretch" IsTabStop="False" />
             <!-- Pages sit beside (not across) the row grid: a child spanning Auto rows is measured with unbounded width. -->
-            <Grid>
+            <Grid Grid.Row="1">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -217,17 +284,18 @@
             <ContentControl x:Name="TranscriptHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" />
             <ScrollViewer x:Name="PanelPreviews" Grid.Row="1" MaxWidth="246" Margin="0,8,18,8"
                           HorizontalAlignment="Right" VerticalAlignment="Bottom" VerticalScrollBarVisibility="Auto" />
-            <ContentControl x:Name="ComposerHost" Grid.Row="2" MaxWidth="{StaticResource WorkbenchContentWidth}" Margin="24,0,24,16"
+            <ContentControl x:Name="ComposerHost" Grid.Row="2" MaxWidth="{StaticResource WorkbenchColumnWidth}" Margin="24,0,24,16"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsTabStop="False" />
             </Grid>
-            <ContentControl x:Name="PageHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" Visibility="Collapsed" />
+            <ContentControl x:Name="PageHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" Visibility="Collapsed" />
         </Grid>
 
         <!-- Side panel -->
         <Grid x:Name="SidePanel" Grid.Row="1" Grid.Column="2" Background="{ThemeResource WorkbenchContentBrush}"
               BorderBrush="{ThemeResource WorkbenchContentStrokeBrush}" BorderThickness="0,1,0,0">
             <!-- The workbench's side panel: per-session tabs (Changes, Files, Terminal, Background Tasks, Side Chat). -->
-            <ContentControl x:Name="SidePanelHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" />
+            <!-- A panel, not a ContentControl: the workbench's view is live (and hears "/btw") while the side panel is closed. -->
+            <Grid x:Name="SidePanelHost" />
         </Grid>
 
         <!-- Splitters: drag (or focus and use the arrow keys) to resize; double-click resets. -->
@@ -235,7 +303,7 @@
         <shell:SplitterHandle x:Name="PanelSplitter" x:Uid="PanelSplitter" Grid.Row="1" Grid.Column="2" HorizontalAlignment="Left" Margin="-4,0,0,0" />
 
         <!-- The entry screen (sign in, or the local workbench without an account) covers the window until it is dismissed. -->
-        <Grid x:Name="EntryLayer" Grid.Row="1" Grid.ColumnSpan="3" Canvas.ZIndex="20" Visibility="Collapsed" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+        <Grid x:Name="EntryLayer" Grid.Row="1" Grid.ColumnSpan="3" Canvas.ZIndex="20" Visibility="Collapsed" Background="Transparent">
             <ContentControl x:Name="EntryHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" />
         </Grid>
     </Grid>

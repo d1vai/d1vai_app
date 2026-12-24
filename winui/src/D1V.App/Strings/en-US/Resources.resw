@@ -62,18 +62,18 @@
   <data name="Daemon_RunningAt" xml:space="preserve"><value>Running at {0}</value></data>
   <data name="EmojiButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Session icon</value></data>
   <data name="Explorer_Description" xml:space="preserve"><value>Adds “Open in D1V” to folders in File Explorer (under “Show more options” on Windows 11). Turning it off removes it.</value></data>
+  <data name="Explorer_Failed" xml:space="preserve"><value>The File Explorer menu could not be changed.</value></data>
   <data name="Explorer_DescriptionPackaged" xml:space="preserve"><value>Adds “Open in D1V” to folders in File Explorer (under “Show more options” on Windows 11). Uninstalling D1V removes it too.</value></data>
   <data name="Explorer_OpenInD1V" xml:space="preserve"><value>Open in D1V</value></data>
   <data name="Explorer_Title" xml:space="preserve"><value>File Explorer menu</value></data>
-  <data name="FolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Project folder</value></data>
-  <data name="FolderHints_LongPathsOff" xml:space="preserve"><value>Long paths are off. Turn on “Enable long paths” in Settings &gt; System &gt; For developers so deep project folders work.</value></data>
+  <data name="FolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Open folder</value></data>
+  <data name="FolderHints_LongPathsOff" xml:space="preserve"><value>Long paths are off, so very deep project folders can fail. Turn on “Enable long paths” under For developers.</value></data>
   <data name="FolderHints_LongPathsOn" xml:space="preserve"><value>Long paths are on. For faster builds, keep projects on a Dev Drive.</value></data>
   <data name="FolderHints_Title" xml:space="preserve"><value>Project folders</value></data>
   <data name="Hotkey_Description" xml:space="preserve"><value>Shows or hides D1V from any app. Use Ctrl, Alt or Win with a key, for example Ctrl+Alt+D.</value></data>
   <data name="Hotkey_Invalid" xml:space="preserve"><value>Use Ctrl, Alt or Win with a key, for example Ctrl+Alt+D.</value></data>
+  <data name="Hotkey_Taken" xml:space="preserve"><value>Another app already uses this shortcut. Choose another one.</value></data>
   <data name="Hotkey_Title" xml:space="preserve"><value>Global shortcut</value></data>
-  <data name="InterruptButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Stop</value></data>
-  <data name="InterruptButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Stop (Ctrl+.)</value></data>
   <data name="JumpList_BackgroundTasks" xml:space="preserve"><value>Background Tasks</value></data>
   <data name="JumpList_NewSession" xml:space="preserve"><value>New Session</value></data>
   <data name="JumpList_Recent" xml:space="preserve"><value>Recent Sessions</value></data>
@@ -92,7 +92,7 @@
   <data name="Menu_Quit" xml:space="preserve"><value>Quit D1V</value></data>
   <data name="Menu_RevealInExplorer" xml:space="preserve"><value>Show in File Explorer</value></data>
   <data name="Menu_Settings" xml:space="preserve"><value>Settings</value></data>
-  <data name="Menu_Account" xml:space="preserve"><value>Account…</value></data>
+  <data name="Menu_ThisPC" xml:space="preserve"><value>This PC: {0}</value></data>
   <data name="Menu_SignOut" xml:space="preserve"><value>Sign Out</value></data>
   <data name="SignOut_Title" xml:space="preserve"><value>Sign out of D1V?</value></data>
   <data name="SignOut_Detail" xml:space="preserve"><value>Sessions on this PC stay. D1V models stop until you sign in again.</value></data>
@@ -150,6 +150,7 @@
   <data name="SidebarToggleButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Toggle sidebar</value></data>
   <data name="SidebarToggleButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Toggle sidebar (Ctrl+B)</value></data>
   <data name="Startup_Description" xml:space="preserve"><value>Starts D1V in the background when you sign in to Windows.</value></data>
+  <data name="Startup_Refused" xml:space="preserve"><value>Windows did not allow D1V to start at sign-in. Check Settings &gt; Apps &gt; Startup.</value></data>
   <data name="Startup_Title" xml:space="preserve"><value>Start at sign-in</value></data>
   <data name="State_Done" xml:space="preserve"><value>Done</value></data>
   <data name="State_Failed" xml:space="preserve"><value>Failed</value></data>
@@ -172,8 +173,8 @@
   <data name="Terminal_Exited" xml:space="preserve"><value>The shell exited.</value></data>
   <data name="Terminal_Paste" xml:space="preserve"><value>Paste</value></data>
   <data name="Terminal_Restart" xml:space="preserve"><value>Restart</value></data>
-  <data name="Terminal_ShellAuto" xml:space="preserve"><value>Automatic (PowerShell 7, else Windows PowerShell)</value></data>
-  <data name="Terminal_ShellDescription" xml:space="preserve"><value>Path or name of the shell for the Terminal pane. Applies to new terminals.</value></data>
+  <data name="Terminal_ShellAuto" xml:space="preserve"><value>Automatic</value></data>
+  <data name="Terminal_ShellDescription" xml:space="preserve"><value>Path or name of the shell for the Terminal pane. Empty means PowerShell 7, else Windows PowerShell. Applies to new terminals.</value></data>
   <data name="Terminal_ShellTitle" xml:space="preserve"><value>Shell</value></data>
   <data name="Theme_Dark" xml:space="preserve"><value>Dark</value></data>
   <data name="Theme_Description" xml:space="preserve"><value>High contrast themes from Windows always apply.</value></data>
@@ -185,7 +186,7 @@
   <data name="Toast_NeedsApproval" xml:space="preserve"><value>Needs your approval</value></data>
   <data name="Toast_Open" xml:space="preserve"><value>Open</value></data>
   <data name="Toast_Reject" xml:space="preserve"><value>Reject</value></data>
-  <data name="Toast_TurnFinished" xml:space="preserve"><value>Finished</value></data>
+  <data name="Toast_TurnFinished" xml:space="preserve"><value>The agent is waiting for your next message.</value></data>
   <data name="Tray_BackgroundTasks" xml:space="preserve"><value>Background Tasks</value></data>
   <data name="Tray_Description" xml:space="preserve"><value>Shows D1V in the notification area with quick actions.</value></data>
   <data name="Tray_NewSession" xml:space="preserve"><value>New Session</value></data>
@@ -243,7 +244,6 @@
   <data name="Notifications_IsolatedTitle" xml:space="preserve"><value>Notifications are not used in this run</value></data>
   <data name="Notifications_Isolated" xml:space="preserve"><value>This is an isolated or test run of D1V. It does not register with Windows, so it shows no notifications. A normal start of D1V does.</value></data>
   <data name="PanelToggle_ToolTip" xml:space="preserve"><value>Side panel</value></data>
-  <data name="PanelToggle_NoRoom" xml:space="preserve"><value>Side panel (widen the window to show it)</value></data>
   <data name="Update_Relaunch" xml:space="preserve"><value>Relaunch to update</value></data>
   <data name="Update_Wait" xml:space="preserve"><value>Wait for D1V</value></data>
   <data name="Update_Waiting" xml:space="preserve"><value>Waiting for work · Cancel</value></data>
@@ -262,4 +262,26 @@
   <data name="ImportSessionsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Import Sessions</value></data>
   <data name="ImportSessionsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Import Sessions</value></data>
   <data name="Page_Current" xml:space="preserve"><value>Current page</value></data>
+  <data name="SystemMenu_Restore" xml:space="preserve"><value>&amp;Restore</value></data>
+  <data name="SystemMenu_Move" xml:space="preserve"><value>&amp;Move</value></data>
+  <data name="SystemMenu_Size" xml:space="preserve"><value>&amp;Size</value></data>
+  <data name="SystemMenu_Minimize" xml:space="preserve"><value>Mi&amp;nimize</value></data>
+  <data name="SystemMenu_Maximize" xml:space="preserve"><value>Ma&amp;ximize</value></data>
+  <data name="SystemMenu_Close" xml:space="preserve"><value>&amp;Close</value></data>
+  <data name="PanelToggle_Show" xml:space="preserve"><value>Show side panel</value></data>
+  <data name="PanelToggle_Hide" xml:space="preserve"><value>Hide side panel</value></data>
+  <data name="FolderButton_ToolTip" xml:space="preserve"><value>Open folder</value></data>
+  <data name="EmojiButton_ToolTip" xml:space="preserve"><value>Change emoji</value></data>
+  <data name="Cloud_OpensInBrowser" xml:space="preserve"><value>Opens d1v.ai in your browser</value></data>
+  <data name="Cloud_Offline" xml:space="preserve"><value>Unavailable while offline</value></data>
+  <data name="OpenFolder_Name" xml:space="preserve"><value>New session in folder…</value></data>
+  <data name="Sessions_Shortcuts" xml:space="preserve"><value>Previous or next session: Ctrl+Shift+[ and ]. Jump to one: Ctrl+1 to 9.</value></data>
+  <data name="Menu_Help" xml:space="preserve"><value>Help and docs</value></data>
+  <data name="Menu_PlanUsage" xml:space="preserve"><value>Account, plan and usage…</value></data>
+  <data name="Menu_Reload" xml:space="preserve"><value>Reload session</value></data>
+  <data name="FolderHints_OpenSettings" xml:space="preserve"><value>Open developer settings</value></data>
+  <data name="Hotkey_Record" xml:space="preserve"><value>Press a shortcut…</value></data>
+  <data name="Hotkey_RecordHint" xml:space="preserve"><value>Esc cancels. Backspace removes the shortcut.</value></data>
+  <data name="Hotkey_None" xml:space="preserve"><value>Not set</value></data>
+  <data name="Hotkey_Clear" xml:space="preserve"><value>Clear shortcut</value></data>
 </root>

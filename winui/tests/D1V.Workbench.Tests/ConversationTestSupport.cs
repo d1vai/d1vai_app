@@ -28,7 +28,9 @@ internal sealed class ConversationFixture : IDisposable
     public async Task<ConversationViewModel> OpenAsync(string sessionId, AnswerSpeakerProbe? speech = null)
     {
         var model = new ConversationViewModel(Store, sessionId, Center, speech?.Speaker);
-        await Eventually(() => Store.TranscriptItems(sessionId).Count > 0, "transcript did not load: " + sessionId);
+        // Loaded, not just the first page: opening ends by reading the live text, which replaces what
+        // a test streamed in the meantime (the demo daemon's deltas are not part of it).
+        await Eventually(() => Store.TranscriptState(sessionId).IsLoaded && Store.TranscriptItems(sessionId).Count > 0, "transcript did not load: " + sessionId);
         model.Refresh();
         return model;
     }

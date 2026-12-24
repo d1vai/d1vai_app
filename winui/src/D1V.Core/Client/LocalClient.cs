@@ -511,7 +511,12 @@ public sealed class LocalClient
         CallAsync<R>(method, parameters is null ? null : parameters.Write, timeout, cancellationToken);
 
     public async Task<R> CallAsync<R>(string method, Action<Utf8JsonWriter>? writeParams, TimeSpan? timeout = null,
-        CancellationToken cancellationToken = default) where R : IWire<R>
+        CancellationToken cancellationToken = default) where R : IWire<R> =>
+        (await CallMeasuredAsync<R>(method, writeParams, false, timeout, cancellationToken).ConfigureAwait(false)).Value;
+
+    /// <summary>A call that also says how large the reply was (in characters), when <paramref name="measure"/> asks.</summary>
+    private async Task<(R Value, int Size)> CallMeasuredAsync<R>(string method, Action<Utf8JsonWriter>? writeParams, bool measure,
+        TimeSpan? timeout = null, CancellationToken cancellationToken = default) where R : IWire<R>
     {
         ILocalTransport? transport;
         TaskCompletionSource<ILocalTransport>? gate;
@@ -572,7 +577,7 @@ public sealed class LocalClient
         using var reply = answered;
         try
         {
-            return LocalFrameReader.Result<R>(reply.RootElement);
+            return (LocalFrameReader.Result<R>(reply.RootElement), measure ? reply.RootElement.GetRawText().Length : 0);
         }
         catch (Exception e) when (e is WireFormatException or InvalidOperationException or FormatException or KeyNotFoundException)
         {
@@ -640,6 +645,10 @@ public sealed class LocalClient
 
     public Task<LocalEventsListResult> ListEventsAsync(LocalEventsListParams parameters) =>
         CallAsync<LocalEventsListParams, LocalEventsListResult>(LocalMethod.EventsList, parameters);
+
+    /// <summary><see cref="ListEventsAsync"/> with the reply's size, to decide whether a page is worth keeping.</summary>
+    public Task<(LocalEventsListResult Value, int Size)> HistoryPageAsync(LocalEventsListParams parameters) =>
+        CallMeasuredAsync<LocalEventsListResult>(LocalMethod.EventsList, parameters.Write, true);
 
     public async Task<LocalApprovalReply> RespondAsync(LocalApprovalsRespondParams parameters) =>
         (await CallAsync<LocalApprovalsRespondParams, LocalApprovalsRespondResult>(LocalMethod.ApprovalsRespond, parameters).ConfigureAwait(false)).Status;

@@ -395,8 +395,13 @@ public sealed partial class TerminalView : UserControl, IDisposable
         if (ctrl && e.Key == VirtualKey.C && (shift || HasSelection)) { CopySelection(); e.Handled = true; return; }
         if (ctrl && e.Key == VirtualKey.V) { _ = PasteAsync(); e.Handled = true; return; }
         if (shift && e.Key == VirtualKey.Insert) { _ = PasteAsync(); e.Handled = true; return; }
-        // Leave app shortcuts (Ctrl+Tab, Ctrl+J, Ctrl+Shift+...) to the window.
-        if (ctrl && (e.Key == VirtualKey.Tab || (shift && e.Key is VirtualKey.D or VirtualKey.F))) return;
+        // Ctrl+Plus, Ctrl+Minus and Ctrl+0 change the font size: the same setting the Settings page edits.
+        if (ctrl && e.Key is VirtualKey.Add or (VirtualKey)187) { ChangeFontSize(+1); e.Handled = true; return; }
+        if (ctrl && e.Key is VirtualKey.Subtract or (VirtualKey)189) { ChangeFontSize(-1); e.Handled = true; return; }
+        if (ctrl && e.Key is VirtualKey.Number0 or VirtualKey.NumberPad0) { ChangeFontSize(null); e.Handled = true; return; }
+        // Leave app shortcuts (Ctrl+Tab, Ctrl+J, Ctrl+Shift+...) to the window. Ctrl+F6 is the way out of the
+        // terminal by keyboard: Tab and F6 belong to the shell's programs.
+        if (ctrl && (e.Key is VirtualKey.Tab or VirtualKey.F6 || (shift && e.Key is VirtualKey.D or VirtualKey.F))) return;
         if (shift && e.Key is VirtualKey.PageUp or VirtualKey.PageDown)
         {
             ScrollBy(e.Key == VirtualKey.PageUp ? _terminal.Screen.Rows - 1 : -(_terminal.Screen.Rows - 1));
@@ -454,6 +459,7 @@ public sealed partial class TerminalView : UserControl, IDisposable
     private void Send(string text)
     {
         if (_terminal is null) return;
+        _lastTypedUtc = DateTime.UtcNow;
         ClearSelection();
         if (_scrollOffset != 0) { _scrollOffset = 0; UpdateScrollBar(); }
         _terminal.Send(text);
@@ -590,8 +596,8 @@ public sealed partial class TerminalView : UserControl, IDisposable
         copy.Click += (_, _) => CopySelection();
         var paste = new MenuFlyoutItem { Text = Loc.Get("Terminal_Paste"), Icon = new FontIcon { Glyph = "" }, KeyboardAcceleratorTextOverride = "Ctrl+V" };
         paste.Click += (_, _) => _ = PasteAsync();
-        var clear = new MenuFlyoutItem { Text = Loc.Get("Terminal_Clear"), Icon = new FontIcon { Glyph = "" } };
-        clear.Click += (_, _) => Send("\u000c");
+        var clear = new MenuFlyoutItem { Text = Loc.Get("Terminal_Clear"), Icon = new FontIcon { Glyph = "" }, IsEnabled = CanClearShell() };
+        clear.Click += (_, _) => ClearScreen();
         menu.Items.Add(copy);
         menu.Items.Add(paste);
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -643,6 +649,54 @@ public sealed partial class TerminalView : UserControl, IDisposable
         if (_selectionAnchor is null) return;
         _selectionAnchor = _selectionEnd = null;
         Invalidate();
+    }
+
+    /// <summary>When the user last sent keys to the shell: a clear is not sent right after typing.</summary>
+    private DateTime _lastTypedUtc = DateTime.MinValue;
+
+    /// <summary>The clear input now, or null when it must not be sent (see <see cref="TerminalClear.ClearInputWhenIdle"/>).</summary>
+    private string? ClearInput()
+    {
+        if (_terminal is not { ProcessId: { } pid } terminal) return null;
+        var recentlyTyped = DateTime.UtcNow - _lastTypedUtc < TimeSpan.FromSeconds(1);
+        return TerminalClear.ClearInputWhenIdle(terminal.Screen, terminal.ShellExecutable, ChildProcesses.HasAny(pid, terminal.ShellExecutable), recentlyTyped);
+    }
+
+    private bool CanClearShell() => ClearInput() is not null;
+
+    /// <summary>
+    /// Clear (context menu): the shell clears its own screen and scrollback (Ctrl+L in PowerShell and Git Bash,
+    /// <c>cls</c> in cmd), then our scrollback is dropped once that output has arrived. The screen is never
+    /// cleared on its own: ConPTY keeps its own screen and cursor, and a clear only here leaves the next output
+    /// at the wrong row. Not offered while a program runs under the shell, so input never reaches it.
+    /// </summary>
+    private void ClearScreen()
+    {
+        // Checked again here: the user may have typed since the menu opened.
+        if (_terminal is not { } terminal || ClearInput() is not { } input) return;
+        ClearSelection();
+        terminal.Send(input);
+        // The shell's clear is output that arrives after the keys; our scrollback goes once it has settled.
+        var settle = DispatcherQueue.CreateTimer();
+        settle.Interval = TimeSpan.FromMilliseconds(300);
+        settle.IsRepeating = false;
+        settle.Tick += (_, _) =>
+        {
+            TerminalClear.DropScrollback(terminal.Screen);
+            _scrollOffset = 0;
+            UpdateScrollBar();
+            Invalidate();
+        };
+        settle.Start();
+    }
+
+    /// <summary>Changes the font size by <paramref name="step"/> points, or resets it to the default when null. Kept within 8 to 32.</summary>
+    private void ChangeFontSize(int? step)
+    {
+        var defaultSize = new AppSettings().TerminalFontSize;
+        _settings.Update(s => s.TerminalFontSize = step is { } delta
+            ? Math.Clamp(Math.Round(s.TerminalFontSize) + delta, 8, 32)
+            : defaultSize);
     }
 
     private void CopySelection()

@@ -63,6 +63,7 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
         _state.EventsChanged += OnEventsChanged;
         _state.LiveChanged += OnLiveChanged;
         _store.PropertyChanged += OnStoreChanged;
+        _store.WorkingChanged += OnWorkingChanged;
         _store.Browser.PropertyChanged += OnBrowserChanged;
         Center.PropertyChanged += OnCenterChanged;
         if (_speaker is not null) _speaker.Changed += OnSpeakerChanged;
@@ -82,6 +83,7 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
         _state.EventsChanged -= OnEventsChanged;
         _state.LiveChanged -= OnLiveChanged;
         _store.PropertyChanged -= OnStoreChanged;
+        _store.WorkingChanged -= OnWorkingChanged;
         _store.Browser.PropertyChanged -= OnBrowserChanged;
         Center.PropertyChanged -= OnCenterChanged;
         if (_speaker is not null) _speaker.Changed -= OnSpeakerChanged;
@@ -106,6 +108,12 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
     public bool IsConnected => _store.Connection.IsConnected;
     /// <summary>Nothing to show, and that is known: before the first read of the log nothing is said.</summary>
     public bool IsEmpty => _state.IsLoaded && _state.Items.Count == 0 && _state.Transcript.Live.Count == 0;
+
+    /// <summary>The first read of the session is still on its way.</summary>
+    public bool IsLoading => !_state.IsLoaded;
+    /// <summary>Why the first read failed, when it did (Retry reads it again).</summary>
+    public string? LoadError => _state.IsLoaded ? null : _state.LoadError;
+    public void RetryLoad() => _store.Open(SessionId);
 
     /// <summary>The side chat's form: no turn actions, no rewind or fork.</summary>
     public bool IsCompact { get; }
@@ -184,6 +192,7 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
         LastMapTime = clock.Elapsed;
         TotalMapTime += LastMapTime;
         OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(LoadError));
     }
 
     /// <summary>Re-maps only the rows after the items (live text, status line, pending messages).</summary>
@@ -267,6 +276,14 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
                 OnPropertyChanged(nameof(IsWorking));
                 break;
         }
+    }
+
+    // A turn that died with the daemon changes neither the session list nor the connection.
+    private void OnWorkingChanged(string sessionId)
+    {
+        if (sessionId != SessionId) return;
+        Refresh();
+        OnPropertyChanged(nameof(IsWorking));
     }
 
     private void OnCenterChanged(object? sender, PropertyChangedEventArgs e)

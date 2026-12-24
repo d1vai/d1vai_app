@@ -107,9 +107,9 @@ public static class FileRestoreText
     public static string? Unrecorded(LocalFileRestoreReport report)
     {
         var parts = new List<string>();
-        if (report.ShellCommands > 0) parts.Add(L.T("{0} shell commands", report.ShellCommands));
-        if (report.BackgroundTasks > 0) parts.Add(L.T("{0} background commands", report.BackgroundTasks));
-        if (report.OtherTools > 0) parts.Add(L.T("{0} calls to other tools", report.OtherTools));
+        if (report.ShellCommands > 0) parts.Add(report.ShellCommands == 1 ? L.T("1 shell command") : L.T("{0} shell commands", report.ShellCommands));
+        if (report.BackgroundTasks > 0) parts.Add(report.BackgroundTasks == 1 ? L.T("1 background command") : L.T("{0} background commands", report.BackgroundTasks));
+        if (report.OtherTools > 0) parts.Add(report.OtherTools == 1 ? L.T("1 call to another tool") : L.T("{0} calls to other tools", report.OtherTools));
         return parts.Count == 0 ? null
             : L.T("Ran after this point: {0}. Files they changed are not recorded, so those changes stay.", L.JoinList(parts));
     }

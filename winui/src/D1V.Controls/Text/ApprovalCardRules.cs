@@ -17,7 +17,13 @@ public static class ApprovalCardRules
     public static string AllowButtonKey(string tool) => tool == "mcp" ? "Allow" : "AllowOnce";
 
     /// <summary>"Runs without a sandbox — approved each time", while the card waits for an answer.</summary>
-    public static bool ShowsUnsandboxedNote(bool unsandboxed, bool pending) => unsandboxed && pending;
+    public static bool ShowsUnsandboxedNote(bool unsandboxed, bool pending, string tool = "") => unsandboxed && pending && tool != "mcp";
+
+    /// <summary>
+    /// Height cap of the card's diff in a transcript <paramref name="viewport"/> tall (0 when unknown):
+    /// at most 260 as on the Mac, less in a short window so the card's buttons stay in view.
+    /// </summary>
+    public static double DiffHeight(double viewport) => viewport <= 0 ? 260 : Math.Clamp(viewport - 260, 96, 260);
 
     /// <summary>The note sent with a rejection, as the decided card shows it; null when there was none.</summary>
     public static string? RejectionNote(bool rejected, string? feedback) =>

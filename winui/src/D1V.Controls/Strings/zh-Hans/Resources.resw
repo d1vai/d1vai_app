@@ -43,6 +43,7 @@
   <data name="Done" xml:space="preserve"><value>完成</value></data>
   <data name="InProgress" xml:space="preserve"><value>进行中</value></data>
   <data name="NotStarted" xml:space="preserve"><value>未开始</value></data>
+  <data name="AllowShortcutHint" xml:space="preserve"><value>按 Ctrl+Shift+A 跳到待批准的请求</value></data>
   <data name="AllowOnce" xml:space="preserve"><value>允许一次</value></data>
   <data name="Allow" xml:space="preserve"><value>允许</value></data>
   <data name="AlwaysAllow" xml:space="preserve"><value>始终允许</value></data>

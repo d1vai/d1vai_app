@@ -33,8 +33,15 @@ public interface IComposerHost
     /// <summary>The rows of a session's transcript (<c>/export</c>).</summary>
     IReadOnlyList<LocalTranscriptItem> TranscriptItems(string sessionId);
 
-    /// <summary>Whether the session's transcript shows a running turn.</summary>
+    /// <summary>Whether a turn runs in the session.</summary>
     bool RunningTurn(string sessionId);
+
+    /// <summary><see cref="RunningTurn"/> or the session's state changed what it answers, for this session.</summary>
+    event Action<string>? WorkingChanged
+    {
+        add { }
+        remove { }
+    }
 
     /// <summary>The model catalogue of a folder, when it has been read (<c>NewSessionCenter.catalog(for:store:)</c>).</summary>
     LocalModelsListResult? ModelCatalog(string cwd);

@@ -20,7 +20,7 @@ internal sealed partial class AgentUsageSection : UserControl
     private readonly StackPanel _header = Ui.Column(6);
     private readonly Border _terminalHost = new() { Height = 260 };
     private readonly StackPanel _signIn;
-    private readonly StackPanel _rows = Ui.Column(10);
+    private readonly StackPanel _rows = Ui.Column(8);
     private IAgentTerminal? _shown;
 
     public AgentUsageSection(AgentUsageCenter center, Func<IAgentTerminal, FrameworkElement>? createView, UIElement? extra)
@@ -98,24 +98,18 @@ internal sealed partial class AgentUsageSection : UserControl
 
     private static TextBlock Note(string text, D1VPalette p) => Ui.Text(text, D1VTypography.Caption, p.SecondaryText, wrap: true);
 
+    /// <summary>Under this width the limits go under the agent's name.</summary>
+    private const double NarrowRow = SettingsKit.NarrowAgentRow;
+    private const double NameWidth = SettingsKit.AgentNameWidth;
+
     private Grid Row(LocalAgentUsage.Provider agent, D1VPalette p)
     {
         var track = p.TertiaryText is Microsoft.UI.Xaml.Media.SolidColorBrush brush ? brush.Color : Microsoft.UI.Colors.Gray;
-        var title = Ui.Column(2, Ui.Text(agent.Name, D1VTypography.RowTitle, p.Text));
+        var title = Ui.Column(2, Ui.Text(agent.Name, D1VTypography.RowTitle, p.Text, wrap: true));
         if (agent.Windows.Length == 0) title.Children.Add(Note(AgentText.Detail(agent), p));
-        else if (agent.Accounts.Length > 1)
-        {
-            var picker = new ComboBox { ItemsSource = agent.Accounts, SelectedItem = agent.Account };
-            AutomationProperties.SetName(picker, agent.Name);
-            picker.SelectionChanged += (_, _) =>
-            {
-                if (picker.SelectedItem is string selected && selected != agent.Account)
-                    AsyncHandler.Run(() => _center.RefreshAsync(agent.Id, selected));
-            };
-            title.Children.Add(picker);
-        }
+        else if (agent.Accounts.Length > 1) title.Children.Add(AccountPicker(agent, p));
         else title.Children.Add(Note(agent.IsStale ? ViewStrings.T("Agent_Stale")
-            : AgentText.CreditsLeft(agent.Windows[0]) ?? ViewStrings.T("AgentDefault"), p));
+            : AgentText.CreditsLeft(agent.Windows[0]) ?? UsageText.Account("default"), p));
 
         var busy = _center.Login is { } current && current.Id() == agent.Id && _center.Terminal is { HasExited: false };
         FrameworkElement value;
@@ -130,34 +124,70 @@ internal sealed partial class AgentUsageSection : UserControl
         }
         else if (agent.IsSignedIn)
         {
-            var row = Ui.Row(8);
-            row.HorizontalAlignment = HorizontalAlignment.Right;
-            if (agent.Week is { } week) row.Children.Add(Ui.Text(AgentText.Week(week), D1VTypography.Caption, p.SecondaryText));
+            var week = agent.Week is { } used ? Note(AgentText.Week(used), p) : null;
+            if (week is not null) week.HorizontalTextAlignment = TextAlignment.Right;
+            Button? add = null;
             if (AgentLogins.Parse(agent.Id) is { } more)
             {
-                var add = Ui.IconButton(Glyph.Add, ViewStrings.T("Agent_AddSignIn"), p, (_, _) => _center.SignIn(more));
+                add = Ui.Button(ViewStrings.T("Agent_AddSignIn"), (_, _) => _center.SignIn(more));
                 add.IsEnabled = !busy;
-                row.Children.Add(add);
+                AutomationProperties.SetName(add, ViewStrings.T("Agent_AddSignIn") + " " + agent.Name);
             }
-            value = row;
+            var cell = new Grid { ColumnSpacing = 12 };
+            cell.ColumnDefinitions.Add(new ColumnDefinition());
+            cell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            if (week is not null)
+            {
+                week.VerticalAlignment = VerticalAlignment.Center;
+                cell.Children.Add(week);
+            }
+            if (add is not null)
+            {
+                Grid.SetColumn(add, 1);
+                cell.Children.Add(add);
+            }
+            value = cell;
         }
         else
         {
             var meters = Ui.Column(4);
+            var tint = new Microsoft.UI.Xaml.Media.SolidColorBrush(AgentIcon.Tint(agent.Id, ActualTheme));
             foreach (var window in agent.Windows)
             {
-                var bar = new ProgressBar
-                {
-                    Maximum = 1, Value = window.Fraction ?? 0, VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(AgentIcon.Tint(agent.Id, ActualTheme)),
-                };
-                AutomationProperties.SetName(bar, $"{agent.Name} {AgentText.WindowTitle(window)}");
-                meters.Children.Add(Ui.Columns("130,*,44", 8, Note(AgentText.WindowTitle(window), p), bar,
-                    Ui.Text(window.Percent, D1VTypography.Caption, p.Text)));
+                var name = UsageText.Window(window);
+                var bar = SettingsKit.Meter(window.Fraction ?? 0, tint, p, $"{agent.Name} {name} {window.Percent}");
+                var percent = Ui.Text(window.Percent, D1VTypography.Caption, p.Text);
+                percent.HorizontalTextAlignment = TextAlignment.Right;
+                meters.Children.Add(Ui.Columns("148,*,40", 8, Note(name, p), bar, percent));
             }
             value = meters;
         }
-        value.VerticalAlignment = VerticalAlignment.Center;
-        return Ui.Columns("Auto,180,*", 12, UsageRings.Gauge(agent, 38, ActualTheme, track), title, value);
+        return SettingsKit.AdaptiveRow(UsageRings.Gauge(agent, 38, ActualTheme, track), title, value, NameWidth, NarrowRow);
+    }
+
+    /// <summary>The account of an agent with several, as quiet as the line it stands in for.</summary>
+    private Button AccountPicker(LocalAgentUsage.Provider agent, D1VPalette p)
+    {
+        var menu = new MenuFlyout();
+        foreach (var account in agent.Accounts)
+        {
+            var item = new RadioMenuFlyoutItem { Text = UsageText.Account(account), IsChecked = account == agent.Account, GroupName = "account-" + agent.Id };
+            item.Click += (_, _) =>
+            {
+                if (account != agent.Account) AsyncHandler.Run(() => _center.RefreshAsync(agent.Id, account));
+            };
+            menu.Items.Add(item);
+        }
+        var label = Note(UsageText.Account(agent.Account), p);
+        label.TextWrapping = TextWrapping.NoWrap;
+        label.TextTrimming = TextTrimming.CharacterEllipsis;
+        label.MaxWidth = 140;
+        var picker = SettingsKit.Quiet(Ui.Row(4, label, Ui.Icon("\uE70D", D1VTypography.Chevron, p.SecondaryText)), p);
+        picker.Padding = new Thickness(4, 0, 4, 1);
+        picker.MinHeight = 0;
+        picker.Margin = new Thickness(-4, 0, 0, 0);
+        picker.Flyout = menu;
+        AutomationProperties.SetName(picker, ViewStrings.TF("Agent_AccountOf", agent.Name) + ", " + UsageText.Account(agent.Account));
+        return picker;
     }
 }

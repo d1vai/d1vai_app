@@ -99,6 +99,7 @@ public sealed class BrowserConnectView : UserControl
         _box.BorderThickness = new Thickness(IsSettings ? 0 : 1);
         _box.CornerRadius = new CornerRadius(8);
         _box.HorizontalAlignment = IsSettings ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+        _box.MaxWidth = IsSettings ? double.PositiveInfinity : 560;
 
         var connected = connection.Connected;
         if (!IsSettings)
@@ -129,7 +130,15 @@ public sealed class BrowserConnectView : UserControl
             })
                 _column.Children.Add(UI.Text(step, D1VTypography.Caption, p.SecondaryText, wrap: true));
             var folder = UI.Outline(L.T("Show Folder"), p);
-            folder.Click += (_, _) => connection.ShowExtensionFolder();
+            folder.Click += (_, _) =>
+            {
+                try { connection.ShowExtensionFolder(); }
+                catch (InvalidOperationException error)
+                {
+                    AsyncHandler.Report(error);
+                    _column.Children.Add(UI.Text(error.Message, D1VTypography.Caption, p.Failure, wrap: true, selectable: true));
+                }
+            };
             _column.Children.Add(folder);
         }
         if (IsSettings)
@@ -151,7 +160,8 @@ public sealed class BrowserConnectView : UserControl
 
     private static Button ConnectButton(LocalBrowserConnection connection, string? browserId, D1VPalette p)
     {
-        var button = UI.Outline(L.T("Connect"), p);
+        // In the transcript it is the card's one action; in Settings, one of a list.
+        var button = browserId is null ? UI.Filled(L.T("Connect"), p) : UI.Outline(L.T("Connect"), p);
         button.IsEnabled = !connection.IsConnecting;
         button.Click += (_, _) => D1V.Controls.AsyncHandler.Run(() => connection.ConnectAsync(browserId));
         return button;
@@ -181,17 +191,19 @@ public sealed class BrowserConnectView : UserControl
             }
             catch (Win32Exception) { }
         }
+        // Thrown to ConnectAsync, which shows it on the card.
         try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true })?.Dispose(); }
-        catch (Win32Exception) { }
+        catch (Win32Exception error) { throw new InvalidOperationException(ConversationStrings.Format("BrowserOpenFailed", uri.AbsoluteUri), error); }
     }
 
     private static void ShowFolder(string path)
     {
-        if (!Directory.Exists(path)) return;
+        var failed = ConversationStrings.Format("FolderOpenFailed", path);
+        if (!Directory.Exists(path)) throw new InvalidOperationException(failed);
         var start = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
         start.ArgumentList.Add(path);
         try { Process.Start(start)?.Dispose(); }
-        catch (Win32Exception) { }
+        catch (Win32Exception error) { throw new InvalidOperationException(failed, error); }
     }
 
     private static string? DefaultBrowser()

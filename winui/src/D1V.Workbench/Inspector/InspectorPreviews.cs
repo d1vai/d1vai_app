@@ -18,26 +18,71 @@ public sealed partial class InspectorView
     public event Action? Emptied;
     public event Action? LastTabMinimized;
 
-    // The shell owns the title bar and preview placement. Standalone hosts keep the inline strip.
-    public FrameworkElement MoveHeaderToTitleBar()
+    private Border? _header;
+    private bool _expanded;
+
+    /// <summary>
+    /// The shell's panel header: the tabs with Minimize and Expand at their end, inside the panel, so
+    /// they cannot be taken for the window's caption buttons. Standalone hosts keep the plain strip.
+    /// </summary>
+    public void ShowPanelControls()
     {
-        ((Grid)Content).Children.Remove(_strip);
-        var palette = Ui.PaletteOf(this);
-        _minimize = Ui.IconButton("\uE921", ViewStrings.T("Panel_Minimize"), palette, (_, _) => AsyncHandler.Run(MinimizeAsync));
-        _expand = Ui.IconButton("\uE740", ViewStrings.T("Panel_Expand"), palette, (_, _) => PresentationRequested?.Invoke(!_expanded));
-        return Ui.Columns("*,Auto,Auto", 4, _strip, _minimize, _expand);
+        var root = (Grid)Content;
+        root.Children.Remove(_strip);
+        _strip.IsBare = true;
+        _header = new Border { BorderThickness = new Thickness(0, 0, 0, 1) };
+        Grid.SetRow(_header, 0);
+        root.Children.Add(_header);
+        BuildHeader();
     }
 
-    private bool _expanded;
+    private void BuildHeader()
+    {
+        if (_header is null) return;
+        var palette = Ui.PaletteOf(this);
+        if (_header.Child is Grid old) old.Children.Clear();
+        // Not ChromeMinimize: that is the window's own button. DockBottom (the card goes to the bottom corner)
+        // cannot be mistaken for the FullScreen arrows beside it.
+        _minimize = Ui.IconButton("\uE90E", ViewStrings.T("Panel_Minimize"), palette, (_, _) => AsyncHandler.Run(MinimizeAsync));
+        _expand = Ui.IconButton("\uE740", ViewStrings.T("Panel_Expand"), palette, (_, _) => PresentationRequested?.Invoke(!_expanded));
+        _minimize.IsEnabled = _expand.IsEnabled = HasSelectedTab;
+        _header.BorderBrush = palette.Divider;
+        _header.Child = Ui.Columns("*,Auto,Auto", 4, _strip, _minimize, _expand);
+        _header.Padding = new Thickness(0, 0, 6, 0);
+        ApplyExpandButton();
+    }
+
     public void SetExpanded(bool value)
     {
         if (_expand == null || value == _expanded) return;
         _expanded = value;
-        var title = ViewStrings.T(value ? "Panel_ShowSession" : "Panel_Expand");
-        _expand.Content = value ? new TextBlock { Text = title, FontSize = 12 } : new FontIcon { Glyph = "\uE740", FontSize = 13 };
-        _expand.Width = value ? 112 : 30;
+        ApplyExpandButton();
+    }
+
+    private void ApplyExpandButton()
+    {
+        if (_expand == null) return;
+        var title = ViewStrings.T(_expanded ? "Panel_ShowSession" : "Panel_Expand");
+        var color = Ui.PaletteOf(this).SecondaryText;
+        _expand.Content = _expanded ? new TextBlock { Text = title, FontSize = 12, Foreground = color }
+            : new FontIcon { Glyph = "\uE740", FontSize = 13, Foreground = color };
         ToolTipService.SetToolTip(_expand, title);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_expand, title);
+    }
+
+    /// <summary>Views take their colours when they are built: after a theme change they are built again.</summary>
+    private void OnThemeChanged()
+    {
+        _host.Children.Clear();
+        // The terminal follows the theme by itself, and building it again would lose its screen.
+        foreach (var pane in _panes.Keys.Where(p => p != InspectorPane.Terminal).ToList())
+        {
+            Release(_panes[pane]);
+            _panes.Remove(pane);
+        }
+        BuildHeader();
+        RefreshCards();
+        Apply();
     }
 
     public FrameworkElement Previews => _cards;
@@ -92,7 +137,7 @@ public sealed partial class InspectorView
             var actions = Ui.Columns("*,Auto,Auto,Auto", 3,
                 new TextBlock { Text = pane.Title(), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
                 Ui.IconButton("\uE740", ViewStrings.T("Panel_Expand"), palette, (_, _) => Restore(true)),
-                Ui.IconButton("\uE89F", ViewStrings.T("Panel_Open"), palette, (_, _) => Restore(false)),
+                Ui.IconButton("\uE90D", ViewStrings.T("Panel_Open"), palette, (_, _) => Restore(false)),
                 Ui.IconButton("\uE711", ViewStrings.T("Panel_Close"), palette, (_, _) =>
                 {
                     if (_sessionId != id) return;
