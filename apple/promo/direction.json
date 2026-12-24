@@ -19,7 +19,7 @@
   "f2": { "feel": 1 },
   "f3": { "feel": 2, "say": "Tap, then hold, and it's a command!" },
   "f4": { "feel": 2, "say": "Tap three times, and your hands are free!" },
-  "v15a": { "feel": 1, "say": "Claude Code... Codex... Copilot... Antigravity." },
+  "v15a": { "feel": 1, "say": "Claude, Code... Codex... Copilot... Antigravity." },
   "v15e": { "feel": 1 },
   "v16": { "feel": 0 },
   "v17": { "feel": 1 },
