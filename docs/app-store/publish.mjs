@@ -1,5 +1,6 @@
 // Create or update one version on iOS and macOS: What's New and screenshots per locale.
 //   node publish.mjs <version> <shots dir> [--only en-US,ja]
+// Pass - as the shots dir to set only What's New and keep the screenshots of the last version.
 // Needs ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_FILE. Copy comes from <version>/copy.json,
 // images from <shots dir>/<locale>/{iphone,ipad,mac}/*.jpg. Safe to run again: finished sets are skipped.
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
@@ -51,6 +52,7 @@ async function doLocale(platform, loc) {
   const text = copy[locale]
   if (!text) throw new Error(`no copy for ${locale}`)
   await call(`/v1/appStoreVersionLocalizations/${loc.id}`, 'PATCH', { data: { type: 'appStoreVersionLocalizations', id: loc.id, attributes: { whatsNew: text.whatsNew } } })
+  if (shots === '-') return console.log(platform, locale, 'done')
   const sets = await all(`/v1/appStoreVersionLocalizations/${loc.id}/appScreenshotSets`)
   const wanted = new Map(SETS[platform])
   // Sets carried over from the last version that this one does not replace in place.

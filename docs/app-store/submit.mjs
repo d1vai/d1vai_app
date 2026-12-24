@@ -1,16 +1,19 @@
 // Verify a version against its copy and images, attach the newest build and submit it for review.
-//   node submit.mjs <version> [--submit]      without --submit it only reports
+//   node submit.mjs <version> [--submit] [IOS|MAC_OS]      without --submit it only reports
 import { readFileSync } from 'node:fs'
 import { api, all } from './asc.mjs'
 
 const APP = '6760222863'
-const [version, flag] = process.argv.slice(2)
+const args = process.argv.slice(2)
+const version = args[0]
+const flag = args.includes('--submit') ? '--submit' : null
+const only = args.find((a) => a === 'IOS' || a === 'MAC_OS')
 const copy = JSON.parse(readFileSync(new URL(`./${version}/copy.json`, import.meta.url)))
 const COUNTS = { APP_IPHONE_67: 6, APP_IPAD_PRO_3GEN_129: 5, APP_DESKTOP: 3 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 const plan = []
-for (const platform of ['IOS', 'MAC_OS']) {
+for (const platform of only ? [only] : ['IOS', 'MAC_OS']) {
   const v = (await api(`/v1/apps/${APP}/appStoreVersions?filter[platform]=${platform}&filter[versionString]=${version}`)).data[0]
   let build
   for (let i = 0; i < 60; i++) {

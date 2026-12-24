@@ -65,7 +65,7 @@ struct LoginView: View {
         .background(Color.groupedBackground)
         .disabled(isWorking)
         .overlay {
-            #if os(macOS)
+            #if os(macOS) && DIRECT_DISTRIBUTION
             if auth.browserSignIn != nil {
                 BrowserSignInCard { openBrowser() } onCancel: { auth.cancelBrowserSignIn() }
             }
@@ -137,7 +137,7 @@ struct LoginView: View {
     private var actions: some View {
         VStack(spacing: DS.Spacing.m) {
             Button {
-                #if os(macOS)
+                #if os(macOS) && DIRECT_DISTRIBUTION
                 openBrowser()
                 #else
                 run { try await auth.signInWithD1V() }
@@ -200,7 +200,7 @@ struct LoginView: View {
 
     // MARK: - Actions
 
-    #if os(macOS)
+    #if os(macOS) && DIRECT_DISTRIBUTION
     /// The user's own browser, where they may already be signed in to d1v.ai.
     private func openBrowser() {
         NSWorkspace.shared.open(auth.beginBrowserSignIn())

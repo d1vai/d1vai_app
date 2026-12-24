@@ -114,14 +114,13 @@ public final class AuthStore {
 
     public func cancelBrowserSignIn() { browserSignIn = nil }
 
-    #if os(iOS)
     /// "Continue with D1V" in the system's authentication session, which returns by itself.
+    /// The App Store builds use this; App Review turns down a sign-in that leaves for the browser.
     public func signInWithD1V() async throws {
         let start = beginBrowserSignIn()
         defer { browserSignIn = nil }
         try await finishBrowserSignIn(oauthSession.authenticate(url: start))
     }
-    #endif
 
     /// Only the kind of device: its name can hold the user's own.
     private static var deviceKind: String {
