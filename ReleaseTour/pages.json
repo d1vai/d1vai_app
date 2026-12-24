@@ -1,26 +1,26 @@
 [
   {
-    "title": "A calmer view of the agent at work",
-    "zhTitle": "看智能体干活更清爽",
-    "body": "Thinking and running steps share one steady line, and edits in a row fold into one card you can open.",
-    "zhBody": "思考和执行步骤固定在一行里更新；连续的修改收进一张卡片，点开查看全部。",
-    "symbol": "rectangle.stack",
-    "glyph": "E81E"
+    "title": "Sign in from your browser",
+    "zhTitle": "用浏览器登录",
+    "body": "Choose Continue with D1V, confirm on d1v.ai, and you are back in the app.",
+    "zhBody": "点“使用 D1V 继续”，在 d1v.ai 确认后自动回到应用。",
+    "symbol": "person.badge.key",
+    "glyph": "E77B"
   },
   {
-    "title": "Ready for the Chrome Web Store",
-    "zhTitle": "支持商店版浏览器扩展",
-    "body": "D1V accepts the extension installed from the Chrome Web Store, and an unpacked one now updates itself after D1V does.",
-    "zhBody": "D1V 可以连接从 Chrome 应用商店安装的扩展；解包安装的扩展会随 D1V 升级自动更新。",
-    "symbol": "globe",
-    "glyph": "E774"
+    "title": "One conversation, any model",
+    "zhTitle": "换模型，不丢对话",
+    "body": "Switching model or engine keeps the same conversation going.",
+    "zhBody": "切换模型或引擎后，继续原来的对话。",
+    "symbol": "arrow.triangle.2.circlepath",
+    "glyph": "E72C"
   },
   {
-    "title": "Fewer stuck tasks",
-    "zhTitle": "任务不再无故卡住",
-    "body": "An approval answered very quickly is no longer lost.",
-    "zhBody": "回应得很快的审批不会再丢失。",
-    "symbol": "checkmark.circle",
-    "glyph": "E73E"
+    "title": "Tidier answers",
+    "zhTitle": "回答排版更整齐",
+    "body": "Table rows now fit their wrapped text, and late messages from another project no longer appear.",
+    "zhBody": "表格行高随换行内容自适应；切换项目后不再出现迟到的旧消息。",
+    "symbol": "tablecells",
+    "glyph": "E80A"
   }
 ]
