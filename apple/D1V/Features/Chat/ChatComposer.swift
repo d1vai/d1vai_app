@@ -19,6 +19,9 @@ struct ChatComposer: View {
             if store.hoursExhausted {
                 WorkspaceLimitCard()
             }
+            if let notice = store.contextNotice {
+                contextNotice(notice)
+            }
             if !store.outbox.isEmpty {
                 OutboxList(store: store)
             }
@@ -50,6 +53,18 @@ struct ChatComposer: View {
                 if let data = try? Data(contentsOf: url) { attach(data) }
             }
         }
+    }
+
+    private func contextNotice(_ notice: ContextHandoff.Notice) -> some View {
+        Group {
+            switch notice {
+            case .carried: Text("Earlier conversation carried over")
+            case .condensed: Text("Earlier conversation carried over; older parts were condensed")
+            case .dropped: Text("Earlier conversation could not be carried over to this message")
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
     }
 
     private var field: some View {
