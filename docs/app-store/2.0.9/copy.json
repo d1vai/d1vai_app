@@ -1,0 +1,98 @@
+{
+ "en-US": {
+  "whatsNew": "• A clearer sign-in screen, with Apple and Google first\n• Switch model or engine and keep the same conversation\n• Your reading position stays put while the transcript grows\n• Fixes and polish in chat and project switching"
+ },
+ "zh-Hans": {
+  "whatsNew": "• 登录页更清爽，Apple 和 Google 登录放在首位\n• 切换模型或引擎后继续原来的对话\n• 对话增长时，阅读位置保持不动\n• 修复并打磨聊天与项目切换体验"
+ },
+ "zh-Hant": {
+  "whatsNew": "• 登入頁更清爽，Apple 與 Google 登入放在首位\n• 切換模型或引擎後延續原本的對話\n• 對話增加時，閱讀位置保持不動\n• 修正並改善聊天與專案切換體驗"
+ },
+ "ja": {
+  "whatsNew": "• サインイン画面を整理し、AppleとGoogleを先頭に\n• モデルやエンジンを切り替えても会話を継続\n• 会話が増えても読んでいる位置を維持\n• チャットとプロジェクト切り替えの修正と改善"
+ },
+ "ko": {
+  "whatsNew": "• Apple과 Google을 먼저 보여주는 깔끔한 로그인 화면\n• 모델이나 엔진을 바꿔도 대화가 이어집니다\n• 대화가 늘어나도 읽던 위치 유지\n• 채팅과 프로젝트 전환 수정 및 개선"
+ },
+ "de-DE": {
+  "whatsNew": "• Übersichtlichere Anmeldung mit Apple und Google zuerst\n• Modell oder Engine wechseln und die Unterhaltung behalten\n• Deine Leseposition bleibt, während der Verlauf wächst\n• Korrekturen im Chat und beim Projektwechsel"
+ },
+ "fr-FR": {
+  "whatsNew": "• Écran de connexion plus clair, Apple et Google en premier\n• Changez de modèle ou de moteur sans perdre la conversation\n• Votre position de lecture reste en place\n• Corrections du chat et du changement de projet"
+ },
+ "es-ES": {
+  "whatsNew": "• Inicio de sesión más claro, con Apple y Google primero\n• Cambia de modelo o motor sin perder la conversación\n• Tu posición de lectura se mantiene\n• Correcciones en el chat y al cambiar de proyecto"
+ },
+ "it": {
+  "whatsNew": "• Accesso più chiaro, con Apple e Google in primo piano\n• Cambia modello o motore senza perdere la conversazione\n• La posizione di lettura resta ferma\n• Correzioni alla chat e al cambio di progetto"
+ },
+ "pt-BR": {
+  "whatsNew": "• Tela de login mais clara, com Apple e Google primeiro\n• Troque de modelo ou motor sem perder a conversa\n• Sua posição de leitura permanece no lugar\n• Correções no chat e na troca de projetos"
+ },
+ "pt-PT": {
+  "whatsNew": "• Ecrã de início de sessão mais claro, com Apple e Google primeiro\n• Mude de modelo ou motor sem perder a conversa\n• A posição de leitura mantém-se\n• Correções no chat e na mudança de projetos"
+ },
+ "nl-NL": {
+  "whatsNew": "• Duidelijker inlogscherm met Apple en Google bovenaan\n• Wissel van model of engine en houd hetzelfde gesprek\n• Je leespositie blijft staan\n• Verbeteringen in chat en het wisselen van project"
+ },
+ "sv": {
+  "whatsNew": "• Tydligare inloggning med Apple och Google först\n• Byt modell eller motor och behåll konversationen\n• Din läsposition ligger kvar\n• Rättningar i chatten och vid projektbyte"
+ },
+ "da": {
+  "whatsNew": "• Tydeligere login med Apple og Google først\n• Skift model eller motor og behold samtalen\n• Din læseposition bliver stående\n• Rettelser i chat og projektskift"
+ },
+ "no": {
+  "whatsNew": "• Ryddigere innlogging med Apple og Google først\n• Bytt modell eller motor og behold samtalen\n• Leseposisjonen din blir stående\n• Rettelser i chat og prosjektbytte"
+ },
+ "fi": {
+  "whatsNew": "• Selkeämpi kirjautuminen, Apple ja Google ensin\n• Vaihda mallia tai moottoria, keskustelu jatkuu\n• Lukukohtasi pysyy paikallaan\n• Korjauksia keskusteluun ja projektin vaihtoon"
+ },
+ "pl": {
+  "whatsNew": "• Czytelniejszy ekran logowania z Apple i Google na początku\n• Zmień model lub silnik i kontynuuj tę samą rozmowę\n• Miejsce czytania pozostaje bez zmian\n• Poprawki czatu i przełączania projektów"
+ },
+ "cs": {
+  "whatsNew": "• Přehlednější přihlášení s Applem a Googlem na prvním místě\n• Změňte model nebo engine a pokračujte v konverzaci\n• Místo, kde čtete, zůstává na svém\n• Opravy chatu a přepínání projektů"
+ },
+ "hu": {
+  "whatsNew": "• Átláthatóbb bejelentkezés, elöl az Apple és a Google\n• Válts modellt vagy motort, a beszélgetés megmarad\n• Az olvasási pozíció a helyén marad\n• Javítások a csevegésben és a projektváltásban"
+ },
+ "ro": {
+  "whatsNew": "• Ecran de autentificare mai clar, cu Apple și Google primele\n• Schimbă modelul sau motorul fără să pierzi conversația\n• Poziția de citire rămâne pe loc\n• Remedieri în chat și la schimbarea proiectului"
+ },
+ "el": {
+  "whatsNew": "• Πιο καθαρή οθόνη σύνδεσης, με Apple και Google πρώτα\n• Αλλάξτε μοντέλο ή μηχανή και συνεχίστε τη συνομιλία\n• Η θέση ανάγνωσης μένει σταθερή\n• Διορθώσεις στη συνομιλία και την αλλαγή έργου"
+ },
+ "tr": {
+  "whatsNew": "• Apple ve Google'ı öne alan daha sade giriş ekranı\n• Model veya motor değiştirin, sohbet devam etsin\n• Okuduğunuz yer sabit kalır\n• Sohbet ve proje geçişinde düzeltmeler"
+ },
+ "ru": {
+  "whatsNew": "• Более понятный экран входа: Apple и Google — первыми\n• Меняйте модель или движок, не теряя разговор\n• Место чтения не сбивается\n• Исправления в чате и при смене проектов"
+ },
+ "uk": {
+  "whatsNew": "• Зрозуміліший екран входу: Apple і Google — першими\n• Змінюйте модель або рушій, зберігаючи розмову\n• Місце читання не збивається\n• Виправлення в чаті та під час зміни проєктів"
+ },
+ "ar-SA": {
+  "whatsNew": "• شاشة دخول أوضح مع Apple وGoogle أولاً\n• بدّل النموذج أو المحرك وواصل المحادثة نفسها\n• يبقى موضع القراءة ثابتاً\n• إصلاحات في المحادثة والتنقل بين المشاريع"
+ },
+ "he": {
+  "whatsNew": "• מסך כניסה ברור יותר, עם Apple ו-Google בראש\n• החליפו מודל או מנוע והמשיכו באותה שיחה\n• מיקום הקריאה נשאר במקומו\n• תיקונים בצ'אט ובמעבר בין פרויקטים"
+ },
+ "hi": {
+  "whatsNew": "• साफ़ साइन-इन स्क्रीन, Apple और Google सबसे पहले\n• मॉडल या इंजन बदलें और वही बातचीत जारी रखें\n• पढ़ने की जगह बनी रहती है\n• चैट और प्रोजेक्ट बदलने में सुधार"
+ },
+ "bn-BD": {
+  "whatsNew": "• আরও পরিষ্কার সাইন-ইন স্ক্রিন, শুরুতে Apple ও Google\n• মডেল বা ইঞ্জিন বদলান, একই কথোপকথন চলবে\n• পড়ার জায়গা স্থির থাকে\n• চ্যাট ও প্রজেক্ট বদলানোর সংশোধন"
+ },
+ "th": {
+  "whatsNew": "• หน้าลงชื่อเข้าใช้ชัดเจนขึ้น Apple และ Google อยู่ก่อน\n• สลับโมเดลหรือเอนจินแล้วคุยต่อได้ในบทสนทนาเดิม\n• ตำแหน่งที่อ่านอยู่จะไม่เลื่อนไป\n• แก้ไขการแชตและการสลับโปรเจกต์"
+ },
+ "vi": {
+  "whatsNew": "• Màn hình đăng nhập rõ hơn, ưu tiên Apple và Google\n• Đổi mô hình hoặc engine, vẫn giữ cuộc trò chuyện\n• Vị trí đang đọc được giữ nguyên\n• Sửa lỗi trò chuyện và chuyển dự án"
+ },
+ "id": {
+  "whatsNew": "• Layar masuk lebih jelas, Apple dan Google di depan\n• Ganti model atau mesin, percakapan tetap berlanjut\n• Posisi baca tetap di tempatnya\n• Perbaikan pada obrolan dan perpindahan proyek"
+ },
+ "ms": {
+  "whatsNew": "• Skrin log masuk lebih jelas, Apple dan Google didahulukan\n• Tukar model atau enjin, perbualan diteruskan\n• Kedudukan bacaan kekal\n• Pembaikan pada sembang dan pertukaran projek"
+ }
+}
