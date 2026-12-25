@@ -196,8 +196,10 @@ final class NewSessionOptionsTests: XCTestCase {
         XCTAssertNotNil(AgentUsage.signedOut(full, in: try usage("codex", "no_credentials")))
         XCTAssertNotNil(AgentUsage.signedOut(bare, in: try usage("codex", "denied")))
         XCTAssertNil(AgentUsage.signedOut(full, in: try usage("codex", "denied")), "it renews its own login")
+        // Codex listing no models is a reason to sign in again, even when its usage reads fine.
         for status in ["ok", "signed_in", "unavailable", "rate_limited"] {
-            XCTAssertNil(AgentUsage.signedOut(bare, in: try usage("codex", status)), status)
+            XCTAssertNotNil(AgentUsage.signedOut(bare, in: try usage("codex", status)), status)
+            XCTAssertNil(AgentUsage.signedOut(full, in: try usage("codex", status)), status)
         }
         XCTAssertNil(AgentUsage.signedOut(bare, in: try usage("claude", "no_credentials")))
         XCTAssertNil(AgentUsage.signedOut(LocalModelProvider(id: nil, name: "PAI", kind: .pai), in: try usage("codex", "no_credentials")))

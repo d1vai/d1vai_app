@@ -388,17 +388,20 @@ struct ModelBrowser<Footer: View>: View {
 
     /// In place of models that could not be used.
     private func signInPrompt(_ agent: AgentUsage, _ login: ProviderLogin) -> some View {
-        VStack(spacing: 0) {
+        // Signed in as far as its usage goes, yet its models did not come: offer a fresh login.
+        let again = !agent.requiresSignIn && scope.map { AgentUsage.isUnlisted(catalog.providers[$0]) } == true
+        return VStack(spacing: 0) {
             AgentIcon(id: agent.id).frame(width: 30, height: 30).accessibilityHidden(true)
-            Text("Sign in to use \(agent.name)").font(.headline).padding(.top, 12)
-            Text("Its models appear here once you are signed in.")
+            Text(again ? "Couldn’t get the \(agent.name) models" : "Sign in to use \(agent.name)")
+                .font(.headline).padding(.top, 12)
+            Text(again ? "Sign in again to list them." : "Its models appear here once you are signed in.")
                 .font(.callout).foregroundStyle(.secondary).padding(.top, 4)
             Button { signIn(agent, login) } label: {
-                Text(agent.isInstalled ? agent.signInTitle : "Install and Sign In").frame(minWidth: 96)
+                Text(!agent.isInstalled ? "Install and Sign In" : again ? "Sign In Again" : agent.signInTitle).frame(minWidth: 96)
             }
             .buttonStyle(.borderedProminent).controlSize(.large).padding(.top, 16)
             // It may have a key D1V does not know about.
-            Button("Show its models anyway") {
+            Button(again ? "Use its default model" : "Show its models anyway") {
                 if let scope { shown.insert(catalog.providers[scope].key) }
             }
             .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary).padding(.top, 12)
@@ -519,7 +522,10 @@ struct SessionOptionControls: View {
                             choice: LocalModelChoice(provider: session.provider, model: session.model, effort: session.effort),
                             fallbackModel: session.model,
                             onOpen: {
-                guard session.provider == "agent:codebuddy" else { return }
+                // Also ask again for a list that did not come, say after a sign-in elsewhere.
+                guard session.provider == "agent:codebuddy"
+                    || center.catalog(for: session.cwd, store: store)?.providers.contains(where: AgentUsage.isUnlisted) == true
+                else { return }
                 Task { await center.loadCatalog(cwd: session.cwd, store: store, force: true) }
             }, onNeedsUsage: { Task { await AgentUsageCenter.shared.refresh(store) } }) { choice in
                 ModelChoiceMemory().remember(choice)

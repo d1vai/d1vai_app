@@ -84,11 +84,23 @@ struct AgentUsage: Decodable, Identifiable, Sendable {
         ["not_installed", "no_credentials"].contains(status) || (id == "codebuddy" && status == "denied")
     }
     /// The agent behind `provider` when its models cannot be used until the user signs in: it says
-    /// so, or its login was refused and all it lists is a default.
+    /// so, or its login was refused and all it lists is a default. So too when Codex listed no
+    /// models of the account, whatever its usage says: an old login can still read the limits.
     static func signedOut(_ provider: LocalModelProvider, in agents: [AgentUsage]) -> AgentUsage? {
-        guard provider.kind == .agent, let agent = agents.first(where: { "agent:\($0.id)" == provider.id }), agent.windows.isEmpty else { return nil }
-        let onlyDefault = provider.models.allSatisfy { $0.id == "default" }
-        return agent.requiresSignIn || (agent.status == "denied" && onlyDefault) ? agent : nil
+        guard provider.kind == .agent, let agent = agents.first(where: { "agent:\($0.id)" == provider.id }) else { return nil }
+        if isUnlisted(provider) { return agent }
+        guard agent.windows.isEmpty else { return nil }
+        return agent.requiresSignIn || (agent.status == "denied" && onlyDefault(provider)) ? agent : nil
+    }
+
+    /// Codex always lists its account's models when its login works, so a default alone means
+    /// they could not be read.
+    static func isUnlisted(_ provider: LocalModelProvider) -> Bool {
+        provider.id == "agent:codex" && onlyDefault(provider)
+    }
+
+    private static func onlyDefault(_ provider: LocalModelProvider) -> Bool {
+        provider.models.allSatisfy { $0.id == "default" }
     }
 
     /// There is a login, but it did not get the usage.
@@ -199,7 +211,7 @@ final class AgentUsageCenter {
         }
         // Signed in: the usage takes the place of the sign-in.
         guard let login, let agent = providers.first(where: { $0.id == login.rawValue }) else { return }
-        let finished = terminal?.exitCode == .some(.some(0)) && agent.isSignedIn
+        let finished = terminal?.exitCode == .some(.some(0)) && (agent.isSignedIn || !agent.windows.isEmpty)
         if finished || (endsWithUsage && !agent.windows.isEmpty) { endSignIn() }
     }
 
