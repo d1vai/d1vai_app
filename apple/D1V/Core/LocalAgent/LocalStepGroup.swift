@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 /// What a quiet step of a turn did. Thinking and tool calls that change nothing (reads, searches,
@@ -372,18 +371,31 @@ extension LocalStepGroup.Step {
     /// "Clicking “Save” in Notes…", "Read the window of Notes".
     static func computerTitle(_ call: LocalToolCallEntry, running: Bool) -> String {
         let app = call.arguments["app"]?.stringValue ?? ""
+        #if os(macOS)
+        let (act, snapshot, screenshot, requestAccess) =
+            (ComputerUseRules.act, ComputerUseRules.snapshot, ComputerUseRules.screenshot, ComputerUseRules.requestAccess)
+        #else
+        // MacControl is macOS only; a phone only shows what a computer did.
+        let (act, snapshot, screenshot, requestAccess) = ("computer_act", "computer_snapshot", "computer_screenshot", "computer_request_access")
+        #endif
         switch call.name {
-        case ComputerUseRules.act:
+        case act:
+            #if os(macOS)
             let first = call.arguments["actions"]?.arrayValue?.first ?? call.arguments
+            #endif
             let count = call.arguments["actions"]?.arrayValue?.count ?? 1
+            #if os(macOS)
             let label = (try? ComputerAction(first))?.label(target: nil) ?? String(localized: "Acting")
+            #else
+            let label = String(localized: "Acting")
+            #endif
             let more = count > 1 ? String(localized: " (+\(count - 1) more)") : ""
             return running ? String(localized: "\(label) in \(app)…\(more)") : String(localized: "\(label) in \(app)\(more)")
-        case ComputerUseRules.snapshot:
+        case snapshot:
             return running ? String(localized: "Reading the window of \(app)…") : String(localized: "Read the window of \(app)")
-        case ComputerUseRules.screenshot:
+        case screenshot:
             return running ? String(localized: "Looking at \(app)…") : String(localized: "Looked at \(app)")
-        case ComputerUseRules.requestAccess:
+        case requestAccess:
             let apps = call.arguments["apps"]?.arrayValue?.compactMap(\.stringValue).joined(separator: ", ") ?? app
             return running ? String(localized: "Asking to use \(apps)…") : String(localized: "Asked to use \(apps)")
         default:
@@ -469,4 +481,3 @@ public enum LocalDurationFormat {
         LocalMillis((date.timeIntervalSince1970 * 1000).rounded(.down))
     }
 }
-#endif

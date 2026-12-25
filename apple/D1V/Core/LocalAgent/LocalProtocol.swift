@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 // Codable mirrors of the `d1v-proto` crate (d1v-cli/d1v-proto/src/*.rs), the wire protocol of the
@@ -1719,4 +1718,3 @@ public struct LocalApprovalsRespondResult: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey { case status }
 }
-#endif

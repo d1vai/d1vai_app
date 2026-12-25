@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 // The account's default environment on the local daemon: the D1V project whose PAI key the
@@ -101,4 +100,3 @@ extension LocalClient {
         _ = try await call(LocalMethod.accountClearDefaultEnv, LocalAccountEmptyParams(), as: LocalEmpty.self)
     }
 }
-#endif

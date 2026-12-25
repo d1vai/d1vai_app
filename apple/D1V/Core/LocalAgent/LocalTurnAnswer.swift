@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 /// The answer of one finished turn: which rows belong to it and what it said, for the actions
@@ -72,4 +71,3 @@ public enum LocalTurnAnswer {
         return out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
-#endif

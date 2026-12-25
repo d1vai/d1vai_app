@@ -16,8 +16,12 @@ public struct KeychainError: Error, Equatable {
 public struct KeychainStore: KeychainStoring {
     public let service: String
 
-    public init(service: String = "ai.d1v.d1vaiapp.auth") {
+    /// When a newly added item can be read.
+    private let accessibility: String
+
+    public init(service: String = "ai.d1v.d1vaiapp.auth", accessibility: CFString = kSecAttrAccessibleAfterFirstUnlock) {
         self.service = service
+        self.accessibility = accessibility as String
     }
 
     private func query(_ key: String) -> [String: Any] {
@@ -47,7 +51,7 @@ public struct KeychainStore: KeychainStoring {
 
         var item = query(key)
         item[kSecValueData as String] = data
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        item[kSecAttrAccessible as String] = accessibility
         let status = SecItemAdd(item as CFDictionary, nil)
         guard status == errSecSuccess else { throw KeychainError(status: status) }
     }

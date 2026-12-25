@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 // Wire types of the composer features: attachments and mentions on `sessions.send` and on the
@@ -500,4 +499,3 @@ extension LocalClient {
         _ = try await call(LocalMethod.sessionsCompact, LocalSessionRef(sessionId: sessionId), as: LocalEmpty.self, timeout: .seconds(180))
     }
 }
-#endif

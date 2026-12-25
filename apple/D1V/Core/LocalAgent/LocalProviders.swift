@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 // Third-party model providers the user adds with their own key (`providers.save`,
@@ -153,4 +152,3 @@ extension LocalClient {
         try await call(LocalMethod.providersTest, params, as: LocalProvidersTestResult.self, timeout: .seconds(30))
     }
 }
-#endif

@@ -1,6 +1,7 @@
+import Foundation
 #if os(macOS)
 import Darwin
-import Foundation
+#endif
 
 /// One connection to the daemon that carries newline-delimited JSON-RPC frames.
 ///
@@ -70,6 +71,8 @@ public struct LineFramer: Sendable {
 }
 
 // MARK: - Unix socket
+
+#if os(macOS)
 
 /// A connection over a Unix domain socket, with POSIX calls: Network.framework's Unix endpoints
 /// add nothing here and are harder to drive from tests.
@@ -221,6 +224,8 @@ public final class UnixSocketTransport: LocalTransport, @unchecked Sendable {
     }
 }
 
+#endif
+
 // MARK: - Scripted
 
 /// An in-memory connection for tests and demo mode.
@@ -293,4 +298,3 @@ public final class ScriptedLocalTransport: LocalTransport, @unchecked Sendable {
 
     public func close() { disconnect() }
 }
-#endif

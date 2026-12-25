@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 // Wire types of importing conversations from other coding agents on this Mac
@@ -151,4 +150,3 @@ extension LocalClient {
         try await call(LocalMethod.sessionsImport, params, as: LocalSessionsImportResult.self, timeout: .seconds(300)).results
     }
 }
-#endif

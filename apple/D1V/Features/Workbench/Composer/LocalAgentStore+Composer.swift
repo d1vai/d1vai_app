@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 /// The composer's calls on the store: messages with attachments and mentions, file search,
@@ -96,4 +95,3 @@ extension LocalAgentStore {
         return nil
     }
 }
-#endif

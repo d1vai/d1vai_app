@@ -78,6 +78,10 @@ struct RootView: View {
                 // local daemon (waits for the daemon to connect when it is not yet).
                 environment.ensureDefaultEnvironment()
                 #endif
+                #if os(iOS)
+                let computers = environment.remoteComputers
+                Task { await computers.register() }
+                #endif
                 await environment.membership.refresh()
             } else if environment.auth.phase == .signedOut {
                 environment.resetUserState()
@@ -102,6 +106,9 @@ struct RootView: View {
             if phase == .active {
                 Task { await environment.refreshOnForeground() }
             }
+            #if os(iOS)
+            if phase != .inactive { environment.remoteScenePhase(isActive: phase == .active) }
+            #endif
         }
         .modifier(CommerceLifecycle())
     }

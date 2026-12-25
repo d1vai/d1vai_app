@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 /// Connection state of a `LocalClient`, as shown in the workbench.
@@ -27,10 +26,10 @@ public enum LocalNotification: Equatable, Sendable {
     case taskChanged(LocalTaskInfo)
     /// A session's pending messages changed (`inbox.changed`).
     case inboxChanged(LocalInboxChanged)
-    #if os(macOS)
     /// The scheduled tasks or their runs changed (`schedules.changed`).
     case schedulesChanged(LocalSchedulesList)
-    #endif
+    /// This device's access on a remote computer changed (`remote.access_changed`).
+    case remoteAccessChanged(RemoteSelfInfo)
     /// The connection changed state. After `.connected` the client has already re-sent its
     /// subscriptions; observers reload lists and live text (deltas are not replayed).
     case connection(LocalConnectionState)
@@ -94,6 +93,7 @@ public actor LocalClient {
     private let clientName: String
     private let clientVersion: String
     private let requestTimeout: Duration
+    private let helloTimeout: Duration
     private let backoff: LocalBackoff
 
     private var transport: (any LocalTransport)?
@@ -106,7 +106,8 @@ public actor LocalClient {
     private var registeredProviders: [String: LocalProvidersRegisterParams] = [:]
 
     public init(connector: @escaping Connector, clientName: String = "app", clientVersion: String = LocalClient.appVersion,
-                requestTimeout: Duration = .seconds(15), backoff: LocalBackoff = LocalBackoff()) {
+                requestTimeout: Duration = .seconds(15), backoff: LocalBackoff = LocalBackoff(), helloTimeout: Duration = .seconds(5)) {
+        self.helloTimeout = helloTimeout
         self.connector = connector
         self.clientName = clientName
         self.clientVersion = clientVersion
@@ -267,10 +268,10 @@ public actor LocalClient {
             return (try? LocalParams<LocalTaskInfo>.decode(line)).map(LocalNotification.taskChanged)
         case LocalNotificationMethod.inboxChanged:
             return (try? LocalParams<LocalInboxChanged>.decode(line)).map(LocalNotification.inboxChanged)
-        #if os(macOS)
         case "schedules.changed":
             return (try? LocalParams<LocalSchedulesList>.decode(line)).map(LocalNotification.schedulesChanged)
-        #endif
+        case "remote.access_changed":
+            return (try? LocalParams<RemoteSelfInfo>.decode(line)).map(LocalNotification.remoteAccessChanged)
         default:
             return .unknown(method: method)
         }
@@ -358,7 +359,12 @@ public actor LocalClient {
 
     /// The handshake. Called by the connection loop; exposed for tests.
     public func hello() async throws -> LocalHelloResult {
-        try await call(LocalMethod.hello, LocalHelloParams(client: clientName, clientVersion: clientVersion), timeout: .seconds(5))
+        try await call(LocalMethod.hello, LocalHelloParams(client: clientName, clientVersion: clientVersion), timeout: helloTimeout)
+    }
+
+    /// What this connection may do; only a remote connection asks.
+    public func remoteSelf() async throws -> RemoteSelfInfo {
+        try await call("remote.self", Optional<LocalEmpty>.none, as: RemoteSelfInfo.self)
     }
 
     public func listSessions(includeArchived: Bool = false) async throws -> [LocalSessionInfo] {
@@ -500,10 +506,10 @@ struct LocalIncomingFrame: Decodable {
                 notification = (try? c.decode(LocalTaskInfo.self, forKey: .params)).map(LocalNotification.taskChanged)
             case LocalNotificationMethod.inboxChanged:
                 notification = (try? c.decode(LocalInboxChanged.self, forKey: .params)).map(LocalNotification.inboxChanged)
-            #if os(macOS)
             case "schedules.changed":
                 notification = (try? c.decode(LocalSchedulesList.self, forKey: .params)).map(LocalNotification.schedulesChanged)
-            #endif
+            case "remote.access_changed":
+                notification = (try? c.decode(RemoteSelfInfo.self, forKey: .params)).map(LocalNotification.remoteAccessChanged)
             default:
                 notification = .unknown(method: method)
             }
@@ -573,4 +579,3 @@ final class ReplySlot: @unchecked Sendable {
         }
     }
 }
-#endif

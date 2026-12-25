@@ -1,4 +1,3 @@
-#if os(macOS)
 #if canImport(AppKit)
 import AppKit
 #endif
@@ -200,20 +199,29 @@ public final class LocalAgentStore {
     public var selectedTaskId: LocalTaskID?
     /// Last failed action, shown as a banner until dismissed.
     public var lastError: String?
+    #if os(macOS)
     /// Why the daemon could not be started on the last attempt, while not connected.
     public internal(set) var launchProblem: LocalDaemonLauncher.LaunchError?
+    #endif
     /// Per session, the user's messages the session has not taken yet, as shown under the
     /// transcript, oldest first. Empty sessions have no key.
     public private(set) var pendingMessages: [LocalSessionID: [LocalInboxEntry]] = [:]
 
     @ObservationIgnored let client: LocalClient
+    #if os(macOS)
     /// Browsers connected through the D1V extension; read by the connect card and Settings.
     @ObservationIgnored private(set) lazy var browser = LocalBrowserConnection(client: client)
+    #endif
     @ObservationIgnored private(set) lazy var schedules = LocalSchedules(client: client)
     /// Called each time the daemon (re)connects, after the lists are being reloaded.
     @ObservationIgnored var initialSessionFilter: ((LocalSessionInfo) -> Bool)?
     @ObservationIgnored var onConnected: (@MainActor () -> Void)?
+    /// A remote computer changed what this device may do.
+    @ObservationIgnored var onRemoteAccess: (@MainActor (RemoteSelfInfo) -> Void)?
+    @ObservationIgnored private var lifecycle: Task<Void, Never>?
+    #if os(macOS)
     @ObservationIgnored private let launchPolicy: LaunchPolicy?
+    #endif
     @ObservationIgnored private var consumer: Task<Void, Never>?
     @ObservationIgnored private var started = false
     @ObservationIgnored private var subscribedGlobally = false
@@ -241,6 +249,12 @@ public final class LocalAgentStore {
     /// no pending rows, no errors. Reset on every connection.
     @ObservationIgnored private(set) var inboxSupported = true
 
+    #if !os(macOS)
+    /// A store over any client.
+    init(client: LocalClient) {
+        self.client = client
+    }
+    #else
     /// A store over any client; `launchPolicy` decides whether connecting may start the daemon.
     init(client: LocalClient, launchPolicy: LaunchPolicy? = nil) {
         self.client = client
@@ -264,6 +278,7 @@ public final class LocalAgentStore {
         })
         return LocalAgentStore(client: client, launchPolicy: policy)
     }
+    #endif
 
     /// A store over a scripted transport (demo mode and tests).
     public static func scripted(connector: @escaping LocalClient.Connector) -> LocalAgentStore {
@@ -336,8 +351,12 @@ public final class LocalAgentStore {
     /// Connects (once). With `launchDaemon`, a daemon that is not running is started; without
     /// it, the store only attaches to one that is already up (used by the menu bar and intents).
     public func connect(launchDaemon: Bool) {
+        #if os(macOS)
         let newlyAllowed = launchDaemon && launchPolicy?.mayLaunch == false
         if launchDaemon { launchPolicy?.mayLaunch = true }
+        #else
+        let newlyAllowed = false
+        #endif
         if !started {
             started = true
             consumer = Task { [weak self, client] in
@@ -355,6 +374,7 @@ public final class LocalAgentStore {
         }
     }
 
+    #if os(macOS)
     /// Forgets the last launch failure and tries to connect (and start the daemon) right away.
     public func retryLaunch() {
         launchPolicy?.problem = nil
@@ -362,6 +382,26 @@ public final class LocalAgentStore {
         guard started else { return connect(launchDaemon: true) }
         launchPolicy?.mayLaunch = true
         Task { [client] in
+            await client.stop()
+            await client.start()
+        }
+    }
+    #endif
+
+    /// Closes the connection and keeps it closed until `resumeConnection()` (a remote computer
+    /// while the app is in the background).
+    func suspendConnection() {
+        lifecycle = Task { [client, lifecycle] in
+            await lifecycle?.value
+            await client.stop()
+        }
+    }
+
+    /// Connects again now, without waiting for the backoff. Subscriptions are re-sent.
+    func resumeConnection() {
+        guard started else { return connect(launchDaemon: false) }
+        lifecycle = Task { [client, lifecycle] in
+            await lifecycle?.value
             await client.stop()
             await client.start()
         }
@@ -449,10 +489,8 @@ public final class LocalAgentStore {
             case .inboxChanged(let changed):
                 inboxGenerations[changed.sessionId, default: 0] += 1
                 receiveInbox(changed.items, for: changed.sessionId)
-            #if os(macOS)
             case .schedulesChanged(let list):
                 schedules.apply(list)
-            #endif
             case .connection(let state):
                 connection = state
                 #if os(macOS)
@@ -460,8 +498,10 @@ public final class LocalAgentStore {
                 if state.isConnected { Task { await schedules.refresh() } }
                 #endif
                 if !state.isConnected { warmPages.removeAll() }
+                #if os(macOS)
                 let problem = state.isConnected ? nil : launchPolicy?.problem
                 if problem != launchProblem { launchProblem = problem }
+                #endif
                 if state.isConnected {
                     for (id, state) in transcriptStates where state.loadError != nil { open(id) }
                     // The daemon may have been replaced by a newer one.
@@ -469,6 +509,8 @@ public final class LocalAgentStore {
                     Task { await reload() }
                     onConnected?()
                 }
+            case .remoteAccessChanged(let info):
+                onRemoteAccess?(info)
             case .unknown:
                 break
             }
@@ -957,6 +999,7 @@ public final class LocalAgentStore {
     }
 }
 
+#if os(macOS)
 /// Whether the connector may start the daemon. Shared with the connector closure.
 final class LaunchPolicy: @unchecked Sendable {
     private let lock = NSLock()
@@ -974,6 +1017,7 @@ final class LaunchPolicy: @unchecked Sendable {
         set { lock.lock(); lastProblem = newValue; lock.unlock() }
     }
 }
+#endif
 /// The fields of a session changed locally and not yet settled by their `sessions.update`.
 struct LocalPendingSessionEdit {
     enum Field: CaseIterable {
@@ -1038,4 +1082,3 @@ struct LocalPendingSessionEdit {
         return shown
     }
 }
-#endif

@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 /// One finished or running tool call, paired with its result when it arrives.
@@ -1020,4 +1019,3 @@ public struct LocalTaskBoard: Equatable, Sendable {
         }
     }
 }
-#endif
