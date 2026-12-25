@@ -118,18 +118,25 @@ public struct RemoteRelayClient: RemoteRelaying {
     }
 }
 
-/// `URLSessionWebSocketTask` with the keep-alive: `ping` every 25 s, `pong` swallowed.
+/// `URLSessionWebSocketTask` with the keep-alive: `ping` every 25 s, `pong` swallowed. A connection
+/// that stays silent past the next ping is dead (a network change leaves such ones behind).
 final class URLSessionRemoteSocket: RemoteSocket, @unchecked Sendable {
     static let pingInterval: Duration = .seconds(25)
     private let task: URLSessionWebSocketTask
     private var pinger: Task<Void, Never>?
+    /// Something arrived since the last ping.
+    private let heard = RemoteFlag()
 
     init(session: URLSession, request: URLRequest) {
         task = session.webSocketTask(with: request)
         task.resume()
-        pinger = Task { [task] in
+        pinger = Task { [task, heard] in
+            var waiting = false
             while !Task.isCancelled {
                 do { try await Task.sleep(for: Self.pingInterval) } catch { return }
+                if waiting, !heard.take() { return task.cancel(with: .goingAway, reason: nil) }
+                _ = heard.take()
+                waiting = true
                 task.send(.string("ping")) { _ in }
             }
         }
@@ -148,6 +155,7 @@ final class URLSessionRemoteSocket: RemoteSocket, @unchecked Sendable {
         while true {
             let message: URLSessionWebSocketTask.Message
             do { message = try await task.receive() } catch { throw mapped(error) }
+            heard.set()
             if case .string(let text) = message, text != "pong" { return text }
         }
     }

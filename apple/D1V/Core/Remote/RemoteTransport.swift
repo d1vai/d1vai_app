@@ -69,6 +69,8 @@ final class RemoteFlag: @unchecked Sendable {
     private var value = false
     var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
     func set() { lock.lock(); value = true; lock.unlock() }
+    /// Reads and clears it.
+    func take() -> Bool { lock.lock(); defer { lock.unlock() }; let was = value; value = false; return was }
 }
 
 /// A `LocalTransport` to a paired computer's daemon: a Noise_KK session over the relay, carrying
