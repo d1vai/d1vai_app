@@ -146,7 +146,7 @@ struct MainNavigationView: View {
     }
 }
 
-/// iPhone layout: Projects, Terminal, Community, Account. Plan & Usage and Settings open as sheets.
+/// iPhone layout: Projects, Computers, Terminal, Community, Account. Plan & Usage and Settings open as sheets.
 struct TabRootView: View {
     @Environment(AppRouter.self) private var router
 
@@ -523,6 +523,12 @@ struct RouteContent: View {
         case .plan: PlanUsageView()
         case .settings: SettingsView()
         case .account: AccountView()
+        case .computers:
+            #if os(iOS)
+            RemoteComputersView()
+            #else
+            EmptyView()
+            #endif
         case .workbench:
             #if os(macOS)
             WorkbenchView()
@@ -583,12 +589,14 @@ struct ShellPresentation: ViewModifier {
     #if DEBUG
     private static var didOpenDemoRoute = false
 
-    /// `-demoRoute terminal…|community…|plan|settings|open-folder|new-project|help` for screenshots.
+    /// `-demoRoute computers|terminal…|community…|plan|settings|open-folder|new-project|help` for screenshots.
     private func openDemoRoute() {
         guard !ShellPresentation.didOpenDemoRoute, let route = DemoMode.route else { return }
         ShellPresentation.didOpenDemoRoute = true
         if route.hasPrefix("terminal") {
             router.open(.terminal)
+        } else if route.hasPrefix("computers") {
+            router.open(.computers)
         } else if route.hasPrefix("community") {
             router.open(.community)
         } else if route == "open-folder" {

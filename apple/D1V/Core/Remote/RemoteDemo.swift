@@ -20,14 +20,19 @@ final class DemoRemoteBackend: RemoteBackend {
                   computer("demo-mini", "Mac mini", online: true, access: nil)]
     }
 
-    func computers() async throws -> [RemoteComputer] { listed }
+    func computers() async throws -> [RemoteComputer] {
+        // `-demoRemoteEmpty 1`: no computer has Cloud Computer on.
+        UserDefaults.standard.bool(forKey: "demoRemoteEmpty") ? [] : listed
+    }
     func register() async throws {}
     func unregister(token: String?) async throws {}
 
     func pair(_ computer: RemoteComputer, onCode: @escaping @Sendable (String) async -> Void) async throws -> RemoteAccess {
         guard computer.isOnline else { throw RemoteError.hostOffline }
         await onCode("482193")
-        try await Task.sleep(for: approvalDelay)
+        // `-demoRemoteScreen pair`: stay on the code, for screenshots.
+        let holds = UserDefaults.standard.string(forKey: "demoRemoteScreen") == "pair"
+        try await Task.sleep(for: holds ? .seconds(600) : approvalDelay)
         return .control
     }
 

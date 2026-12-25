@@ -1,0 +1,7 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSFaceIDUsageDescription": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"D1V confirms it is you before turning on Bypass Permissions on your computer."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"在你的电脑上开启“绕过权限”前，D1V 需要确认是你本人。"}}}}
+  },
+  "version" : "1.0"
+}

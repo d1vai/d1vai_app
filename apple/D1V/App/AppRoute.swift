@@ -8,13 +8,27 @@ public enum AppRoute: String, CaseIterable, Identifiable, Hashable, Sendable {
     case workbench
     /// The global background-tasks page of the local workbench (direct macOS build only).
     case tasks
+    /// The account's computers with Cloud Computer on (iPhone and iPad only).
+    case computers
 
     public var id: String { rawValue }
 
     /// Tabs on iPhone (and any compact-width window).
-    public static let tabs: [AppRoute] = [.projects, .terminal, .community, .account]
+    public static var tabs: [AppRoute] {
+        #if os(iOS)
+        [.projects, .computers, .terminal, .community, .account]
+        #else
+        [.projects, .terminal, .community, .account]
+        #endif
+    }
     /// Sidebar rows on iPad and Mac.
-    public static let sidebar: [AppRoute] = [.projects, .terminal, .community, .plan, .settings]
+    public static var sidebar: [AppRoute] {
+        #if os(iOS)
+        [.projects, .computers, .terminal, .community, .plan, .settings]
+        #else
+        [.projects, .terminal, .community, .plan, .settings]
+        #endif
+    }
     /// Routes of the local workbench, when this build offers it. The main sidebar lists local
     /// sessions (which show `.workbench`) and a row for `.tasks` instead of a row per route.
     public static var localSidebar: [AppRoute] {
@@ -29,6 +43,7 @@ public enum AppRoute: String, CaseIterable, Identifiable, Hashable, Sendable {
     public var isAvailable: Bool {
         switch self {
         case .workbench, .tasks: return AppRoute.localSidebar.contains(self)
+        case .computers: return AppRoute.tabs.contains(self)
         default: return true
         }
     }
@@ -43,6 +58,7 @@ public enum AppRoute: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .account: return "Account"
         case .workbench: return "Local Workbench"
         case .tasks: return "Background Tasks"
+        case .computers: return "Computers"
         }
     }
 
@@ -56,6 +72,7 @@ public enum AppRoute: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .account: return "person.crop.circle"
         case .workbench: return "laptopcomputer"
         case .tasks: return "list.bullet.rectangle.portrait"
+        case .computers: return "desktopcomputer"
         }
     }
 
@@ -63,7 +80,7 @@ public enum AppRoute: String, CaseIterable, Identifiable, Hashable, Sendable {
     /// disabled where they are offered; Settings and the local workbench work without it.
     public var requiresCloud: Bool {
         switch self {
-        case .projects, .terminal, .community, .plan, .account: return true
+        case .projects, .terminal, .community, .plan, .account, .computers: return true
         case .settings, .workbench, .tasks: return false
         }
     }

@@ -53,6 +53,8 @@ public final class RemoteComputerSession: Identifiable {
     public nonisolated let id: String
     public private(set) var name: String
     public let store: LocalAgentStore
+    /// Unsent composer text per session.
+    let drafts = RemoteDrafts()
     /// From `remote.self`, kept current by `remote.access_changed`. Before the first answer, the
     /// level last seen on this computer.
     public private(set) var access: RemoteAccess?

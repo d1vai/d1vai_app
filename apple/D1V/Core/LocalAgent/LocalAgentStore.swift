@@ -174,6 +174,8 @@ public final class LocalTranscriptState {
 @Observable
 public final class LocalAgentStore {
     public private(set) var connection: LocalConnectionState = .idle
+    /// The sessions have been listed at least once, so an empty list really is empty.
+    public private(set) var hasListed = false
     public internal(set) var directory = LocalSessionDirectory() {
         didSet { sessionsDirty = true }
     }
@@ -529,6 +531,7 @@ public final class LocalAgentStore {
             }
             let listed = try await client.listSessions()
             directory.replaceAll(listed)
+            hasListed = true
             for session in listed where pendingEdits[session.id] != nil { receive(session) }
             board.replaceAll(try await client.listTasks(LocalTasksListParams(includeFinished: true)))
             refreshDerived()

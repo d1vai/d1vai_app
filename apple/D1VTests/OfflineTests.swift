@@ -172,7 +172,7 @@ final class OnlineGateTests: XCTestCase {
     }
 
     func testWhichRoutesNeedTheCloud() {
-        XCTAssertEqual(Set(AppRoute.allCases.filter(\.requiresCloud)), [.projects, .terminal, .community, .plan, .account])
+        XCTAssertEqual(Set(AppRoute.allCases.filter(\.requiresCloud)), [.projects, .terminal, .community, .plan, .account, .computers])
         XCTAssertFalse(AppRoute.settings.requiresCloud)
         XCTAssertFalse(AppRoute.workbench.requiresCloud)
         XCTAssertFalse(AppRoute.tasks.requiresCloud)

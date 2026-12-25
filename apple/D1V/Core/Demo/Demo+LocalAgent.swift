@@ -333,7 +333,9 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         case LocalMethod.hello:
             return reply(LocalHelloResult(protocol: LocalProtocol.version, daemonVersion: "0.1.0-demo", pid: 4242))
         case "remote.self":
-            return reply(RemoteSelfInfo(access: .control, name: "MacBook Pro", platform: "macos"))
+            // `-demoRemoteAccess view|full` shows what another level allows.
+            let access = UserDefaults.standard.string(forKey: "demoRemoteAccess").flatMap(RemoteAccess.init(rawValue:)) ?? .control
+            return reply(RemoteSelfInfo(access: access, name: "MacBook Pro", platform: "macos"))
         case LocalMethod.sessionsList:
             let includeArchived = params(LocalSessionsListParams.self)?.includeArchived ?? false
             return reply(LocalSessionsListResult(sessions: sessions.filter { includeArchived || $0.state != .archived }))
