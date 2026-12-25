@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 import Observation
 
@@ -276,6 +275,7 @@ extension LocalClient {
     }
 }
 
+#if os(macOS)
 /// The signed-in D1V user, as the daemon is told.
 struct LocalRemoteAccount: Equatable, Sendable {
     var id: String

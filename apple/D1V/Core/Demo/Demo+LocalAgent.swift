@@ -1,4 +1,4 @@
-#if DEBUG && os(macOS)
+#if DEBUG
 import Foundation
 
 /// A scripted stand-in for the local daemon `d1vd`, for demo mode and tests.
@@ -341,6 +341,10 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         switch method {
         case LocalMethod.hello:
             return reply(LocalHelloResult(protocol: LocalProtocol.version, daemonVersion: "0.1.0-demo", pid: 4242))
+        case "remote.self":
+            // `-demoRemoteAccess view|full` shows what another level allows.
+            let access = UserDefaults.standard.string(forKey: "demoRemoteAccess").flatMap(RemoteAccess.init(rawValue:)) ?? .control
+            return reply(RemoteSelfInfo(access: access, name: "MacBook Pro", platform: "macos"))
         case LocalMethod.sessionsList:
             let includeArchived = params(LocalSessionsListParams.self)?.includeArchived ?? false
             return reply(LocalSessionsListResult(sessions: sessions.filter { includeArchived || $0.state != .archived }))

@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 // Session options of the local workbench: the model catalogue (`models.list`), the folder's D1V
@@ -756,4 +755,3 @@ public enum CloudEnvironmentVariables {
         return result
     }
 }
-#endif

@@ -1,5 +1,6 @@
-#if os(macOS)
+#if canImport(AppKit)
 import AppKit
+#endif
 import Foundation
 
 /// Session options on the store, kept out of `LocalAgentStore.swift`: the model catalogue, the
@@ -36,7 +37,9 @@ extension LocalAgentStore {
                 try await client.send(LocalSessionsSendParams(sessionId: session.id, text: trimmed, attachments: attachments,
                                                               mentions: mentions))
             } catch {
+                #if os(macOS)
                 NewSessionCenter.shared.composerDrafts[session.id] = trimmed
+                #endif
                 report(error)
             }
         }
@@ -75,7 +78,11 @@ extension LocalAgentStore {
         Task {
             do {
                 let result = try await client.archiveSession(sessionId)
+                #if os(macOS)
                 if result.worktreeKept { WorktreeKeptAlert.show(path: result.path, reason: result.reason) }
+                #else
+                if result.worktreeKept { lastError = WorktreeKeptAlert.message(reason: result.reason) }
+                #endif
             } catch {
                 report(error)
             }
@@ -86,15 +93,19 @@ extension LocalAgentStore {
 /// Tells the user their session's worktree was kept on archive.
 @MainActor
 enum WorktreeKeptAlert {
+    static func message(reason: String?) -> String {
+        if let reason, !reason.isEmpty {
+            return String(localized: "The session's worktree was kept because \(reason). Commit or remove it when you are done.")
+        }
+        return String(localized: "The session's worktree was kept. Commit or remove it when you are done.")
+    }
+
+    #if os(macOS)
     static func show(path: String?, reason: String?) {
         let alert = NSAlert()
         alert.alertStyle = .informational
         alert.messageText = String(localized: "Worktree Kept")
-        if let reason, !reason.isEmpty {
-            alert.informativeText = String(localized: "The session's worktree was kept because \(reason). Commit or remove it when you are done.")
-        } else {
-            alert.informativeText = String(localized: "The session's worktree was kept. Commit or remove it when you are done.")
-        }
+        alert.informativeText = message(reason: reason)
         if let path { alert.informativeText += "\n\n" + (path as NSString).abbreviatingWithTildeInPath }
         alert.addButton(withTitle: String(localized: "OK"))
         if path != nil { alert.addButton(withTitle: String(localized: "Show in Finder")) }
@@ -102,5 +113,5 @@ enum WorktreeKeptAlert {
             LocalSessionActions.revealInFinder(path)
         }
     }
+    #endif
 }
-#endif

@@ -1,5 +1,7 @@
 #if os(macOS)
 import AppKit
+#endif
+import Foundation
 import Observation
 
 /// `chrome.status` and `chrome.connect`: the browsers the daemon can drive through the D1V extension.
@@ -56,6 +58,7 @@ extension LocalToolCallEntry {
     public var asksToConnectBrowser: Bool { result?.detail?["connect_browser"] == .bool(true) }
 }
 
+#if os(macOS)
 /// The browser connection as the transcript card and Settings show it. It is read only while one
 /// of them is on screen (`watch`).
 @MainActor @Observable

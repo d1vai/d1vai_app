@@ -39,6 +39,33 @@ public final class AppEnvironment {
     /// Community lists shared by the grid and its detail screens.
     let communityStore: CommunityStore
     @ObservationIgnored private var lastForegroundRefresh = Date()
+    #if os(iOS)
+    @ObservationIgnored private var remoteComputersStore: RemoteComputers?
+
+    /// The account's computers, controlled from this phone or tablet. Created on first use.
+    public var remoteComputers: RemoteComputers {
+        if let remoteComputersStore { return remoteComputersStore }
+        let store: RemoteComputers
+        #if DEBUG
+        store = isDemo ? .demo() : liveRemoteComputers()
+        #else
+        store = liveRemoteComputers()
+        #endif
+        remoteComputersStore = store
+        return store
+    }
+
+    private func liveRemoteComputers() -> RemoteComputers {
+        RemoteComputers(relay: RemoteRelayClient(tokenBox: api.tokenBox)) { [weak auth] in
+            auth?.user.map { String($0.id) }
+        }
+    }
+
+    /// The app moved between foreground and background.
+    public func remoteScenePhase(isActive: Bool) {
+        if isActive { remoteComputersStore?.enterForeground() } else { remoteComputersStore?.enterBackground() }
+    }
+    #endif
     #if os(macOS)
     @ObservationIgnored private var localAgentStore: LocalAgentStore?
     /// True when `localAgentStore` talks to a daemon the default environment may be handed to:
@@ -168,6 +195,12 @@ public final class AppEnvironment {
         #if DEBUG
         if isDemo { DemoCommerce.install() }
         #endif
+        #if os(iOS)
+        auth.onSignOut = { [weak self] token in
+            guard let computers = self?.remoteComputers else { return }
+            Task { await computers.signOut(token: token) }
+        }
+        #endif
         connectivity.onChange = { [weak self] online in self?.connectivityChanged(online) }
         connectivity.start()
     }
@@ -231,6 +264,10 @@ public final class AppEnvironment {
         router.reset()
         terminal.closeAll()
         communityStore.reset()
+        #if os(iOS)
+        remoteComputersStore?.close()
+        remoteComputersStore = nil
+        #endif
         #if os(macOS)
         if let store = localAgentStore {
             // Clear the daemon's default environment before closing the connection. The project

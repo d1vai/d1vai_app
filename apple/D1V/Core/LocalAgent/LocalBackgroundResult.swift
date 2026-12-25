@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 /// A background task's result handed to the session that started it, as the daemon delivers it:
@@ -175,4 +174,3 @@ public struct LocalSessionIdleNotice: Equatable, Sendable {
                                       outcome: state == .idle ? attributes["outcome"] : nil)
     }
 }
-#endif

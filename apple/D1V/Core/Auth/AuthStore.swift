@@ -171,8 +171,12 @@ public final class AuthStore {
         cacheUser()
     }
 
+    /// Hears the token just before the user signs out (to withdraw this device elsewhere).
+    @ObservationIgnored public var onSignOut: (@MainActor (String) -> Void)?
+
     /// Signing out only clears local state; the server keeps no session to revoke.
     public func signOut() {
+        if isSignedIn, let token = api.tokenBox.token { onSignOut?(token) }
         clearSession()
         sessionExpired = false
     }

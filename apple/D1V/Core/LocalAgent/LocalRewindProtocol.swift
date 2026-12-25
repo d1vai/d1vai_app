@@ -1,4 +1,3 @@
-#if os(macOS)
 import Foundation
 
 // Mirrors `d1v-proto/src/rewind.rs`: `sessions.rewind` with files and `sessions.rewind_preview`.
@@ -226,4 +225,3 @@ extension LocalClient {
         try await call(LocalMethod.sessionsRewindPreview, params, as: LocalSessionsRewindPreview.self, timeout: .seconds(60))
     }
 }
-#endif

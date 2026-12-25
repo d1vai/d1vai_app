@@ -1,4 +1,4 @@
-#if DEBUG && os(macOS)
+#if DEBUG
 import Foundation
 
 /// `-demoRemote on|request`: how the scripted daemon's Cloud Computer starts. Off by default.
