@@ -13,7 +13,7 @@ import Foundation
 public final class DemoLocalDaemon: @unchecked Sendable {
     public static let shared = DemoLocalDaemon()
 
-    private let queue = DispatchQueue(label: "ai.d1v.demo.local-daemon")
+    let queue = DispatchQueue(label: "ai.d1v.demo.local-daemon")
     private var sessions: [LocalSessionInfo] = []
     private var events: [LocalSessionID: [LocalEvent]] = [:]
     private var tasks: [LocalTaskInfo] = []
@@ -32,9 +32,15 @@ public final class DemoLocalDaemon: @unchecked Sendable {
     private var envFiles: [String: [String: String]] = [:]
     /// The account's default environment (`account.*`); only whether a key was given is kept.
     private var defaultEnv: LocalDefaultEnv?
+    /// Cloud Computer (`remote.*`, see `Demo+LocalRemote.swift`).
+    var remoteStatus: LocalRemoteStatus
+    /// While set, every `remote.*` change is refused with this message (tests).
+    var remoteRefusal: String?
+    /// False plays a daemon without `remote.*`.
+    private let supportsRemote: Bool
     /// Every request received, in order (method and the whole frame), for tests.
     private var received: [(method: String, frame: Data)] = []
-    private let stepDelay: TimeInterval
+    let stepDelay: TimeInterval
     private let tickInterval: TimeInterval?
     private let titleDelay: TimeInterval
     /// Messages sent with `queue` while a session's turn runs, waiting for it to end (`inbox.*`).
@@ -55,7 +61,10 @@ public final class DemoLocalDaemon: @unchecked Sendable {
     /// `stepDelay` paces the scripted agent; `tickInterval` nil turns resource ticks off (tests);
     /// `titleDelay` is how long a generated title takes.
     public init(stepDelay: TimeInterval = 0.35, tickInterval: TimeInterval? = 2, titleDelay: TimeInterval = 1.5,
-                supportsInbox: Bool = true, supportsBrowser: Bool = true, supportsFileRewind: Bool = true, fileRewind: LocalFileRestoreReport = LocalFileRestoreReport()) {
+                supportsInbox: Bool = true, supportsBrowser: Bool = true, supportsFileRewind: Bool = true, fileRewind: LocalFileRestoreReport = LocalFileRestoreReport(),
+                remote: DemoRemoteScenario = .launch, supportsRemote: Bool = true) {
+        self.remoteStatus = remote.status(now: Self.now())
+        self.supportsRemote = supportsRemote
         self.stepDelay = stepDelay
         self.tickInterval = tickInterval
         self.titleDelay = titleDelay
@@ -610,6 +619,7 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         case "usage.list":
             return reply(["providers": DemoAgentUsage.all])
         default:
+            if supportsRemote, method.hasPrefix("remote."), let lines = handleRemote(method, data, id: id) { return lines }
             return fail(.methodNotFound, method)
         }
     }
@@ -673,7 +683,7 @@ public final class DemoLocalDaemon: @unchecked Sendable {
 
     // MARK: - Scripted agent (runs on `queue`)
 
-    private func broadcast<P: Encodable>(_ method: String, _ params: P) {
+    func broadcast<P: Encodable>(_ method: String, _ params: P) {
         guard let line = try? LocalFrameEncoder.notification(method: method, params: params) else { return }
         for connection in connections { connection.push(line) }
     }

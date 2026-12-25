@@ -210,6 +210,10 @@ public final class LocalAgentStore {
     /// Browsers connected through the D1V extension; read by the connect card and Settings.
     @ObservationIgnored private(set) lazy var browser = LocalBrowserConnection(client: client)
     @ObservationIgnored private(set) lazy var schedules = LocalSchedules(client: client)
+    #if os(macOS)
+    /// Cloud Computer: this Mac used from phones and tablets.
+    @ObservationIgnored private(set) lazy var remote = LocalRemoteControl(client: client)
+    #endif
     /// Called each time the daemon (re)connects, after the lists are being reloaded.
     @ObservationIgnored var initialSessionFilter: ((LocalSessionInfo) -> Bool)?
     @ObservationIgnored var onConnected: (@MainActor () -> Void)?
@@ -452,12 +456,15 @@ public final class LocalAgentStore {
             #if os(macOS)
             case .schedulesChanged(let list):
                 schedules.apply(list)
+            case .remoteChanged(let status):
+                remote.apply(status)
             #endif
             case .connection(let state):
                 connection = state
                 #if os(macOS)
                 // The first list is the baseline that later finished runs are compared with.
                 if state.isConnected { Task { await schedules.refresh() } }
+                if state.isConnected { Task { await remote.refresh() } }
                 #endif
                 if !state.isConnected { warmPages.removeAll() }
                 let problem = state.isConnected ? nil : launchPolicy?.problem

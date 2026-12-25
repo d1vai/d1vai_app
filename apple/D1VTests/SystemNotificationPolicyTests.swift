@@ -112,7 +112,7 @@ final class SystemNotificationPolicyTests: XCTestCase {
         XCTAssertEqual(categories.first { $0.identifier == SystemNotificationKind.approval.rawValue }?.actions.map(\.identifier),
                        [SystemNotificationAction.allowOnce, SystemNotificationAction.reject, SystemNotificationAction.rejectWithNote])
         XCTAssertEqual(categories.first { $0.identifier == SystemNotificationKind.taskFailed.rawValue }?.actions.count, 0)
-        XCTAssertEqual(Set(SystemNotificationKind.allCases.map(\.rawValue)).count, 4)
+        XCTAssertEqual(Set(SystemNotificationKind.allCases.map(\.rawValue)).count, 5)
     }
 }
 #endif

@@ -7,6 +7,8 @@ public enum SystemNotificationKind: String, CaseIterable, Sendable {
     case turnFinished = "ai.d1v.local.turn-finished"
     case taskFinished = "ai.d1v.local.task-finished"
     case taskFailed = "ai.d1v.local.task-failed"
+    /// A phone or tablet asks to use this Mac (Cloud Computer). `approvalId` is the request.
+    case remoteRequest = "ai.d1v.local.remote-request"
 }
 
 /// Identifiers of the buttons on an approval notification.
@@ -90,6 +92,8 @@ public enum SystemNotificationResponse: Equatable, Sendable {
     case openSession(LocalSessionID)
     /// `feedback` goes with a rejection: the agent continues with it instead of ending the turn.
     case respond(sessionId: LocalSessionID, approvalId: String, decision: LocalDecision, feedback: String? = nil)
+    /// Show the sheet of a Cloud Computer request.
+    case openRemoteRequest(String)
     case none
 }
 
@@ -105,7 +109,7 @@ public enum SystemNotificationPolicy {
         let isVisible = context.appIsActive && context.visibleSessionId == sessionId
         switch kind {
         case .approval, .taskFailed: return !isVisible
-        case .turnFinished, .taskFinished: return !context.appIsActive
+        case .turnFinished, .taskFinished, .remoteRequest: return !context.appIsActive
         }
     }
 
@@ -165,6 +169,10 @@ public enum SystemNotificationPolicy {
     public static func response(actionIdentifier: String, payload: SystemNotificationPayload?,
                                 userText: String? = nil) -> SystemNotificationResponse {
         guard let payload else { return .none }
+        if payload.kind == .remoteRequest {
+            guard let requestId = payload.approvalId, actionIdentifier != SystemNotificationAction.dismiss else { return .none }
+            return .openRemoteRequest(requestId)
+        }
         switch actionIdentifier {
         case SystemNotificationAction.allowOnce, SystemNotificationAction.reject, SystemNotificationAction.rejectWithNote:
             guard payload.kind == .approval, let approvalId = payload.approvalId else { return .openSession(payload.sessionId) }

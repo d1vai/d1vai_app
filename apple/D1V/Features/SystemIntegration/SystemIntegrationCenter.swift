@@ -151,6 +151,29 @@ final class SystemIntegrationCenter {
         notifications.remove([SystemNotificationPolicy.approvalIdentifier(confirmation.approvalId)])
     }
 
+    /// A device asking to use this Mac, while D1V is not in front (in front, the sheet is enough).
+    func announce(_ request: LocalRemoteRequest) {
+        guard isEnabled, !(NSApp?.isActive ?? false), notificationContext.enabled else { return }
+        notifications.post([Self.notification(for: request)])
+    }
+
+    static func notification(for request: LocalRemoteRequest) -> SystemNotificationRequest {
+        SystemNotificationRequest(
+            identifier: "remote.\(request.id)",
+            payload: SystemNotificationPayload(kind: .remoteRequest, sessionId: "remote", approvalId: request.id),
+            title: String(localized: "Cloud Computer"), subtitle: nil,
+            body: String(localized: "“\(request.name)” wants to control this Mac"))
+    }
+
+    func withdrawRemoteRequest(_ requestId: String) {
+        notifications.remove(["remote.\(requestId)"])
+    }
+
+    func openRemoteRequest(_ requestId: String) {
+        store?.remote.show(requestId)
+        showMainWindow()
+    }
+
     /// Applies the settings: titler on or off, Spotlight cleared when turned off.
     func settingsChanged() {
         guard isEnabled else { return }
@@ -282,6 +305,7 @@ final class SystemIntegrationCenter {
     private func handle(_ response: SystemNotificationResponse) {
         switch response {
         case .openSession(let sessionId): openSession(sessionId)
+        case .openRemoteRequest(let requestId): openRemoteRequest(requestId)
         case let .respond(_, approvalId, decision, _) where approvalId.hasPrefix(ComputerUseActivityCenter.Confirmation.prefix):
             ComputerUseActivityCenter.shared.answer(approvalId: approvalId, allow: decision == .allowOnce)
         case let .respond(sessionId, approvalId, decision, feedback):

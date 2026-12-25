@@ -30,6 +30,8 @@ public enum LocalNotification: Equatable, Sendable {
     #if os(macOS)
     /// The scheduled tasks or their runs changed (`schedules.changed`).
     case schedulesChanged(LocalSchedulesList)
+    /// Cloud Computer changed (`remote.changed`).
+    case remoteChanged(LocalRemoteStatus)
     #endif
     /// The connection changed state. After `.connected` the client has already re-sent its
     /// subscriptions; observers reload lists and live text (deltas are not replayed).
@@ -270,6 +272,8 @@ public actor LocalClient {
         #if os(macOS)
         case "schedules.changed":
             return (try? LocalParams<LocalSchedulesList>.decode(line)).map(LocalNotification.schedulesChanged)
+        case LocalNotificationMethod.remoteChanged:
+            return (try? LocalParams<LocalRemoteStatus>.decode(line)).map(LocalNotification.remoteChanged)
         #endif
         default:
             return .unknown(method: method)
@@ -503,6 +507,8 @@ struct LocalIncomingFrame: Decodable {
             #if os(macOS)
             case "schedules.changed":
                 notification = (try? c.decode(LocalSchedulesList.self, forKey: .params)).map(LocalNotification.schedulesChanged)
+            case LocalNotificationMethod.remoteChanged:
+                notification = (try? c.decode(LocalRemoteStatus.self, forKey: .params)).map(LocalNotification.remoteChanged)
             #endif
             default:
                 notification = .unknown(method: method)

@@ -95,7 +95,12 @@ struct RootView: View {
         .onOpenURL { environment.handle(url: $0) }
         #if os(macOS)
         // The user is known only once it is loaded (or restored from the cache).
-        .onChange(of: environment.auth.user?.id) { _, _ in environment.ensureDefaultEnvironment() }
+        .onChange(of: environment.auth.user?.id) { _, _ in
+            environment.ensureDefaultEnvironment()
+            environment.checkCloudComputerAccount()
+        }
+        // A phone asking to be let in: the sheet opens over whatever is on screen.
+        .modifier(CloudComputerRequestPresentation())
         #endif
         .onChange(of: scenePhase) { _, phase in
             // Back in the foreground: plan usage and projects may have changed elsewhere.
@@ -224,6 +229,7 @@ struct SidebarRootView: View {
                 #endif
                 #if os(macOS)
                 if LocalWorkbench.isAvailable {
+                    CloudComputerSidebarRow(remote: environment.localAgent.remote)
                     HStack(spacing: 12) {
                         accountFooter
                         LocalUsageRings(store: environment.localAgent) {

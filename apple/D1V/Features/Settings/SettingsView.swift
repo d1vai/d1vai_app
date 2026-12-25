@@ -23,7 +23,7 @@ struct SettingsView: View {
 private struct MacSettingsTabs: View {
     fileprivate enum Tab: String, Hashable, CaseIterable {
         case general, profile, apiKeys = "apikeys", gitHub = "github", invites, localWorkbench = "local",
-             providers, about
+             providers, remote, about
 
         var title: LocalizedStringKey {
             switch self {
@@ -34,6 +34,7 @@ private struct MacSettingsTabs: View {
             case .invites: "Invites"
             case .localWorkbench: "Local Workbench"
             case .providers: "Model Providers"
+            case .remote: "Cloud Computer"
             case .about: "About"
             }
         }
@@ -43,7 +44,7 @@ private struct MacSettingsTabs: View {
         var requiresCloud: Bool {
             switch self {
             case .profile, .apiKeys, .gitHub, .invites: true
-            case .general, .localWorkbench, .providers, .about: false
+            case .general, .localWorkbench, .providers, .remote, .about: false
             }
         }
 
@@ -57,6 +58,7 @@ private struct MacSettingsTabs: View {
             case .invites: "person.badge.plus"
             case .localWorkbench: "laptopcomputer"
             case .providers: "cpu"
+            case .remote: "macbook.and.iphone"
             case .about: "info.circle"
             }
         }
@@ -65,11 +67,18 @@ private struct MacSettingsTabs: View {
     /// Remembered, and set by "Add Model Provider…" in the model menu before it opens Settings.
     @AppStorage(SettingsTabRequest.key) private var tab: Tab = .general
     @Environment(\.cloudAvailability) private var cloudAvailability
+    @Environment(AppEnvironment.self) private var environment
+
+    /// False in builds without the local workbench and with a daemon that predates it.
+    private var offersCloudComputer: Bool {
+        LocalWorkbench.isAvailable && environment.localAgent.remote.isSupported
+    }
 
     /// The stored tab, or General when it is not offered in this build or needs the
     /// connection that is not there.
     private var shown: Tab {
         if !LocalWorkbench.isAvailable, tab == .localWorkbench || tab == .providers { return .general }
+        if tab == .remote, !offersCloudComputer { return .general }
         if gate(tab).isBlocked { return .general }
         return tab
     }
@@ -94,6 +103,7 @@ private struct MacSettingsTabs: View {
                     Section("This Mac") {
                         row(.localWorkbench)
                         row(.providers)
+                        if offersCloudComputer { row(.remote) }
                     }
                 }
                 Section {
@@ -139,6 +149,7 @@ private struct MacSettingsTabs: View {
         case .invites: InvitesView()
         case .localWorkbench: LocalWorkbenchSettingsView()
         case .providers: ProvidersSettingsView()
+        case .remote: CloudComputerSettingsView(remote: environment.localAgent.remote)
         case .about: AboutView()
         }
     }
@@ -151,6 +162,11 @@ enum SettingsTabRequest {
     /// Settings > Model Providers.
     static func providers() {
         UserDefaults.standard.set(MacSettingsTabs.Tab.providers.rawValue, forKey: key)
+    }
+
+    /// Settings > Cloud Computer.
+    static func cloudComputer() {
+        UserDefaults.standard.set(MacSettingsTabs.Tab.remote.rawValue, forKey: key)
     }
 }
 

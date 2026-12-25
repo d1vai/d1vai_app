@@ -81,8 +81,28 @@ public final class AppEnvironment {
         store.initialSessionFilter = { !LocalSessionActions.tabs.ids.contains($0.id) }
         #endif
         store.onConnected = { [weak self] in self?.ensureDefaultEnvironment() }
+        connectCloudComputer(store.remote)
         localAgentStore = store
         return store
+    }
+
+    /// Tells Cloud Computer who is signed in. A demo account never reaches a real daemon.
+    private func connectCloudComputer(_ remote: LocalRemoteControl) {
+        guard localAgentAcceptsDefaultEnvironment else { return }
+        remote.account = { [weak auth] in
+            guard let auth, auth.isSignedIn, let user = auth.user else { return nil }
+            return LocalRemoteAccount(id: String(user.id), label: user.email ?? user.profileName)
+        }
+        remote.userToken = { [weak api] in api?.tokenBox.token }
+        remote.onRequest = { SystemIntegrationCenter.shared.announce($0) }
+        remote.onRequestGone = { SystemIntegrationCenter.shared.withdrawRemoteRequest($0) }
+    }
+
+    /// The signed-in user became known or changed: a computer turned on by another account is
+    /// turned off and forgotten.
+    func checkCloudComputerAccount() {
+        guard LocalWorkbench.isAvailable, let store = localAgentStore, store.connection.isConnected else { return }
+        Task { await store.remote.refresh() }
     }
 
     /// Makes sure this device's default D1V project is on the daemon (see
@@ -217,8 +237,11 @@ public final class AppEnvironment {
             // itself and the device tag stay, so signing in again reuses the project.
             let client = store.client
             let clearing = localAgentAcceptsDefaultEnvironment ? defaultEnvironment.signOut(client: client) : nil
+            // Signing out turns Cloud Computer off and forgets its devices.
+            let remote = localAgentAcceptsDefaultEnvironment && LocalWorkbench.isAvailable ? store.remote : nil
             Task {
                 await clearing?.value
+                await remote?.signOut()
                 await client.stop()
             }
         }
