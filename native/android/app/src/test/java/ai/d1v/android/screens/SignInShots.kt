@@ -10,16 +10,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
-import ai.d1v.android.demo.Demo
 import ai.d1v.android.demo.DemoRoot
-import ai.d1v.android.demo.signInDemo
 import ai.d1v.android.ui.SignIn
 import org.junit.Test
 
 class SignInShots : Shots() {
     private fun openSignedOut() {
         ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("d1v_appearance", 0).edit().clear().commit()
-        val client = Demo.standard().apply { signInDemo() }.client(signedIn = false)
+        val client = demo.client(signedIn = false)
         compose.setContent { DemoRoot(client, null) }
         settle()
     }
@@ -38,7 +36,7 @@ class SignInShots : Shots() {
     }
     @Test fun signInCallbackFailed() {
         look(Look.Light)
-        val client = Demo.standard().apply { signInDemo() }.client(signedIn = false)
+        val client = demo.client(signedIn = false)
         show { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { SignIn(client, {}, "callback", {}) } }
         compose.onNodeWithText("Sign-in did not finish. Try again.").assertExists()
         shot("signin-callback-failed")

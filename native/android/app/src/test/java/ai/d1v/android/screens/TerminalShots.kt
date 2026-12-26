@@ -9,9 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import ai.d1v.android.demo.Demo
 import ai.d1v.android.demo.DemoRoot
-import ai.d1v.android.demo.terminalDemo
 import ai.d1v.android.terminal.ShellState
 import ai.d1v.android.terminal.StickyControl
 import ai.d1v.android.terminal.TerminalLiveView
@@ -23,7 +21,7 @@ import org.junit.Test
 class TerminalShots : Shots() {
     private fun openTerminal(route: Route? = Route("terminal")) {
         ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("d1v_appearance", 0).edit().clear().commit()
-        val client = Demo.standard().apply { terminalDemo() }.client(signedIn = true)
+        val client = demo.client()
         compose.setContent { DemoRoot(client, route) }
         settle()
     }

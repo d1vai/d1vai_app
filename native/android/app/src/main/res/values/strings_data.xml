@@ -85,7 +85,6 @@
     <string name="data_type">Type</string>
     <string name="data_uploaded">Uploaded</string>
     <string name="data_visibility">Visibility</string>
-    <string name="data_download">Download</string>
     <string name="data_downloading">Downloading…</string>
     <string name="data_save_file">Save to Device</string>
     <string name="data_open_web">Open on Website</string>

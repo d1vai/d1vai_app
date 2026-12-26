@@ -47,7 +47,7 @@ internal class Demo {
 
     companion object {
         fun standard() = Demo().apply {
-            projectsDemo(); projectDemo(); projectDataDemo(); chatDemo(); communityDemo(); accountDemo()
+            projectsDemo(); projectDemo(); projectDataDemo(); chatDemo(); communityDemo(); accountDemo(); signInDemo()
         }
     }
 }

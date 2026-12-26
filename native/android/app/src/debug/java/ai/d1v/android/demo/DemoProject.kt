@@ -29,7 +29,7 @@ internal fun Demo.projectDemo() {
             "latest_preview_url" to "https://trailhead-preview.d1v.app", "project_database_id" to 42),
         project("demo-3", "Ledgerly", "Invoicing dashboard for freelancers, with Stripe payouts.", "📒", 480.0, 26.0,
             "latest_prod_deployment_url" to "https://ledgerly.example.com", "vercel_prod_domain" to "ledgerly.example.com", "project_database_id" to 43),
-        project("demo-4", "Studio Notes", "Shared practice journal for a music school.", "🎹", 300.0, 52.0),
+        project("demo-4", "Studio Notes", "Shared practice journal for a music school.", "🎹", 300.0, 52.0).apply { remove("repository_full_name") },
         project("demo-5", "Pantry Pal", "Scan receipts, track what's in the kitchen, get recipe ideas.", "🥫", 200.0, 120.0).put("status", "creating"),
         project("demo-6", "Launch Countdown", "Landing page with a waitlist for a product launch.", "🚀", 1500.0, 700.0).put("status", "archived"),
     ).associateBy { it.getString("id") }.toMutableMap()

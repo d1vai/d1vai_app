@@ -93,7 +93,6 @@
     <string name="account_resume_renewal">Resume Renewal</string>
     <string name="account_stop_title">Stop Renewing Your Plan?</string>
     <string name="account_stop_message">Your plan stays active until the end of the period you\'ve paid for, then your account moves to Free.</string>
-    <string name="account_keep_plan">Keep Plan</string>
     <string name="account_managed_elsewhere">Your current plan wasn\'t bought on the web, so it can\'t be changed here.</string>
     <string name="account_plans">Plans</string>
     <string name="account_paywall_title">Build more with D1V</string>

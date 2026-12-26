@@ -19,7 +19,7 @@ class ProjectDataShots : Shots() {
         look(Look.Light); open("data/repository", "demo-1"); done("repository")
         tap("dev"); done("repository-branches")
     }
-    @Test fun repositoryEmpty() { look(Look.Light); open("data/repository", "demo-2"); done("repository-empty") }
+    @Test fun repositoryEmpty() { look(Look.Light); open("data/repository", "demo-4"); done("repository-empty") }
     @Test fun commit() {
         look(Look.Light); open("data/commit", "demo-1", "9f3c2ab41d7e", "D1V", "2026-12-26T01:00:00Z"); done("commit")
         swipeUp(); done("commit-files")
@@ -28,7 +28,7 @@ class ProjectDataShots : Shots() {
     @Test fun commitDark() { look(Look.Dark); open("data/commit", "demo-1", "9f3c2ab41d7e"); done("commit-dark") }
 
     @Test fun database() { look(Look.Light); open("data/database", "demo-1"); done("database"); swipeUp(); done("database-more") }
-    @Test fun databaseOff() { look(Look.Light); open("data/database", "demo-2"); done("database-off") }
+    @Test fun databaseOff() { look(Look.Light); open("data/database", "demo-4"); done("database-off") }
     @Test fun databaseFailed() {
         demo.on("GET", "/api/projects/{id}/db/schema") { "broken" }
         look(Look.Light); open("data/database", "demo-1"); done("database-failed")
@@ -63,7 +63,7 @@ class ProjectDataShots : Shots() {
         tap("care-guide.pdf"); done("storage-file")
         tap("Delete File"); done("storage-delete")
     }
-    @Test fun storageOff() { look(Look.Light); open("data/storage", "demo-2"); done("storage-off") }
+    @Test fun storageOff() { look(Look.Light); open("data/storage", "demo-4"); done("storage-off") }
     @Test fun storageDownload() {
         val png = java.io.ByteArrayOutputStream().also {
             val bitmap = android.graphics.Bitmap.createBitmap(640, 360, android.graphics.Bitmap.Config.ARGB_8888)
@@ -94,14 +94,14 @@ class ProjectDataShots : Shots() {
     }
 
     @Test fun payments() { look(Look.Light); open("data/payments", "demo-1"); done("payments"); swipeUp(); done("payments-more"); swipeUp(); done("payments-end") }
-    @Test fun paymentsOff() { look(Look.Light); open("data/payments", "demo-2"); done("payments-off") }
+    @Test fun paymentsOff() { look(Look.Light); open("data/payments", "demo-4"); done("payments-off") }
 
     @Test fun analytics() {
         look(Look.Light); open("data/analytics", "demo-1"); done("analytics")
         compose.onNodeWithContentDescription("Page views and visits over time").performClick(); settle(); done("analytics-selected")
         swipeUp(); done("analytics-more")
     }
-    @Test fun analyticsOff() { look(Look.Light); open("data/analytics", "demo-2"); done("analytics-off") }
+    @Test fun analyticsOff() { look(Look.Light); open("data/analytics", "demo-4"); done("analytics-off") }
     @Test fun analyticsDark() { look(Look.Dark); open("data/analytics", "demo-1"); done("analytics-dark") }
 
     @Test fun chinese() { look(Look.Chinese); open("data/payments", "demo-1"); done("payments-zh") }
@@ -111,7 +111,7 @@ class ProjectDataShots : Shots() {
     @Test fun smallCommit() { look(Look.Small); open("data/commit", "demo-1", "9f3c2ab41d7e"); done("commit-ja-small"); swipeUp(); done("commit-ja-small-files") }
     @Test fun smallAnalytics() { look(Look.Small); open("data/analytics", "demo-1"); done("analytics-ja-small") }
     @Test fun smallPayments() { look(Look.Small); open("data/payments", "demo-1"); done("payments-ja-small") }
-    @Test fun smallDatabaseOff() { look(Look.Small); open("data/database", "demo-2"); done("database-off-ja-small") }
+    @Test fun smallDatabaseOff() { look(Look.Small); open("data/database", "demo-4"); done("database-off-ja-small") }
     @Test fun tabletTable() { look(Look.Tablet); open("data/table", "demo-1", "public", "orders"); done("table-tablet") }
     @Test fun tabletAnalytics() { look(Look.Tablet); open("data/analytics", "demo-1"); done("analytics-tablet") }
     @Test fun tabletPayments() { look(Look.Tablet); open("data/payments", "demo-1"); done("payments-tablet") }

@@ -85,7 +85,6 @@
     <string name="data_type">種類</string>
     <string name="data_uploaded">アップロード日時</string>
     <string name="data_visibility">公開範囲</string>
-    <string name="data_download">ダウンロード</string>
     <string name="data_downloading">ダウンロード中…</string>
     <string name="data_save_file">端末に保存</string>
     <string name="data_open_web">Web サイトで開く</string>

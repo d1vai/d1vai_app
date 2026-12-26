@@ -15,11 +15,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ai.d1v.android.R
 import ai.d1v.android.data.D1vClient
-import ai.d1v.android.data.Project
+import ai.d1v.android.data.ProjectItem
+import ai.d1v.android.data.ProjectState
+import ai.d1v.android.data.ProjectsCatalog
 import ai.d1v.android.ui.*
 
 /** Projects that can be opened in a shell: archived ones are left out, the order is the server's. */
-internal fun terminalProjects(all: List<Project>): List<Project> = all.filter { it.status.lowercase() != "archived" }
+internal fun terminalProjects(all: List<ProjectItem>): List<ProjectItem> = all.filter { it.state != ProjectState.Archived }
 
 /** The Terminal tab: pick the cloud workspace or a project, then start a shell in it. */
 @Composable internal fun TerminalPicker(client: D1vClient) {
@@ -39,7 +41,7 @@ internal fun terminalProjects(all: List<Project>): List<Project> = all.filter { 
 @Composable private fun TerminalTargetList(onOpen: (TerminalTarget) -> Unit) {
     val shell = LocalShell.current
     val organization = shell.organizationId
-    val projects = rememberLoadable(organization) { terminalProjects(shell.api.projects(organization)) }
+    val projects = rememberLoadable(organization) { terminalProjects(ProjectsCatalog(shell.api).projects(organization)) }
     val workspace = stringResource(R.string.terminal_workspace_title)
     Column(Modifier.fillMaxSize()) {
         LargeTitle(stringResource(R.string.ui_terminal))
@@ -49,7 +51,7 @@ internal fun terminalProjects(all: List<Project>): List<Project> = all.filter { 
     }
 }
 
-@Composable private fun TerminalTargetsContent(projects: List<Project>, workspace: String, onOpen: (TerminalTarget) -> Unit) {
+@Composable private fun TerminalTargetsContent(projects: List<ProjectItem>, workspace: String, onOpen: (TerminalTarget) -> Unit) {
     Readable(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.l).padding(bottom = Space.xl),
             verticalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -70,13 +72,12 @@ internal fun terminalProjects(all: List<Project>): List<Project> = all.filter { 
                 Card {
                     projects.forEachIndexed { index, project ->
                         if (index > 0) RowDivider(IconRowInset)
-                        val name = project.name.ifBlank { project.id }
                         ListRow(
-                            title = name,
+                            title = project.name,
                             subtitle = project.summary.ifBlank { null },
-                            leading = { EmojiAvatar(null, 36.dp) },
+                            leading = { EmojiAvatar(project.emoji, 36.dp) },
                             trailing = { TerminalGlyph() },
-                            onClick = { onOpen(TerminalTarget(project.id, name)) },
+                            onClick = { onOpen(TerminalTarget(project.id, project.name)) },
                         )
                     }
                 }

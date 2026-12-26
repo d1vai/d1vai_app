@@ -56,7 +56,8 @@ android {
     kotlinOptions { jvmTarget = "17" }
     testOptions.unitTests {
         isIncludeAndroidResources = true
-        all { it.systemProperty("robolectric.pixelCopyRenderMode", "hardware"); it.systemProperty("roborazzi.test.record", "true"); it.maxHeapSize = "2g" }
+        all { it.systemProperty("robolectric.pixelCopyRenderMode", "hardware"); it.systemProperty("roborazzi.test.record", "true"); it.maxHeapSize = "2g"
+            it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 2) }
     }
     packaging.resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
 }

@@ -110,7 +110,6 @@
     <string name="remote_empty_chat">このフォルダでエージェントに作業を依頼しましょう。</string>
     <string name="remote_latest">最新のメッセージへ</string>
     <string name="remote_working">処理中</string>
-    <string name="remote_writing">返信を作成中</string>
     <string name="remote_view_changes">変更を表示</string>
     <string name="remote_dont_allow">許可しない</string>
     <string name="remote_allow_once">一度だけ許可</string>

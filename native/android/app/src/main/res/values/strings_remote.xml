@@ -110,7 +110,6 @@
     <string name="remote_empty_chat">Ask the agent to do something in this folder.</string>
     <string name="remote_latest">Jump to latest message</string>
     <string name="remote_working">Working</string>
-    <string name="remote_writing">Writing</string>
     <string name="remote_view_changes">View Changes</string>
     <string name="remote_dont_allow">Don\'t Allow</string>
     <string name="remote_allow_once">Allow Once</string>

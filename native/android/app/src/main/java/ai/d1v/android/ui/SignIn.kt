@@ -19,8 +19,6 @@ import androidx.compose.ui.unit.dp
 import ai.d1v.android.R
 import ai.d1v.android.data.WorkspaceApi
 
-private const val TERMS_URL = "https://www.d1v.ai/docs/terms-of-use"
-private const val PRIVACY_URL = "https://www.d1v.ai/docs/privacy-policy"
 
 /**
  * The sign-in screen: one primary action that continues in the browser, and email as a quiet

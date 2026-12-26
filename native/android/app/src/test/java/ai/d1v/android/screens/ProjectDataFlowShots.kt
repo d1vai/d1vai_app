@@ -49,20 +49,20 @@ class ProjectDataFlowShots : Shots() {
     }
 
     @Test fun turnThingsOn() {
-        look(Look.Light); open("data/database", "demo-2"); tap("Set Up Database"); shows("customers"); assertNothingMissing()
+        look(Look.Light); open("data/database", "demo-4"); tap("Set Up Database"); shows("customers"); assertNothingMissing()
     }
     @Test fun turnStorageOn() {
-        look(Look.Light); open("data/storage", "demo-2"); tap("Set Up Storage"); shows("Recent Files"); assertNothingMissing()
+        look(Look.Light); open("data/storage", "demo-4"); tap("Set Up Storage"); shows("Recent Files"); assertNothingMissing()
     }
     @Test fun turnPaymentsOn() {
-        look(Look.Light); open("data/payments", "demo-2"); tap("Set Up Payments"); shows("Revenue (30 Days)"); assertNothingMissing()
+        look(Look.Light); open("data/payments", "demo-4"); tap("Set Up Payments"); shows("Revenue (30 Days)"); assertNothingMissing()
     }
     @Test fun turnAnalyticsOn() {
-        look(Look.Light); open("data/analytics", "demo-2"); tap("Turn On Analytics"); shows("Online Now"); assertNothingMissing()
+        look(Look.Light); open("data/analytics", "demo-4"); tap("Turn On Analytics"); shows("Online Now"); assertNothingMissing()
     }
     @Test fun aFailedChangeSaysSoAndCanBeSentAgain() {
         demo.on("POST", "/api/projects/{id}/integrations/activate-database") { throw java.io.IOException("offline") }
-        look(Look.Light); open("data/database", "demo-2"); tap("Set Up Database")
+        look(Look.Light); open("data/database", "demo-4"); tap("Set Up Database")
         shows("Could not connect. Check your connection and try again.")
         compose.onNodeWithText("Set Up Database").assertIsEnabled()
     }

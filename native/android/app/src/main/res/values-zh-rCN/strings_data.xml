@@ -85,7 +85,6 @@
     <string name="data_type">类型</string>
     <string name="data_uploaded">上传时间</string>
     <string name="data_visibility">可见性</string>
-    <string name="data_download">下载</string>
     <string name="data_downloading">正在下载…</string>
     <string name="data_save_file">存储到设备</string>
     <string name="data_open_web">在网页端打开</string>

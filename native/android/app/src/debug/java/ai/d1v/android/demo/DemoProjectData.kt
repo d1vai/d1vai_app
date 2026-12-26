@@ -52,7 +52,7 @@ private fun seedRows(): Map<String, MutableList<JSONObject>> {
 private fun file(id: String, name: String, size: Long, mime: String, visibility: String, hours: Double) =
     obj("id" to id, "name" to name, "size" to size, "mimeType" to mime, "visibility" to visibility, "createdAt" to ago(hours))
 
-/** The data screens' half of the Apple demo: Bloom Florist has everything, Trailhead nothing yet. */
+/** The data screens' half of the Apple demo: Bloom Florist has everything, Studio Notes nothing yet. */
 internal fun Demo.projectDataDemo() {
     fun activate(id: String, key: String, value: String) = obj("project" to demoProjects[id]?.apply { put(key, value) }, "message" to "ok").toString()
     on("POST", "/api/projects/{id}/integrations/activate-database") { activate(it.params[0], "project_database_id", "77") }
@@ -64,7 +64,7 @@ internal fun Demo.projectDataDemo() {
 
     // Repository
     on("GET", "/api/github-ops/{id}/branches") { call ->
-        if (call.params[0] == "demo-2") "[]" else arr(
+        if (call.params[0] == "demo-4") "[]" else arr(
             obj("name" to "main", "protected" to true, "commit" to obj("sha" to "4b1d9e07aa21")),
             obj("name" to "dev", "protected" to false, "commit" to obj("sha" to "9f3c2ab41d7e"))).toString()
     }

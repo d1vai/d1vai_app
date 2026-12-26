@@ -110,7 +110,6 @@
     <string name="remote_empty_chat">让智能体在这个目录里做点什么。</string>
     <string name="remote_latest">跳到最新消息</string>
     <string name="remote_working">处理中</string>
-    <string name="remote_writing">正在回复</string>
     <string name="remote_view_changes">查看改动</string>
     <string name="remote_dont_allow">不允许</string>
     <string name="remote_allow_once">允许一次</string>

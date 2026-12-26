@@ -93,7 +93,6 @@
     <string name="account_resume_renewal">自動更新を再開</string>
     <string name="account_stop_title">プランの自動更新を停止しますか？</string>
     <string name="account_stop_message">支払い済みの期間が終わるまでプランは有効で、その後 Free に移行します。</string>
-    <string name="account_keep_plan">プランを継続</string>
     <string name="account_managed_elsewhere">現在のプランはウェブで購入されていないため、ここでは変更できません。</string>
     <string name="account_plans">プラン</string>
     <string name="account_paywall_title">D1V でもっと作る</string>
