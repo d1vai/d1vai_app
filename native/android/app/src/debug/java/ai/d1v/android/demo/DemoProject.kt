@@ -9,7 +9,7 @@ import org.json.JSONObject
 /**
  * The same made-up projects as the Apple demo, with their deployments, releases, variables and
  * domains. State is kept, so adding, editing and deleting behave as against the server.
- * `demo-4` has nothing yet; `broken` answers with something unreadable.
+ * `demo-4` has nothing yet, `demo-3`'s first release fails, `broken` answers with something unreadable.
  */
 internal fun Demo.projectDemo() {
     fun ago(hours: Double) = Instant.now().minusSeconds((hours * 3600).toLong()).truncatedTo(ChronoUnit.SECONDS).toString()
@@ -121,20 +121,25 @@ internal fun Demo.projectDemo() {
     var ticks = 0
     var copies = false
     var first = true
+    var fails = false
     fun release(): String {
         val phases = listOf("preflight", "provisioning_database", "validating_schema", "copying_development_data",
             "merging_code", "syncing_environment", "deploying", "verifying", "completed")
             .filter { (copies || it != "copying_development_data") && (first || it != "provisioning_database") }
+        val failAt = phases.indexOf("validating_schema")
+        // Ledgerly's first attempt stops at the schema check, until it is retried.
+        if (fails && ticks >= failAt) return json("release_id" to "rel-demo", "status" to "failed", "phase" to "validating_schema",
+            "error_code" to "schema_migration_required", "error_message" to "production schema is behind").toString()
         val done = ticks >= phases.lastIndex
         return json("release_id" to "rel-demo", "first_release" to first, "copy_development_data" to copies,
             "status" to if (done) "succeeded" else "running", "phase" to if (done) "completed" else phases[ticks],
             "production_url" to if (done) "https://bloomflorist.example.com" else null).toString()
     }
     on("POST", "/api/deployment/{id}/releases") { call ->
-        ticks = 0; copies = JSONObject(call.body).optBoolean("copy_development_data"); first = !live(call.params[0]); release()
+        ticks = 0; copies = JSONObject(call.body).optBoolean("copy_development_data"); first = !live(call.params[0]); fails = call.params[0] == "demo-3"; release()
     }
     on("GET", "/api/deployment/{id}/releases/{release}") { ticks += 1; release() }
-    on("POST", "/api/deployment/{id}/releases/{release}/retry") { release() }
+    on("POST", "/api/deployment/{id}/releases/{release}/retry") { fails = false; release() }
 
     // Environment variables
 

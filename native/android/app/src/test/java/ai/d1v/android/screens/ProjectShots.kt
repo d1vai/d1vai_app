@@ -65,6 +65,18 @@ class ProjectShots : Shots() {
         advance(30); shot("project-release-done")
         assertNothingMissing()
     }
+    @Test fun releaseFails() {
+        look(Look.Light); open("project", "demo-3", "Ledgerly")
+        press("Release"); advance(2)
+        compose.onAllNodes(isToggleable()).onLast().performScrollTo().performClick(); settle()
+        compose.onAllNodesWithContentDescription("Production value").let { fields ->
+            repeat(fields.fetchSemanticsNodes().size) { fields[it].performScrollTo().performTextInput("value-$it") }
+        }
+        settle(); press("Release", 1); press("Release", 2); advance(12); shot("project-release-failed")
+        press("Try again"); advance(30)
+        compose.onNodeWithText("Your project is live").assertExists()
+        assertNothingMissing()
+    }
     @Test fun releaseChinese() { look(Look.Chinese); overview(); press("发布"); advance(2); shot("project-release-zh") }
 
     @Test fun domains() {
