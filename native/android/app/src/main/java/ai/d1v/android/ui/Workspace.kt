@@ -21,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -217,6 +218,8 @@ internal enum class Destination(@StringRes val label: Int, val icon: ImageVector
 @Composable internal fun BrandMark(size: Dp = 56.dp) {
     // A pale tile keeps the dark portion of the logo legible in both themes.
     Surface(Modifier.size(size), RoundedCornerShape(size * .24f), Color(0xFFFCF8F1)) {
-        Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = null, modifier = Modifier.fillMaxSize())
+        Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = null,
+            // The launcher art leaves the wide margin launchers expect; here the tile is the margin.
+            modifier = Modifier.fillMaxSize().scale(1.4f))
     }
 }
