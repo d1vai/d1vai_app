@@ -182,8 +182,8 @@ jobs:
             throw "self-check failed ($($p.ExitCode))"
           }
 
-      # Pictures of the release tour with an image on its first page, to look at by hand.
-      - name: Release tour screenshots
+      # Pictures to look at by hand: the release tour with an image on its first page, and a plan waiting.
+      - name: Screenshots
         if: github.event_name == 'pull_request' && matrix.arch == 'x64'
         continue-on-error: true
         working-directory: d1vai_app
@@ -203,14 +203,21 @@ jobs:
             if (-not $p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; Write-Warning 'timed out' }
             if (Test-Path "$png.error.txt") { Get-Content "$png.error.txt" }
           }
+          Remove-Item Env:D1V_SCREENSHOT_TOUR
+          foreach ($shot in @(@('light','zh-Hans'), @('dark','en-US'))) {
+            $png = "$env:RUNNER_TEMP/tour/plan-$($shot[0]).png"
+            $p = Start-Process $exe.FullName -ArgumentList '--demo','--session','ses_docs','--plan','--screenshot',$png,'--theme',$shot[0],'--lang',$shot[1],'--allow-elevated' -PassThru
+            if (-not $p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; Write-Warning 'timed out' }
+            if (Test-Path "$png.error.txt") { Get-Content "$png.error.txt" }
+          }
           Get-ChildItem "$env:RUNNER_TEMP/tour"
 
-      - name: Upload tour screenshots
+      - name: Upload screenshots
         if: github.event_name == 'pull_request' && matrix.arch == 'x64'
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: tour-screenshots
+          name: screenshots
           path: ${{ runner.temp }}/tour
           retention-days: 7
 
