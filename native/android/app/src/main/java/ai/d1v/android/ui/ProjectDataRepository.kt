@@ -233,7 +233,7 @@ private const val MaxLines = 400
         DiffKind.Hunk -> c.surfaceContainer
         DiffKind.Context -> c.surfaceContainerLowest
     }
-    Row(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
+    LeftToRight { Row(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
         Column {
             lines.forEach { line ->
                 Row(Modifier.height(height).background(tint(line.kind)).padding(start = Space.s), verticalAlignment = Alignment.CenterVertically) {
@@ -259,6 +259,6 @@ private const val MaxLines = 400
                 }
             }
         }
-    }
+    } }
     if (all.size > lines.size) CardNote(stringResource(R.string.data_truncated, lines.size, all.size))
 }

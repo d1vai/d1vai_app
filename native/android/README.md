@@ -31,8 +31,15 @@ For the native interaction and performance review, see [UX and performance](UX-P
 - Cloud login supports the browser handoff at `d1vai://login` (cold or warm launch) and email sign-in. The app verifies a pending, expiring state and exchanges a one-time code with its PKCE verifier. An arbitrary deep link is not evidence of login.
 - Cloud and paired-computer sessions are separate. Open **Computers** to discover hosts for the signed-in account. Both ends must show the same pairing code; approve it on the computer only after comparing. New connections verify the pinned host identity. A relay is transport, not permission to control the computer.
 - View-only access is not chat control. The host grant limits which actions can be requested. Owners review pending tool approvals in the active session. Losing access, host key mismatch or a locked key does not downgrade to plaintext. Neither passwords, authorization links nor pairing secrets belong in logs or issue reports.
+- Voice input uses the phone's own speech service (often Google's), which may send the audio to its servers. D1V asks for the microphone on the first tap, keeps no recording and hides the button where there is no such service.
 - Android Keystore protects local credentials; Android backup is disabled. The `ai.d1v.d1vaiapp` application ID, launcher icon and `d1vai://login` callback match the Flutter client it replaced. Legacy Flutter credentials are imported only from the application's private login preferences on signed in-place upgrades; signing out and back in is the fallback.
 - The cloud data layer uses the production Apple/Flutter wire contracts, not a mock backend in production code. Pages that still use the official site open in the system browser without placing Android credentials in the URL; separate web sign-in can be required.
+
+## Translations
+
+English is in `app/src/main/res/values/`; `values-zh-rCN` and `values-ja` mirror it file by file. Each of the
+other languages is one `values-*/strings.xml`. A new string needs all of them: lint fails on a missing
+plural quantity, and a missing string falls back to English.
 
 ## Coverage
 

@@ -1,5 +1,7 @@
 package ai.d1v.android.ui
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -52,9 +54,26 @@ private fun Node.children() = generateSequence(firstChild) { it.next }
 @Composable internal fun MarkdownText(text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyLarge,
     images: Boolean = true) {
     val root = remember(text) { parser.parse(text) }
-    SelectionContainer(modifier) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { root.children().forEach { MdBlock(it, style, images) } }
+    // The text is laid out in the direction it is written in, whatever the language of the app.
+    CompositionLocalProvider(LocalLayoutDirection provides directionOf(text, LocalLayoutDirection.current)) {
+        SelectionContainer(modifier) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { root.children().forEach { MdBlock(it, style, images) } }
+        }
     }
+}
+
+/** The direction of the first letter that has one; text without letters keeps the app's. */
+internal fun directionOf(text: String, fallback: LayoutDirection): LayoutDirection {
+    var i = 0
+    while (i < text.length) {
+        val c = text.codePointAt(i)
+        when (Character.getDirectionality(c)) {
+            Character.DIRECTIONALITY_LEFT_TO_RIGHT -> return LayoutDirection.Ltr
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> return LayoutDirection.Rtl
+        }
+        i += Character.charCount(c)
+    }
+    return fallback
 }
 
 @Composable private fun MdBlock(node: Node, style: TextStyle, images: Boolean) {
@@ -174,8 +193,10 @@ private fun Double.em() = androidx.compose.ui.unit.TextUnit(toFloat(), androidx.
                     tint = if (copied) c.tertiary else c.onSurfaceVariant)
             }
         }
-        Text(code, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono, fontSize = 13.sp, lineHeight = 19.sp), softWrap = false)
+        LeftToRight {
+            Text(code, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono, fontSize = 13.sp, lineHeight = 19.sp), softWrap = false)
+        }
     }
 }
 @Composable private fun DisableSelectionText(text: String, modifier: Modifier) = androidx.compose.foundation.text.selection.DisableSelection {

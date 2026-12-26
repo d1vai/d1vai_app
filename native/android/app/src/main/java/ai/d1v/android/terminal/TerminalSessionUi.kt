@@ -1,5 +1,6 @@
 package ai.d1v.android.terminal
 
+import ai.d1v.android.ui.LeftToRight
 import android.content.Context
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.background
@@ -132,7 +133,7 @@ internal object TerminalPalette {
 }
 
 /** The keys a touch keyboard lacks, in a row above it. Ctrl is sticky; arrows follow normal cursor mode. */
-@Composable private fun TerminalKeyBar(sticky: StickyControl, onKey: (String) -> Unit, onHide: () -> Unit) {
+@Composable private fun TerminalKeyBar(sticky: StickyControl, onKey: (String) -> Unit, onHide: () -> Unit) = LeftToRight {
     Row(Modifier.fillMaxWidth().background(TerminalPalette.chrome).padding(start = Space.s, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,

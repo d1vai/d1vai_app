@@ -93,6 +93,7 @@ import kotlinx.coroutines.launch
     val busy = state.active != null || state.sending
     val filled = composer.draft.isNotBlank() || images.isNotEmpty()
     val canSend = filled && !picking && !state.loading && !state.interrupted && !exhausted
+    val dictation = rememberDictation(composer, { composer.draft }) { composer.draft = it }
     SideEffect { controller.choose(engine, model?.id) }
 
     fun send() {
@@ -152,7 +153,11 @@ import kotlinx.coroutines.launch
                         images.forEach { image -> Thumbnail(image, true) { images.remove(image) } }
                     }
                     DraftField(composer.draft, { composer.draft = it }, !exhausted,
-                        stringResource(if (exhausted) R.string.chat_placeholder_paused else R.string.chat_placeholder), lines)
+                        stringResource(when {
+                            exhausted -> R.string.chat_placeholder_paused
+                            dictation?.listening == true -> R.string.voice_listening
+                            else -> R.string.chat_placeholder
+                        }), lines)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         if (api is ImageUploadApi) IconAction(Icons.Rounded.Add, stringResource(R.string.chat_add_image),
                             enabled = !picking && !exhausted && images.size < ChatImage.MAX_COUNT,
@@ -160,6 +165,7 @@ import kotlinx.coroutines.launch
                         Box(Modifier.weight(1f)) {
                             ModelChip(engine, model, !exhausted) { choosing = true }
                         }
+                        if (dictation != null) MicButton(dictation, enabled = !exhausted)
                         when {
                             // While the agent is busy a typed prompt is queued; an empty field leaves Stop.
                             busy && filled -> RoundAction(Icons.Rounded.ArrowUpward, stringResource(R.string.chat_queue_add), canSend,

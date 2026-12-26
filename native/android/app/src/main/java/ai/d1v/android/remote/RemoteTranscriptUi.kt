@@ -1,5 +1,6 @@
 package ai.d1v.android.remote
 
+import ai.d1v.android.ui.LeftToRight
 import ai.d1v.android.R
 import ai.d1v.android.ui.*
 import android.icu.text.ListFormatter
@@ -142,11 +143,11 @@ import kotlinx.coroutines.delay
     val colors = MaterialTheme.colorScheme
     Box(Modifier.fillMaxWidth().background(colors.surfaceContainer, MaterialTheme.shapes.extraSmall).heightIn(max = maxHeight.dp)
         .verticalScroll(rememberScrollState())) {
-        SelectionContainer {
+        LeftToRight { SelectionContainer {
             Text(text, Modifier.horizontalScroll(rememberScrollState()).padding(Space.s), softWrap = false,
                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp),
                 color = if (muted) colors.onSurfaceVariant else colors.onSurface)
-        }
+        } }
     }
 }
 
