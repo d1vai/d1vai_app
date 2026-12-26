@@ -26,7 +26,7 @@ extension LocalAgentStore {
     /// to its composer, so it is not lost.
     @discardableResult
     func startSession(_ params: LocalSessionsCreateParams, text: String, attachments: [LocalAttachment] = [],
-                      mentions: [LocalMention] = []) async throws -> LocalSessionInfo {
+                      mentions: [LocalMention] = [], plan: Bool = false) async throws -> LocalSessionInfo {
         let session = try await client.createSession(params)
         directory.upsert(session)
         refreshDerived()
@@ -34,6 +34,8 @@ extension LocalAgentStore {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty || !attachments.isEmpty {
             do {
+                // Before the message: without it the agent would start working.
+                if plan { try await setPlanning(true, for: session.id) }
                 try await client.send(LocalSessionsSendParams(sessionId: session.id, text: trimmed, attachments: attachments,
                                                               mentions: mentions))
             } catch {
@@ -44,6 +46,31 @@ extension LocalAgentStore {
             }
         }
         return session
+    }
+
+    /// Starts or ends planning. Returns once the daemon has it, so a message sent next is held to it.
+    func setPlanning(_ plan: Bool, for sessionId: LocalSessionID) async throws {
+        let session = try await client.setPlanning(plan, for: sessionId)
+        directory.patch(sessionId) { $0.plan = session.plan }
+        refreshDerived()
+    }
+
+    /// The user approved the plan: planning ends and the agent is told to go ahead. A session
+    /// that may only read asks from now on, or nothing could be done.
+    func carryOutPlan(in sessionId: LocalSessionID) async {
+        guard let session = directory[sessionId] else { return }
+        let preset = session.presetAfterPlan
+        do {
+            _ = try await client.setPlanning(false, preset: preset == session.preset ? nil : preset, for: sessionId)
+            directory.patch(sessionId) {
+                $0.plan = false
+                $0.preset = preset
+            }
+            refreshDerived()
+            try await client.send(LocalSessionsSendParams(sessionId: sessionId, text: String(localized: "Carry out the plan.")))
+        } catch {
+            report(error)
+        }
     }
 
     /// Changes a session's permission mode at once; the daemon applies it to the next tool call.

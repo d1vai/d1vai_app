@@ -90,7 +90,7 @@ extension LocalAgentStore {
     /// The text of the latest assistant reply of the main agent.
     func lastAssistantText(of sessionId: LocalSessionID) -> String? {
         for item in transcriptItems(for: sessionId).reversed() where !item.isFromSubagent {
-            if case let .assistant(_, text) = item.kind, !text.isEmpty { return text }
+            if case let .assistant(_, text) = item.kind, !text.isEmpty { return LocalProposedPlan.plain(text) }
         }
         return nil
     }

@@ -121,7 +121,7 @@ struct ComposerCommandLine: Equatable {
 
 /// The commands built into the app.
 enum ComposerBuiltin: String, CaseIterable, Equatable, Sendable {
-    case btw, fork, subtask, new, compact, model, effort, mode, tasks, changes, terminal, rename, copy, export, interrupt, archive
+    case btw, plan, fork, subtask, new, compact, model, effort, mode, tasks, changes, terminal, rename, copy, export, interrupt, archive
 
     var name: String { rawValue }
 
@@ -136,6 +136,7 @@ enum ComposerBuiltin: String, CaseIterable, Equatable, Sendable {
     var argumentHint: String? {
         switch self {
         case .btw: return String(localized: "<question>")
+        case .plan: return String(localized: "[task]")
         case .subtask: return String(localized: "<prompt>")
         case .rename: return String(localized: "<title>")
         default: return nil
@@ -145,6 +146,7 @@ enum ComposerBuiltin: String, CaseIterable, Equatable, Sendable {
     var summary: String {
         switch self {
         case .btw: return String(localized: "Ask a side question without adding it to this session")
+        case .plan: return String(localized: "Have a plan to approve before any work is done")
         case .fork: return String(localized: "Continue in a copy of this session")
         case .subtask: return String(localized: "Start a linked session that reports back here")
         case .new: return String(localized: "Start a new session in this folder")
@@ -166,6 +168,7 @@ enum ComposerBuiltin: String, CaseIterable, Equatable, Sendable {
     var systemImage: String {
         switch self {
         case .btw: return "bubble.left.and.text.bubble.right"
+        case .plan: return PlanStyle.symbol
         case .fork: return "arrow.triangle.branch"
         case .subtask: return "arrow.turn.down.right"
         case .new: return "plus.bubble"

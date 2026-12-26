@@ -56,7 +56,8 @@ struct NewSessionOptionsBar: View {
                             onNeedsUsage: { Task { await AgentUsageCenter.shared.refresh(store) } }) { choice in
                 draft.pick(choice)
             }
-            PermissionModeMenu(preset: draft.preset) { preset in
+            if draft.composerPlan { PlanChip { draft.composerPlan = false } }
+            PermissionModeMenu(preset: draft.preset, planning: draft.composerPlan, onPlan: { draft.composerPlan.toggle() }) { preset in
                 if !draft.pick(preset) { confirmingBypass = true }
             }
         }

@@ -222,7 +222,7 @@ final class ComposerCommandTests: XCTestCase {
         XCTAssertEqual(ComposerBuiltin(rawValue: "btw"), .btw)
         XCTAssertTrue(ComposerBuiltin.btw.takesArguments)
         XCTAssertFalse(ComposerBuiltin.fork.takesArguments)
-        XCTAssertEqual(ComposerBuiltin.allCases.count, 16)
+        XCTAssertEqual(ComposerBuiltin.allCases.count, 17)
     }
 
     func testFuzzyRanking() {
@@ -243,9 +243,9 @@ final class ComposerCommandTests: XCTestCase {
                       LocalCustomCommand(name: "notes", description: "Release notes", source: .user),
                       LocalCustomCommand(name: "fork", description: "shadowed", source: .project)]
         let all = ComposerSessionState.slashItems(query: "", builtins: ComposerBuiltin.allCases, custom: custom)
-        XCTAssertEqual(all.count, 18, "16 built-ins and two custom commands; a custom `fork` is shadowed")
+        XCTAssertEqual(all.count, 19, "17 built-ins and two custom commands; a custom `fork` is shadowed")
         XCTAssertEqual(all.last?.title, "/notes", "user commands after project ones")
-        XCTAssertEqual(all[16].hint, "[path]")
+        XCTAssertEqual(all[17].hint, "[path]")
         let filtered = ComposerSessionState.slashItems(query: "re", builtins: ComposerBuiltin.allCases, custom: custom)
         XCTAssertEqual(filtered.first?.title, "/rename")
         XCTAssertTrue(filtered.contains { $0.title == "/review" })

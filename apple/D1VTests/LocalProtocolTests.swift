@@ -37,10 +37,11 @@ final class LocalProtocolTests: XCTestCase {
         {"id":"s1","title":"Checkout","cwd":"/Users/a/shop","parent_id":"s0","state":"waiting","preset":"accept_edits",
          "engine":"claude_code","provider":"openrouter","model":"m-1","color":11,"last_seq":42,
          "created_at":1765000000000,"updated_at":1765000000500,"emoji":"🛒","title_source":"user",
-         "project_root":"/Users/a/shop","branch":"feature/apple-pay","effort":"high","worktree":true}
+         "project_root":"/Users/a/shop","branch":"feature/apple-pay","effort":"high","worktree":true,"plan":true}
         """)
         XCTAssertEqual(full.effort, .high)
         XCTAssertTrue(full.worktree)
+        XCTAssertTrue(full.plan)
         XCTAssertEqual(full.parentId, "s0")
         XCTAssertEqual(full.emoji, "🛒")
         XCTAssertEqual(full.titleSource, .user)
@@ -54,7 +55,7 @@ final class LocalProtocolTests: XCTestCase {
 
         let minimal = try roundTrip(LocalSessionInfo.self, """
         {"id":"s2","title":"","cwd":"/","state":"idle","preset":"read_only","engine":"native","model":"m","color":0,
-         "last_seq":0,"created_at":1,"updated_at":2,"title_source":"placeholder","worktree":false}
+         "last_seq":0,"created_at":1,"updated_at":2,"title_source":"placeholder","worktree":false,"plan":false}
         """)
         XCTAssertNil(minimal.parentId)
         XCTAssertNil(minimal.provider)

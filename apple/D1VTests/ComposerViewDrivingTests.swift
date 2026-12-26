@@ -429,8 +429,8 @@ final class ComposerViewDrivingTests: XCTestCase {
         XCTAssertEqual(state.menu?.mode, .slash)
         await eventually("custom commands not listed") { state.menu?.items.contains { $0.title == "/release:notes" } == true }
         let titles = state.menu?.items.map(\.title) ?? []
-        XCTAssertEqual(titles.count, 18, "16 built-ins and the two custom commands")
-        XCTAssertEqual(Array(titles.prefix(16)), ComposerBuiltin.allCases.map { "/" + $0.name })
+        XCTAssertEqual(titles.count, 19, "17 built-ins and the two custom commands")
+        XCTAssertEqual(Array(titles.prefix(17)), ComposerBuiltin.allCases.map { "/" + $0.name })
         XCTAssertEqual(Array(titles.suffix(2)), ["/review", "/release:notes"])
         await view.snapshot("01-slash-menu.png")
         // Up from the first row wraps to the last, which scrolls into view.
@@ -1332,6 +1332,52 @@ final class ComposerViewDrivingTests: XCTestCase {
         view.press(.escape)
     }
 
+    // MARK: /plan
+
+    func testPlanIsProposedApprovedAndCarriedOut() async throws {
+        let textView = try await open("ses_docs")
+        let state = state("ses_docs")
+        let preset = try XCTUnwrap(store.session("ses_docs")?.preset)
+        view.type("/plan Let customers save a card", into: textView)
+        if state.menu != nil { view.press(.escape) }
+        view.press(.returnKey)
+        await eventually("no plan") {
+            self.store.transcriptItems(for: "ses_docs").openPlanSeq != nil && self.store.session("ses_docs")?.state == .idle
+        }
+        XCTAssertEqual(sends().last?.text.trimmingCharacters(in: .whitespaces), "Let customers save a card")
+        XCTAssertEqual(store.session("ses_docs")?.plan, true)
+        XCTAssertEqual(store.session("ses_docs")?.preset, preset, "planning leaves the permission mode alone")
+        XCTAssertEqual(textView.string, "")
+        await view.settle()
+        await view.snapshot("30-proposed-plan.png")
+
+        await store.carryOutPlan(in: "ses_docs")
+        XCTAssertEqual(store.session("ses_docs")?.plan, false)
+        XCTAssertEqual(store.session("ses_docs")?.preset, preset)
+        XCTAssertEqual(sends().last?.text, String(localized: "Carry out the plan."))
+        await eventually("still open") { self.store.transcriptItems(for: "ses_docs").openPlanSeq == nil }
+
+        // Alone, it turns planning on and off.
+        await eventually("still running") { !state.isTurnRunning }
+        runFromMenu("plan", in: textView, state: state)
+        if !textView.string.isEmpty { view.press(.returnKey) }
+        await eventually("not planning") { self.store.session("ses_docs")?.plan == true }
+        await view.snapshot("31-planning-chip.png")
+    }
+
+    func testANewSessionStartsByPlanning() async throws {
+        let textView = try await openNewSession()
+        view.type("/plan Let customers save a card", into: textView)
+        if draftState().menu != nil { view.press(.escape) }
+        view.press(.returnKey)
+        await eventually("no plan") {
+            guard let session = self.store.sessions.first(where: { $0.plan }) else { return false }
+            return self.sends().last?.sessionId == session.id
+        }
+        XCTAssertEqual(sends().last?.text.trimmingCharacters(in: .whitespaces), "Let customers save a card")
+        XCTAssertFalse(NewSessionCenter.shared.draft.composerPlan)
+    }
+
     // MARK: Part 2. The New Session page
 
     private static let shop = "/Users/avery/code/bloom-shop"
@@ -1373,7 +1419,7 @@ final class ComposerViewDrivingTests: XCTestCase {
         // `/` lists the session's options and the folder's custom commands, nothing else.
         view.type("/", into: textView)
         await eventually("custom commands not listed") { state.menu?.items.contains { $0.title == "/review" } == true }
-        XCTAssertEqual(state.menu?.items.map(\.title), ["/model", "/effort", "/mode", "/review", "/release:notes"])
+        XCTAssertEqual(state.menu?.items.map(\.title), ["/plan", "/model", "/effort", "/mode", "/review", "/release:notes"])
         view.press(.escape)
         view.press(.backspace)
 

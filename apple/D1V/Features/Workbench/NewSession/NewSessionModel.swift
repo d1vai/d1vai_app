@@ -97,6 +97,8 @@ final class NewSessionModel {
     private(set) var bypassRequest = 0
     var worktree = false
     private(set) var preset: LocalPermissionPreset
+    /// The session starts by planning; for this one only.
+    var composerPlan = false
     private(set) var choice: LocalModelChoice?
 
     /// The folder's `.env`, when the daemon could say.
@@ -468,7 +470,8 @@ final class NewSessionModel {
                                                effort: options ? choice?.effort : nil, worktree: options && worktree && isGitRepository)
         do {
             let session = try await store.startSession(params, text: message.text, attachments: message.attachments,
-                                                       mentions: message.mentions)
+                                                       mentions: message.mentions, plan: composerPlan)
+            composerPlan = false
             RecentFolders().remember(URL(fileURLWithPath: folder, isDirectory: true))
             if let choice { models.remember(choice) }
             if let composer {

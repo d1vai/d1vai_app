@@ -163,6 +163,54 @@
     "Click to see what it did.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"点按查看执行过程。"}}}},
     "Started “%@”": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"已开始“%@”"}}}},
     "Choose its permissions, then save": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"请选择权限后保存"}}}},
+    "Change the Plan" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change the Plan"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "修改计划"
+          }
+        }
+      }
+    },
+    "Carry out the plan." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carry out the plan."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按计划执行。"
+          }
+        }
+      }
+    },
+    "[task]" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "[task]"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "[任务]"
+          }
+        }
+      }
+    },
     "Changes apply from the next turn" : {
       "localizations" : {
         "zh-Hans" : {
@@ -213,12 +261,124 @@
         }
       }
     },
+    "Have a plan to approve before any work is done" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Have a plan to approve before any work is done"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先给出计划，批准后再动手"
+          }
+        }
+      }
+    },
     "No supported browser was found on this Mac." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "这台 Mac 上没有找到支持的浏览器。"
+          }
+        }
+      }
+    },
+    "Proposed Plan" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proposed Plan"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "计划"
+          }
+        }
+      }
+    },
+    "Planning" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planning"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "计划中"
+          }
+        }
+      }
+    },
+    "Planning: the agent only reads until you approve its plan. Click to turn off." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planning: the agent only reads until you approve its plan. Click to turn off."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "计划中：在你批准计划之前，智能体只会读取。点击关闭。"
+          }
+        }
+      }
+    },
+    "Planning can change once the running turn has ended." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planning can change once the running turn has ended."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等当前这一轮结束后才能切换计划模式。"
+          }
+        }
+      }
+    },
+    "Plan First" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plan First"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先做计划"
+          }
+        }
+      }
+    },
+    "Reads and proposes a plan; works in the mode above once you approve it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads and proposes a plan; works in the mode above once you approve it."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只读取并给出计划；你批准后按上面的模式工作。"
           }
         }
       }
@@ -533,6 +693,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已撤销改动"
+          }
+        }
+      }
+    },
+    "Start Working" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Working"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始执行"
+          }
+        }
+      }
+    },
+    "Turn off planning" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off planning"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭计划模式"
+          }
+        }
+      }
+    },
+    "The local agent on this Mac is too old to plan. Update D1V to use it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local agent on this Mac is too old to plan. Update D1V to use it."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 上的本地智能体版本过旧，无法先做计划。请更新 D1V。"
           }
         }
       }
@@ -24301,6 +24509,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "写入 .env"
+          }
+        }
+      }
+    },
+    "Write what to change. The agent answers with a new plan." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write what to change. The agent answers with a new plan."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写下要改的地方，智能体会给出新的计划。"
           }
         }
       }

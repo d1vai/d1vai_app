@@ -346,8 +346,16 @@ struct TranscriptItemContent: View {
                 }
             }
         case let .assistant(_, text):
-            MarkdownView(text: text)
-                .textSelection(.enabled)
+            if let proposed = item.proposedPlan {
+                VStack(alignment: .leading, spacing: 12) {
+                    if !proposed.before.isEmpty { MarkdownView(text: proposed.before).textSelection(.enabled) }
+                    ProposedPlanCard(store: store, sessionId: sessionId, seq: item.seq, plan: proposed.plan)
+                    if !proposed.after.isEmpty { MarkdownView(text: proposed.after).textSelection(.enabled) }
+                }
+            } else {
+                MarkdownView(text: text)
+                    .textSelection(.enabled)
+            }
         case let .reasoning(_, text):
             ReasoningRow(text: text)
         case .tool(let call):
@@ -1111,11 +1119,11 @@ private struct LiveStreamRow: View {
                 // The settled part renders the same on its own and is not parsed again while the
                 // rest streams in; as far apart as the blocks inside one `MarkdownView`.
                 VStack(alignment: .leading, spacing: markdownStyle.blockSpacing) {
-                    MarkdownView(text: String(stream.settledText)).equatable()
-                    MarkdownView(text: String(stream.unsettledText)).equatable()
+                    MarkdownView(text: LocalProposedPlan.plain(String(stream.settledText))).equatable()
+                    MarkdownView(text: LocalProposedPlan.plain(String(stream.unsettledText))).equatable()
                 }
             } else {
-                MarkdownView(text: stream.text)
+                MarkdownView(text: LocalProposedPlan.plain(stream.text))
             }
         }
     }

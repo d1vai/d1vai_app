@@ -11,6 +11,7 @@ extension ComposerSessionState {
             case .model: showOptionList(.model)
             case .effort: showOptionList(.effort)
             case .mode: showOptionList(.mode)
+            case .plan: togglePlanning()
             default: break
             }
             return
@@ -21,6 +22,8 @@ extension ComposerSessionState {
         case .btw:
             guard !arguments.isEmpty else { return needsArguments(builtin) }
             askSide(arguments, in: session)
+        case .plan:
+            togglePlanning()
         case .fork:
             Task {
                 do {
@@ -86,6 +89,43 @@ extension ComposerSessionState {
         }
     }
 
+    func togglePlanning() {
+        if let draftHost { return draftHost.composerPlan.toggle() }
+        guard let session, !isTurnRunning else { return failRunning() }
+        Task {
+            do {
+                try await store.setPlanning(!session.plan, for: session.id)
+            } catch {
+                self.error = LocalAgentStore.message(for: error)
+            }
+        }
+    }
+
+    /// `/plan` with a task: the message is sent as usual, without the command, once the session plans.
+    func submitPlanning() {
+        if !isDraft, isTurnRunning { return failRunning() }
+        removeCommand("/plan")
+        if let draftHost {
+            draftHost.composerPlan = true
+            return submit()
+        }
+        isSending = true
+        Task {
+            do {
+                try await store.setPlanning(true, for: sessionId)
+                isSending = false
+                submit()
+            } catch {
+                isSending = false
+                self.error = LocalAgentStore.message(for: error)
+            }
+        }
+    }
+
+    private func failRunning() {
+        error = String(localized: "Planning can change once the running turn has ended.")
+    }
+
     /// `/btw`: opens the side panel on the Side Chat pane and asks the question there.
     func askSide(_ question: String, in session: LocalSessionInfo) {
         center.setOpeningSide(true, for: session.id)
@@ -141,7 +181,7 @@ enum ComposerTranscriptExport {
             case let .assistant(_, text):
                 lines.append("## \(String(localized: "Agent"))")
                 lines.append("")
-                lines.append(text)
+                lines.append(LocalProposedPlan.plain(text))
                 lines.append("")
             case .tool(let call):
                 let subject = call.subject.map { " `\($0.replacingOccurrences(of: "`", with: "'"))`" } ?? ""

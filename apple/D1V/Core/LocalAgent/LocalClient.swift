@@ -410,6 +410,15 @@ public actor LocalClient {
         _ = try await call(LocalMethod.sessionsUpdate, params, as: LocalEmpty.self)
     }
 
+    /// Starts or ends planning and gives the session as it is now. Throws when the daemon does
+    /// not know planning: the session would go on working with its usual permissions.
+    public func setPlanning(_ plan: Bool, preset: LocalPermissionPreset? = nil, for sessionId: LocalSessionID) async throws -> LocalSessionInfo {
+        let session = try await call(LocalMethod.sessionsUpdate, LocalSessionsUpdateParams(sessionId: sessionId, preset: preset, plan: plan),
+                                     as: LocalSessionInfo.self)
+        guard session.plan == plan else { throw LocalPlanningUnsupported() }
+        return session
+    }
+
     /// Subscribes this connection, and again after every reconnect. With a session, events after
     /// `afterSeq` are replayed; later reconnects resume from the last event seen. Without one,
     /// the connection gets every session's live events.

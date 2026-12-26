@@ -146,11 +146,11 @@ private struct RemoteLiveSection: View {
             ForEach(transcript.live.filter { $0.key.channel == .text }) { stream in
                 if stream.settledLength > 0 {
                     VStack(alignment: .leading, spacing: 12) {
-                        MarkdownView(text: String(stream.settledText)).equatable()
-                        MarkdownView(text: String(stream.unsettledText)).equatable()
+                        MarkdownView(text: LocalProposedPlan.plain(String(stream.settledText))).equatable()
+                        MarkdownView(text: LocalProposedPlan.plain(String(stream.unsettledText))).equatable()
                     }
                 } else {
-                    MarkdownView(text: stream.text)
+                    MarkdownView(text: LocalProposedPlan.plain(stream.text))
                 }
             }
             if transcript.runningTurnId != nil, state.pendingApprovals.isEmpty, !transcript.endsWithLiveStepGroup {

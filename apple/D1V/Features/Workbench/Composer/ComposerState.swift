@@ -92,6 +92,8 @@ protocol ComposerDraftHost: AnyObject {
     var composerCatalog: LocalModelsListResult? { get }
     var composerChoice: LocalModelChoice? { get }
     var composerPreset: LocalPermissionPreset { get }
+    /// The session starts by planning (`/plan`).
+    var composerPlan: Bool { get set }
     func composerPick(_ choice: LocalModelChoice)
     func composerPick(_ preset: LocalPermissionPreset)
     /// ⇧⇥ in the field.
@@ -293,7 +295,7 @@ final class ComposerSessionState {
     private(set) var textHeight: CGFloat = 17
     var dropTargeted = false
     /// Waiting for images to finish encoding before sending.
-    private(set) var isSending = false
+    var isSending = false
     /// Bumped to put the focus in the field.
     private(set) var focusRequest = 0
     /// Bypass Permissions was picked from `/mode` and needs the user's confirmation.
@@ -365,6 +367,12 @@ final class ComposerSessionState {
 
     func setPlainText(_ text: String) {
         setText(NSAttributedString(string: text, attributes: typingAttributes(font: font)))
+    }
+
+    /// Takes a typed command off the front of the message, whose mentions stay.
+    func removeCommand(_ command: String) {
+        let range = (textStorage.string as NSString).range(of: command)
+        if range.location != NSNotFound { replace(range, with: NSAttributedString()) }
     }
 
     /// Replaces `range` with `replacement` through the text view, so it can be undone.
@@ -456,7 +464,7 @@ final class ComposerSessionState {
     /// Built-in commands the connected daemon can run.
     private var availableBuiltins: [ComposerBuiltin] {
         // Before the session exists, only its options can change.
-        if isDraft { return [.model, .effort, .mode] }
+        if isDraft { return [.plan, .model, .effort, .mode] }
         return ComposerBuiltin.allCases.filter { builtin in
             switch builtin {
             case .btw: return center.supports(LocalMethod.sessionsSide)
@@ -927,6 +935,7 @@ final class ComposerSessionState {
                     error = String(localized: "The local agent on this Mac is too old for /\(builtin.name). Update D1V to use it.")
                     return
                 }
+                if builtin == .plan, !line.arguments.isEmpty || !attachments.isEmpty { return submitPlanning() }
                 rememberSent(text)
                 setPlainText("")
                 run(builtin, arguments: line.arguments)

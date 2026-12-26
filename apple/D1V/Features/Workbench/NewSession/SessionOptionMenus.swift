@@ -39,6 +39,8 @@ struct PermissionModeMenu: View {
     let preset: LocalPermissionPreset
     /// A local agent's running turn keeps the permissions it started with.
     var appliesNextTurn = false
+    let planning: Bool
+    let onPlan: () -> Void
     let onPick: (LocalPermissionPreset) -> Void
 
     var body: some View {
@@ -59,6 +61,16 @@ struct PermissionModeMenu: View {
                 .accessibilityHint(Text(verbatim: PermissionPresetStyle.detail(option)))
                 .accessibilityAddTraits(option == preset ? .isSelected : [])
             }
+            Divider()
+            Button(action: onPlan) {
+                Label {
+                    Text("Plan First")
+                    Text("Reads and proposes a plan; works in the mode above once you approve it.")
+                } icon: {
+                    Image(systemName: planning ? "checkmark" : PlanStyle.symbol)
+                }
+            }
+            .accessibilityAddTraits(planning ? .isSelected : [])
             if appliesNextTurn {
                 Divider()
                 Text("Changes apply from the next turn")
@@ -531,9 +543,12 @@ struct SessionOptionControls: View {
                 ModelChoiceMemory().remember(choice)
                 store.setModel(choice, for: session.id)
             }
+            let plan = { ComposerCenter.shared.state(for: session.id, store: store).togglePlanning() }
+            if session.plan { PlanChip(end: plan) }
             PermissionModeMenu(preset: session.preset,
                                appliesNextTurn: session.provider?.hasPrefix("agent:") == true
-                                   && (session.state == .running || session.state == .waiting)) { preset in
+                                   && (session.state == .running || session.state == .waiting),
+                               planning: session.plan, onPlan: plan) { preset in
                 switch PermissionPresetMemory().choose(preset, forNewSession: false) {
                 case .apply(let applied): store.setPreset(applied, for: session.id)
                 case .confirmBypass: confirmingBypass = true

@@ -173,7 +173,7 @@ struct TurnActionBar: View {
     }
 
     private var answerText: String {
-        LocalTurnAnswer.text(endingAt: endSeq, in: store.transcriptItems(for: sessionId))
+        LocalProposedPlan.plain(LocalTurnAnswer.text(endingAt: endSeq, in: store.transcriptItems(for: sessionId)))
     }
 }
 

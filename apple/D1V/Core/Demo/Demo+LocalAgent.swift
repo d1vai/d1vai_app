@@ -442,9 +442,10 @@ public final class DemoLocalDaemon: @unchecked Sendable {
             if let provider = update.provider { sessions[index].provider = provider.isEmpty ? nil : provider }
             if let model = update.model { sessions[index].model = model }
             if let effort = update.effort { sessions[index].effort = effort }
+            if let plan = update.plan { sessions[index].plan = plan }
             sessions[index].updatedAt = now
             broadcast(LocalNotificationMethod.sessionChanged, sessions[index])
-            return reply(LocalEmpty())
+            return reply(sessions[index])
         case LocalMethod.eventsSubscribe:
             let subscribe = params(LocalEventsSubscribeParams.self) ?? LocalEventsSubscribeParams()
             var lines = reply(LocalEmpty())
@@ -894,7 +895,8 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         let running = sessions.first(where: { $0.id == sessionId })?.state == .running
         counter += 1
         let turnId = running ? currentTurn(sessionId) : "t\(counter)"
-        let answer = cannedAnswer ?? "On it. I read your note (“\(send.text.prefix(60))”) and checked the project: nothing else is blocking, so I'll keep the current plan and report back when the checks pass."
+        let planning = sessions.first { $0.id == sessionId }?.plan == true
+        let answer = cannedAnswer ?? (planning ? Self.plan : nil) ?? "On it. I read your note (“\(send.text.prefix(60))”) and checked the project: nothing else is blocking, so I'll keep the current plan and report back when the checks pass."
         // Attachments are echoed with their size, as the daemon does after copying them.
         let attachments = send.attachments.map { attachment -> LocalAttachment in
             var echoed = attachment
@@ -916,13 +918,31 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         steps += stream(sessionId, turnId: turnId, text: answer)
         steps.append { self.emit(sessionId, .assistantText(turnId: turnId, text: answer)) }
         steps.append {
-            self.emit(sessionId, .turnFinished(turnId: turnId, outcome: .completed, wrapUp: LocalWrapUp(
+            self.emit(sessionId, .turnFinished(turnId: turnId, outcome: .completed, wrapUp: planning ? nil : LocalWrapUp(
                 recap: "Your message is handled and the dev server is still up. Nothing new needs your attention.",
                 actions: ["Run the tests again"]), usage: LocalUsage(inputTokens: 12_400, outputTokens: 640, cachedTokens: 9_800)))
             self.setState(sessionId, .idle)
         }
         play(steps)
     }
+
+    private static let plan = """
+        The checkout already has a payment step, so this fits in without a new page.
+
+        <proposed_plan>
+        ## Let customers save a card
+
+        **Goal:** a returning customer pays without typing the card again.
+
+        1. **Data:** a `saved_cards` table with the provider's token and the last four digits.
+        2. **Server:** `POST /api/cards` stores a token after a payment; `DELETE` removes it.
+        3. **Checkout:** saved cards come first in `src/checkout.ts`, with "Use another card" below.
+
+        **Checks:** the payment tests, and one new test for removing a card.
+
+        **Assumption:** one default card per customer is enough for now.
+        </proposed_plan>
+        """
 
     /// A side question that asks to run a read-only shell command: read-only sessions ask before
     /// every shell command, so the pane has to show an approval card before it can answer.

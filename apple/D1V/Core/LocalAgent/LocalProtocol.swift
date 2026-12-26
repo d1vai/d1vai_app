@@ -289,12 +289,16 @@ public struct LocalSessionInfo: Codable, Equatable, Identifiable, Sendable {
     /// history; the system note for the model follows at `seededThrough + 1`.
     public var seededThrough: UInt64?
 
+    /// Planning: until this is turned off the agent only reads, whatever `preset` says.
+    public var plan: Bool
+
     public init(id: LocalSessionID, title: String, cwd: String, parentId: LocalSessionID? = nil, state: LocalSessionState,
                 preset: LocalPermissionPreset = .ask, engine: LocalEngine = .native, provider: String? = nil, model: String,
                 color: UInt8, lastSeq: UInt64, createdAt: LocalMillis, updatedAt: LocalMillis, emoji: String? = nil,
                 titleSource: LocalTitleSource = .placeholder, projectRoot: String? = nil, branch: String? = nil,
                 effort: LocalEffort? = nil, worktree: Bool = false, forkedFrom: LocalSessionID? = nil,
-                sideOf: LocalSessionID? = nil, reportTo: LocalSessionID? = nil, seededThrough: UInt64? = nil) {
+                sideOf: LocalSessionID? = nil, reportTo: LocalSessionID? = nil, seededThrough: UInt64? = nil,
+                plan: Bool = false) {
         self.id = id
         self.title = title
         self.cwd = cwd
@@ -318,10 +322,11 @@ public struct LocalSessionInfo: Codable, Equatable, Identifiable, Sendable {
         self.sideOf = sideOf
         self.reportTo = reportTo
         self.seededThrough = seededThrough
+        self.plan = plan
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, cwd, state, preset, engine, provider, model, color, emoji, branch, effort, worktree
+        case id, title, cwd, state, preset, engine, provider, model, color, emoji, branch, effort, worktree, plan
         case parentId = "parent_id"
         case lastSeq = "last_seq"
         case createdAt = "created_at"
@@ -360,6 +365,7 @@ public struct LocalSessionInfo: Codable, Equatable, Identifiable, Sendable {
         sideOf = try c.decodeIfPresent(String.self, forKey: .sideOf)
         reportTo = try c.decodeIfPresent(String.self, forKey: .reportTo)
         seededThrough = try c.decodeIfPresent(UInt64.self, forKey: .seededThrough)
+        plan = try c.decodeIfPresent(Bool.self, forKey: .plan) ?? false
     }
 
     /// The system note a fork, side session or linked subtask starts with (for the model): its
@@ -1386,10 +1392,12 @@ public struct LocalSessionsUpdateParams: Codable, Equatable, Sendable {
     public var model: String?
     public var emoji: String?
     public var effort: LocalEffort?
+    /// Starts or ends planning. An older daemon ignores it: see `LocalClient.setPlanning`.
+    public var plan: Bool?
 
     /// `provider: ""` switches the session back to the folder's PAI key.
     public init(sessionId: LocalSessionID, title: String? = nil, preset: LocalPermissionPreset? = nil, provider: String? = nil, model: String? = nil,
-                emoji: String? = nil, effort: LocalEffort? = nil) {
+                emoji: String? = nil, effort: LocalEffort? = nil, plan: Bool? = nil) {
         self.sessionId = sessionId
         self.title = title
         self.preset = preset
@@ -1397,10 +1405,11 @@ public struct LocalSessionsUpdateParams: Codable, Equatable, Sendable {
         self.model = model
         self.emoji = emoji
         self.effort = effort
+        self.plan = plan
     }
 
     enum CodingKeys: String, CodingKey {
-        case title, preset, provider, model, emoji, effort
+        case title, preset, provider, model, emoji, effort, plan
         case sessionId = "session_id"
     }
 }

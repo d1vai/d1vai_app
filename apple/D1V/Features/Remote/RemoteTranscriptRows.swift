@@ -17,7 +17,7 @@ struct RemoteTranscriptRow: View {
         case let .message(source, text):
             message(source, text)
         case let .assistant(_, text):
-            MarkdownView(text: text)
+            MarkdownView(text: LocalProposedPlan.plain(text))
                 .textSelection(.enabled)
         case let .reasoning(_, text):
             RemoteDisclosure(title: String(localized: "Thought"), symbol: "brain") {
