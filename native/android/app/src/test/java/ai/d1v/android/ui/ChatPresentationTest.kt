@@ -25,6 +25,12 @@ class ChatPresentationTest {
         assertEquals(1f,finiteRatio(200,100)!!,0.0001f)
     }
 
+    @Test fun oversizedFinalRowUsesOnlyMeasuredBottomOffset() {
+        assertEquals(0,tailItemOffset(itemSize=120,viewportEnd=500,afterPadding=16))
+        assertEquals(416,tailItemOffset(itemSize=900,viewportEnd=500,afterPadding=16))
+        assertEquals(Int.MAX_VALUE,tailItemOffset(itemSize=Int.MAX_VALUE,viewportEnd=-50,afterPadding=16))
+    }
+
     @Test fun tailRequiresTheFinalItemAndItsActualBottom() {
         assertFalse(TailGeometry(200,100,0).nearEnd(72))
         assertFalse(TailGeometry(200,199,120).nearEnd(72))

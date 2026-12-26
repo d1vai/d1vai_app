@@ -150,6 +150,8 @@ private enum class Section(val label:Int) { Overview(R.string.ui_overview), Chat
                 containerColor=MaterialTheme.colorScheme.surfaceContainerLow) {
                 Section.entries.forEach { dest ->
                     Tab(selected=section==dest,onClick={section=dest},
+                        selectedContentColor=MaterialTheme.colorScheme.primary,
+                        unselectedContentColor=MaterialTheme.colorScheme.onSurfaceVariant,
                         text={Text(stringResource(dest.label),style=MaterialTheme.typography.labelLarge)})
                 }
             } else HorizontalDivider()

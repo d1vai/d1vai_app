@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import ai.d1v.android.R
 import ai.d1v.android.data.*
@@ -147,8 +148,12 @@ internal enum class Destination(val label: Int) { Projects(R.string.ui_projects)
                     HorizontalDivider()
                     NavigationBar(containerColor=MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation=0.dp) {
                     destinations.forEach { d -> NavigationBarItem(selected==d,onClick={selected=d},
-                        icon={Mark(d)},label={Text(stringResource(d.label),maxLines=2,overflow=TextOverflow.Ellipsis)},
-                        alwaysShowLabel=true) }
+                        icon={Mark(d)},label={
+                            // Five destinations on a 360dp phone: preserve the full semantic
+                            // label but avoid broken words. Large user font settings still scale.
+                            Text(stringResource(d.label),style=MaterialTheme.typography.labelMedium.copy(fontSize=11.sp),
+                                maxLines=1,softWrap=false,overflow=TextOverflow.Ellipsis)
+                        },alwaysShowLabel=true) }
                     }
                 } else if (wide || selected != Destination.Projects) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }

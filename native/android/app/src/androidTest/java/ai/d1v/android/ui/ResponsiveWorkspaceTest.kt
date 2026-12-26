@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.view.Choreographer
 import android.view.FrameMetrics
 import android.view.Window
 import android.view.WindowManager
@@ -56,6 +57,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.ceil
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Real Compose routes on a disposable emulator with a completely synthetic repository.
@@ -212,22 +215,103 @@ class ResponsiveWorkspaceTest {
     }
     private fun evidenceJson(name: String, doc: JSONObject) =
         writeEvidence("$revision-$profile-$name.json", "application/json") { it.write(doc.toString(2).toByteArray()) }
-    private fun screenshot(theme: String, name: String, entries: JSONArray) {
+    private data class ImageSignature(val samples: IntArray, val colorBins: Int)
+    private var previousSignature: ImageSignature? = null
+
+    /**
+     * Compose semantic idle is not SurfaceFlinger presentation. Force real window frames and
+     * wait off the main thread for their commits; permit a bounded Choreographer fallback if
+     * hardware frame commits are unavailable (e.g. a temporarily obscured Activity window).
+     * This is used only for visual evidence, never in the workload timing.
+     */
+    private fun settleRenderedFrames(): Int {
         compose.waitForIdle()
         instrumentation.waitForIdleSync()
-        val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot()) { "No emulator screenshot" }
-        val file = "$revision-$profile-$theme-$name.png"
-        try {
-            val width = bitmap.width; val height = bitmap.height
-            var keyboard = false
+        var committed = 0
+        repeat(2) {
+            val latch = CountDownLatch(1)
+            val frameCommit = Runnable { latch.countDown() }
+            var registered = false
             compose.runOnUiThread {
-                keyboard = ViewCompat.getRootWindowInsets(compose.activity.window.decorView)
-                    ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+                val view = compose.activity.window.decorView
+                if (view.isHardwareAccelerated && view.viewTreeObserver.isAlive) {
+                    view.viewTreeObserver.registerFrameCommitCallback(frameCommit)
+                    registered = true
+                    view.postInvalidateOnAnimation()
+                }
             }
-            writeEvidence(file, "image/png") { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-            entries.put(JSONObject().put("file", file).put("screen", name)
-                .put("widthPx", width).put("heightPx", height).put("imeVisible", keyboard))
-        } finally { bitmap.recycle() }
+            if (registered && latch.await(2, TimeUnit.SECONDS)) committed++
+            else {
+                val fallback = CountDownLatch(1)
+                val frame = Choreographer.FrameCallback { fallback.countDown() }
+                compose.runOnUiThread {
+                    val view = compose.activity.window.decorView
+                    if (registered && view.viewTreeObserver.isAlive)
+                        view.viewTreeObserver.unregisterFrameCommitCallback(frameCommit)
+                    Choreographer.getInstance().postFrameCallback(frame)
+                    view.postInvalidateOnAnimation()
+                }
+                val seen = fallback.await(2, TimeUnit.SECONDS)
+                if (!seen) compose.runOnUiThread { Choreographer.getInstance().removeFrameCallback(frame) }
+                assertTrue("Emulator never produced a real frame callback", seen)
+            }
+        }
+        // Commit means submitted to the buffer queue, not necessarily already presented.
+        SystemClock.sleep(180)
+        instrumentation.waitForIdleSync()
+        return committed
+    }
+
+    private fun imageSignature(bitmap: Bitmap): ImageSignature {
+        val scaled = Bitmap.createScaledBitmap(bitmap, 96, 144, true)
+        val readable = if (scaled.config == Bitmap.Config.HARDWARE)
+            checkNotNull(scaled.copy(Bitmap.Config.ARGB_8888, false)) else scaled
+        try {
+            val raw = IntArray(96 * 144)
+            readable.getPixels(raw, 0, 96, 0, 0, 96, 144)
+            // Exclude time, navigation handle and other system-bar-only differences. Quantize to
+            // tolerate minor antialiasing/clock changes while detecting blank or stale content.
+            val values = IntArray(96 * 120) { index ->
+                val color = raw[index + 96 * 10]
+                (((color ushr 20) and 0xf) shl 8) or (((color ushr 12) and 0xf) shl 4) or ((color ushr 4) and 0xf)
+            }
+            return ImageSignature(values, values.toSet().size)
+        } finally {
+            if (readable !== scaled) readable.recycle()
+            if (scaled !== bitmap) scaled.recycle()
+        }
+    }
+
+    private fun screenshot(theme: String, name: String, entries: JSONArray) {
+        val file = "$revision-$profile-$theme-$name.png"
+        repeat(3) { attempt ->
+            val commits = settleRenderedFrames()
+            val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot()) { "No emulator screenshot" }
+            try {
+                val signature = imageSignature(bitmap)
+                val previous = previousSignature
+                val changed = previous?.let { old -> old.samples.indices.count { old.samples[it] != signature.samples[it] } }
+                val nonblank = signature.colorBins >= 8
+                val distinct = changed == null || changed >= 8
+                if (!nonblank || !distinct) {
+                    assertTrue("Blank/stale compositor image for $name after 3 attempts " +
+                        "(color bins=${signature.colorBins}, changed samples=$changed)", attempt < 2)
+                    return@repeat
+                }
+                var keyboard = false
+                compose.runOnUiThread {
+                    keyboard = ViewCompat.getRootWindowInsets(compose.activity.window.decorView)
+                        ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+                }
+                writeEvidence(file, "image/png") { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                previousSignature = signature
+                entries.put(JSONObject().put("file", file).put("screen", name)
+                    .put("widthPx", bitmap.width).put("heightPx", bitmap.height).put("imeVisible", keyboard)
+                    .put("hardwareFrameCommits", commits).put("captureAttempts", attempt + 1)
+                    .put("interiorColorBins", signature.colorBins).put("changedSamples", changed))
+                return
+            } finally { bitmap.recycle() }
+        }
     }
 
     @Test fun lightScreensAndInteraction() = visualJourney("light")
@@ -237,6 +321,7 @@ class ResponsiveWorkspaceTest {
         appearance(theme)
         val doc = metadata().put("theme", theme)
         val entries = JSONArray(); doc.put("screens", entries)
+        previousSignature = null
         val palette = JSONObject()
         val repo = Fixture()
         val epoch = mutableIntStateOf(0)
@@ -286,8 +371,17 @@ class ResponsiveWorkspaceTest {
             textShown("val status = \"ready\"")
             screenshot(theme, "04-chat", entries)
             val composer = compose.onNodeWithTag("composer").assertIsDisplayed()
-            composer.performClick().performTextInput("Review the release checklist")
+            composer.performClick()
+            // Ask the real IME to appear. Some test devices suppress it with hardware keyboards;
+            // the screenshot manifest records actual insets rather than claiming visibility.
+            compose.runOnUiThread {
+                WindowCompat.getInsetsController(compose.activity.window, compose.activity.window.decorView)
+                    .show(WindowInsetsCompat.Type.ime())
+            }
+            composer.performTextInput("Review the release checklist")
             composer.assertTextContains("Review the release checklist")
+            val send = compose.onNode(hasText(label(R.string.ui_send)) and hasClickAction())
+            if (!send.isDisplayed()) send.performScrollTo()
             assertTarget(label(R.string.ui_send))
             screenshot(theme, "05-draft", entries)
             // Hide the keyboard for the model-sheet assertion, not for the preceding evidence.
@@ -316,7 +410,13 @@ class ResponsiveWorkspaceTest {
             textShown("Alex · Demo account")
             screenshot(theme, "07-account", entries)
             compose.onNodeWithText("Demo plan").performScrollTo().assertIsDisplayed()
-            screenshot(theme, "08-account-usage", entries)
+            // Usage must be reachable even if it fits above the fold. Capture a distinct
+            // real profile editor state as additional evidence (no save or data mutation).
+            compose.onNode(hasText(label(R.string.ui_edit_profile)) and hasClickAction()).performScrollTo()
+            click(label(R.string.ui_edit_profile))
+            compose.onNode(hasText(label(R.string.ui_cancel)) and hasClickAction()).assertIsDisplayed()
+            screenshot(theme, "08-profile-editor", entries)
+            click(label(R.string.ui_cancel))
             click(label(R.string.ui_computers))
             textShown("Studio Mac · Example")
             textShown("Offline workstation")

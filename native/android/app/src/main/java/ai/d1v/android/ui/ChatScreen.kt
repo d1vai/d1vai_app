@@ -7,7 +7,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.ui.geometry.Offset
@@ -38,8 +37,6 @@ import ai.d1v.android.R
 import ai.d1v.android.data.*
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 @Composable internal fun ChatScreen(api:WorkspaceApi,project:String) {
@@ -76,7 +73,6 @@ import kotlinx.coroutines.launch
     val focus=LocalFocusManager.current
     val nearPx=with(LocalDensity.current){72.dp.roundToPx()}
     var followTail by remember { mutableStateOf(true) }
-    var autoScrolling by remember { mutableStateOf(false) }
     var userScrollSeen by remember { mutableStateOf(false) }
     val hasMore by remember { derivedStateOf { list.canScrollForward } }
     val scrollConnection=remember(list) { object: NestedScrollConnection {
@@ -96,12 +92,15 @@ import kotlinx.coroutines.launch
     LaunchedEffect(list,nearPx) {
         snapshotFlow { Triple(list.isScrollInProgress,followTail,tailGeometry(list)) }.collect { (moving,_,geometry) ->
             if(moving) {
-                if(!autoScrolling && list.isScrollInProgress) { followTail=false; userScrollSeen=true }
+                if(list.isScrollInProgress) { followTail=false; userScrollSeen=true }
             } else if(followTail && geometry.count>0 && !geometry.atEnd) {
-                autoScrolling=true
-                try { scrollLatest(list) } catch(e:CancellationException){currentCoroutineContext().ensureActive()}
-                finally {autoScrolling=false}
-            } else if(!followTail && userScrollSeen && !autoScrolling && !list.isScrollInProgress) {
+                // A layoutInfo snapshot can be delivered while LazyColumn is measuring. Do not
+                // call scrollToItem/scrollBy here: they force a nested measure and Compose throws.
+                // Wait for the next frame, re-check the reading intent, and request the position
+                // for the next normal remeasure (Foundation 1.7+, no forceRemeasure).
+                withFrameNanos { }
+                if(followTail && !list.isScrollInProgress) requestLatest(list)
+            } else if(!followTail && userScrollSeen && !list.isScrollInProgress) {
                 // Only a user's completed scroll may re-enable following. Paging/history updates
                 // and image/IME geometry changes must not silently jump an older reading position.
                 followTail=geometry.nearEnd(nearPx)
@@ -245,11 +244,19 @@ private fun tailGeometry(list:LazyListState):TailGeometry {
         last?.let { it.offset+it.size+layout.afterContentPadding-layout.viewportEndOffset } ?: Int.MAX_VALUE)
 }
 
-private suspend fun scrollLatest(list:LazyListState) {
-    val geometry=tailGeometry(list)
-    if(geometry.count==0) return
-    if(geometry.lastVisible<geometry.count-1) list.scrollToItem(geometry.count-1)
-    val actual=tailGeometry(list)
-    // Unlike scrollToItem(last) alone, this pins the very end of a message taller than the screen.
-    if(actual.lastVisible==actual.count-1 && actual.overflow>0) list.scrollBy(actual.overflow.toFloat())
+/** Position a long final item at its actual bottom, not just its first visible line. */
+internal fun tailItemOffset(itemSize:Int,viewportEnd:Int,afterPadding:Int):Int =
+    (itemSize.toLong()+afterPadding.toLong()-viewportEnd.toLong()).coerceIn(0,Int.MAX_VALUE.toLong()).toInt()
+
+private fun requestLatest(list:LazyListState) {
+    val layout=list.layoutInfo
+    val finalIndex=layout.totalItemsCount-1
+    if(finalIndex<0 || !list.canScrollForward || list.isScrollInProgress) return
+    val last=layout.visibleItemsInfo.lastOrNull()
+    val offset=if(last?.index==finalIndex) {
+        tailItemOffset(last.size,layout.viewportEndOffset,layout.afterContentPadding)
+    } else 0
+    // First request exposes a not-yet-visible final item. A subsequent normal measurement
+    // supplies its height and, for oversized messages, requests just the required offset.
+    list.requestScrollToItem(finalIndex,offset)
 }
