@@ -1,0 +1,78 @@
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// Developer builds never read a production keystore. Release signing is optional and explicit.
+// Unsigned release assembly is useful for review; publishing remains the existing release job.
+val signingFile = providers.gradleProperty("d1vSigningProperties").orNull?.let(::file)
+val releaseKeys = signingFile?.let { Properties().apply { it.inputStream().use(::load) } }
+val buildNumber = providers.gradleProperty("d1vVersionCode").orNull?.toInt() ?: 200
+val displayVersion = providers.gradleProperty("d1vVersionName").orNull ?: "2.0.0"
+
+android {
+    namespace = "ai.d1v.android"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "ai.d1v.d1vaiapp"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = buildNumber
+        versionName = displayVersion
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    signingConfigs {
+        if (releaseKeys != null && signingFile != null) {
+            create("distribution") {
+                val props = requireNotNull(releaseKeys)
+                storeFile = requireNotNull(signingFile).parentFile.resolve(requireNotNull(props.getProperty("storeFile")))
+                storePassword = requireNotNull(props.getProperty("storePassword"))
+                keyAlias = requireNotNull(props.getProperty("keyAlias"))
+                keyPassword = requireNotNull(props.getProperty("keyPassword"))
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.findByName("distribution")
+            isMinifyEnabled = false
+        }
+    }
+    buildFeatures { compose = true }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    packaging.resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+}
+
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    implementation("androidx.activity:activity-compose:1.10.0")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.signal.forks:noise-java:0.1.1")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:core-ktx:1.6.1")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+// Package the pinned, offline VT renderer for the native terminal screen.
+apply(from = "terminal-assets.gradle")

@@ -179,6 +179,10 @@ scripts\build.ps1 -Configuration Release -Daemon ..\..\d1v-cli\target\release\d1
 ARM64 needs extra setup. See [winui/README.md](winui/README.md) for that, for tests and for
 packaging.
 
+## Native Android client
+
+The [Kotlin/Compose Android workspace](native/android/README.md) builds without Flutter. It covers cloud projects and coding sessions on a paired computer. The downloadable APK above remains the released Flutter build until a separately verified cutover.
+
 ## Flutter client
 
 The older Flutter client is in [`flutter/`](flutter/README.md). It is kept there temporarily,

@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name" translatable="false">D1V</string>
+    <string name="auth_callback_failure">Sign-in could not be verified. Start a new sign-in and try again.</string>
+    <style name="Theme.D1V" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+</resources>

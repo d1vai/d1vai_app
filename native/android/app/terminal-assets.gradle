@@ -1,0 +1,21 @@
+// Only three reviewed offline assets are packaged, not the whole dependency, and not from a CDN.
+def xtermArchive = configurations.create('xtermArchive') { canBeResolved = true; canBeConsumed = false; transitive = false }
+dependencies.add(xtermArchive.name, 'org.webjars.npm:xterm__xterm:5.5.0@jar')
+def out = layout.buildDirectory.dir('generated/offlineTerminalAssets')
+def bundleTerminal = tasks.register('bundleOfflineTerminal', Sync) {
+    inputs.files(xtermArchive)
+    from({ zipTree(xtermArchive.singleFile) }) {
+        def base = 'META-INF/resources/webjars/xterm__xterm/5.5.0/'
+        include base + 'lib/xterm.js', base + 'css/xterm.css', base + 'LICENSE'
+        eachFile { entry -> entry.path = 'terminal/' + entry.name }
+        includeEmptyDirs = false
+    }
+    into(out)
+    doFirst {
+        def sha = java.security.MessageDigest.getInstance('SHA-256').digest(xtermArchive.singleFile.bytes).encodeHex().toString()
+        if (sha != 'cd465633695ab527bb95f29cbc46e597edd849ecc28240d6b29a1d3c1d927c6a')
+            throw new GradleException('Unexpected xterm archive checksum')
+    }
+}
+android.sourceSets.main.assets.srcDir(out)
+tasks.configureEach { if (name == 'preBuild' || (name.startsWith('merge') && name.endsWith('Assets'))) dependsOn(bundleTerminal) }

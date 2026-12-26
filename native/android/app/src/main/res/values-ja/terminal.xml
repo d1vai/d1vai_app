@@ -1,0 +1,15 @@
+<resources>
+    <string name="term_idle">クラウド環境のターミナルを開きます。この端末では実行しません。</string>
+    <string name="term_connecting">接続中…</string>
+    <string name="term_ready">接続済み</string>
+    <string name="term_detached">切断しました。シェルは引き続き実行中です。</string>
+    <string name="term_lost">接続が失われました。新しいチケットで再接続できます。</string>
+    <string name="term_ended">シェルが終了しました。</string>
+    <string name="term_quota">クラウド環境の利用時間を使い切りました。</string>
+    <string name="term_failed">クラウドシェルを開けませんでした。</string>
+    <string name="term_open">ターミナルを開く</string>
+    <string name="term_resume">再接続</string>
+    <string name="term_detach">切断</string>
+    <string name="term_end">シェルを終了</string>
+    <string name="term_end_confirm">サーバー上のシェルを終了しますか？</string>
+</resources>

@@ -1,0 +1,49 @@
+name: Native Android review
+
+on:
+  pull_request:
+    paths:
+      - 'native/android/**'
+      - '.github/workflows/android-native-review.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-native-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: native/android
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install the SDK for the native application
+        run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+      - name: JVM tests, debug package, static checks and instrumentation compilation
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest
+      - name: Allow the hosted runner to start the test emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Offline-fixture device tests (no D1V account or paired computer)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          working-directory: native/android
+          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest

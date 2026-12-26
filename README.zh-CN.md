@@ -167,6 +167,10 @@ scripts\build.ps1 -Configuration Release -Daemon ..\..\d1v-cli\target\release\d1
 
 ARM64 还需要额外配置。相关说明以及测试、打包方法见 [winui/README.md](winui/README.md)。
 
+## 原生 Android 客户端
+
+[Kotlin/Compose 原生工程](native/android/README.md) 可独立构建，无需 Flutter；提供云端项目和已配对电脑的编程会话。上方 APK 链接仍指向已发布的 Flutter 版，两者不会因本次迁移自动切换。
+
 ## Flutter 客户端
 
 较早的 Flutter 客户端在 [`flutter/`](flutter/README.md)。它暂时保留在那里，直到原生客户端覆盖它支持的
