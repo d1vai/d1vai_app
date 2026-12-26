@@ -72,9 +72,24 @@ import kotlinx.coroutines.launch
                 if(data.periodStart!=null && data.periodEnd!=null) add(R.string.ui_period to "${data.periodStart} – ${data.periodEnd}")
             }
             list.forEach { (label,value) ->
-                Text(stringResource(label),style=MaterialTheme.typography.labelLarge)
-                Text(value)
+                Column(Modifier.fillMaxWidth().padding(vertical=Space.xs),verticalArrangement=Arrangement.spacedBy(Space.xs)) {
+                    Text(stringResource(label),style=MaterialTheme.typography.labelMedium,
+                        color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(value,style=MaterialTheme.typography.titleMedium)
+                    // The displayed value is always the server response; absent or unlimited
+                    // denominators never become a misleading zero/full progress bar.
+                    val fraction=when(label) {
+                        R.string.ui_projects -> finiteRatio(data.projects,data.maxProjects)
+                        R.string.ui_workspace_seconds -> if(data.workspaceUnlimited) null else finiteRatio(data.workspaceSeconds,data.workspaceSecondsPerMonth)
+                        else -> null
+                    }
+                    if(fraction!=null) LinearProgressIndicator(progress={fraction},modifier=Modifier.fillMaxWidth().height(6.dp))
+                }
             }
         }
     }
 }
+
+internal fun finiteRatio(used: Long?, limit: Long?): Float? =
+    if(used==null || limit==null || used<0 || limit<=0) null
+    else (used.toDouble()/limit.toDouble()).coerceIn(0.0,1.0).toFloat()

@@ -3,6 +3,11 @@ package ai.d1v.android.ui
 import ai.d1v.android.data.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.IOException
@@ -14,6 +19,159 @@ class ChatControllerTest {
 
     private suspend fun ChatController.until(condition:(Conversation)->Boolean) =
         withTimeout(3000) { state.first(condition) }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun firstDeltaIsImmediateAndPendingTextFlushesWithinWindowEvenWhenStreamPauses() = runTest {
+        val input = Channel<ChatRow>(Channel.UNLIMITED)
+        val api = object : WorkspaceApi by fake() {
+            override suspend fun history(projectId: String, before: ChatRow?) = emptyList<ChatRow>()
+            override suspend fun activeSession(projectId: String): Run? = null
+            override suspend fun execute(projectId: String,prompt: String,sessionId: String?,model: String?,engine: String) = Run("a")
+            override fun chatFrames(run: Run) = input.receiveAsFlow()
+        }
+        val c = ChatController(api, "A", this)
+        c.refresh(); runCurrent()
+        c.send("question", "codex", null) {}; runCurrent()
+        fun tail() = c.state.value.rows.last().text
+        input.send(ChatRow("d1","assistant","First",delta=true)); runCurrent()
+        assertEquals("First", tail())
+        input.send(ChatRow("d2","assistant"," second",delta=true)); runCurrent()
+        assertEquals("First", tail())
+        advanceTimeBy(31); runCurrent()
+        assertEquals("First", tail())
+        advanceTimeBy(1); runCurrent()
+        assertEquals("First second", tail())
+        // This final suffix must be visible before a new timer could fire.
+        input.send(ChatRow("d3","assistant"," done",delta=true))
+        input.send(ChatRow("end","assistant","",terminal=true))
+        input.close()
+        runCurrent()
+        assertEquals("First second done", tail())
+        assertNull(c.state.value.active)
+        assertFalse(c.state.value.interrupted)
+        c.close()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun mixedFramesAndCanonicalSnapshotsKeepOrderIdentityAndFinalText() = runTest {
+        val api = object : WorkspaceApi by fake() {
+            override suspend fun history(projectId: String,before: ChatRow?) = emptyList<ChatRow>()
+            override suspend fun activeSession(projectId: String): Run? = null
+            override suspend fun execute(projectId: String,prompt: String,sessionId: String?,model: String?,engine: String) = Run("a")
+            override fun chatFrames(run: Run) = flowOf(
+                ChatRow("ack","user","question",sessionId="a"),
+                ChatRow("d1","assistant","A",delta=true),
+                ChatRow("d2","assistant"," B",delta=true),
+                ChatRow("foreign","assistant","BAD",sessionId="other",delta=true),
+                ChatRow("tool","tool","Command"),
+                ChatRow("d3","assistant","C",delta=true),
+                ChatRow("d4","assistant","D",delta=true),
+                ChatRow("canonical","assistant","CD"),
+                ChatRow("d5","assistant","E",delta=true),
+                ChatRow("d6","assistant","F",delta=true),
+                ChatRow("result","assistant","EF!",terminal=true),
+            )
+        }
+        val c=ChatController(api,"A",this)
+        c.refresh(); runCurrent()
+        c.send("question","codex",null) {}
+        advanceUntilIdle()
+        assertEquals(listOf("ack" to "question","d1" to "A B","tool" to "Command",
+            "canonical" to "CD","result" to "EF!"),c.state.value.rows.map { it.id to it.text })
+        assertFalse(c.state.value.interrupted)
+        assertNull(c.state.value.active)
+        c.close()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun disconnectFlushesReceivedSuffixButClosingViewCancelsPendingPublication() = runTest {
+        val input=Channel<ChatRow>(Channel.UNLIMITED)
+        var runs=0
+        val api = object : WorkspaceApi by fake() {
+            override suspend fun history(projectId: String,before: ChatRow?) = emptyList<ChatRow>()
+            override suspend fun activeSession(projectId: String):Run?=null
+            override suspend fun execute(projectId: String,prompt: String,sessionId: String?,model: String?,engine: String) = Run("a")
+            override fun chatFrames(run: Run):Flow<ChatRow> {
+                runs++
+                return if(runs==1) flow {
+                    emit(ChatRow("d1","assistant","Partial",delta=true))
+                    emit(ChatRow("d2","assistant"," text",delta=true))
+                    throw IOException("Connection lost")
+                } else input.receiveAsFlow()
+            }
+        }
+        val first=ChatController(api,"A",this)
+        first.refresh();runCurrent();first.send("q","codex",null){};runCurrent()
+        assertEquals("Partial text",first.state.value.rows.last().text)
+        assertTrue(first.state.value.interrupted)
+        first.close()
+        val second=ChatController(api,"A",this)
+        second.refresh();runCurrent();second.send("q","codex",null){};runCurrent()
+        input.send(ChatRow("d1","assistant","Visible",delta=true));runCurrent()
+        input.send(ChatRow("d2","assistant"," stale",delta=true));runCurrent()
+        assertEquals("Visible",second.state.value.rows.last().text)
+        second.close()
+        advanceTimeBy(100);runCurrent()
+        assertEquals("Visible",second.state.value.rows.last().text)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun duplicateLifecycleRefreshUsesOneReadAndNewRefreshCancelsObsoletePaging() = runTest {
+        val firstRead=CompletableDeferred<Unit>()
+        val cancelPage=CompletableDeferred<Unit>()
+        var historyReads=0
+        var activeReads=0
+        val api = object : WorkspaceApi by fake() {
+            override suspend fun history(projectId:String,before:ChatRow?):List<ChatRow> {
+                if(before!=null) {
+                    try { awaitCancellation() } finally { cancelPage.complete(Unit) }
+                }
+                historyReads++
+                if(historyReads==1) firstRead.await()
+                return listOf(ChatRow("id","assistant","message","2026"))
+            }
+            override suspend fun activeSession(projectId:String):Run? { activeReads++;return null }
+        }
+        val c=ChatController(api,"A",this)
+        c.refresh();runCurrent()
+        c.refresh();c.refresh();runCurrent()
+        assertEquals(1,historyReads)
+        assertEquals(0,activeReads)
+        firstRead.complete(Unit);runCurrent()
+        assertFalse(c.state.value.loading)
+        assertEquals(1,activeReads)
+        c.earlier();runCurrent()
+        assertTrue(c.state.value.paging)
+        c.refresh();runCurrent()
+        assertTrue(cancelPage.isCompleted)
+        assertFalse(c.state.value.paging)
+        assertEquals(2,historyReads)
+        assertEquals(2,activeReads)
+        c.close()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun pendingTextUsesLatestListWhenAnEarlierPageArrives() = runTest {
+        val input=Channel<ChatRow>(Channel.UNLIMITED)
+        val api=object:WorkspaceApi by fake(){
+            override suspend fun history(projectId:String,before:ChatRow?) =
+                if(before!=null) listOf(ChatRow("older","user","old message","2026-01-01"))
+                else listOf(ChatRow("recent","assistant","recent message","2026-01-02"))
+            override suspend fun activeSession(projectId:String):Run?=null
+            override suspend fun execute(projectId:String,prompt:String,sessionId:String?,model:String?,engine:String)=Run("a")
+            override fun chatFrames(run:Run)=input.receiveAsFlow()
+        }
+        val c=ChatController(api,"A",this)
+        c.refresh();runCurrent();c.send("q","codex",null){};runCurrent()
+        input.send(ChatRow("d1","assistant","A",delta=true));runCurrent()
+        input.send(ChatRow("d2","assistant","B",delta=true));runCurrent()
+        c.earlier();runCurrent()
+        assertEquals("older",c.state.value.rows.first().id)
+        advanceTimeBy(32);runCurrent()
+        assertEquals("older",c.state.value.rows.first().id)
+        assertEquals("AB",c.state.value.rows.last().text)
+        c.close()
+    }
 
     @Test fun historySendSwitchModelAndReattachUseOriginalProjectAndSession() = runBlocking(Dispatchers.Unconfined) {
         val calls=mutableListOf<String>()

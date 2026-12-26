@@ -3,6 +3,9 @@ package ai.d1v.android.ui
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,6 +18,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -22,38 +30,68 @@ import androidx.compose.ui.unit.dp
 import ai.d1v.android.R
 import ai.d1v.android.data.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 @Composable internal fun Projects(api: WorkspaceApi, org:String?, selectOrg:(String?)->Unit, open: (Project)->Unit) {
     var revision by remember { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var create by remember { mutableStateOf(false) }
     val projects = load(api,org,revision) { api.projects(org) }
-    Column(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-            Text(stringResource(R.string.ui_projects),style=MaterialTheme.typography.headlineMedium)
-            TextButton(onClick={revision++}){Text(stringResource(R.string.ui_refresh))}
-        }
-        OrgPicker(api,org,selectOrg)
-        OutlinedTextField(query,{query=it},label={Text(stringResource(R.string.ui_search))},singleLine=true,modifier=Modifier.fillMaxWidth())
-        Button(onClick={create=true}){Text(stringResource(R.string.ui_new_project))}
-        Content(projects,{revision++}) { list ->
-            val shown=list.filter { p -> p.status.lowercase()!="archived" &&
-                (p.name.contains(query,ignoreCase=true) || p.summary.contains(query,ignoreCase=true)) }
-            if(shown.isEmpty()) {
-                Text(stringResource(if (query.isBlank()) R.string.ui_empty else R.string.ui_no_match), style=MaterialTheme.typography.titleMedium)
-                Text(stringResource(if (query.isBlank()) R.string.ui_new_hint else R.string.ui_no_match_detail))
-            } else LazyColumn(Modifier.fillMaxSize()) {
-                items(shown.distinctBy { it.id },key={it.id}) { p ->
-                    ListItem(modifier=Modifier.fillMaxWidth().clickable { open(p) },
-                        headlineContent={Text(p.name.ifBlank { p.id },maxLines=2,overflow=TextOverflow.Ellipsis)},
-                        supportingContent={if(p.summary.isNotBlank()) Text(p.summary,maxLines=2,overflow=TextOverflow.Ellipsis)},
-                        overlineContent={if(p.status.isNotBlank()) Text(p.status)})
-                    HorizontalDivider()
+    Readable(Modifier.fillMaxSize()) {
+        LazyColumn(modifier=Modifier.fillMaxSize(),contentPadding=PaddingValues(Space.l),
+            verticalArrangement=Arrangement.spacedBy(Space.m)) {
+            item(key="projects-header") {
+                Column(verticalArrangement=Arrangement.spacedBy(Space.m)) {
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        Text(stringResource(R.string.ui_projects),Modifier.weight(1f).semantics { heading() },
+                            style=MaterialTheme.typography.headlineMedium)
+                        TextButton(onClick={revision++}){Text(stringResource(R.string.ui_refresh))}
+                    }
+                    OrgPicker(api,org,selectOrg)
+                    OutlinedTextField(query,{query=it},label={Text(stringResource(R.string.ui_search))},
+                        singleLine=true,modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.small)
+                    Button(onClick={create=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
+                        shape=MaterialTheme.shapes.small) {Text(stringResource(R.string.ui_new_project))}
+                }
+            }
+            when (val data=projects) {
+                Resource.Loading -> item { Progress() }
+                is Resource.Failed -> item { ErrorPanel(data.message,{revision++}) }
+                is Resource.Ready -> {
+                    val shown=data.value.filter { p -> !p.status.equals("archived",ignoreCase=true) &&
+                        (p.name.contains(query,ignoreCase=true) || p.summary.contains(query,ignoreCase=true)) }.distinctBy { it.id }
+                    if(shown.isEmpty()) item(key="empty") {
+                        EmptyPanel(if(query.isBlank()) R.string.ui_empty else R.string.ui_no_match,
+                            if(query.isBlank()) R.string.ui_new_hint else R.string.ui_no_match_detail)
+                    } else items(shown,key={it.id},contentType={"project"}) { p ->
+                        ProjectCard(p) { open(p) }
+                    }
                 }
             }
         }
     }
     if(create) NewProject(api,org,close={create=false},created={p->create=false;revision++;open(p)})
+}
+
+@Composable private fun ProjectCard(p: Project, action: () -> Unit) {
+    val name=p.name.ifBlank { p.id }
+    Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceContainerLowest,
+        border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant),
+        modifier=Modifier.fillMaxWidth().clickable(role=Role.Button,onClick=action)) {
+        Row(Modifier.fillMaxWidth().padding(Space.l),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(Space.m)) {
+            Surface(Modifier.size(44.dp),shape=MaterialTheme.shapes.small,color=MaterialTheme.colorScheme.primaryContainer,contentColor=MaterialTheme.colorScheme.onPrimaryContainer) {
+                Box(contentAlignment=Alignment.Center) { Mark(Destination.Projects) }
+            }
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(Space.xs)) {
+                Text(name,style=MaterialTheme.typography.titleMedium,maxLines=3,overflow=TextOverflow.Ellipsis)
+                if(p.summary.isNotBlank()) Text(p.summary,style=MaterialTheme.typography.bodySmall,
+                    color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
+                if(p.status.isNotBlank()) StatusPill(p.status)
+            }
+            Chevron()
+        }
+    }
 }
 
 @Composable private fun NewProject(api: WorkspaceApi, org:String?, close:()->Unit,created:(Project)->Unit) {
@@ -77,7 +115,7 @@ import kotlinx.coroutines.launch
                     try {
                         val id=api.createProject(name.trim(),description.trim(),org)
                         created(Project(id,name.trim().ifBlank { id },description.trim(),""))
-                    } catch(e:Exception){ error=failure(e) } finally { busy=false }
+                    } catch(e:CancellationException){throw e} catch(e:Exception){ error=failure(e) } finally { busy=false }
                 }
             }
         }){Text(stringResource(R.string.ui_create))}})
@@ -98,44 +136,70 @@ private enum class Section(val label:Int) { Overview(R.string.ui_overview), Chat
         }
     }
     BackHandler { navigateBack() }
-    Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(end=12.dp),verticalAlignment=Alignment.CenterVertically) {
-            TextButton(onClick=navigateBack){Text(stringResource(R.string.ui_back))}
-            Text(p.name.ifBlank { p.id }, style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=TextOverflow.Ellipsis)
-        }
-        TabRow(selectedTabIndex=section.ordinal) { Section.entries.forEach { dest ->
-            Tab(selected=section==dest,onClick={section=dest},text={Text(stringResource(dest.label))})
-        } }
-        when(section) {
-            Section.Overview -> if (inspector!=null && api is ProjectInspectorApi) {
-                Inspector(api,p.id,checkNotNull(inspector))
-            } else {
-                var error by remember { mutableStateOf(false) }
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.ui_project),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
-                    Text(p.name.ifBlank { p.id },style=MaterialTheme.typography.headlineMedium)
-                    if(p.summary.isNotBlank()) Text(p.summary)
-                    Text(p.status.ifBlank { stringResource(R.string.ui_unknown_status) },style=MaterialTheme.typography.bodySmall)
-                    Button(onClick={section=Section.Chat}){Text(stringResource(R.string.ui_start_chat))}
-                    OutlinedButton(onClick={section=Section.Files}){Text(stringResource(R.string.ui_files))}
-                    HorizontalDivider()
-                    Text(stringResource(R.string.ui_project_tools),style=MaterialTheme.typography.titleMedium)
-                    if(api is ProjectInspectorApi) InspectorSection.entries.forEach { item ->
-                        OutlinedButton(onClick={inspector=item},modifier=Modifier.fillMaxWidth()) {
-                            Text(stringResource(item.label()))
-                        }
-                    }
-                    Text(stringResource(R.string.ui_tools_info))
-                    if(error) ErrorPanel(R.string.ui_error_browser)
-                    // Same official destination as ProjectWebLink in Apple's DeploymentModels.
-                    TextButton(onClick={error=runCatching { browser("https://www.d1v.ai/project/${Uri.encode(p.id)}") }.isFailure}) {
-                        Text(stringResource(R.string.ui_web))
-                    }
+    BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding()) {
+        val compactEditor = section==Section.Chat && maxHeight < 330.dp && WindowInsets.ime.getBottom(LocalDensity.current)>0
+        Column(Modifier.fillMaxSize()) {
+            Surface(color=MaterialTheme.colorScheme.surfaceContainerLow) {
+                Row(Modifier.fillMaxWidth().padding(end=Space.l),verticalAlignment=Alignment.CenterVertically) {
+                    TextButton(onClick=navigateBack){Text(stringResource(R.string.ui_back))}
+                    Text(p.name.ifBlank { p.id },Modifier.weight(1f).semantics { heading() },
+                        style=MaterialTheme.typography.titleMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
                 }
             }
-            Section.Terminal -> terminal()
-            Section.Chat -> ChatScreen(api,p.id)
-            Section.Files -> FileBrowser(api,p.id,selectedPath,{selectedPath=it})
+            if(!compactEditor) ScrollableTabRow(selectedTabIndex=section.ordinal,edgePadding=Space.s,
+                containerColor=MaterialTheme.colorScheme.surfaceContainerLow) {
+                Section.entries.forEach { dest ->
+                    Tab(selected=section==dest,onClick={section=dest},
+                        text={Text(stringResource(dest.label),style=MaterialTheme.typography.labelLarge)})
+                }
+            } else HorizontalDivider()
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when(section) {
+                    Section.Overview -> if (inspector!=null && api is ProjectInspectorApi) {
+                        Inspector(api,p.id,checkNotNull(inspector))
+                    } else {
+                        var error by remember { mutableStateOf(false) }
+                        Readable(Modifier.fillMaxSize()) {
+                            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.l),
+                                verticalArrangement=Arrangement.spacedBy(Space.l)) {
+                                GroupSurface {
+                                    Column(Modifier.padding(Space.l),verticalArrangement=Arrangement.spacedBy(Space.m)) {
+                                        Text(stringResource(R.string.ui_project),style=MaterialTheme.typography.labelMedium,
+                                            color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(p.name.ifBlank { p.id },style=MaterialTheme.typography.headlineSmall)
+                                        if(p.summary.isNotBlank()) Text(p.summary,style=MaterialTheme.typography.bodyMedium)
+                                        StatusPill(p.status.ifBlank { stringResource(R.string.ui_unknown_status) })
+                                        Button(onClick={section=Section.Chat},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
+                                            shape=MaterialTheme.shapes.small){Text(stringResource(R.string.ui_start_chat))}
+                                        OutlinedButton(onClick={section=Section.Files},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
+                                            shape=MaterialTheme.shapes.small){Text(stringResource(R.string.ui_files))}
+                                    }
+                                }
+                                SectionLabel(R.string.ui_project_tools)
+                                if(api is ProjectInspectorApi) GroupSurface {
+                                    InspectorSection.entries.forEachIndexed { index,item ->
+                                        if(index>0) HorizontalDivider()
+                                        ActionRow(stringResource(item.label())){inspector=item}
+                                    }
+                                }
+                                Text(stringResource(R.string.ui_tools_info),style=MaterialTheme.typography.bodySmall,
+                                    color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                if(error) ErrorPanel(R.string.ui_error_browser)
+                                OutlinedButton(onClick={error=runCatching { browser("https://www.d1v.ai/project/${Uri.encode(p.id)}") }.isFailure},
+                                    modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.small) {
+                                    Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                                        Text(stringResource(R.string.ui_web))
+                                        Text(stringResource(R.string.ui_external),style=MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Section.Terminal -> terminal()
+                    Section.Chat -> ChatScreen(api,p.id)
+                    Section.Files -> FileBrowser(api,p.id,selectedPath,{selectedPath=it})
+                }
+            }
         }
     }
 }
@@ -144,19 +208,26 @@ private enum class Section(val label:Int) { Overview(R.string.ui_overview), Chat
     var reload by remember { mutableIntStateOf(0) }
     if(path!=null) {
         val content=load(api,id,path,reload){api.file(id,path)}
-        Column(Modifier.fillMaxSize().padding(16.dp)) {
-            Text(path,style=MaterialTheme.typography.titleMedium)
+        Column(Modifier.fillMaxSize().padding(Space.l),verticalArrangement=Arrangement.spacedBy(Space.m)) {
+            Text(path,style=MaterialTheme.typography.titleMedium,modifier=Modifier.semantics { heading() })
             Content(content,{reload++}) { body ->
-                SelectionContainer { Text(body,Modifier.verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()),fontFamily=FontFamily.Monospace) }
+                Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceContainer,
+                    border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
+                    SelectionContainer { Text(body,Modifier.verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(Space.m),
+                        fontFamily=FontFamily.Monospace,style=MaterialTheme.typography.bodySmall) }
+                }
             }
         }
     } else {
         val files=load(api,id,reload){api.files(id)}
         Content(files,{reload++}) { paths ->
             if(paths.isEmpty()) Text(stringResource(R.string.ui_empty_files),Modifier.padding(16.dp))
-            else LazyColumn {
-                items(paths.distinct(),key={it}) { name ->
-                    ListItem(modifier=Modifier.clickable { pick(name) },headlineContent={Text(name,fontFamily=FontFamily.Monospace,maxLines=2)})
+            else Readable(Modifier.fillMaxSize()) {
+                LazyColumn(contentPadding=PaddingValues(Space.l)) {
+                    items(paths.distinct(),key={it}) { name ->
+                        ActionRow(name) {pick(name)}
+                        HorizontalDivider()
+                    }
                 }
             }
         }
@@ -198,9 +269,10 @@ private fun InspectorSection.label():Int = when(this) {
     var revision by remember { mutableIntStateOf(0) }
     val orgs = load(api,revision) { api.organizations() }
         Box {
-            OutlinedButton(onClick={showOrgs=true}) {
+            OutlinedButton(onClick={showOrgs=true},modifier=Modifier.heightIn(min=48.dp),shape=MaterialTheme.shapes.small) {
                 val selectedOrg = (orgs as? Resource.Ready<List<Organization>>)?.value?.firstOrNull { it.id==org }?.name
-                Text(selectedOrg ?: stringResource(R.string.ui_personal))
+                Text(selectedOrg ?: if(org==null) stringResource(R.string.ui_personal) else stringResource(R.string.ui_organization),Modifier.weight(1f,fill=false))
+                Spacer(Modifier.width(Space.s));Chevron()
             }
             DropdownMenu(expanded=showOrgs,onDismissRequest={showOrgs=false}){
                 DropdownMenuItem(text={Text(stringResource(R.string.ui_personal))},onClick={pick(null);showOrgs=false})

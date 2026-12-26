@@ -12,4 +12,7 @@
     <string name="term_detach">Detach</string>
     <string name="term_end">End shell</string>
     <string name="term_end_confirm">End the server-side shell?</string>
+    <string name="term_workspace_scope">Cloud workspace</string>
+    <string name="term_project_scope">Project workspace</string>
+    <string name="term_waiting_display">The terminal display starts when you open or reconnect to a shell.</string>
 </resources>

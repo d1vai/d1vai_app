@@ -12,6 +12,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ai.d1v.android.R
@@ -32,7 +34,8 @@ private fun CatalogKind.label() = when(this) {
     var search by rememberSaveable { mutableStateOf("") }
     val navigateBack = { if (selected!=null) selected=null else back() }
     BackHandler { navigateBack() }
-    Column(Modifier.fillMaxSize().padding(horizontal=14.dp)) {
+    Readable(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().padding(horizontal=Space.l),verticalArrangement=Arrangement.spacedBy(Space.s)) {
         Heading(R.string.ui_community,back=navigateBack)
         val chosen=selected
         if(chosen!=null) {
@@ -53,18 +56,28 @@ private fun CatalogKind.label() = when(this) {
                     FilterChip(kind==k,onClick={kind=k;page=0},label={Text(stringResource(k.label()))})
                 }
             }
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement=Arrangement.spacedBy(Space.s),verticalAlignment=Alignment.CenterVertically) {
                 OutlinedTextField(search,{search=it},singleLine=true,modifier=Modifier.weight(1f),label={Text(stringResource(R.string.ui_search_community))})
                 TextButton(onClick={query=search.trim();page=0;revision++}) {Text(stringResource(R.string.ui_find))}
             }
             val list=load(api,kind,query,page,revision){api.catalog(kind,query,offset=page*30,limit=30)}
             Content(list,{revision++}) { records ->
                 if(records.isEmpty()) Text(stringResource(R.string.ui_no_records))
-                LazyColumn(modifier=Modifier.weight(1f)) {
+                LazyColumn(modifier=Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(Space.s),contentPadding=PaddingValues(vertical=Space.s)) {
                     items(records.distinctBy{it.id},key={it.id}) { item ->
-                        ListItem(modifier=Modifier.clickable { selected=item },headlineContent={Text(item.title)},
-                            supportingContent={Text(item.summary,maxLines=2)},overlineContent={if(item.author.isNotBlank()) Text(item.author)})
-                        HorizontalDivider()
+                        GroupSurface {
+                            Column(Modifier.fillMaxWidth().clickable { selected=item }.padding(Space.l),
+                                verticalArrangement=Arrangement.spacedBy(Space.s)) {
+                                if(item.author.isNotBlank()) Text(item.author,style=MaterialTheme.typography.labelMedium,
+                                    color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                    Text(item.title,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+                                    Chevron()
+                                }
+                                if(item.summary.isNotBlank()) Text(item.summary,style=MaterialTheme.typography.bodyMedium,
+                                    maxLines=3,overflow=TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
@@ -73,5 +86,6 @@ private fun CatalogKind.label() = when(this) {
                 }
             }
         }
+    }
     }
 }

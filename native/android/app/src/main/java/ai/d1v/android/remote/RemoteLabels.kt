@@ -102,6 +102,53 @@ internal fun tr(label: String): String {
         "Archive" -> R.string.remote_archive
         "Archive this session?" -> R.string.remote_archive_confirm
         "The session will no longer appear in the active list on your computer." -> R.string.remote_archive_note
+        "Paired coding sessions" -> R.string.remote_subtitle
+        "Retry session" -> R.string.remote_retry_session
+        "Dismiss" -> R.string.remote_dismiss
+        "Delivery is not confirmed. Check this conversation before sending again." -> R.string.remote_delivery_uncertain
+        "Your computers" -> R.string.remote_your_computers
+        "Refresh" -> R.string.remote_short_refresh
+        "No computers found" -> R.string.remote_no_computers
+        "Enable Cloud Computer on D1V for desktop. Only your registered computers appear here." -> R.string.remote_enable_desktop
+        "Securing connection" -> R.string.remote_secure_connect
+        "Connecting to computer" -> R.string.remote_connect_to
+        "This connection must be verified before coding sessions are available." -> R.string.remote_verify_before
+        "Keep D1V and Cloud Computer running on the desktop." -> R.string.remote_keep_running
+        "Confirm this device" -> R.string.remote_confirm_device
+        "Code copied" -> R.string.remote_code_copied
+        "Copy code" -> R.string.remote_copy_code
+        "Waiting for desktop approval" -> R.string.remote_wait_approval
+        "Copying the code does not approve the pairing. Do not share it with anyone else." -> R.string.remote_copy_not_approve
+        "All sessions" -> R.string.remote_all_sessions
+        "In progress" -> R.string.remote_in_progress
+        "No sessions" -> R.string.remote_no_sessions
+        "No matching sessions" -> R.string.remote_no_matches
+        "Clear the search or show all sessions." -> R.string.remote_clear_search
+        "Connection unavailable. Drafts stay here; nothing is sent automatically." -> R.string.remote_draft_offline
+        "Loading session history…" -> R.string.remote_load_history
+        "Responding…" -> R.string.remote_responding
+        "Loading earlier messages…" -> R.string.remote_load_earlier
+        "Ready for your next message" -> R.string.remote_next_message
+        "Messages are sent to this coding session on the paired computer." -> R.string.remote_send_paired
+        "Latest" -> R.string.remote_latest
+        "Approval required" -> R.string.remote_approval_required
+        "Review pending requests" -> R.string.remote_pending_requests
+        "No pending requests" -> R.string.remote_no_requests
+        "Allow once" -> R.string.remote_allow_once
+        "Close" -> R.string.remote_close
+        "Reject this request?" -> R.string.remote_reject_request
+        "Allow this request once?" -> R.string.remote_allow_request
+        "Interrupt this run?" -> R.string.remote_interrupt_check
+        "Ask the paired computer to stop the current run. Previous changes are not rolled back." -> R.string.remote_interrupt_note
+        "Queue" -> R.string.remote_queue
+        "Session settings" -> R.string.remote_settings
+        "Sending message…" -> R.string.remote_sending
+        "Requesting interruption…" -> R.string.remote_stopping
+        "Archiving session…" -> R.string.remote_archiving
+        "Submitting decision…" -> R.string.remote_submitting
+        "Updating session…" -> R.string.remote_updating
+        "Creating session…" -> R.string.remote_creating
+        "Refresh to try again." -> R.string.remote_refresh_again
         else -> return label
     }
     return stringResource(resource)

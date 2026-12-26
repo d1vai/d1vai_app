@@ -29,10 +29,17 @@ internal fun SessionOptions(c: RemoteController) {
             confirmedAt = SystemClock.elapsedRealtime(); chooser = "confirm"
         }
     }
-    Row {
-        TextButton(onClick = { chooser = "model" }, enabled = c.mayWrite && !c.busy && c.options.isNotEmpty()) { Text(tr("Model")) }
-        TextButton(onClick = { chooser = "permissions" }, enabled = c.mayWrite && !c.busy) { Text(tr("Permission mode")) }
-        TextButton(onClick = { chooser = "archive" }, enabled = c.mayWrite && !c.busy) { Text(tr("Archive")) }
+    var menu by remember(c, c.computer?.id, c.selected) { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { menu = true }, enabled = c.mayWrite && !c.busy) { Text(tr("Session settings")) }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text(tr("Model")) }, enabled = c.mayWrite && !c.busy && c.options.isNotEmpty(),
+                onClick = { menu = false; chooser = "model" })
+            DropdownMenuItem(text = { Text(tr("Permission mode")) }, enabled = c.mayWrite && !c.busy,
+                onClick = { menu = false; chooser = "permissions" })
+            DropdownMenuItem(text = { Text(tr("Archive")) }, enabled = c.mayWrite && !c.busy,
+                onClick = { menu = false; chooser = "archive" })
+        }
     }
     if (chooser.isNotEmpty()) AlertDialog(
         onDismissRequest = { chooser = ""; request = 0; confirmedAt = 0 },

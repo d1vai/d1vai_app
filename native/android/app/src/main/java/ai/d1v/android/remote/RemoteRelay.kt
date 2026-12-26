@@ -17,9 +17,11 @@ import org.json.JSONObject
 
 internal class Relay(private val client: D1vClient, private val account: String, network: OkHttpClient = OkHttpClient()) {
     /** Even a same-origin redirect could move a bearer to another host. */
+    private val owner = client.boundWorkspace(account)
     private val http = network.newBuilder().followRedirects(false).followSslRedirects(false)
         .callTimeout(20, TimeUnit.SECONDS).build()
     private fun request(path: String, query: Map<String, String> = emptyMap()): Request.Builder {
+        if (!owner.hasToken()) throw RemoteFailure("unauthorized")
         val builder = client.relayRequest(path, query, account)
         val url = builder.build().url
         check(url.scheme == "https" && url.host == "relay.d1v.ai" && url.port == 443)
@@ -80,7 +82,7 @@ internal class Relay(private val client: D1vClient, private val account: String,
         val heartbeat = scope.launch {
             while (isActive) {
                 delay(25_000)
-                if (client.accountKey != account) { inbox.close(RemoteFailure("unauthorized")); ws.cancel(); break }
+                if (!owner.hasToken()) { inbox.close(RemoteFailure("unauthorized")); ws.cancel(); break }
                 if (android.os.SystemClock.elapsedRealtime() - lastHeard.get() > 55_000 || !ws.send("ping")) {
                     inbox.close(RemoteFailure("network")); ws.cancel(); break
                 }
@@ -88,13 +90,13 @@ internal class Relay(private val client: D1vClient, private val account: String,
         }
         return object : Wire {
             override fun write(frame: JSONObject) {
-                if (client.accountKey != account) { close(); throw RemoteFailure("unauthorized") }
+                if (!owner.hasToken()) { close(); throw RemoteFailure("unauthorized") }
                 if (!ws.send(frame.toString())) throw RemoteFailure("network")
             }
             override suspend fun next(): JSONObject {
                 while (true) {
                     val text = inbox.receive()
-                    if (client.accountKey != account) { close(); throw RemoteFailure("unauthorized") }
+                    if (!owner.hasToken()) { close(); throw RemoteFailure("unauthorized") }
                     lastHeard.set(android.os.SystemClock.elapsedRealtime())
                     if (text == "pong") continue
                     val frame = JSONObject(text)

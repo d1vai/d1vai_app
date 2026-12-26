@@ -62,8 +62,13 @@ internal data class Timeline(val rows: Map<Long, Entry> = emptyMap(), val approv
             "turn_finished" -> emptyMap()
             else -> approvals
         }
-        val history = if (label == null || label.second.isBlank()) rows else
-            (rows + (seq to Entry(seq, label.first, label.second))).entries.takeLastRows(2_000)
+        val history = if (label == null || label.second.isBlank()) rows else {
+            // Make one ordered copy on append rather than copying twice per transcript entry.
+            LinkedHashMap(rows).apply {
+                put(seq, Entry(seq, label.first, label.second))
+                if (size > 2_000) remove(keys.first())
+            }
+        }
         val prompt = when (type) {
             "turn_started", "message" -> null
             "turn_finished" -> e.optJSONObject("wrap_up")?.let { wrap ->
@@ -96,4 +101,44 @@ internal class Selection {
     var value = 0L; private set
     fun advance() = ++value
     fun accept(ticket: Long) = value == ticket
+}
+
+/** Tail of provisional text; no published Compose state is mutated per incoming token.
+ * Flush at most every interval, with immediate first text and a delayed trailing flush.
+ * A monotonically increasing revision guards against stale sessions.get snapshots. */
+internal class LiveTextBuffer(private val limit: Int = 64_000, private val intervalMs: Long = 33) {
+    private val text = StringBuilder()
+    private var lastPublished: Long? = null
+    var revision: Long = 0L; private set
+    init { require(limit > 0 && intervalMs > 0) }
+    private fun tail(value: String) = value.takeLast(limit)
+    fun append(value: String) {
+        if (value.isEmpty()) return
+        // Trim in batches rather than shifting a nearly full buffer for every character.
+        if (value.length >= limit) {
+            text.clear(); text.append(tail(value))
+        } else {
+            text.append(value)
+            if (text.length > limit.toLong() * 2) text.delete(0, text.length - limit)
+        }
+        revision++
+    }
+    fun replace(value: String) {
+        text.clear(); text.append(tail(value))
+        lastPublished = null
+        revision++
+    }
+    fun remaining(now: Long): Long = lastPublished?.let { (intervalMs - (now - it)).coerceIn(0, intervalMs) } ?: 0
+    fun publish(now: Long): String {
+        lastPublished = now
+        if (text.length > limit) text.delete(0, text.length - limit)
+        return text.toString()
+    }
+}
+internal data class ScrollAnchor(val key: Any?, val offset: Int, val newest: Boolean)
+internal fun scrollIndex(anchor: ScrollAnchor, rows: List<Entry>, live: Boolean): Pair<Int, Int>? {
+    if (anchor.newest) return 0 to 0
+    if (anchor.key == "live" && live) return 0 to anchor.offset
+    val index = rows.asReversed().indexOfFirst { it.seq == anchor.key }
+    return if (index < 0) null else (index + if (live) 1 else 0) to anchor.offset
 }

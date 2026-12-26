@@ -64,6 +64,144 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Prepare the disposable emulator evidence harness
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/d1v-device-review.sh" <<'BASH'
+          set -uo pipefail
+          evidence="$RUNNER_TEMP/d1v-native-evidence"
+          mkdir -p "$evidence"
+          # Never use an already-connected physical device or a non-test account.
+          if [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" != 1 ]]; then
+            echo "Not a disposable emulator; refusing the fixture run." > "$evidence/status.txt"
+            exit 1
+          fi
+          if adb shell test -e /sdcard/Download/d1v-native-qa; then
+            echo "Stale evidence directory; refusing to reuse screenshots." > "$evidence/status.txt"
+            exit 1
+          fi
+          package=ai.d1v.d1vaiapp
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          {
+            echo "Device review, API 35, debug build, synthetic fixtures only"
+            echo "git_revision=$(git rev-parse HEAD)"
+            echo "sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+            echo "abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
+            echo "debug_apk_bytes=$(stat -c %s "$apk")"
+            sha256sum "$apk"
+          } > "$evidence/build.txt"
+
+          startup() {
+            local log="$1" launch elapsed trial
+            local -a times=()
+            {
+              echo "Process-cold signed-out launcher; Android am start -W TotalTime (ms)."
+              echo "First launch after install and four force-stopped repeats; OS caches not cleared."
+              echo "Debug emulator only: not release performance, TTFD, LLM latency, or a Flutter speedup."
+            } > "$log"
+            if adb shell pm list packages -3 | tr -d '\r' | grep -Fxq "package:$package"; then
+              echo "Skipped: package already installed." >> "$log"
+              return
+            fi
+            if ! adb install -t "$apk" >> "$log" 2>&1; then
+              echo "Skipped: debug APK install failed." >> "$log"
+              return
+            fi
+            for trial in 1 2 3 4 5; do
+              echo "Trial $trial" >> "$log"
+              if ! adb shell am force-stop "$package"; then
+                echo "Invalid: force-stop failed." >> "$log"
+                continue
+              fi
+              sleep 1
+              if ! launch=$(adb shell am start -W -a android.intent.action.MAIN \
+                -c android.intent.category.LAUNCHER -n "$package/ai.d1v.android.MainActivity" 2>&1); then
+                echo "Invalid: launcher command failed." >> "$log"
+                printf '%s\n' "$launch" >> "$log"
+                continue
+              fi
+              launch=${launch//$'\r'/}
+              printf '%s\n' "$launch" >> "$log"
+              elapsed=$(awk '/^TotalTime: [0-9]+$/{print $2}' <<< "$launch")
+              if grep -Fxq "Status: ok" <<< "$launch" && grep -Fxq "LaunchState: COLD" <<< "$launch" &&
+                [[ "$elapsed" =~ ^[1-9][0-9]*$ ]]; then
+                times+=("$elapsed")
+              else
+                echo "Invalid: not a confirmed cold displayed launch." >> "$log"
+              fi
+            done
+            adb shell am force-stop "$package" >/dev/null 2>&1 || true
+            if [[ ${#times[@]} == 5 ]]; then
+              printf 'Validated cold launch samples (ms): %s\n' "${times[*]}" >> "$log"
+              printf 'Median TotalTime (ms): %s\n' "$(printf '%s\n' "${times[@]}" | sort -n | sed -n '3p')" >> "$log"
+            else
+              echo "No median: only ${#times[@]}/5 valid launches." >> "$log"
+            fi
+          }
+
+          run_profile() {
+            local profile="$1" size="$2" density="$3" font="$4" started rc=0
+            local path="$evidence/$profile"
+            mkdir -p "$path/test-results"
+            if adb shell settings put system accelerometer_rotation 0 &&
+              adb shell settings put system user_rotation 0 &&
+              adb shell wm size "$size" &&
+              adb shell wm density "$density" &&
+              adb shell settings put system font_scale "$font"; then
+              sleep 2
+              {
+                adb shell wm size
+                adb shell wm density
+                echo "font_scale=$(adb shell settings get system font_scale | tr -d '\r')"
+              } > "$path/device.txt"
+              local -a args=(
+                "-Pandroid.testInstrumentationRunnerArguments.d1vQaProfile=$profile"
+                "-Pandroid.testInstrumentationRunnerArguments.d1vQaRevision=after"
+              )
+              if [[ "$profile" == phone ]]; then
+                startup "$path/startup.txt"
+              else
+                args+=("-Pandroid.testInstrumentationRunnerArguments.class=ai.d1v.android.ui.ResponsiveWorkspaceTest")
+              fi
+              started=$(date +%s)
+              ./gradlew --no-daemon :app:connectedDebugAndroidTest "${args[@]}" || rc=$?
+              # Save only freshly generated JUnit XML, before the next run can replace it.
+              if [[ -d app/build/outputs/androidTest-results/connected ]]; then
+                find app/build/outputs/androidTest-results/connected -type f -name 'TEST-*.xml' \
+                  -newermt "@$started" -exec cp -t "$path/test-results" {} +
+              fi
+            else
+              echo "Display configuration failed." > "$path/device.txt"
+              rc=1
+            fi
+            echo "instrumentation_exit=$rc" > "$path/status.txt"
+            return "$rc"
+          }
+
+          failed=0
+          # Preserve the full device suite on phone. Repeat only the responsive synthetic
+          # screens/load fixture at tablet width and large text, on the very same emulator.
+          run_profile phone 1080x2400 480 1.0 || failed=1
+          run_profile tablet 1600x2560 320 1.3 || failed=1
+          # Gradle/UTP can uninstall test APKs, so the fixture writes synthetic PNG/JSON
+          # via MediaStore Downloads. Pull before the emulator action shuts down.
+          raw="$RUNNER_TEMP/d1v-native-qa-pull"
+          mkdir -p "$raw" "$evidence/synthetic"
+          if adb pull /sdcard/Download/d1v-native-qa/. "$raw/" > "$evidence/capture.txt" 2>&1; then
+            find "$raw" -type f \( -name '*.png' -o -name '*.json' \) -exec cp -t "$evidence/synthetic" {} +
+          fi
+          count=$(find "$evidence/synthetic" -type f -name '*.png' | wc -l)
+          json_count=$(find "$evidence/synthetic" -type f -name '*.json' | wc -l)
+          echo "synthetic_screenshots=$count (expected 40)" >> "$evidence/capture.txt"
+          echo "synthetic_manifests=$json_count (expected 6)" >> "$evidence/capture.txt"
+          if [[ "$count" != 40 || "$json_count" != 6 ]]; then
+            echo "::warning::Incomplete fixture visual evidence; inspect capture.txt and test results."
+            failed=1
+          fi
+          echo "device_suite_exit=$failed" > "$evidence/status.txt"
+          exit "$failed"
+          BASH
+          bash -n "$RUNNER_TEMP/d1v-device-review.sh"
       - name: Offline-fixture device tests (no D1V account or paired computer)
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -72,4 +210,12 @@ jobs:
           target: google_apis
           disable-animations: true
           working-directory: native/android
-          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+          script: bash "${{ runner.temp }}/d1v-device-review.sh"
+      - name: Upload synthetic phone and tablet evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-android-ux-api35
+          path: ${{ runner.temp }}/d1v-native-evidence/
+          retention-days: 7
+          if-no-files-found: warn

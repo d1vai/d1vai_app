@@ -12,4 +12,7 @@
     <string name="term_detach">断开连接</string>
     <string name="term_end">结束终端</string>
     <string name="term_end_confirm">结束云端终端吗？</string>
+    <string name="term_workspace_scope">云工作区</string>
+    <string name="term_project_scope">项目工作区</string>
+    <string name="term_waiting_display">打开终端或重新连接后将显示终端界面。</string>
 </resources>

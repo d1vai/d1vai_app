@@ -3,7 +3,14 @@ package ai.d1v.android.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.ImageView
+import android.app.Activity
+import android.content.ContextWrapper
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -16,10 +23,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.unit.Dp
+import androidx.core.view.WindowCompat
 import ai.d1v.android.R
 import ai.d1v.android.data.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,14 +62,21 @@ internal enum class Destination(val label: Int) { Projects(R.string.ui_projects)
     val dark = when (appearance) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     var epoch by remember { mutableIntStateOf(0) }
     val signedIn = if (api is D1vClient) accountIdentity != null else remember(api, epoch, authRevision) { api.hasToken() }
-    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary=Color(0xFFFFCB74), secondary=Color(0xFFDAC3A2))
-        else lightColorScheme(primary=Color(0xFF794B05), secondary=Color(0xFF705E45))) {
+    SideEffect {
+        var base: Context = context
+        while (base is ContextWrapper && base !is Activity) base = base.baseContext
+        if (base is Activity) WindowCompat.getInsetsController(base.window, base.window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
+    D1vTheme(dark) {
         Surface(Modifier.fillMaxSize()) {
             // All account-bound navigation, jobs and editable fields are discarded on logout.
             key(signedIn, accountIdentity, authRevision, epoch) {
-                Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
+                Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).imePadding()) {
                     if (!online()) Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier=Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.ui_offline), Modifier.padding(horizontal=16.dp, vertical=8.dp))
+                        Text(stringResource(R.string.ui_offline), Modifier.padding(horizontal=Space.l, vertical=Space.s),style=MaterialTheme.typography.bodySmall)
                     }
                     if (!signedIn) {
                         SignIn(api, openBrowser, authError, onSignedIn = { epoch++ })
@@ -92,16 +112,23 @@ internal enum class Destination(val label: Int) { Projects(R.string.ui_projects)
     // The remote screen owns its own back stack, including disconnect-on-exit.
     BackHandler(selected == Destination.Account || selected == Destination.Terminal) { accountBack() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 720.dp
+        val wide = maxWidth >= 720.dp || (maxWidth >= 600.dp && maxHeight < 480.dp)
+        val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current)>0
         val detail = selected == Destination.Projects && projectId != null
         val rootNav = !detail && selected != Destination.Computers
         Row(Modifier.fillMaxSize()) {
-            if (wide) NavigationRail {
-                Spacer(Modifier.height(16.dp))
-                Text("D1V", fontWeight=FontWeight.Bold, style=MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(24.dp))
-                destinations.forEach { d -> NavigationRailItem(selected==d, onClick={ selected=d },
-                    icon={Mark(d)}, label={Text(stringResource(d.label))}) }
+            if (wide) {
+                NavigationRail(containerColor=MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment=Alignment.CenterHorizontally) {
+                        Spacer(Modifier.height(Space.l))
+                        BrandMark(40.dp)
+                        Text("D1V", fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge,
+                            modifier=Modifier.padding(top=Space.xs,bottom=Space.l))
+                        destinations.forEach { d -> NavigationRailItem(selected==d, onClick={ selected=d },
+                            icon={Mark(d)}, label={Text(stringResource(d.label),maxLines=2,overflow=TextOverflow.Ellipsis)}) }
+                    }
+                }
+                VerticalDivider()
             }
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -116,20 +143,26 @@ internal enum class Destination(val label: Int) { Projects(R.string.ui_projects)
                         Destination.Account -> AccountScreen(api, appearance, setAppearance, openBrowser, signOut, organizationId) { organizationId=it;projectId=null;selected=Destination.Projects }
                     }
                 }
-                if (!wide && rootNav) NavigationBar {
+                if (!wide && rootNav && !imeOpen) {
+                    HorizontalDivider()
+                    NavigationBar(containerColor=MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation=0.dp) {
                     destinations.forEach { d -> NavigationBarItem(selected==d,onClick={selected=d},
-                        icon={Mark(d)},label={Text(stringResource(d.label))}) }
+                        icon={Mark(d)},label={Text(stringResource(d.label),maxLines=2,overflow=TextOverflow.Ellipsis)},
+                        alwaysShowLabel=true) }
+                    }
                 } else if (wide || selected != Destination.Projects) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }
         }
     }
 }
 
-@Composable internal fun BrandMark() {
-    AndroidView(factory = { ctx -> ImageView(ctx).apply {
-        setImageDrawable(ctx.packageManager.getApplicationIcon(ctx.applicationInfo))
-        importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
-    } }, modifier = Modifier.size(56.dp))
+@Composable internal fun BrandMark(size: Dp = 56.dp) {
+    // Use the shipped bitmap foreground (not an unsupported adaptive-icon vector/AndroidView).
+    // A pale tile keeps the dark portion of the logo legible in both themes.
+    Surface(Modifier.size(size), shape = RoundedCornerShape(size * .24f), color = Color(0xFFFCF8F1),
+        border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
+        Image(painterResource(R.mipmap.ic_launcher_foreground),contentDescription=null,modifier=Modifier.fillMaxSize())
+    }
 }
 
 @Composable private fun AccountScreen(api: WorkspaceApi, appearance: String, setAppearance: (String)->Unit,
@@ -137,36 +170,71 @@ internal enum class Destination(val label: Int) { Projects(R.string.ui_projects)
     var revision by remember { mutableIntStateOf(0) }
     var confirm by remember { mutableStateOf(false) }
     var browserError by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.ui_account), style=MaterialTheme.typography.headlineMedium)
-        val account = load(api,revision) { api.me() }
-        Content(account,{revision++}) { a ->
-            ListItem(headlineContent={Text(a.name.ifBlank { a.email })}, supportingContent={Text(a.email)}, leadingContent={BrandMark()})
-        }
-        if(api is AccountProfileApi) AccountDetails(api)
-        HorizontalDivider()
-        Text(stringResource(R.string.ui_organization), style=MaterialTheme.typography.titleMedium)
-        OrgPicker(api,org,selectWorkspace)
-        HorizontalDivider()
-        Text(stringResource(R.string.ui_plan), style=MaterialTheme.typography.titleMedium)
-        if(api is AccountProfileApi) AccountUsage(api,revision,{revision++})
-        else Content(load(api,revision){api.membership()}, {revision++}) { plan -> Text(plan.ifBlank { "—" }) }
-        HorizontalDivider()
-        Text(stringResource(R.string.ui_appearance), style=MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            listOf("system" to R.string.ui_system,"light" to R.string.ui_light,"dark" to R.string.ui_dark).forEach { (mode,label) ->
-                FilterChip(appearance==mode, {setAppearance(mode)}, label={Text(stringResource(label))})
+    Readable(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.l),
+            verticalArrangement=Arrangement.spacedBy(Space.l)) {
+            Text(stringResource(R.string.ui_account), style=MaterialTheme.typography.headlineMedium,
+                modifier=Modifier.semantics { heading() })
+            val account = load(api,revision) { api.me() }
+            GroupSurface {
+                Content(account,{revision++}) { a ->
+                    Row(Modifier.fillMaxWidth().padding(Space.l),verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(Space.m)) {
+                        Surface(Modifier.size(50.dp),shape=MaterialTheme.shapes.medium,
+                            color=MaterialTheme.colorScheme.primaryContainer) {
+                            Box(contentAlignment=Alignment.Center) {
+                                Text((a.name.ifBlank { a.email }).take(1).uppercase(),style=MaterialTheme.typography.titleLarge,
+                                    color=MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(a.name.ifBlank { a.email },style=MaterialTheme.typography.titleLarge)
+                            if(a.name.isNotBlank()) Text(a.email,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if(api is AccountProfileApi) {
+                    HorizontalDivider()
+                    Column(Modifier.padding(Space.l),verticalArrangement=Arrangement.spacedBy(Space.s)) { AccountDetails(api) }
+                }
             }
+            SectionLabel(R.string.ui_plan)
+            GroupSurface {
+                Column(Modifier.padding(Space.l),verticalArrangement=Arrangement.spacedBy(Space.s)) {
+                    if(api is AccountProfileApi) AccountUsage(api,revision,{revision++})
+                    else Content(load(api,revision){api.membership()}, {revision++}) { plan -> Text(plan.ifBlank { "—" }) }
+                }
+            }
+            SectionLabel(R.string.ui_organization)
+            GroupSurface { Column(Modifier.padding(Space.l)) { OrgPicker(api,org,selectWorkspace) } }
+            SectionLabel(R.string.ui_appearance)
+            GroupSurface {
+                Column(Modifier.padding(Space.m).selectableGroup(),verticalArrangement=Arrangement.spacedBy(Space.xs)) {
+                    listOf("system" to R.string.ui_system,"light" to R.string.ui_light,"dark" to R.string.ui_dark).forEach { (mode,label) ->
+                        Row(Modifier.fillMaxWidth().heightIn(min=48.dp).selectable(appearance==mode, role=Role.RadioButton,
+                            onClick={setAppearance(mode)}).padding(horizontal=Space.s),verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(Space.m)) {
+                            RadioButton(appearance==mode,onClick=null)
+                            Text(stringResource(label),style=MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            }
+            SectionLabel(R.string.ui_settings)
+            Text(stringResource(R.string.ui_advanced),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if(browserError) ErrorPanel(R.string.ui_error_browser)
+            GroupSurface {
+                val links=listOf(R.string.ui_web to "https://www.d1v.ai/settings", R.string.ui_connected to "https://www.d1v.ai/settings?tab=github",
+                    R.string.ui_pricing to "https://www.d1v.ai/pricing",R.string.ui_help to "https://www.d1v.ai/docs",R.string.ui_privacy to "https://www.d1v.ai/docs/privacy-policy")
+                links.forEachIndexed { index,(label,url) ->
+                    if(index>0) HorizontalDivider()
+                    ActionRow(stringResource(label)){browserError=runCatching { openBrowser(url) }.isFailure}
+                }
+            }
+            OutlinedButton(onClick={confirm=true}, modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
+                colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.ui_sign_out)) }
+            Spacer(Modifier.height(Space.s))
         }
-        HorizontalDivider()
-        Text(stringResource(R.string.ui_advanced),style=MaterialTheme.typography.bodyMedium)
-        if(browserError) ErrorPanel(R.string.ui_error_browser)
-        listOf(R.string.ui_web to "https://www.d1v.ai/settings", R.string.ui_connected to "https://www.d1v.ai/settings?tab=github", R.string.ui_pricing to "https://www.d1v.ai/pricing", R.string.ui_help to "https://www.d1v.ai/docs",
-            R.string.ui_privacy to "https://www.d1v.ai/docs/privacy-policy").forEach { (label,url) ->
-            TextButton(onClick={ browserError=runCatching { openBrowser(url) }.isFailure }){Text(stringResource(label))}
-        }
-        OutlinedButton(onClick={confirm=true}) { Text(stringResource(R.string.ui_sign_out)) }
     }
     if(confirm) AlertDialog(onDismissRequest={confirm=false}, title={Text(stringResource(R.string.ui_sign_out_confirm))},
         text={Text(stringResource(R.string.ui_sign_out_info))},

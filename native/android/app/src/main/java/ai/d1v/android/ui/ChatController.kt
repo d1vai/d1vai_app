@@ -4,6 +4,8 @@ import ai.d1v.android.R
 import ai.d1v.android.data.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal data class Conversation(
     val rows:List<ChatRow> = emptyList(), val session:String?=null, val active:Run?=null,
@@ -17,11 +19,18 @@ internal data class Conversation(
  * Reconnect fetches history and the active session; it never automatically resends a prompt.
  */
 internal class ChatController(private val api:WorkspaceApi, private val project:String, parent:CoroutineScope) {
+    private companion object {
+        const val STREAM_BATCH_MS=32L
+        const val STREAM_BATCH_FRAMES=128
+        const val STREAM_BATCH_CHARS=4096
+    }
     private val scope=CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     private val mutable=MutableStateFlow(Conversation())
     val state=mutable.asStateFlow()
     private var generation=0
     private var watcher:Job?=null
+    private var refreshJob:Job?=null
+    private var earlierJob:Job?=null
     private var watchEpoch=0L
     private var serial=0L
     private var closed=false
@@ -29,11 +38,14 @@ internal class ChatController(private val api:WorkspaceApi, private val project:
     fun close() { closed=true; ++generation; scope.cancel() }
 
     fun refresh() {
-        if(closed || mutable.value.sending) return
+        // Lifecycle and retry callbacks can arrive together. Share an already-running history read
+        // instead of issuing a second one. An explicit retry after completion still hits the server.
+        if(closed || mutable.value.sending || refreshJob?.isActive==true) return
         val gen=++generation
         watcher?.cancel()
+        earlierJob?.cancel()
         mutable.update { it.copy(loading=true,error=0,interrupted=false,active=null,paging=false) }
-        scope.launch {
+        refreshJob=scope.launch {
             try {
                 val history=api.history(project)
                 if(!valid(gen)) return@launch
@@ -52,7 +64,7 @@ internal class ChatController(private val api:WorkspaceApi, private val project:
         if(closed || !s.hasEarlier || s.paging || s.loading) return
         val gen=generation
         mutable.update { it.copy(paging=true,error=0) }
-        scope.launch {
+        earlierJob=scope.launch {
             try {
                 val page=api.history(project,oldest)
                 if(valid(gen)) mutable.update { now ->
@@ -96,23 +108,103 @@ internal class ChatController(private val api:WorkspaceApi, private val project:
         watcher=scope.launch {
             var terminal=false; var isPartial=false
             try {
-                api.chatFrames(run).collect { row ->
-                    if(!ownsStream() || row.sessionId!=null && row.sessionId!=run.id) return@collect
-                    terminal=terminal||row.terminal
-                    if(row.text.isNotEmpty()) mutable.update { s ->
-                        val rows=s.rows.toMutableList()
-                        val exact=rows.indexOfFirst { it.id==row.id }
-                        val last=rows.lastOrNull()
-                        when {
-                            row.role=="user" && last?.role=="user" && last.text==row.text -> rows[rows.lastIndex]=row
-                            row.delta && isPartial && last?.role==row.role -> rows[rows.lastIndex]=last.copy(text=last.text+row.text)
-                            exact>=0 -> rows[exact]=row
-                            !row.delta && isPartial && last?.role==row.role && row.text.startsWith(last.text) -> rows[rows.lastIndex]=row
-                            else -> rows.add(row)
+                coroutineScope {
+                    // A token burst must not rebuild the entire LazyColumn backing list on every
+                    // frame. Only merge append-only consecutive deltas into the *same existing*
+                    // row; complete snapshots, tools, user echoes, and terminal events keep their
+                    // original ordering/identity. The first piece is published immediately.
+                    val lock=Mutex()
+                    var pending:StringBuilder?=null
+                    var pendingTailId:String?=null
+                    var pendingCount=0
+                    var flushJob:Job?=null
+                    fun publishPending() {
+                        flushJob?.cancel()
+                        flushJob=null
+                        val suffix=pending?:return
+                        val target=pendingTailId
+                        pending=null
+                        pendingTailId=null
+                        pendingCount=0
+                        if(!ownsStream()) return
+                        mutable.update { s ->
+                            // Pagination may have prepended older rows meanwhile. Use the latest list,
+                            // and never append pending data to an unrelated/replaced tail.
+                            val tail=s.rows.lastOrNull()
+                            if(!ownsStream() || tail==null || tail.id!=target) return@update s
+                            val rows=s.rows.toMutableList()
+                            rows[rows.lastIndex]=tail.copy(text=tail.text+suffix)
+                            s.copy(rows=rows)
                         }
-                        s.copy(rows=rows)
                     }
-                    isPartial=row.delta && !row.terminal
+                    fun publishRow(row:ChatRow) {
+                        if(row.text.isEmpty()) return
+                        mutable.update { s ->
+                            val rows=s.rows.toMutableList()
+                            val last=rows.lastOrNull()
+                            when {
+                                row.role=="user" && last?.role=="user" && last.text==row.text -> rows[rows.lastIndex]=row
+                                row.delta && isPartial && last?.role==row.role -> rows[rows.lastIndex]=last.copy(text=last.text+row.text)
+                                else -> {
+                                    val exact=rows.indexOfFirst { it.id==row.id }
+                                    when {
+                                        exact>=0 -> rows[exact]=row
+                                        !row.delta && isPartial && last?.role==row.role && row.text.startsWith(last.text) -> rows[rows.lastIndex]=row
+                                        else -> rows.add(row)
+                                    }
+                                }
+                            }
+                            s.copy(rows=rows)
+                        }
+                    }
+
+                    var cancelled=false
+                    try {
+                        api.chatFrames(run).collect { row ->
+                            if(!ownsStream() || row.sessionId!=null && row.sessionId!=run.id) return@collect
+                            lock.withLock {
+                                if(!ownsStream()) return@withLock
+                                terminal=terminal||row.terminal
+                                val tail=mutable.value.rows.lastOrNull()
+                                // A duplicate optimistic user echo takes precedence over partial merging
+                                // in the legacy reducer. Only append assistant/tool/etc. text here.
+                                if(row.role!="user" && row.delta && !row.terminal && row.text.isNotEmpty() &&
+                                    isPartial && tail?.role==row.role) {
+                                    val batch=pending?:StringBuilder().also {
+                                        pending=it
+                                        pendingTailId=tail.id
+                                    }
+                                    batch.append(row.text)
+                                    pendingCount++
+                                    // Clock-based publication when input pauses; count/size backpressure
+                                    // bounds bursts even when the main dispatcher has not yielded.
+                                    if(pendingCount>=STREAM_BATCH_FRAMES || batch.length>=STREAM_BATCH_CHARS) {
+                                        publishPending()
+                                    } else if(flushJob==null) {
+                                        flushJob=launch(start=CoroutineStart.UNDISPATCHED) {
+                                            delay(STREAM_BATCH_MS)
+                                            lock.withLock {
+                                                flushJob=null
+                                                publishPending()
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    publishPending()
+                                    publishRow(row)
+                                }
+                                isPartial=row.delta && !row.terminal
+                            }
+                        }
+                    } catch(e:CancellationException) {
+                        cancelled=true
+                        throw e
+                    } finally {
+                        // A final/failed stream exposes all received text, not a partial timer buffer.
+                        // Old generations and cancelled collectors must never publish into a new view.
+                        flushJob?.cancel()
+                        if(!cancelled && isActive && ownsStream()) lock.withLock { publishPending() }
+                    }
                 }
                 if(!ownsStream()) return@launch
                 mutable.update { it.copy(active=null,interrupted=!terminal) }

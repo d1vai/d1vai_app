@@ -52,4 +52,17 @@ class RemoteRelayTest {
         assertTrue(runCatching { Relay(app, "old-account", net).hosts() }.isFailure)
         assertEquals(0, calls)
     }
+    @Test fun relayFromPreviousEpochCannotReuseSameCredential() = runBlocking {
+        var calls = 0
+        val net = OkHttpClient.Builder().addInterceptor { calls++; error("Unexpected network use") }.build()
+        val app = D1vClient(TestSecrets(), "https://api.d1v.ai".toHttpUrl(), net)
+        val key = app.accountKey!!
+        val previous = Relay(app, key, net)
+        // Closing the previous account scope advances its epoch even with the same stored token.
+        app.close()
+        assertEquals(key, app.accountKey)
+        assertTrue(runCatching { previous.hosts() }.isFailure)
+        assertEquals(0, calls)
+    }
+
 }

@@ -2,6 +2,8 @@
 
 A Kotlin / Jetpack Compose client for D1V cloud projects and coding sessions on a paired computer. The Android app **does not run a local agent** and does not offer screen sharing or unrestricted remote desktop. A connected computer runs its own daemon and retains final authority over actions. No Flutter SDK, Dart runtime, Android NDK, production key, or account is required to build.
 
+For the native interaction and performance review, see [UX and performance](UX-PERFORMANCE.md), including the reproducible stream fixture and synthetic device evidence.
+
 ## Local development
 
 1. Install a JDK 17, Android SDK command-line tools and Android Studio (optional). Set `JAVA_HOME` and `ANDROID_HOME` to these installations. In Android Studio open **this directory**, not `flutter/android`.

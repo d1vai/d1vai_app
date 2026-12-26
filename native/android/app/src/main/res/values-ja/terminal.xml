@@ -12,4 +12,7 @@
     <string name="term_detach">切断</string>
     <string name="term_end">シェルを終了</string>
     <string name="term_end_confirm">サーバー上のシェルを終了しますか？</string>
+    <string name="term_workspace_scope">クラウドワークスペース</string>
+    <string name="term_project_scope">プロジェクトワークスペース</string>
+    <string name="term_waiting_display">シェルを開くか再接続すると、ターミナルが表示されます。</string>
 </resources>

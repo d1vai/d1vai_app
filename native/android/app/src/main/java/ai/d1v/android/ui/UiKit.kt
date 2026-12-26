@@ -6,6 +6,9 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,10 +21,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import ai.d1v.android.R
+import kotlinx.coroutines.CancellationException
 
 internal sealed interface Resource<out T> {
     data object Loading : Resource<Nothing>
@@ -33,7 +41,8 @@ internal sealed interface Resource<out T> {
 internal fun <T> load(vararg keys: Any?, block: suspend () -> T): Resource<T> = key(keys.toList()) {
     val latest by rememberUpdatedState(block)
     val result by produceState<Resource<T>>(Resource.Loading) {
-        value = try { Resource.Ready(latest()) } catch (e: Exception) { Resource.Failed(failure(e)) }
+        value = try { Resource.Ready(latest()) } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { Resource.Failed(failure(e)) }
     }
     result
 }
@@ -69,7 +78,7 @@ internal fun <T> load(vararg keys: Any?, block: suspend () -> T): Resource<T> = 
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (back != null) TextButton(onClick = back) { Text(stringResource(R.string.ui_back)) }
         Column {
-            Text(stringResource(title), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
             caption?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
@@ -80,7 +89,7 @@ internal fun <T> load(vararg keys: Any?, block: suspend () -> T): Resource<T> = 
     Canvas(Modifier.size(24.dp)) {
         val u = size.minDimension / 24f
         fun pos(x: Int, y: Int) = Offset(x * u, y * u)
-        fun line(x: Int,y: Int,xx: Int, yy: Int) = drawLine(tint, pos(x,y),pos(xx,yy), 1.6f*u)
+        fun line(x: Int,y: Int,xx: Int, yy: Int) = drawLine(tint, pos(x,y),pos(xx,yy), 1.6f*u, cap = StrokeCap.Round)
         when (dest) {
             Destination.Projects -> { line(3,6,9,6);line(9,6,11,8);line(11,8,21,8);line(21,8,21,19);line(21,19,3,19);line(3,19,3,6) }
             Destination.Computers -> { drawRoundRect(tint, pos(2,4), Size(20*u,13*u), CornerRadius(2*u), style=Stroke(1.6f*u));line(12,17,12,20);line(8,20,16,20) }
@@ -106,4 +115,58 @@ internal fun <T> load(vararg keys: Any?, block: suspend () -> T): Resource<T> = 
         onDispose { if (subscribed) cm.unregisterNetworkCallback(cb) }
     }
     return active
+}
+
+@Composable internal fun SectionLabel(@StringRes title: Int, modifier: Modifier = Modifier) {
+    Text(stringResource(title), modifier.semantics { heading() },
+        style = MaterialTheme.typography.titleMedium)
+}
+
+@Composable internal fun GroupSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(content = content)
+    }
+}
+
+@Composable internal fun Chevron() {
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
+    Canvas(Modifier.size(16.dp)) {
+        val x = size.width; val y = size.height
+        drawLine(tint, Offset(x*.38f,y*.23f),Offset(x*.65f,y*.50f),strokeWidth=1.6.dp.toPx(),cap=StrokeCap.Round)
+        drawLine(tint, Offset(x*.65f,y*.50f),Offset(x*.38f,y*.77f),strokeWidth=1.6.dp.toPx(),cap=StrokeCap.Round)
+    }
+}
+
+/** Text remains the accessible name. The indicator is decorative. */
+@Composable internal fun ActionRow(label: String, subtitle: String? = null, action: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable(role = Role.Button, onClick=action)
+        .padding(horizontal=Space.l,vertical=Space.m),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(Space.m)) {
+        Column(Modifier.weight(1f)) {
+            Text(label,style=MaterialTheme.typography.titleMedium)
+            subtitle?.takeIf { it.isNotBlank() }?.let {
+                Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Chevron()
+    }
+}
+
+@Composable internal fun EmptyPanel(@StringRes title: Int, @StringRes description: Int, modifier: Modifier = Modifier) {
+    GroupSurface(modifier) {
+        Column(Modifier.fillMaxWidth().padding(Space.xl),verticalArrangement=Arrangement.spacedBy(Space.s)) {
+            Text(stringResource(title),style=MaterialTheme.typography.titleLarge)
+            Text(stringResource(description),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable internal fun StatusPill(value: String) {
+    Surface(shape=RoundedCornerShape(20.dp), color=MaterialTheme.colorScheme.surfaceContainer,
+        contentColor=MaterialTheme.colorScheme.onSurfaceVariant) {
+        Text(value,Modifier.padding(horizontal=Space.s,vertical=Space.xs),
+            style=MaterialTheme.typography.labelMedium)
+    }
 }

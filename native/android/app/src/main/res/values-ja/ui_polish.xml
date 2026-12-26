@@ -1,0 +1,4 @@
+<resources>
+    <string name="ui_jump_latest">最新のメッセージへ</string>
+    <string name="ui_code_block">コード</string>
+</resources>
