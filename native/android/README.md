@@ -6,7 +6,7 @@ For the native interaction and performance review, see [UX and performance](UX-P
 
 ## Local development
 
-1. Install a JDK 17, Android SDK command-line tools and Android Studio (optional). Set `JAVA_HOME` and `ANDROID_HOME` to these installations. In Android Studio open **this directory**, not `flutter/android`.
+1. Install a JDK 17, Android SDK command-line tools and Android Studio (optional). Set `JAVA_HOME` and `ANDROID_HOME` to these installations. In Android Studio open **this directory**.
 2. Review and accept the SDK licenses, then install the dependencies:
 
    ```sh
@@ -31,13 +31,13 @@ For the native interaction and performance review, see [UX and performance](UX-P
 - Cloud login supports the browser handoff at `d1vai://login` (cold or warm launch) and email sign-in. The app verifies a pending, expiring state and exchanges a one-time code with its PKCE verifier. An arbitrary deep link is not evidence of login.
 - Cloud and paired-computer sessions are separate. Open **Computers** to discover hosts for the signed-in account. Both ends must show the same pairing code; approve it on the computer only after comparing. New connections verify the pinned host identity. A relay is transport, not permission to control the computer.
 - View-only access is not chat control. The host grant limits which actions can be requested. Owners review pending tool approvals in the active session. Losing access, host key mismatch or a locked key does not downgrade to plaintext. Neither passwords, authorization links nor pairing secrets belong in logs or issue reports.
-- Android Keystore protects local credentials; Android backup is disabled. The `ai.d1v.d1vaiapp` application ID, launcher icon and `d1vai://login` callback match the released client. Legacy Flutter credentials are imported only from the application's private login preferences on signed in-place upgrades; signing out and back in is the fallback.
+- Android Keystore protects local credentials; Android backup is disabled. The `ai.d1v.d1vaiapp` application ID, launcher icon and `d1vai://login` callback match the Flutter client it replaced. Legacy Flutter credentials are imported only from the application's private login preferences on signed in-place upgrades; signing out and back in is the fallback.
 - The cloud data layer uses the production Apple/Flutter wire contracts, not a mock backend in production code. Pages that still use the official site open in the system browser without placing Android credentials in the URL; separate web sign-in can be required.
 
 ## Coverage
 
 [UI-PARITY.md](UI-PARITY.md) lists what is native, what is still missing compared with the iPhone app, and
-what has to be checked before this app replaces the Flutter one. [DESIGN.md](DESIGN.md) has the design rules,
+what is still to be checked on real devices. [DESIGN.md](DESIGN.md) has the design rules,
 the components and the structure.
 
 To look at the app without an account, open the demo in a debug build:
@@ -57,12 +57,26 @@ adb shell am start -n ai.d1v.d1vaiapp/ai.d1v.android.demo.DemoActivity
 | `app/src/debug` | The demo: made-up replies behind the real client |
 | `app/src/test`, `app/src/androidTest` | JVM protocol tests and pictures of every screen; tests that need a device |
 
-Reference: `apple/D1V` and `apple/D1VTests` (especially `RemoteComputersTests`, `RemoteTransportTests` and `remote-vectors.json`); `flutter/lib` is the existing Android migration baseline.
+Reference: `apple/D1V` and `apple/D1VTests` (especially `RemoteComputersTests`, `RemoteTransportTests` and `remote-vectors.json`).
 
-## Release boundary
+## Releases
 
-The existing Flutter APK workflow and the download link are **unchanged**. The new pull-request build does not publish, sign with distribution secrets, or install on a user's device. For a future release, use the original signing identity and a version code strictly greater than the APK actually distributed, not the sample debug version. The optional Gradle properties are `d1vVersionName`, `d1vVersionCode` and `d1vSigningProperties` (an absolute path to a private properties file containing `storeFile`, `storePassword`, `keyAlias`, `keyPassword`). `storeFile` can be absolute or relative to that file. Never commit keys, properties files, APKs or account data. Release builds without an explicit signing configuration are unsigned.
+`.github/workflows/android-release.yml` publishes the APK. It runs when a push to `main` changes the app
+(not only its documents) or the workflow itself:
 
-Before switching the release workflow, smoke-test a signed in-place upgrade on a test Android device, a staging account's browser/OTP login, project/model switching and a host-approved paired turn (view/control, allow/deny, revoke, background/resume, offline). Verify old admin routes and accessibility independently. Fakes, UI tests, and cryptographic test vectors do not prove compatibility with a deployed relay or a particular host version.
+1. Unit tests, and a release build signed with the key of every earlier D1V APK. The certificate is checked.
+2. On an emulator, the APK the website serves now is installed, the new one is installed over it and started.
+   This catches a wrong key, a version code that does not rise, and a crash in the minified build.
+3. The APK is kept in a prerelease of its own, `android-v<version>-build.<code>`, and replaces `D1V.apk` in the
+   latest release, which <https://www.d1v.ai/download/android> serves.
+
+The version name is `d1vVersionName` in `gradle.properties`; raise it for a new version. The version code is
+1000 plus the number of the workflow run, so it always rises. Android refuses an older version code: to undo
+a release, revert the change and let the workflow publish again.
+
+To try a branch, run the workflow on it by hand: it does steps 1 and 2 and keeps the signed APK as an artifact.
+
+Local release builds are unsigned unless `-Pd1vSigningProperties` names a private properties file with
+`storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Never commit keys, properties files or APKs.
 
 The native terminal keeps one active shell per account and project. It does not import legacy terminal history.

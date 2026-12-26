@@ -7,11 +7,11 @@ plugins {
 }
 
 // Developer builds never read a production keystore. Release signing is optional and explicit.
-// Unsigned release assembly is useful for review; publishing remains the existing release job.
+// android-release.yml signs and publishes; see README.md. The version name is in gradle.properties.
 val signingFile = providers.gradleProperty("d1vSigningProperties").orNull?.let(::file)
 val releaseKeys = signingFile?.let { Properties().apply { it.inputStream().use(::load) } }
 val buildNumber = providers.gradleProperty("d1vVersionCode").orNull?.toInt() ?: 200
-val displayVersion = providers.gradleProperty("d1vVersionName").orNull ?: "2.0.0"
+val displayVersion = providers.gradleProperty("d1vVersionName").get()
 
 android {
     namespace = "ai.d1v.android"
