@@ -345,10 +345,11 @@ internal class RemoteController(private val backend: RemoteBackend) {
     private suspend fun <T> optional(block: suspend () -> T): T? = try { block() }
         catch (e: CancellationException) { throw e } catch (_: Exception) { null }
 
-    /** Null when the computer cannot say. */
+    /** Null when the computer cannot say. The computer's own coding agents (Claude Code, Codex, …) are
+     *  listed only when asked for, as the desktop and the iPhone app ask. */
     suspend fun modelsFor(cwd: String): ModelCatalog? {
         val conn = rpc ?: return null
-        return optional { ModelCatalog.read(conn.call("models.list", obj("cwd" to cwd))) }
+        return optional { ModelCatalog.read(conn.call("models.list", obj("cwd" to cwd, "include_agents" to true))) }
     }
 
     fun retrySession() { selected?.let(::openSession) }

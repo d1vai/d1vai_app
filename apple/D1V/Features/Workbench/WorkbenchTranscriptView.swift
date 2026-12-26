@@ -438,7 +438,12 @@ private struct MessageBubble: View {
                 sessions.selectedSessionId = sessionId
             }
         case .system, .unknown:
-            MarkerRow(systemImage: "gearshape", text: text, detail: nil)
+            if text.contains(where: \.isNewline) {
+                // Only its first line; the rest folds out.
+                TaskNoteRow(text: text, task: nil) {}
+            } else {
+                MarkerRow(systemImage: "gearshape", text: text, detail: nil)
+            }
         }
     }
 }

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Güncelleme var</string>
+    <string name="update_required_title">Güncelleme gerekli</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">D1V\'yi kullanmaya devam etmek için bu sürümü yükleyin.</string>
+    <string name="update_whats_new">Yenilikler</string>
+    <string name="update_install">Şimdi güncelle</string>
+    <string name="update_later">Daha sonra</string>
+    <string name="update_downloading">D1V %1$s indiriliyor…</string>
+    <string name="update_ready">D1V %1$s yüklenmeye hazır</string>
+    <string name="update_check">Güncellemeleri denetle</string>
+    <string name="update_checking">Güncellemeler denetleniyor…</string>
+    <string name="update_none">D1V güncel</string>
+    <string name="update_failed">Güncelleme alınamadı. Bağlantınızı kontrol edip yeniden deneyin.</string>
+    <string name="update_permission">Güncellemeleri yüklemek için Ayarlar\'da D1V\'nin uygulama yüklemesine izin verin ve buraya dönün.</string>
+    <string name="update_permission_open">Ayarları aç</string>
+    <string name="update_install_failed">Güncelleme yüklenemedi. Yeniden deneyin.</string>
+    <string name="update_done">Devam</string>
+    <string name="update_updated">D1V güncellendi</string>
+</resources>

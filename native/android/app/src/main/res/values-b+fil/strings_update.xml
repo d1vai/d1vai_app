@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">May available na update</string>
+    <string name="update_required_title">Kailangan ang update</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">I-install ang bersyong ito para tuloy-tuloy na magamit ang D1V.</string>
+    <string name="update_whats_new">Ano ang bago</string>
+    <string name="update_install">I-update ngayon</string>
+    <string name="update_later">Mamaya</string>
+    <string name="update_downloading">Dina-download ang D1V %1$s…</string>
+    <string name="update_ready">Handa nang i-install ang D1V %1$s</string>
+    <string name="update_check">Tingnan ang mga update</string>
+    <string name="update_checking">Tinitingnan ang mga update…</string>
+    <string name="update_none">Up to date ang D1V</string>
+    <string name="update_failed">Hindi makuha ang update. Tingnan ang koneksyon at subukan ulit.</string>
+    <string name="update_permission">Para mag-install ng mga update, payagan ang D1V na mag-install ng apps sa Mga Setting, saka bumalik dito.</string>
+    <string name="update_permission_open">Buksan ang mga setting</string>
+    <string name="update_install_failed">Hindi ma-install ang update. Subukan ulit.</string>
+    <string name="update_done">Magpatuloy</string>
+    <string name="update_updated">Na-update ang D1V</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">আপডেট উপলব্ধ</string>
+    <string name="update_required_title">আপডেট প্রয়োজন</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">D1V ব্যবহার চালিয়ে যেতে এই সংস্করণটি ইনস্টল করুন।</string>
+    <string name="update_whats_new">নতুন কী আছে</string>
+    <string name="update_install">এখনই আপডেট করুন</string>
+    <string name="update_later">পরে</string>
+    <string name="update_downloading">D1V %1$s ডাউনলোড হচ্ছে…</string>
+    <string name="update_ready">D1V %1$s ইনস্টল করার জন্য প্রস্তুত</string>
+    <string name="update_check">আপডেটের জন্য দেখুন</string>
+    <string name="update_checking">আপডেট দেখা হচ্ছে…</string>
+    <string name="update_none">D1V আপ টু ডেট আছে</string>
+    <string name="update_failed">আপডেট পাওয়া যায়নি। আপনার সংযোগ দেখে আবার চেষ্টা করুন।</string>
+    <string name="update_permission">আপডেট ইনস্টল করতে সেটিংসে গিয়ে D1V-কে অ্যাপ ইনস্টলের অনুমতি দিন, তারপর এখানে ফিরে আসুন।</string>
+    <string name="update_permission_open">সেটিংস খুলুন</string>
+    <string name="update_install_failed">আপডেট ইনস্টল করা যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="update_done">চালিয়ে যান</string>
+    <string name="update_updated">D1V আপডেট করা হয়েছে</string>
+</resources>

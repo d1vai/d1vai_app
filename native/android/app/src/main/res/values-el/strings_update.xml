@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Διαθέσιμη ενημέρωση</string>
+    <string name="update_required_title">Απαιτείται ενημέρωση</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">Εγκαταστήστε αυτή την έκδοση για να συνεχίσετε να χρησιμοποιείτε το D1V.</string>
+    <string name="update_whats_new">Τι νέο υπάρχει</string>
+    <string name="update_install">Ενημέρωση τώρα</string>
+    <string name="update_later">Αργότερα</string>
+    <string name="update_downloading">Λήψη του D1V %1$s…</string>
+    <string name="update_ready">Το D1V %1$s είναι έτοιμο για εγκατάσταση</string>
+    <string name="update_check">Έλεγχος για ενημερώσεις</string>
+    <string name="update_checking">Έλεγχος για ενημερώσεις…</string>
+    <string name="update_none">Το D1V είναι ενημερωμένο</string>
+    <string name="update_failed">Δεν ήταν δυνατή η λήψη της ενημέρωσης. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.</string>
+    <string name="update_permission">Για να εγκαταστήσετε ενημερώσεις, επιτρέψτε στο D1V να εγκαθιστά εφαρμογές στις Ρυθμίσεις και επιστρέψτε εδώ.</string>
+    <string name="update_permission_open">Άνοιγμα ρυθμίσεων</string>
+    <string name="update_install_failed">Δεν ήταν δυνατή η εγκατάσταση της ενημέρωσης. Δοκιμάστε ξανά.</string>
+    <string name="update_done">Συνέχεια</string>
+    <string name="update_updated">Το D1V ενημερώθηκε</string>
+</resources>

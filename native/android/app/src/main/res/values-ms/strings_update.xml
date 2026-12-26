@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Kemas kini tersedia</string>
+    <string name="update_required_title">Kemas kini diperlukan</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">Pasang versi ini untuk terus menggunakan D1V.</string>
+    <string name="update_whats_new">Yang baharu</string>
+    <string name="update_install">Kemas kini sekarang</string>
+    <string name="update_later">Kemudian</string>
+    <string name="update_downloading">Memuat turun D1V %1$s…</string>
+    <string name="update_ready">D1V %1$s sedia untuk dipasang</string>
+    <string name="update_check">Semak kemas kini</string>
+    <string name="update_checking">Menyemak kemas kini…</string>
+    <string name="update_none">D1V sudah terkini</string>
+    <string name="update_failed">Kemas kini tidak dapat dimuat turun. Semak sambungan anda dan cuba lagi.</string>
+    <string name="update_permission">Untuk memasang kemas kini, benarkan D1V memasang apl dalam Tetapan, kemudian kembali ke sini.</string>
+    <string name="update_permission_open">Buka tetapan</string>
+    <string name="update_install_failed">Kemas kini tidak dapat dipasang. Cuba lagi.</string>
+    <string name="update_done">Teruskan</string>
+    <string name="update_updated">D1V telah dikemas kini</string>
+</resources>

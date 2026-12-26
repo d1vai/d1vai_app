@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">업데이트가 있습니다</string>
+    <string name="update_required_title">업데이트가 필요합니다</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">D1V를 계속 사용하려면 이 버전을 설치하세요.</string>
+    <string name="update_whats_new">새로운 기능</string>
+    <string name="update_install">지금 업데이트</string>
+    <string name="update_later">나중에</string>
+    <string name="update_downloading">D1V %1$s 다운로드 중…</string>
+    <string name="update_ready">D1V %1$s 설치 준비가 되었습니다</string>
+    <string name="update_check">업데이트 확인</string>
+    <string name="update_checking">업데이트 확인 중…</string>
+    <string name="update_none">D1V가 최신 버전입니다</string>
+    <string name="update_failed">업데이트를 가져올 수 없습니다. 연결을 확인하고 다시 시도하세요.</string>
+    <string name="update_permission">업데이트를 설치하려면 설정에서 D1V가 앱을 설치하도록 허용한 뒤 여기로 돌아오세요.</string>
+    <string name="update_permission_open">설정 열기</string>
+    <string name="update_install_failed">업데이트를 설치할 수 없습니다. 다시 시도하세요.</string>
+    <string name="update_done">계속</string>
+    <string name="update_updated">D1V가 업데이트되었습니다</string>
+</resources>

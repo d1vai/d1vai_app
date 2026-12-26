@@ -31,7 +31,7 @@ import kotlinx.coroutines.delay
     val state = c.pairing ?: return
     if (state is Pairing.Approved) LaunchedEffect(Unit) { delay(800); c.finishPairing() }
     Sheet(null, { if (c.pairing is Pairing.Approved) c.finishPairing() else c.leaveHost() }) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.xl).padding(bottom = Space.xl),
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.xl).padding(bottom = Space.xl),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.l)) {
             val colors = MaterialTheme.colorScheme
             val (icon, tint) = when (state) {
@@ -45,7 +45,7 @@ import kotlinx.coroutines.delay
                 Pairing.Connecting -> Waiting(stringResource(R.string.remote_connecting))
                 is Pairing.Code -> PairingPanel(state.code, host.name, c::leaveHost)
                 is Pairing.Approved -> Text(stringResource(R.string.remote_allowed_done, stringResource(state.access.label())),
-                    style = MaterialTheme.typography.titleMedium)
+                    Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                 is Pairing.Failed -> {
                     Text(stringResource(reasonText(state.reason)), style = MaterialTheme.typography.bodyLarge,
                         color = colors.onSurfaceVariant, textAlign = TextAlign.Center)

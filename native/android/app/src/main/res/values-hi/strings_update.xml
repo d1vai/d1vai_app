@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">अपडेट उपलब्ध है</string>
+    <string name="update_required_title">अपडेट ज़रूरी है</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">D1V का उपयोग जारी रखने के लिए यह वर्शन इंस्टॉल करें।</string>
+    <string name="update_whats_new">नया क्या है</string>
+    <string name="update_install">अभी अपडेट करें</string>
+    <string name="update_later">बाद में</string>
+    <string name="update_downloading">D1V %1$s डाउनलोड हो रहा है…</string>
+    <string name="update_ready">D1V %1$s इंस्टॉल करने के लिए तैयार है</string>
+    <string name="update_check">अपडेट देखें</string>
+    <string name="update_checking">अपडेट देखे जा रहे हैं…</string>
+    <string name="update_none">D1V अप टू डेट है</string>
+    <string name="update_failed">अपडेट नहीं मिल सका। अपना कनेक्शन जाँचें और फिर से कोशिश करें।</string>
+    <string name="update_permission">अपडेट इंस्टॉल करने के लिए सेटिंग्स में D1V को ऐप्स इंस्टॉल करने की अनुमति दें, फिर यहाँ वापस आएँ।</string>
+    <string name="update_permission_open">सेटिंग्स खोलें</string>
+    <string name="update_install_failed">अपडेट इंस्टॉल नहीं हो सका। फिर से कोशिश करें।</string>
+    <string name="update_done">जारी रखें</string>
+    <string name="update_updated">D1V अपडेट हो गया</string>
+</resources>

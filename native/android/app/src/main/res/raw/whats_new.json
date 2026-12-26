@@ -1,0 +1,16 @@
+{
+  "notes": {
+    "en": [
+      "Updates download by themselves. Confirm once and the new version is installed.",
+      "Pick Claude Code, Codex and the computer's other agents as the model when you control a computer.",
+      "Background task results in computer sessions take one line. Tap to see the output.",
+      "The screen after pairing a computer is centred."
+    ],
+    "zh-Hans": [
+      "新版本会自动下载，确认一下就能装好。",
+      "控制电脑时，可以选 Claude Code、Codex 等电脑上的智能体作为模型。",
+      "电脑会话里的后台任务结果收成一行，点开再看输出。",
+      "与电脑配对成功后的画面已居中。"
+    ]
+  }
+}

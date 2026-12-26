@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Update available</string>
+    <string name="update_required_title">Update required</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">Install this version to keep using D1V.</string>
+    <string name="update_whats_new">What’s new</string>
+    <string name="update_install">Update now</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading">Downloading D1V %1$s…</string>
+    <string name="update_ready">D1V %1$s is ready to install</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_none">D1V is up to date</string>
+    <string name="update_failed">Could not get the update. Check your connection and try again.</string>
+    <string name="update_permission">To install updates, allow D1V to install apps in Settings, then come back here.</string>
+    <string name="update_permission_open">Open settings</string>
+    <string name="update_install_failed">Could not install the update. Try again.</string>
+    <string name="update_done">Continue</string>
+    <string name="update_updated">D1V was updated</string>
+</resources>

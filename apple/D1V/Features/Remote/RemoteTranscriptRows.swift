@@ -51,7 +51,7 @@ struct RemoteTranscriptRow: View {
         case .filesRestored:
             RemoteMarker(symbol: "arrow.uturn.backward", text: String(localized: "Files restored on the computer"))
         case let .taskNote(_, text):
-            RemoteMarker(symbol: "bell", text: LocalTaskNote.parse(text).title ?? LocalTaskNote.parse(text).status)
+            folded(text, symbol: "bell")
         case .error(let text):
             InlineBanner(verbatim: text)
         }
@@ -86,9 +86,24 @@ struct RemoteTranscriptRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
             case .system, .unknown:
-                RemoteMarker(symbol: "gearshape", text: LocalSessionIdleNotice.parse(text).map {
-                    String(localized: "\($0.title ?? String(localized: "a session")) finished its turn")
-                } ?? text)
+                if let notice = LocalSessionIdleNotice.parse(text) {
+                    RemoteMarker(symbol: "gearshape", text: String(localized: "\(notice.title ?? String(localized: "a session")) finished its turn"))
+                } else {
+                    folded(text, symbol: "gearshape")
+                }
+            }
+        }
+    }
+
+    /// One line; the output or the rest of the text folds out.
+    @ViewBuilder
+    private func folded(_ text: String, symbol: String) -> some View {
+        let note = LocalTaskNote.parse(text)
+        if note.detail.isEmpty {
+            RemoteMarker(symbol: symbol, text: note.title ?? note.status)
+        } else {
+            RemoteDisclosure(title: note.title ?? note.status, symbol: symbol) {
+                Text(verbatim: note.detail).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled)
             }
         }
     }

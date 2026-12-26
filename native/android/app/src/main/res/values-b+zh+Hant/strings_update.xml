@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">有可用更新</string>
+    <string name="update_required_title">需要更新</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">安裝此版本才能繼續使用 D1V。</string>
+    <string name="update_whats_new">更新內容</string>
+    <string name="update_install">立即更新</string>
+    <string name="update_later">稍後</string>
+    <string name="update_downloading">正在下載 D1V %1$s…</string>
+    <string name="update_ready">D1V %1$s 已準備好安裝</string>
+    <string name="update_check">檢查更新</string>
+    <string name="update_checking">正在檢查更新…</string>
+    <string name="update_none">D1V 已是最新版本</string>
+    <string name="update_failed">無法取得更新。請檢查網路連線後再試一次。</string>
+    <string name="update_permission">若要安裝更新，請在「設定」中允許 D1V 安裝應用程式，然後回到這裡。</string>
+    <string name="update_permission_open">開啟設定</string>
+    <string name="update_install_failed">無法安裝更新。請再試一次。</string>
+    <string name="update_done">繼續</string>
+    <string name="update_updated">D1V 已更新</string>
+</resources>

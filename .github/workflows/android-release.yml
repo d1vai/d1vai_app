@@ -185,16 +185,35 @@ jobs:
       VERSION: ${{ needs.build.outputs.version }}
       CODE: ${{ needs.build.outputs.code }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          path: source
       - uses: actions/download-artifact@v4
         with:
           name: D1V-android
+      # The installed app reads the hidden line, by way of api.d1v.ai/api/desktop/updates/android.
+      - name: Write what is new
+        run: |
+          python3 - <<'PYTHON'
+          import json, re
+          app = "source/native/android/"
+          required = re.search(r"^d1vUpdateRequired=(true|false)$", open(app + "gradle.properties").read(), re.M)[1]
+          notes = json.load(open(app + "app/src/main/res/raw/whats_new.json", encoding="utf-8"))["notes"]
+          hidden = json.dumps({"required": required == "true", "notes": notes}, ensure_ascii=False)
+          assert notes["en"] and notes["zh-Hans"] and "-->" not in hidden
+          text = "\n\n".join("\n".join("- " + line for line in notes[key]) for key in ("en", "zh-Hans"))
+          text += "\n\nAndroid 8.0 or later. Download D1V.apk, allow installation from this source if asked, then open it.\n"
+          open("notes.md", "w", encoding="utf-8").write(f"{text}\n<!-- d1v-update {hidden} -->\n")
+          PYTHON
+          cat notes.md
       # A prerelease: the website takes D1V.apk and D1V.dmg from the newest full release.
       - name: Keep this build in a release of its own
         run: |
           tag="android-v$VERSION-build.$CODE"
           gh release view "$tag" >/dev/null 2>&1 ||
             gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "D1V for Android $VERSION ($CODE)" \
-              --notes "Android 8.0 or later. Download D1V.apk, allow installation from this source if asked, then open it."
+              --notes-file notes.md
           gh release upload "$tag" D1V.apk --clobber
       - name: Put it on the website
         run: |

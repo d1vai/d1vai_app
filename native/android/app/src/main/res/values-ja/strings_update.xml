@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">アップデートがあります</string>
+    <string name="update_required_title">アップデートが必要です</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">D1Vを引き続きご利用いただくには、このバージョンをインストールしてください。</string>
+    <string name="update_whats_new">更新内容</string>
+    <string name="update_install">今すぐ更新</string>
+    <string name="update_later">後で</string>
+    <string name="update_downloading">D1V %1$s をダウンロード中…</string>
+    <string name="update_ready">D1V %1$s のインストールの準備ができました</string>
+    <string name="update_check">アップデートを確認</string>
+    <string name="update_checking">アップデートを確認中…</string>
+    <string name="update_none">D1V は最新です</string>
+    <string name="update_failed">アップデートを取得できませんでした。接続を確認して、もう一度お試しください。</string>
+    <string name="update_permission">アップデートをインストールするには、設定で D1V のアプリのインストールを許可してから、ここに戻ってください。</string>
+    <string name="update_permission_open">設定を開く</string>
+    <string name="update_install_failed">アップデートをインストールできませんでした。もう一度お試しください。</string>
+    <string name="update_done">続ける</string>
+    <string name="update_updated">D1V を更新しました</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Налична е актуализация</string>
+    <string name="update_required_title">Нужна е актуализация</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">Инсталирайте тази версия, за да продължите да използвате D1V.</string>
+    <string name="update_whats_new">Какво е новото</string>
+    <string name="update_install">Актуализиране сега</string>
+    <string name="update_later">По-късно</string>
+    <string name="update_downloading">Изтегляне на D1V %1$s…</string>
+    <string name="update_ready">D1V %1$s е готова за инсталиране</string>
+    <string name="update_check">Проверка за актуализации</string>
+    <string name="update_checking">Проверка за актуализации…</string>
+    <string name="update_none">D1V е актуален</string>
+    <string name="update_failed">Актуализацията не можа да бъде изтеглена. Проверете връзката си и опитайте отново.</string>
+    <string name="update_permission">За да инсталирате актуализации, разрешете на D1V да инсталира приложения в Настройки, след което се върнете тук.</string>
+    <string name="update_permission_open">Отваряне на настройките</string>
+    <string name="update_install_failed">Актуализацията не можа да бъде инсталирана. Опитайте отново.</string>
+    <string name="update_done">Продължи</string>
+    <string name="update_updated">D1V е актуализиран</string>
+</resources>

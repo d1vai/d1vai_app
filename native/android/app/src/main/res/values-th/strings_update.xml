@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">มีการอัปเดตใหม่</string>
+    <string name="update_required_title">ต้องอัปเดต</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">ติดตั้งเวอร์ชันนี้เพื่อใช้ D1V ต่อ</string>
+    <string name="update_whats_new">มีอะไรใหม่</string>
+    <string name="update_install">อัปเดตตอนนี้</string>
+    <string name="update_later">ภายหลัง</string>
+    <string name="update_downloading">กำลังดาวน์โหลด D1V %1$s…</string>
+    <string name="update_ready">D1V %1$s พร้อมติดตั้งแล้ว</string>
+    <string name="update_check">ตรวจหาการอัปเดต</string>
+    <string name="update_checking">กำลังตรวจหาการอัปเดต…</string>
+    <string name="update_none">D1V เป็นเวอร์ชันล่าสุดแล้ว</string>
+    <string name="update_failed">ไม่สามารถรับการอัปเดตได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</string>
+    <string name="update_permission">หากต้องการติดตั้งการอัปเดต ให้อนุญาตให้ D1V ติดตั้งแอปในการตั้งค่า แล้วกลับมาที่นี่</string>
+    <string name="update_permission_open">เปิดการตั้งค่า</string>
+    <string name="update_install_failed">ไม่สามารถติดตั้งการอัปเดตได้ ลองอีกครั้ง</string>
+    <string name="update_done">ดำเนินการต่อ</string>
+    <string name="update_updated">อัปเดต D1V แล้ว</string>
+</resources>

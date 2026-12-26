@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Je k dispozici aktualizace</string>
+    <string name="update_required_title">Vyžaduje aktualizaci</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">Pro další používání aplikace D1V nainstalujte tuto verzi.</string>
+    <string name="update_whats_new">Co je nového</string>
+    <string name="update_install">Aktualizovat</string>
+    <string name="update_later">Později</string>
+    <string name="update_downloading">Stahování D1V %1$s…</string>
+    <string name="update_ready">D1V %1$s je připraveno k instalaci</string>
+    <string name="update_check">Zkontrolovat aktualizace</string>
+    <string name="update_checking">Kontrola aktualizací…</string>
+    <string name="update_none">D1V je aktuální</string>
+    <string name="update_failed">Aktualizaci se nepodařilo získat. Zkontrolujte připojení a zkuste to znovu.</string>
+    <string name="update_permission">Pro instalaci aktualizací povolte v Nastavení aplikaci D1V instalovat aplikace a potom se sem vraťte.</string>
+    <string name="update_permission_open">Otevřít nastavení</string>
+    <string name="update_install_failed">Aktualizaci se nepodařilo nainstalovat. Zkuste to znovu.</string>
+    <string name="update_done">Pokračovat</string>
+    <string name="update_updated">D1V byl aktualizován</string>
+</resources>

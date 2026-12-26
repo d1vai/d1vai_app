@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Доступно обновление</string>
+    <string name="update_required_title">Требуется обновление</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">Установите эту версию, чтобы продолжить пользоваться D1V.</string>
+    <string name="update_whats_new">Что нового</string>
+    <string name="update_install">Обновить сейчас</string>
+    <string name="update_later">Позже</string>
+    <string name="update_downloading">Загрузка D1V %1$s…</string>
+    <string name="update_ready">D1V %1$s готов к установке</string>
+    <string name="update_check">Проверить обновления</string>
+    <string name="update_checking">Проверка обновлений…</string>
+    <string name="update_none">У вас последняя версия D1V</string>
+    <string name="update_failed">Не удалось получить обновление. Проверьте подключение и попробуйте снова.</string>
+    <string name="update_permission">Чтобы установить обновления, разрешите D1V устанавливать приложения в настройках, а затем вернитесь сюда.</string>
+    <string name="update_permission_open">Открыть настройки</string>
+    <string name="update_install_failed">Не удалось установить обновление. Попробуйте снова.</string>
+    <string name="update_done">Продолжить</string>
+    <string name="update_updated">D1V обновлён</string>
+</resources>

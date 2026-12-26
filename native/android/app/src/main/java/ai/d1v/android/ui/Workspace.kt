@@ -38,6 +38,10 @@ import ai.d1v.android.data.D1vClient
 import ai.d1v.android.data.WorkspaceApi
 import ai.d1v.android.remote.RemoteScreen
 import ai.d1v.android.terminal.TerminalScreen
+import ai.d1v.android.update.LocalUpdates
+import ai.d1v.android.update.UpdateCenter
+import ai.d1v.android.update.UpdateGate
+import ai.d1v.android.update.UpdatePrompts
 import kotlinx.coroutines.launch
 
 /** The five tabs, in the order of the iPhone app. */
@@ -50,14 +54,14 @@ internal enum class Destination(@StringRes val label: Int, val icon: ImageVector
 }
 
 /** MainActivity delivers an updated revision only after its verified browser callback is processed. */
-@Composable fun D1vApp(client: D1vClient, authRevision: Int = 0, authError: String? = null) {
+@Composable internal fun D1vApp(client: D1vClient, authRevision: Int = 0, authError: String? = null, updates: UpdateCenter? = null) {
     val context = LocalContext.current
     val accountIdentity by client.accountIdentity.collectAsStateWithLifecycle()
-    WorkspaceRoot(client, authRevision, authError, { url ->
+    CompositionLocalProvider(LocalUpdates provides updates) { WorkspaceRoot(client, authRevision, authError, { url ->
         val uri = Uri.parse(url)
         require(uri.scheme == "https" && uri.host in setOf("www.d1v.ai", "d1v.ai")) { "Unsupported browser destination" }
         context.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
-    }, accountIdentity = accountIdentity, terminal = { project -> TerminalScreen(client, project) }) { hideTabs -> RemoteScreen(client, hideTabs) }
+    }, accountIdentity = accountIdentity, terminal = { project -> TerminalScreen(client, project) }) { hideTabs -> RemoteScreen(client, hideTabs) } }
 }
 
 /**
@@ -85,21 +89,23 @@ internal enum class Destination(@StringRes val label: Int, val icon: ImageVector
     }
     D1vTheme(dark) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            // All account-bound navigation, jobs and editable fields are discarded on logout.
-            key(signedIn, accountIdentity, authRevision, epoch) {
-                Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).imePadding()) {
-                    if (!online()) Banner(stringResource(R.string.ui_offline), Tone.Warning, Modifier.padding(horizontal = Space.m, vertical = Space.xs), Icons.Rounded.CloudOff)
-                    if (!signedIn) {
-                        SignIn(api, openBrowser, authError, onSignedIn = { epoch++ })
-                    } else {
-                        // A stale gesture (or an already-suspended upload) can run before Compose
-                        // processes an account switch. Bind all data capabilities to the identity
-                        // that rendered this workspace, not whichever token is current at dispatch.
-                        val scoped = remember(api, accountIdentity, authRevision) {
-                            if (api is D1vClient) api.boundWorkspace(checkNotNull(accountIdentity)) else api
+            UpdateGate {
+                // All account-bound navigation, jobs and editable fields are discarded on logout.
+                key(signedIn, accountIdentity, authRevision, epoch) {
+                    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).imePadding()) {
+                        if (!online()) Banner(stringResource(R.string.ui_offline), Tone.Warning, Modifier.padding(horizontal = Space.m, vertical = Space.xs), Icons.Rounded.CloudOff)
+                        if (!signedIn) {
+                            SignIn(api, openBrowser, authError, onSignedIn = { epoch++ })
+                        } else {
+                            // A stale gesture (or an already-suspended upload) can run before Compose
+                            // processes an account switch. Bind all data capabilities to the identity
+                            // that rendered this workspace, not whichever token is current at dispatch.
+                            val scoped = remember(api, accountIdentity, authRevision) {
+                                if (api is D1vClient) api.boundWorkspace(checkNotNull(accountIdentity)) else api
+                            }
+                            Tabs(scoped, appearance, { appearance = it; prefs.edit().putString("appearance", it).apply() },
+                                openBrowser, { scoped.signOut(); epoch++ }, start, terminal, remote)
                         }
-                        Tabs(scoped, appearance, { appearance = it; prefs.edit().putString("appearance", it).apply() },
-                            openBrowser, { scoped.signOut(); epoch++ }, start, terminal, remote)
                     }
                 }
             }
@@ -152,6 +158,8 @@ internal enum class Destination(@StringRes val label: Int, val icon: ImageVector
                     else if (!imeOpen) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                 }
             }
+            // The terminal tab can be a live session, so it is not a place to interrupt.
+            UpdatePrompts(idle = !covered && !imeOpen && selected != Destination.Terminal)
         }
     }
 }
