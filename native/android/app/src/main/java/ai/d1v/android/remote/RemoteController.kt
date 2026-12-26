@@ -1,23 +1,59 @@
 package ai.d1v.android.remote
 
-import android.content.Context
-import android.os.Build
+import ai.d1v.android.R
+import ai.d1v.android.data.ApiFailure
 import android.os.SystemClock
-import ai.d1v.android.data.D1vClient
-import ai.d1v.android.remote.crypto.RemoteCrypto
+import androidx.annotation.StringRes
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
 import org.json.JSONObject
-import java.security.MessageDigest
+
+internal enum class Phase { IDLE, CONNECTING, SECURING, CONNECTED, RECONNECTING, STOPPED, SUSPENDED }
+
+/** Words for the screen: ours, or the computer's own. */
+internal data class Note(@StringRes val res: Int = 0, val text: String? = null)
+
+/** Letting a computer know this device. */
+internal sealed interface Pairing {
+    data object Connecting : Pairing
+    data class Code(val code: String) : Pairing
+    data class Approved(val access: Grant) : Pairing
+    data class Failed(val reason: String) : Pairing
+}
+
+@StringRes internal fun reasonText(reason: String?): Int = when (reason) {
+    "unauthorized" -> R.string.remote_e_login
+    "removed", "not_paired" -> R.string.remote_e_removed
+    "turned_off" -> R.string.remote_e_turned_off
+    "offline" -> R.string.remote_e_offline
+    "paused" -> R.string.remote_e_paused
+    "too_many" -> R.string.remote_e_too_many
+    "unavailable" -> R.string.remote_e_relay
+    "replaced" -> R.string.remote_e_replaced
+    "changed_key" -> R.string.remote_e_key
+    "version" -> R.string.remote_e_update
+    "declined" -> R.string.remote_e_declined
+    "expired" -> R.string.remote_e_expired
+    "busy" -> R.string.remote_e_busy
+    "timeout" -> R.string.remote_e_timeout
+    "crypto", "protocol", "bad_handshake" -> R.string.remote_e_crypto
+    "locked" -> R.string.remote_e_unlock
+    else -> R.string.remote_e_failed
+}
+
+/** After these nothing already shown from the computer may stay on screen. */
+private val distrust = setOf("unauthorized", "removed", "not_paired", "changed_key", "crypto", "protocol", "bad_handshake")
+
+private fun noteOf(error: Throwable, @StringRes fallback: Int = R.string.remote_e_failed): Note = when {
+    error is RemoteFailure -> Note(reasonText(error.reason))
+    error is RemoteRejected && !error.message.isNullOrBlank() -> Note(text = error.message)
+    error is ApiFailure -> Note(if (error.status == 401) R.string.remote_e_login else fallback)
+    else -> Note(fallback)
+}
 
 /** All state transitions and RPCs run on Main; the generation guards also cover delayed login/switch callbacks. */
-internal class RemoteController(context: Context, private val client: D1vClient, private val account: String) {
+internal class RemoteController(private val backend: RemoteBackend) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val workspace = client.boundWorkspace(account)
-    private val relay = Relay(client, account)
-    private val appContext = context.applicationContext
-    // Pairing belongs to an account, not to a particular expiring login token.
-    private var authenticatedTrust: TrustStore? = null
     private var accessRevision = 0L
     private var sessionRevision = 0L
     private var attempt: Job? = null
@@ -30,6 +66,58 @@ internal class RemoteController(context: Context, private val client: D1vClient,
     private var pendingEvents: MutableMap<Long, JSONObject>? = null
     private val drafts = mutableMapOf<Pair<String, String>, String>()
     private val unconfirmed = linkedSetOf<Pair<String, String>>()
+    private val liveBuffer = LiveTextBuffer()
+    private var streamFlush: Job? = null
+    private var oldest = 0L
+
+    // The computers.
+    var hosts by mutableStateOf(emptyList<Computer>()); private set
+    var limit by mutableStateOf<HostLimit?>(null); private set
+    var account by mutableStateOf(""); private set
+    var hasListed by mutableStateOf(false); private set
+    var loading by mutableStateOf(false); private set
+    var listError by mutableStateOf<Note?>(null); private set
+    var switching by mutableStateOf(false); private set
+    var switchError by mutableStateOf<Note?>(null)
+
+    // The open computer.
+    var computer by mutableStateOf<Computer?>(null); private set
+    var pairing by mutableStateOf<Pairing?>(null); private set
+    var grant by mutableStateOf<Grant?>(null); private set
+    var phase by mutableStateOf(Phase.IDLE); private set
+    /** Why the connection is not up, as a `RemoteFailure` reason. */
+    var fault by mutableStateOf<String?>(null); private set
+    var sessions by mutableStateOf(emptyList<AgentSession>()); private set
+    var sessionsListed by mutableStateOf(false); private set
+    var creating by mutableStateOf(false); private set
+    var createError by mutableStateOf<Note?>(null)
+
+    // The open session.
+    var selected by mutableStateOf<String?>(null); private set
+    var timeline by mutableStateOf(Timeline()); private set
+    var liveText by mutableStateOf(""); private set
+    var busy by mutableStateOf(false); private set
+    var failure by mutableStateOf<Note?>(null); private set
+    var deliveryUnconfirmed by mutableStateOf(false); private set
+    var draft by mutableStateOf(""); private set
+    var loaded by mutableStateOf(false); private set
+    var loadFailed by mutableStateOf(false); private set
+    var hasOlder by mutableStateOf(false); private set
+    var loadingOlder by mutableStateOf(false); private set
+    var catalog by mutableStateOf<ModelCatalog?>(null); private set
+    var commands by mutableStateOf(emptyList<SlashCommand>()); private set
+
+    val ready get() = phase == Phase.CONNECTED
+    val session get() = sessions.firstOrNull { it.id == selected }
+    fun mayWrite(session: AgentSession) = ready && validAccount() && grant?.mayWrite(session.preset) == true
+    val mayWrite get() = loaded && session?.let(::mayWrite) == true
+    val mayCreate get() = ready && validAccount() && (grant == Grant.CONTROL || grant == Grant.FULL)
+    /** Folders a new session may start in: those the computer already has sessions in. */
+    val folderChoices get() = sessions.sortedByDescending { it.updatedAt }.map { it.folder }.filter(String::isNotBlank).distinct()
+    val canDraft get() = validAccount() && selected != null && (!ready || mayWrite)
+    private fun validAccount() = active && backend.signedIn()
+    private fun current(e: Long) = validAccount() && epoch == e
+
     private fun markDelivery(host: String, id: String, uncertain: Boolean) {
         val key = host to id
         if (uncertain) {
@@ -38,42 +126,10 @@ internal class RemoteController(context: Context, private val client: D1vClient,
         } else unconfirmed.remove(key)
         if (computer?.id == host && selected == id) deliveryUnconfirmed = uncertain
     }
-    var hosts by mutableStateOf(emptyList<Computer>()); private set
-    var computer by mutableStateOf<Computer?>(null); private set
-    var code by mutableStateOf<String?>(null); private set
-    var grant by mutableStateOf<Grant?>(null); private set
-    var status by mutableStateOf("Loading computers…"); private set
-    var failure by mutableStateOf<String?>(null); private set
-    var ready by mutableStateOf(false); private set
-    var busy by mutableStateOf(false); private set
-    var sessions by mutableStateOf(emptyList<AgentSession>()); private set
-    var selected by mutableStateOf<String?>(null); private set
-    var timeline by mutableStateOf(Timeline()); private set
-    private val liveBuffer = LiveTextBuffer()
-    private var streamFlush: Job? = null
-    var liveText by mutableStateOf(""); private set
-    var operation by mutableStateOf<String?>(null); private set
-    var deliveryUnconfirmed by mutableStateOf(false); private set
-    var draft by mutableStateOf(""); private set
-    var loaded by mutableStateOf(false); private set
-    private var oldest = 0L
-    var hasOlder by mutableStateOf(false); private set
-    var loadingOlder by mutableStateOf(false); private set
-    var options by mutableStateOf(emptyList<ModelOption>()); private set
-    var commands by mutableStateOf(emptyList<String>()); private set
-    private val session get() = sessions.firstOrNull { it.id == selected }
-    val mayWrite get() = ready && validAccount() && loaded && session?.let { grant?.mayWrite(it.preset) } == true
-    val folderChoices get() = sessions.map { it.folder }.filter(String::isNotBlank).distinct()
-    val canDraft get() = validAccount() && selected != null && (!ready || mayWrite)
-    private fun validAccount() = active && workspace.hasToken()
     fun dismissFailure() {
         failure = null
         val host = computer?.id; val id = selected
         if (!busy && host != null && id != null) markDelivery(host, id, false)
-    }
-    private fun setBusy(label: String? = null) {
-        operation = label; busy = label != null
-        if (label != null) failure = null
     }
     private fun replaceLive(value: String = "") {
         streamFlush?.cancel(); streamFlush = null; liveBuffer.replace(value)
@@ -89,7 +145,6 @@ internal class RemoteController(context: Context, private val client: D1vClient,
             delay(wait); liveText = liveBuffer.publish(SystemClock.elapsedRealtime()); streamFlush = null
         }
     }
-    private fun current(e: Long) = validAccount() && epoch == e
     fun setText(text: String) {
         if (!canDraft) return
         val host = computer?.id ?: return; val id = selected ?: return
@@ -100,111 +155,158 @@ internal class RemoteController(context: Context, private val client: D1vClient,
             if (drafts.size > 100) drafts.remove(drafts.keys.first())
         }
     }
+
+    // ---- Computers ---------------------------------------------------------------------------
+
     fun refresh() {
         if (!validAccount() || computer != null) return
-        listing?.cancel(); status = "Loading computers…"; failure = null
+        listing?.cancel(); loading = true
         val e = epoch
+        listing = scope.launch { load(e) }
+    }
+
+    private suspend fun load(e: Long) {
+        try {
+            val list = backend.computers()
+            if (!current(e)) return
+            hosts = list.computers.ordered(); limit = list.limit; account = list.account
+            hasListed = true; listError = null
+        } catch (err: Exception) {
+            if (err is CancellationException) throw err
+            if (current(e)) listError = noteOf(err, R.string.remote_e_network)
+        }
+        if (current(e)) loading = false
+    }
+
+    /** Makes a paused computer one of those the plan covers; `then` runs when it no longer is. */
+    fun use(host: Computer, then: (Computer) -> Unit) {
+        if (!validAccount() || switching || !host.paused) return
+        switching = true; switchError = null
+        val e = epoch
+        listing?.cancel()
         listing = scope.launch {
             try {
-                val list = relay.hosts()
-                if (current(e)) { hosts = list; status = if (list.isEmpty()) "No computers. Enable Cloud Computer on your desktop." else "Choose a computer." }
-            } catch (err: Exception) { if (err !is CancellationException && current(e)) { status = "Computers unavailable"; failure = err.message } }
+                backend.use(host.id)
+                // A list asked for before the switch would still show it paused.
+                load(e)
+                if (current(e)) hosts.firstOrNull { it.id == host.id && !it.paused }?.let(then)
+            } catch (err: Exception) {
+                if (err is CancellationException) throw err
+                if (current(e)) switchError = noteOf(err, R.string.remote_e_network)
+            } finally { switching = false }
         }
     }
 
+    // ---- The connection ----------------------------------------------------------------------
+
     fun open(host: Computer) {
-        if (!validAccount() || hosts.none { it == host && it.online }) return
-        disconnect(clear = true); computer = host; connect(host)
+        if (!validAccount() || host.paused || !host.online || hosts.none { it == host }) return
+        disconnect(clear = true); computer = host
+        pairing = if (host.allowed) null else Pairing.Connecting
+        connect(host)
     }
-    fun retry() { val h = computer; if (h == null) refresh() else { disconnect(clear = false); connect(h) } }
-    fun suspendScreen() { active = false; disconnect(clear = false); status = "Paused" }
-    fun resumeScreen() { if (active) return; active = true; retry() }
+    fun retry() {
+        val host = computer ?: return refresh()
+        disconnect(clear = false)
+        if (pairing != null) pairing = Pairing.Connecting
+        connect(host)
+    }
+    /** The sheet's "allowed" state has been seen: go on into the sessions. */
+    fun finishPairing() { if (pairing is Pairing.Approved) pairing = null }
+    fun suspendScreen() { active = false; disconnect(clear = false); phase = Phase.SUSPENDED }
+    fun resumeScreen() {
+        if (active) return
+        active = true
+        if (computer == null) { phase = Phase.IDLE; refresh() } else retry()
+    }
 
     private fun connect(host: Computer) {
         val e = ++epoch
         if (!current(e)) return
-        failure = null; status = "Connecting…"
+        fault = null; phase = Phase.CONNECTING
         attempt = scope.launch {
             var delayMs = 500L
             while (current(e)) {
                 try {
-                    establish(host, e)
+                    backend.connect(host, events(host, e) { delayMs = 500 })
                     return@launch
                 } catch (err: CancellationException) { throw err }
                 catch (err: Exception) {
                     if (!current(e)) return@launch
-                    val fault = err as? RemoteFailure
-                    if (fault?.reason in setOf("removed", "not_paired")) withContext(Dispatchers.IO) { authenticatedTrust?.forget(host.id) }
+                    val reason = (err as? RemoteFailure)?.reason ?: "failed"
+                    if (reason == "removed" || reason == "not_paired") backend.forget(host.id)
                     if (!current(e)) return@launch
-                    code = null; ready = false; grant = null; loaded = false; setBusy()
-                    replaceLive()
-                    if (fault?.retryable != true) {
-                        // Do not expose previously cached session content after a trust/revocation error.
-                        leaveSession(); sessions = emptyList()
-                        status = "Disconnected"; failure = err.message ?: "Connection failed."; return@launch
+                    rpc = null; grant = null; loaded = false; busy = false; creating = false; replaceLive()
+                    fault = reason
+                    // An attempt to be let in is not repeated by itself: each one asks the owner again.
+                    if (pairing != null && pairing !is Pairing.Approved) {
+                        pairing = Pairing.Failed(reason); phase = Phase.STOPPED; return@launch
                     }
-                    status = "Reconnecting…"; failure = fault.message
+                    if ((err as? RemoteFailure)?.retryable != true) {
+                        if (reason in distrust) { leaveSession(); sessions = emptyList(); sessionsListed = false }
+                        if (reason == "paused") hosts = hosts.map { if (it.id == host.id) it.copy(paused = true) else it }
+                        phase = Phase.STOPPED; return@launch
+                    }
+                    phase = Phase.RECONNECTING
                     delay(delayMs); delayMs = (delayMs * 2).coerceAtMost(15_000)
                 }
             }
         }
     }
 
-    private suspend fun establish(host: Computer, e: Long) = coroutineScope {
-        val trust = authenticatedTrust ?: workspace.me().id.let { userId ->
-            require(userId.isNotBlank()); check(current(e))
-            TrustStore(appContext, userId).also { authenticatedTrust = it }
+    private fun events(host: Computer, e: Long, connected: () -> Unit) = object : LinkEvents {
+        override fun pairing() { check(current(e)); if (pairing !is Pairing.Code) pairing = Pairing.Connecting }
+        override fun code(code: String) { if (current(e)) pairing = Pairing.Code(code) }
+        override fun securing() { check(current(e)); phase = Phase.SECURING }
+        override fun notify(rpc: Rpc, method: String, params: JSONObject) {
+            if (current(e) && this@RemoteController.rpc === rpc) notification(method, params)
         }
-        val key = withContext(Dispatchers.IO) { trust.identity() }
-        var wire: Wire? = null
-        var daemon: Daemon? = null
-        try {
-            val device = RemoteCrypto.id(RemoteCrypto.publicKey(key))
-            relay.register(device)
+        override suspend fun ready(rpc: Rpc) {
             check(current(e))
-            val socket = relay.connect(host.id, device, this); wire = socket
-            var pinned = withContext(Dispatchers.IO) { trust.pin(host.id) }
-            val newPair = pinned == null
-            if (pinned == null) {
-                status = "Waiting for confirmation on the computer…"
-                val paired = pair(socket, key, host, Build.MODEL.orEmpty()) { if (current(e)) code = it }
-                check(current(e))
-                pinned = paired
-            }
-            check(current(e))
-            if (!MessageDigest.isEqual(host.key.bytes64(), pinned)) throw RemoteFailure("changed_key")
-            code = null; status = "Opening encrypted connection…"
-            val verified = requireNotNull(pinned)
-            val sessionRpc = Daemon(socket, secure(socket, key, verified, host.id)); daemon = sessionRpc
-            // An unauthenticated approval on the relay alone is not evidence of host key possession.
-            check(current(e))
-            if (newPair) withContext(Dispatchers.IO) { trust.remember(host.id, verified) }
-            val reader = launch { sessionRpc.read { method, params -> if (current(e) && rpc === sessionRpc) notification(method, params) } }
-            rpc = sessionRpc
-            val hello = sessionRpc.call("hello", obj("protocol" to 1, "client" to "android", "client_version" to "1"))
+            this@RemoteController.rpc = rpc
+            val hello = rpc.call("hello", obj("protocol" to 1, "client" to "android", "client_version" to "1"))
             if (hello.getInt("protocol") != 1) throw RemoteFailure("version")
             val revision = accessRevision
-            val initial = Grant.parse(sessionRpc.call("remote.self").getString("access"))
-            if (revision == accessRevision) grant = initial
-            val items = sessionRpc.call("sessions.list", obj("include_archived" to false)).getJSONArray("sessions")
+            val initial = Grant.parse(rpc.call("remote.self").getString("access"))
+            if (revision == accessRevision) access(initial)
+            val items = rpc.call("sessions.list", obj("include_archived" to false)).getJSONArray("sessions")
             check(current(e))
-            sessions = items.objects().filter { it.isNull("side_of") }.map(AgentSession::read)
-            sessionRpc.call("events.subscribe", obj("after_seq" to 0))
-            check(current(e)); ready = true; failure = null; status = "Connected"
+            sessions = items.objects().filter { it.isNull("side_of") }.mapNotNull(AgentSession::read)
+            sessionsListed = true
+            rpc.call("events.subscribe", obj("after_seq" to 0))
+            check(current(e)); fault = null; phase = Phase.CONNECTED; connected()
+            if (pairing != null) pairing = grant?.let { Pairing.Approved(it) }
             selected?.let { if (sessions.any { s -> s.id == it }) openSession(it) else leaveSession() }
-            reader.join()
-        } finally {
-            key.fill(0); daemon?.close(); wire?.close()
-            if (epoch == e && rpc === daemon) { rpc = null; grant = null; ready = false; loaded = false }
         }
     }
+
+    private fun access(level: Grant) {
+        grant = level
+        val id = computer?.id ?: return
+        backend.remember(id, level)
+        hosts = hosts.map { if (it.id == id) it.copy(allowed = true, access = level) else it }
+    }
+
+    /** Removes this device's key for the open computer, after the user asked for it. */
+    fun forgetComputer() {
+        val id = computer?.id ?: return
+        leaveHost()
+        hosts = hosts.map { if (it.id == id) it.copy(allowed = false, access = null) else it }
+        scope.launch { backend.forget(id); refresh() }
+    }
+
+    // ---- One session -------------------------------------------------------------------------
 
     fun openSession(id: String) {
         val conn = rpc ?: return
         if (!ready || !validAccount() || sessions.none { it.id == id }) return
-        detail?.cancel(); val generation = slot.advance(); val e = epoch; selected = id; hasOlder = false; oldest = 0L; loadingOlder = false
-        timeline = Timeline(); replaceLive(); loaded = false; options = emptyList(); commands = emptyList(); draft = computer?.id?.let { drafts[it to id] }.orEmpty()
-        setBusy(); failure = null; deliveryUnconfirmed = computer?.id?.let { (it to id) in unconfirmed } == true
+        detail?.cancel(); val generation = slot.advance(); val e = epoch
+        val again = selected == id && loaded
+        selected = id; hasOlder = false; oldest = 0L; loadingOlder = false
+        if (!again) timeline = Timeline()
+        replaceLive(); loaded = false; loadFailed = false; catalog = null; commands = emptyList()
+        draft = computer?.id?.let { drafts[it to id] }.orEmpty()
+        busy = false; failure = null; deliveryUnconfirmed = computer?.id?.let { (it to id) in unconfirmed } == true
         val buffer = sortedMapOf<Long, JSONObject>(); pendingEvents = buffer
         detail = scope.launch {
             try {
@@ -220,24 +322,33 @@ internal class RemoteController(context: Context, private val client: D1vClient,
                 val seq = timeline.seen; val streamRevision = liveBuffer.revision; val revision = sessionRevision
                 val snapshot = conn.call("sessions.get", obj("session_id" to id))
                 if (!current(e) || !slot.accept(generation)) return@launch
-                val session = AgentSession.read(snapshot.getJSONObject("session"))
-                require(session.id == id); if (revision == sessionRevision) updateSession(session)
-                if (seq == timeline.seen && liveBuffer.revision == streamRevision) replaceLive(snapshot.optString("live_text"))
+                val info = requireNotNull(AgentSession.read(snapshot.getJSONObject("session")))
+                require(info.id == id); if (revision == sessionRevision) updateSession(info)
+                if (seq == timeline.seen && liveBuffer.revision == streamRevision) replaceLive(snapshot.text("live_text"))
                 loaded = true
-                val choices = runCatching { models(conn.call("models.list", obj("cwd" to session.cwd))) }.getOrNull()
+                val choices = modelsFor(info.cwd)
                 if (!current(e) || !slot.accept(generation)) return@launch
-                options = choices.orEmpty()
+                catalog = choices
                 if (mayWrite) {
-                    val names = runCatching { conn.call("commands.list", obj("cwd" to session.cwd))
-                        .optJSONArray("commands")?.objects()?.map { it.getString("name") }.orEmpty() }.getOrNull()
-                    if (current(e) && slot.accept(generation)) commands = names.orEmpty()
+                    val found = optional { conn.call("commands.list", obj("cwd" to info.cwd))
+                        .optJSONArray("commands")?.objects()?.map { SlashCommand(it.getString("name"), it.text("description")) } }
+                    if (current(e) && slot.accept(generation)) commands = found.orEmpty()
                 }
             } catch (err: Exception) {
                 if (err !is CancellationException && current(e) && slot.accept(generation)) {
-                    pendingEvents = null; failure = err.message ?: "Could not load this session."
+                    pendingEvents = null; loadFailed = !loaded; failure = noteOf(err, R.string.remote_e_session)
                 }
             }
         }
+    }
+
+    private suspend fun <T> optional(block: suspend () -> T): T? = try { block() }
+        catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+
+    /** Null when the computer cannot say. */
+    suspend fun modelsFor(cwd: String): ModelCatalog? {
+        val conn = rpc ?: return null
+        return optional { ModelCatalog.read(conn.call("models.list", obj("cwd" to cwd))) }
     }
 
     fun retrySession() { selected?.let(::openSession) }
@@ -253,8 +364,8 @@ internal class RemoteController(context: Context, private val client: D1vClient,
                 val events = page.getJSONArray("events").objects().filter { it.optString("session_id") == id && it.getLong("seq") < before }
                 timeline = timeline.prepend(id, events)
                 oldest = events.minOfOrNull { it.getLong("seq") } ?: before
-                hasOlder = events.isNotEmpty() && page.optBoolean("has_more") && timeline.rows.size < 2_000
-            } catch (err: Exception) { if (err !is CancellationException && here()) failure = err.message }
+                hasOlder = events.isNotEmpty() && page.optBoolean("has_more") && timeline.rows.size < Timeline.MAX_ROWS
+            } catch (err: Exception) { if (err !is CancellationException && here()) failure = noteOf(err) }
             finally { if (here()) loadingOlder = false }
         }
     }
@@ -265,8 +376,8 @@ internal class RemoteController(context: Context, private val client: D1vClient,
     }
     private fun notification(method: String, j: JSONObject) {
         when (method) {
-            "remote.access_changed" -> { accessRevision++; grant = Grant.parse(j.getString("access")); failure = null }
-            "session.changed" -> if (j.isNull("side_of")) { sessionRevision++; updateSession(AgentSession.read(j)) }
+            "remote.access_changed" -> { accessRevision++; access(Grant.parse(j.getString("access"))); failure = null }
+            "session.changed" -> if (j.isNull("side_of")) AgentSession.read(j)?.let { sessionRevision++; updateSession(it) }
             "stream.delta" -> if (j.optString("session_id") == selected && j.optString("channel", "text") == "text")
                 appendLive(j.optString("text"))
             "event" -> if (j.optString("session_id") == selected) {
@@ -277,40 +388,44 @@ internal class RemoteController(context: Context, private val client: D1vClient,
             }
         }
     }
-    fun changeModel(option: ModelOption, effort: String?) {
-        if (option !in options || (effort != null && (!option.effort || effort !in setOf("low", "medium", "high")))) return
-        act("sessions.update", obj("provider" to option.provider, "model" to option.model, "effort" to effort))
+
+    // ---- Changes. Each one is sent once, on an explicit tap. ----------------------------------
+
+    fun changeModel(choice: ModelChoice) {
+        val info = catalog?.info(choice) ?: return
+        if (choice.effort != null && (!info.effort || choice.effort !in EFFORTS)) return
+        act("sessions.update", obj("provider" to choice.provider, "model" to choice.model, "effort" to choice.effort))
     }
     fun changePreset(preset: String, ownerConfirmed: Boolean = false) {
-        if (preset !in setOf("ask", "read_only", "accept_edits") &&
-            !(preset == "full_access" && ownerConfirmed && grant == Grant.FULL)) return
+        if (!allowedPreset(preset, ownerConfirmed)) return
         act("sessions.update", obj("preset" to preset))
     }
-    fun send() {
-        val text = draft.trim(); if (text.isEmpty() || !mayWrite) return
-        val command = text.removePrefix("/").substringBefore(' ')
-        if (text.startsWith('/') && command in commands) {
-            val conn = rpc ?: return; val id = selected ?: return; val g = slot.value; val e = epoch
-            val cwd = session?.cwd ?: return; val host = computer?.id ?: return
-            if (busy) return
-            setBusy("Sending message…")
-            scope.launch {
-                val here = { current(e) && slot.accept(g) && rpc === conn && selected == id }
-                try {
-                    val expanded = conn.call("commands.expand", obj("cwd" to cwd, "name" to command,
-                        "arguments" to text.substringAfter(' ', ""))).getString("text")
-                    if (!here() || !mayWrite) return@launch
-                    markDelivery(host, id, true)
-                    conn.call("sessions.send", obj("session_id" to id, "text" to expanded, "delivery" to "queue"))
-                    if (here()) {
-                        markDelivery(host, id, false)
-                        if (draft.trim() == text) clearSentDraft(id)
-                    }
-                } catch (err: Exception) {
-                    if (err !is CancellationException && here()) { failure = err.message }
-                } finally { if (here()) setBusy() }
-            }
-        } else act("sessions.send", obj("text" to text, "delivery" to "queue")) { if (draft.trim() == text) selected?.let(::clearSentDraft) }
+    private fun allowedPreset(preset: String, ownerConfirmed: Boolean) =
+        preset in setOf("ask", "read_only", "accept_edits") || (preset == "full_access" && ownerConfirmed && grant == Grant.FULL)
+
+    /** Sends the draft, or `answer` when a suggested reply was tapped. */
+    fun send(answer: String? = null) {
+        val text = (answer ?: draft).trim(); if (text.isEmpty() || !mayWrite) return
+        val id = selected ?: return
+        val sent = { if (answer == null && draft.trim() == text) clearSentDraft(id) }
+        val call = slashCall(text, commands)
+        if (call == null) { act("sessions.send", obj("text" to text, "delivery" to "queue"), sent); return }
+        val conn = rpc ?: return; val g = slot.value; val e = epoch
+        val cwd = session?.cwd ?: return; val host = computer?.id ?: return
+        if (busy) return
+        busy = true; failure = null
+        scope.launch {
+            val here = { current(e) && slot.accept(g) && rpc === conn && selected == id }
+            try {
+                val expanded = conn.call("commands.expand", obj("cwd" to cwd, "name" to call.first, "arguments" to call.second)).getString("text")
+                if (!here() || !mayWrite) return@launch
+                markDelivery(host, id, true)
+                conn.call("sessions.send", obj("session_id" to id, "text" to expanded, "delivery" to "queue"))
+                if (here()) { markDelivery(host, id, false); sent() }
+            } catch (err: Exception) {
+                if (err !is CancellationException && here()) failure = noteOf(err, R.string.remote_e_send)
+            } finally { if (here()) busy = false }
+        }
     }
     private fun clearSentDraft(id: String) {
         computer?.id?.let { drafts.remove(it to id) }; draft = ""
@@ -320,7 +435,19 @@ internal class RemoteController(context: Context, private val client: D1vClient,
         val id = selected ?: return
         act("sessions.archive") { sessions = sessions.filterNot { it.id == id }; leaveSession() }
     }
-    fun interrupt() { if (mayWrite && session?.state in setOf("running", "waiting")) act("sessions.interrupt") }
+    /** From the list, without opening the session. */
+    fun archive(item: AgentSession) {
+        val conn = rpc ?: return
+        if (!mayWrite(item) || creating) return
+        val e = epoch
+        scope.launch {
+            try {
+                conn.call("sessions.archive", obj("session_id" to item.id))
+                if (current(e)) { sessions = sessions.filterNot { it.id == item.id }; if (selected == item.id) leaveSession() }
+            } catch (err: Exception) { if (err !is CancellationException && current(e)) createError = noteOf(err) }
+        }
+    }
+    fun interrupt() { if (mayWrite && session?.working == true) act("sessions.interrupt") }
     fun respond(a: Approval, choice: String) {
         if (!mayWrite || a.session != selected || timeline.approvals[a.id] != a || a.localOnly) return
         if (choice !in setOf("allow_once", "reject") && !(choice == "allow_always" && grant == Grant.FULL && a.canGrant)) return
@@ -332,13 +459,7 @@ internal class RemoteController(context: Context, private val client: D1vClient,
         val conn = rpc ?: return; val id = selected ?: return; val host = computer?.id ?: return
         if (!mayWrite || busy) return
         val e = epoch; val g = slot.value
-        setBusy(when (method) {
-            "sessions.send" -> "Sending message…"
-            "sessions.interrupt" -> "Requesting interruption…"
-            "sessions.archive" -> "Archiving session…"
-            "approvals.respond" -> "Submitting decision…"
-            else -> "Updating session…"
-        })
+        busy = true; failure = null
         scope.launch {
             val stillHere = { current(e) && slot.accept(g) && rpc === conn && selected == id }
             try {
@@ -350,56 +471,65 @@ internal class RemoteController(context: Context, private val client: D1vClient,
                     done()
                 }
             } catch (err: Exception) {
-                if (err !is CancellationException && stillHere()) {
-                    failure = err.message
-                }
-            } finally { if (stillHere()) setBusy() }
-        }
-    }
-    fun create(folder: String, title: String, firstMessage: String) {
-        val conn = rpc ?: return
-        if (!validAccount() || !ready || grant !in setOf(Grant.CONTROL, Grant.FULL) || folder !in folderChoices || selected != null || busy || firstMessage.isBlank() || firstMessage.length > 100_000) return
-        val e = epoch; val g = slot.value; val host = computer?.id ?: return; setBusy("Creating session…")
-        scope.launch {
-            val current = { current(e) && rpc === conn && slot.accept(g) }
-            try {
-                if (!current() || grant !in setOf(Grant.CONTROL, Grant.FULL)) return@launch
-                val result = conn.call("sessions.create", obj("cwd" to folder, "title" to title.trim().takeIf(String::isNotEmpty),
-                    "preset" to "ask", "engine" to "native"))
-                if (!current()) return@launch
-                val info = result.optJSONObject("session") ?: if (result.has("cwd")) result else
-                    conn.call("sessions.get", obj("session_id" to result.getString("session_id"))).getJSONObject("session")
-                if (!current()) return@launch
-                val session = AgentSession.read(info)
-                updateSession(session)
-                // Never automatically repeat an ambiguous send. Preserve the draft for the owner.
-                drafts[host to session.id] = firstMessage.take(100_000)
-                val deliveryError = try {
-                    if (grant?.mayWrite(session.preset) != true) throw RemoteFailure("removed")
-                    markDelivery(host, session.id, true)
-                    conn.call("sessions.send", obj("session_id" to session.id, "text" to firstMessage.trim(), "delivery" to "queue"))
-                    if (current()) { markDelivery(host, session.id, false); drafts.remove(host to session.id) }
-                    null
-                } catch (err: Exception) {
-                    if (err is CancellationException) throw err
-                    err.message ?: "Could not send the first message."
-                }
-                if (!current()) return@launch
-                if (deliveryError != null) computer?.id?.let { drafts[it to session.id] = firstMessage }
-                openSession(session.id)
-                if (deliveryError != null) failure = deliveryError
-            } catch (err: Exception) { if (err !is CancellationException && current()) failure = err.message }
-            finally { if (current()) setBusy() }
+                if (err !is CancellationException && stillHere())
+                    failure = noteOf(err, if (method == "sessions.send") R.string.remote_e_send else R.string.remote_e_failed)
+            } finally { if (stillHere()) busy = false }
         }
     }
 
-    fun leaveSession() { detail?.cancel(); slot.advance(); selected = null; loaded = false; setBusy()
-        draft = ""; pendingEvents = null; timeline = Timeline(); replaceLive(); failure = null; deliveryUnconfirmed = false }
+    /** `opened` runs once the session exists; a first message that could not be sent stays in its composer. */
+    fun create(folder: String, preset: String, choice: ModelChoice?, firstMessage: String, ownerConfirmed: Boolean = false, opened: () -> Unit = {}) {
+        val conn = rpc ?: return
+        if (!mayCreate || creating || folder !in folderChoices || !allowedPreset(preset, ownerConfirmed) ||
+            firstMessage.isBlank() || firstMessage.length > 100_000) return
+        val e = epoch; val host = computer?.id ?: return
+        creating = true; createError = null
+        scope.launch {
+            val here = { current(e) && rpc === conn }
+            try {
+                val result = conn.call("sessions.create", obj("cwd" to folder, "preset" to preset, "engine" to "native",
+                    "provider" to choice?.provider?.ifEmpty { null }, "model" to choice?.model, "effort" to choice?.effort))
+                if (!here()) return@launch
+                val info = result.optJSONObject("session") ?: if (result.has("cwd")) result else
+                    conn.call("sessions.get", obj("session_id" to result.getString("session_id"))).getJSONObject("session")
+                if (!here()) return@launch
+                val made = requireNotNull(AgentSession.read(info))
+                updateSession(made)
+                // Never automatically repeat an ambiguous send. Preserve the draft for the owner.
+                drafts[host to made.id] = firstMessage
+                val deliveryError = try {
+                    if (grant?.mayWrite(made.preset) != true) throw RemoteFailure("removed")
+                    markDelivery(host, made.id, true)
+                    conn.call("sessions.send", obj("session_id" to made.id, "text" to firstMessage.trim(), "delivery" to "queue"))
+                    if (here()) { markDelivery(host, made.id, false); drafts.remove(host to made.id) }
+                    null
+                } catch (err: Exception) {
+                    if (err is CancellationException) throw err
+                    noteOf(err, R.string.remote_e_send)
+                }
+                if (!here()) return@launch
+                opened(); openSession(made.id)
+                if (deliveryError != null) failure = deliveryError
+            } catch (err: Exception) { if (err !is CancellationException && here()) createError = noteOf(err, R.string.remote_e_create) }
+            finally { if (here()) creating = false }
+        }
+    }
+
+    fun leaveSession() {
+        detail?.cancel(); slot.advance(); selected = null; loaded = false; loadFailed = false; busy = false
+        draft = ""; pendingEvents = null; timeline = Timeline(); replaceLive(); failure = null; deliveryUnconfirmed = false
+        catalog = null; commands = emptyList()
+    }
     fun leaveHost() { disconnect(clear = true); refresh() }
     private fun disconnect(clear: Boolean) {
         epoch++; slot.advance(); detail?.cancel(); listing?.cancel(); attempt?.cancel()
-        rpc = null; grant = null; ready = false; setBusy(); loaded = false; code = null; pendingEvents = null; replaceLive()
-        if (clear) { leaveSession(); sessions = emptyList(); computer = null; status = "" }
+        rpc = null; grant = null; busy = false; creating = false; switching = false; loading = false
+        loaded = false; pendingEvents = null; replaceLive(); phase = Phase.IDLE; fault = null
+        if (clear) {
+            leaveSession(); sessions = emptyList(); sessionsListed = false; computer = null; pairing = null; createError = null
+        }
     }
-    fun close() { active = false; disconnect(clear = true); hosts = emptyList(); authenticatedTrust = null; drafts.clear(); unconfirmed.clear(); scope.cancel() }
+    fun close() { active = false; disconnect(clear = true); hosts = emptyList(); drafts.clear(); unconfirmed.clear(); scope.cancel() }
+
+    companion object { val EFFORTS = listOf("low", "medium", "high") }
 }

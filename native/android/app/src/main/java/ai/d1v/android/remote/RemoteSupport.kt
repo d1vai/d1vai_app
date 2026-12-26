@@ -8,6 +8,9 @@ internal fun obj(vararg values: Pair<String, Any?>): JSONObject = JSONObject().a
     values.forEach { (key, value) -> if (value != null) json.put(key, value) }
 }
 
+/** A string field; "" when it is missing or null. */
+internal fun JSONObject.text(key: String): String = if (isNull(key)) "" else optString(key)
+
 internal fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
 internal fun ByteArray.b64(): String = Base64.getEncoder().encodeToString(this)
 internal fun String.bytes64(): ByteArray = Base64.getDecoder().decode(this)
@@ -18,84 +21,77 @@ internal enum class Grant(val wire: String) {
     companion object { fun parse(s: String) = entries.firstOrNull { it.wire == s } ?: error("Unrecognized host access level.") }
 }
 
-internal data class Computer(val id: String, val name: String, val platform: String, val key: String, val online: Boolean)
-internal data class AgentSession(val id: String, val title: String, val folder: String, val state: String, val preset: String, val model: String, val cwd: String) {
-    companion object {
-        fun read(j: JSONObject) = AgentSession(j.getString("id"), j.getString("title"),
-            if (j.isNull("project_root")) j.optString("cwd") else j.getString("project_root"),
-            j.getString("state"), j.getString("preset"), j.optString("model"), j.getString("cwd"))
-    }
+internal data class Computer(
+    val id: String, val name: String, val platform: String, val key: String, val online: Boolean,
+    /** The account's plan does not cover it: the relay refuses phones. */
+    val paused: Boolean = false,
+    val lastSeen: Long? = null,
+    /** This device holds the computer's key; `access` is the level it last gave, when known. */
+    val allowed: Boolean = false, val access: Grant? = null,
+)
+/** How many computers the plan covers. When `enforced` is false nothing is paused. */
+internal data class HostLimit(val maxComputers: Int?, val enforced: Boolean) {
+    val covered get() = maxComputers?.takeIf { enforced }
 }
-internal data class Approval(val session: String, val id: String, val title: String, val detail: String, val diff: String, val localOnly: Boolean, val pattern: String?) {
-    val canGrant get() = !pattern.isNullOrBlank()
-}
-internal data class Entry(val seq: Long, val kind: String, val text: String)
-internal data class Question(val prompt: String, val options: List<String>)
-internal data class Timeline(val rows: Map<Long, Entry> = emptyMap(), val approvals: Map<String, Approval> = emptyMap(), val seen: Long = 0L, val question: Question? = null) {
-    /** Loading an older page must never resurrect an approval that has already been resolved. */
-    fun prepend(id: String, events: List<JSONObject>): Timeline {
-        val history = events.sortedBy { it.getLong("seq") }.fold(Timeline()) { t, ev -> t.append(id, ev) }
-        return copy(rows = (history.rows + rows).toSortedMap().entries.takeLastRows(2_000))
-    }
-    /** Replay and live events can overlap. Process material in sequence before deriving approvals. */
-    fun append(id: String, e: JSONObject): Timeline {
-        if (e.optString("session_id") != id) return this
-        val seq = e.getLong("seq")
-        if (seq <= seen) return this
-        val type = e.getString("type")
-        val label = when (type) {
-            "message" -> "Message" to e.optString("text")
-            "assistant_text" -> "Assistant" to e.optString("text")
-            "tool_call" -> "Tool" to e.optString("name")
-            "tool_result" -> "Result" to e.optString("output").take(6000)
-            "turn_finished" -> "Turn" to e.optString("outcome")
-            "error" -> "Error" to e.optString("message")
-            else -> null
-        }
-        val next = when (type) {
-            "approval_requested" -> e.getJSONObject("approval").let { a ->
-                val key = a.getString("id")
-                approvals + (key to Approval(id, key, a.getString("summary"), a.getString("subject"),
-                    if (a.isNull("diff")) "" else a.getString("diff"), (a.has("local_only") && a.opt("local_only") != false), a.opt("grant_pattern") as? String))
-            }
-            "approval_resolved" -> approvals - e.getString("approval_id")
-            "turn_finished" -> emptyMap()
-            else -> approvals
-        }
-        val history = if (label == null || label.second.isBlank()) rows else {
-            // Make one ordered copy on append rather than copying twice per transcript entry.
-            LinkedHashMap(rows).apply {
-                put(seq, Entry(seq, label.first, label.second))
-                if (size > 2_000) remove(keys.first())
-            }
-        }
-        val prompt = when (type) {
-            "turn_started", "message" -> null
-            "turn_finished" -> e.optJSONObject("wrap_up")?.let { wrap ->
-                val q = wrap.opt("ask") as? String ?: return@let null
-                val options = wrap.optJSONArray("actions") ?: return@let null
-                Question(q, (0 until options.length()).mapNotNull { options.opt(it) as? String }.take(8))
-                    .takeIf { it.options.isNotEmpty() && it.prompt.isNotBlank() }
-            }
-            else -> question
-        }
-        return Timeline(history, next, seq, prompt)
-    }
-}
-private fun Set<Map.Entry<Long, Entry>>.takeLastRows(limit: Int): Map<Long, Entry> =
-    if (size <= limit) associate { it.key to it.value } else drop(size - limit).associate { it.key to it.value }
 
-internal data class ModelOption(val provider: String, val model: String, val name: String, val effort: Boolean)
-internal fun models(result: JSONObject): List<ModelOption> = result.optJSONArray("providers")?.objects().orEmpty()
-    .filter { it.optBoolean("available", true) }
-    .flatMap { p ->
-        val key = if (p.isNull("id")) "" else p.getString("id")
-        val label = if (p.isNull("name")) "D1V PAI" else p.getString("name")
-        p.optJSONArray("models")?.objects().orEmpty().map { m ->
-            val id = m.getString("id")
-            ModelOption(key, id, label + " · " + if (m.isNull("name")) id else m.getString("name"), m.optBoolean("supports_effort"))
+/** Online first, those the plan pauses after the others, then by name. */
+internal fun List<Computer>.ordered() = sortedWith(compareBy<Computer> { !it.online }.thenBy { it.paused }.thenBy { it.name.lowercase() })
+
+internal data class AgentSession(
+    val id: String, val title: String, val folder: String, val state: String, val preset: String, val model: String, val cwd: String,
+    val emoji: String = "", val updatedAt: Long = 0, val lastSeq: Long = 0, val provider: String = "", val effort: String? = null,
+    val branch: String = "",
+) {
+    val working get() = state == "running" || state == "waiting"
+    val folderName get() = folder.trimEnd('/').substringAfterLast('/').ifEmpty { folder }
+    companion object {
+        /** Null for an entry without an id, so one bad row does not hide the list. */
+        fun read(j: JSONObject): AgentSession? {
+            val id = j.text("id").ifEmpty { return null }
+            val cwd = j.text("cwd")
+            return AgentSession(id, j.text("title"), j.text("project_root").ifEmpty { cwd }, j.text("state").ifEmpty { "idle" },
+                j.text("preset").ifEmpty { "ask" }, j.text("model"), cwd, j.text("emoji"), j.optLong("updated_at"), j.optLong("last_seq"),
+                j.text("provider"), j.text("effort").ifEmpty { null }, j.text("branch"))
         }
     }
+}
+
+/** The sessions waiting for an answer first (folder ""), then by project folder; newest first. */
+internal fun sessionSections(sessions: List<AgentSession>, search: String, pending: Set<String> = emptySet()): List<Pair<String, List<AgentSession>>> {
+    val terms = search.lowercase().split(Regex("\\s+")).filter(String::isNotEmpty)
+    val found = sessions.filter { s -> val text = "${s.title} ${s.folderName} ${s.branch}".lowercase(); terms.all { it in text } }
+        .sortedWith(compareByDescending<AgentSession> { it.updatedAt }.thenBy { it.id })
+    val (waiting, rest) = found.partition { it.state == "waiting" || it.id in pending }
+    return (if (waiting.isEmpty()) emptyList() else listOf("" to waiting)) + rest.groupBy { it.folder }.toList()
+}
+
+internal data class ModelInfo(val id: String, val name: String, val effort: Boolean, val free: Boolean)
+internal data class ModelProvider(val id: String, val name: String, val available: Boolean, val reason: String, val models: List<ModelInfo>)
+internal data class ModelChoice(val provider: String, val model: String, val effort: String? = null)
+internal data class ModelCatalog(val providers: List<ModelProvider>, val default: ModelChoice?) {
+    fun info(choice: ModelChoice?) = choice?.let { c -> providers.firstOrNull { it.id == c.provider }?.models?.firstOrNull { it.id == c.model } }
+    fun filtered(query: String): List<ModelProvider> {
+        val terms = query.lowercase().split(Regex("\\s+")).filter(String::isNotEmpty)
+        return providers.mapNotNull { p ->
+            val found = p.models.filter { m -> val text = "${p.name} ${p.id} ${m.name} ${m.id}".lowercase(); terms.all { it in text } }
+            if (found.isEmpty()) null else p.copy(models = found)
+        }
+    }
+    companion object {
+        /** The provider with no id is the folder's D1V PAI key; it is chosen by sending "". */
+        fun read(result: JSONObject) = ModelCatalog(result.optJSONArray("providers")?.objects().orEmpty().map { p ->
+            val key = p.text("id")
+            ModelProvider(key, if (key.isEmpty()) "D1V · PAI" else p.text("name").ifEmpty { key }, p.optBoolean("available", true), p.text("reason"),
+                p.optJSONArray("models")?.objects().orEmpty().mapNotNull { m ->
+                    val id = m.text("id")
+                    if (id.isEmpty()) null else ModelInfo(id, m.text("name").ifEmpty { id }, m.optBoolean("supports_effort"), m.optBoolean("free"))
+                })
+        }, result.optJSONObject("default")?.let { ModelChoice(it.text("provider"), it.text("model")) })
+    }
+}
+
+internal data class SlashCommand(val name: String, val description: String)
+
 /** A session switch invalidates even requests that return after two quick A → B → A selections. */
 internal class Selection {
     var value = 0L; private set
@@ -134,11 +130,4 @@ internal class LiveTextBuffer(private val limit: Int = 64_000, private val inter
         if (text.length > limit) text.delete(0, text.length - limit)
         return text.toString()
     }
-}
-internal data class ScrollAnchor(val key: Any?, val offset: Int, val newest: Boolean)
-internal fun scrollIndex(anchor: ScrollAnchor, rows: List<Entry>, live: Boolean): Pair<Int, Int>? {
-    if (anchor.newest) return 0 to 0
-    if (anchor.key == "live" && live) return 0 to anchor.offset
-    val index = rows.asReversed().indexOfFirst { it.seq == anchor.key }
-    return if (index < 0) null else (index + if (live) 1 else 0) to anchor.offset
 }
