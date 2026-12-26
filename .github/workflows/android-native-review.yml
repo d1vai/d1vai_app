@@ -30,7 +30,33 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       - name: Install the SDK for the native application
-        run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+        shell: bash
+        run: |
+          # Do not assume sdkmanager is present on the hosted runner.
+          sdk="$RUNNER_TEMP/d1v-android-sdk"
+          archive="$RUNNER_TEMP/d1v-android-commandline-tools.zip"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://dl.google.com/android/repository/commandlinetools-linux-12266719_latest.zip \
+            --output "$archive"
+          # Official Android command-line tools 16.0, verified against the published repository metadata.
+          echo "3fab261d5219d582321db0c5670b3bbafd563096bce3f6277eb358807fc15f6e  $archive" | sha256sum --check
+          mkdir -p "$sdk/cmdline-tools"
+          unzip -q "$archive" -d "$sdk/cmdline-tools"
+          mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          # The yes process can exit with SIGPIPE when sdkmanager has accepted the licenses.
+          # Keep the sdkmanager exit status authoritative.
+          (set +o pipefail; yes | "$sdkmanager" --licenses >/dev/null)
+          "$sdkmanager" 'platform-tools' 'platforms;android-35' 'build-tools;34.0.0'
+          {
+            echo "ANDROID_HOME=$sdk"
+            echo "ANDROID_SDK_ROOT=$sdk"
+          } >> "$GITHUB_ENV"
+          {
+            echo "$sdk/cmdline-tools/latest/bin"
+            echo "$sdk/platform-tools"
+          } >> "$GITHUB_PATH"
       - name: JVM tests, debug package, static checks and instrumentation compilation
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest
       - name: Allow the hosted runner to start the test emulator
