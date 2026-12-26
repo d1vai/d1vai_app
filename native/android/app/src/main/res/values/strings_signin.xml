@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="signin_title">Sign in to D1V</string>
+    <string name="signin_subtitle">Describe an idea. Ship a real app.</string>
+    <string name="signin_continue_d1v">Continue with D1V</string>
+    <string name="signin_email_option">Continue with email</string>
+    <string name="signin_waiting">Finish signing in in your browser. D1V will continue here.</string>
+    <string name="signin_callback_failed">Sign-in did not finish. Try again.</string>
+    <string name="signin_terms_caption">By continuing, you agree to these:</string>
+    <string name="signin_terms">Terms of Service</string>
+    <string name="signin_privacy">Privacy Policy</string>
+    <string name="signin_sheet_title">Sign in with email</string>
+    <string name="signin_email_caption">We\'ll email you a code to sign in.</string>
+    <string name="signin_code_caption">We sent a code to %1$s.</string>
+    <string name="signin_email_label">Email</string>
+    <string name="signin_code_label">Verification code</string>
+    <string name="signin_password_label">Password</string>
+    <string name="signin_continue">Continue</string>
+    <string name="signin_sign_in">Sign in</string>
+    <string name="signin_use_password">Use a password instead</string>
+    <string name="signin_use_code">Use an email code instead</string>
+    <string name="signin_change_email">Change email</string>
+    <string name="signin_resend">Resend</string>
+    <string name="signin_resend_in">Resend in %1$d s</string>
+    <string name="signin_show_password">Show password</string>
+    <string name="signin_hide_password">Hide password</string>
+    <string name="signin_close">Close</string>
+</resources>

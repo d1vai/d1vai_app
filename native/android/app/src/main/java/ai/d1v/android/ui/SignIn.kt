@@ -1,116 +1,81 @@
 package ai.d1v.android.ui
 
-import android.util.Patterns
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import ai.d1v.android.R
 import ai.d1v.android.data.WorkspaceApi
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.CancellationException
 
-@Composable internal fun SignIn(api: WorkspaceApi, browser: (String)->Unit, callbackError: String?, onSignedIn: ()->Unit) {
-    var emailMode by rememberSaveable { mutableStateOf(false) }
-    var passwordMode by rememberSaveable { mutableStateOf(false) }
-    var email by remember { mutableStateOf("") }
-    // Never save passwords, OTPs or tokens in an activity state bundle.
-    var secret by remember { mutableStateOf("") }
-    var codeSent by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember(callbackError) { mutableIntStateOf(if (callbackError.isNullOrBlank()) 0 else R.string.ui_error_auth) }
-    val scope = rememberCoroutineScope()
-    val focus = LocalFocusManager.current
-    fun request(submit: Boolean) {
-        if (busy) return
-        val address = email.trim()
-        if (!Patterns.EMAIL_ADDRESS.matcher(address).matches()) { error=R.string.ui_email_invalid; return }
-        busy=true; error=0
-        focus.clearFocus()
-        scope.launch {
-            try {
-                if(submit) { if(passwordMode) api.loginPassword(address,secret) else api.loginCode(address,secret.trim())
-                    secret=""; onSignedIn()
-                } else { api.requestCode(address); codeSent=true }
-            } catch(e:CancellationException){throw e} catch(e:Exception) { error=failure(e) } finally { busy=false }
-        }
+private const val TERMS_URL = "https://www.d1v.ai/docs/terms-of-use"
+private const val PRIVACY_URL = "https://www.d1v.ai/docs/privacy-policy"
+
+/**
+ * The sign-in screen: one primary action that continues in the browser, and email as a quiet
+ * alternative in a sheet. Provider buttons are not shown: the browser page offers them.
+ */
+@Composable internal fun SignIn(api: WorkspaceApi, browser: (String) -> Unit, callbackError: String?, onSignedIn: () -> Unit) {
+    val callbackText = if (callbackError.isNullOrBlank()) null else stringResource(R.string.signin_callback_failed)
+    val browserFailed = stringResource(R.string.ui_error_browser)
+    var error by remember(callbackText) { mutableStateOf(callbackText) }
+    var waiting by remember { mutableStateOf(false) }
+    var emailOpen by rememberSaveable { mutableStateOf(false) }
+    // A callback (or its error) ends the wait in the browser.
+    LaunchedEffect(callbackError) { waiting = false }
+
+    fun openLink(url: String) {
+        if (runCatching { browser(url) }.isFailure) error = browserFailed
     }
-    BackHandler(emailMode && !busy) { emailMode=false;secret="";error=0 }
-    Box(Modifier.fillMaxSize().navigationBarsPadding(),contentAlignment=Alignment.Center) {
-        Column(Modifier.widthIn(max=460.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=Space.xl,vertical=Space.xxl),
-            verticalArrangement=Arrangement.spacedBy(Space.l)) {
-            Column(verticalArrangement=Arrangement.spacedBy(Space.m)) {
-                BrandMark(72.dp)
-                Text("D1V",style=MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.ui_welcome),style=MaterialTheme.typography.headlineLarge,
-                    modifier=Modifier.semantics { heading() })
-                Text(stringResource(R.string.ui_intro),style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+
+    Box(Modifier.fillMaxSize().navigationBarsPadding(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 460.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.xl, vertical = Space.xxl),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xl),
+        ) {
+            BrandMark(96.dp)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                Text(stringResource(R.string.signin_title), Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
+                Text(stringResource(R.string.signin_subtitle), style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
-            GroupSurface {
-                Column(Modifier.padding(Space.l),verticalArrangement=Arrangement.spacedBy(Space.m)) {
-                    if(error!=0) ErrorPanel(error)
-                    if(!emailMode) {
-                        Button(onClick={error=if(runCatching{browser(api.beginBrowserLogin())}.isFailure) R.string.ui_error_browser else 0},
-                            modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),shape=MaterialTheme.shapes.small) {
-                            Text(stringResource(R.string.ui_browser))
-                        }
-                        Text(stringResource(R.string.ui_external),style=MaterialTheme.typography.bodySmall,
-                            color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.align(Alignment.CenterHorizontally))
-                        OutlinedButton(onClick={emailMode=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
-                            shape=MaterialTheme.shapes.small){Text(stringResource(R.string.ui_email_option))}
-                    } else {
-                        SectionLabel(R.string.ui_email_option)
-                        OutlinedTextField(email,{email=it;codeSent=false;secret="";error=0},enabled=!busy,singleLine=true,label={Text(stringResource(R.string.ui_email))},
-                            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email,imeAction=if(passwordMode||codeSent) ImeAction.Next else ImeAction.Go),
-                            keyboardActions=KeyboardActions(onGo={if(!passwordMode&&!codeSent) request(false)}),modifier=Modifier.fillMaxWidth())
-                        if(!passwordMode && !codeSent) {
-                            Button(onClick={request(false)},enabled=!busy&&email.isNotBlank(),
-                                modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.small){Text(stringResource(R.string.ui_send_code))}
-                        } else {
-                            if(!passwordMode) Text(stringResource(R.string.ui_code_sent),style=MaterialTheme.typography.bodySmall)
-                            OutlinedTextField(secret,{secret=it},enabled=!busy,singleLine=true,modifier=Modifier.fillMaxWidth(),
-                                visualTransformation=if(passwordMode) PasswordVisualTransformation() else VisualTransformation.None,
-                                keyboardOptions=KeyboardOptions(keyboardType=if(passwordMode) KeyboardType.Password else KeyboardType.NumberPassword,imeAction=ImeAction.Go),
-                                keyboardActions=KeyboardActions(onGo={if(secret.isNotBlank()) request(true)}),
-                                label={Text(stringResource(if(passwordMode) R.string.ui_password else R.string.ui_code))})
-                            Button(onClick={request(true)},enabled=!busy&&secret.isNotBlank(),
-                                modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.small){Text(stringResource(R.string.ui_sign_in))}
-                            if(!passwordMode) TextButton(onClick={request(false)},enabled=!busy){Text(stringResource(R.string.ui_resend))}
-                        }
-                        TextButton(onClick={passwordMode=!passwordMode;secret="";error=0},enabled=!busy,modifier=Modifier.fillMaxWidth()) {
-                            Text(stringResource(if(passwordMode) R.string.ui_use_code else R.string.ui_use_password))
-                        }
-                        TextButton(onClick={emailMode=false;secret="";error=0},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.ui_back))}
-                        if(busy) Progress()
+            Column(Modifier.fillMaxWidth().padding(top = Space.m), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                error?.let { Banner(it, Tone.Danger) }
+                if (waiting) {
+                    Banner(stringResource(R.string.signin_waiting), Tone.Info, icon = Icons.Rounded.OpenInBrowser)
+                    SecondaryButton(stringResource(R.string.ui_cancel)) { waiting = false }
+                } else {
+                    PrimaryButton(stringResource(R.string.signin_continue_d1v), icon = Icons.Rounded.Language) {
+                        error = null
+                        waiting = runCatching { browser(api.beginBrowserLogin()) }.isSuccess
+                        if (!waiting) error = browserFailed
                     }
                 }
+                TextButton(onClick = { emailOpen = true }, enabled = !waiting, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text(stringResource(R.string.signin_email_option), style = MaterialTheme.typography.labelLarge)
+                }
             }
-            if(!emailMode) {
-                GroupSurface {
-                    val publicLinks = listOf(R.string.ui_help to "https://www.d1v.ai/docs", R.string.ui_community to "https://www.d1v.ai/community",
-                        R.string.ui_pricing to "https://www.d1v.ai/pricing")
-                    publicLinks.forEachIndexed { index,(label,url) ->
-                        if(index>0) HorizontalDivider()
-                        ActionRow(stringResource(label)){error=if(runCatching { browser(url) }.isFailure) R.string.ui_error_browser else 0}
-                    }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Text(stringResource(R.string.signin_terms_caption), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                Row(horizontalArrangement = Arrangement.Center) {
+                    TextButton(onClick = { openLink(TERMS_URL) }) { Text(stringResource(R.string.signin_terms), style = MaterialTheme.typography.labelMedium) }
+                    TextButton(onClick = { openLink(PRIVACY_URL) }) { Text(stringResource(R.string.signin_privacy), style = MaterialTheme.typography.labelMedium) }
                 }
             }
         }
     }
+    if (emailOpen) SignInEmailSheet(api, onClose = { emailOpen = false }, onSignedIn = onSignedIn)
 }

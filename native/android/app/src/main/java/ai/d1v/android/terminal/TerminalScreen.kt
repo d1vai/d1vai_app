@@ -1,56 +1,61 @@
 package ai.d1v.android.terminal
 
 import android.annotation.SuppressLint
+import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.webkit.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ai.d1v.android.R
 import ai.d1v.android.data.D1vClient
+import ai.d1v.android.ui.Confirm
+import ai.d1v.android.ui.LocalShell
 import java.io.ByteArrayInputStream
+
+/** A shell target: the cloud workspace when `projectId` is null, otherwise one project. */
+internal data class TerminalTarget(val projectId: String?, val name: String)
 
 /** Only an explicitly opened, authenticated D1V cloud workspace shell; never executes on Android. */
 @Composable
 fun TerminalScreen(client: D1vClient, projectId: String? = null) {
-    val account=client.accountKey ?: return
-    key(account,projectId) { ShellBody(client,account,projectId) }
+    val account = client.accountKey ?: return
+    key(account, projectId) {
+        if (projectId == null) TerminalPicker(client)
+        else TerminalSessionScreen(client, account, TerminalTarget(projectId, ""))
+    }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable private fun ShellBody(client: D1vClient, account: String, project: String?) {
+/** One shell: starts it on request, keeps it while the app is in the background, and reconnects it. */
+@Composable internal fun TerminalSessionScreen(client: D1vClient, account: String, target: TerminalTarget) {
     val context = LocalContext.current
-    // Xterm/WebView creation is expensive and unnecessary while merely browsing the Terminal tab.
-    // Allocate it only following a user's explicit open/reconnect, then keep it through detach.
+    val nav = LocalShell.current.nav
     val display = remember { DeferredTerminalDisplay({ TerminalSurface(context) }, TerminalSurface::close) }
-    val term = remember { CloudTerminal(client, account, project) { bytes ->
+    val sticky = remember { StickyControl() }
+    val term = remember { CloudTerminal(client, account, target.projectId) { bytes ->
         checkNotNull(display.current) { "Terminal display unavailable" }.output(bytes)
     } }
     val panel by display.values.collectAsStateWithLifecycle()
+    val phase by term.states.collectAsStateWithLifecycle()
+    val path by term.paths.collectAsStateWithLifecycle()
     val owner = LocalLifecycleOwner.current
-    var confirmEnd by remember { mutableStateOf(false) }
     var autoResume by remember { mutableStateOf(false) }
+    var confirmEnd by remember { mutableStateOf(false) }
+
+    fun send(text: String) = term.input(sticky.apply(text))
 
     fun connect(reset: Boolean) {
         val surface = display.open()
-        surface.onInput = term::input
+        surface.onInput = { send(it) }
         surface.onResize = term::resize
         if (reset) surface.reset()
         term.connect()
@@ -74,90 +79,30 @@ fun TerminalScreen(client: D1vClient, projectId: String? = null) {
             display.close()
         }
     }
-    val phase by term.states.collectAsStateWithLifecycle()
-    val path by term.paths.collectAsStateWithLifecycle()
-    val status = when (phase) {
-        ShellState.Idle -> R.string.term_idle
-        ShellState.Connecting -> R.string.term_connecting
-        ShellState.Ready -> R.string.term_ready
-        ShellState.Detached -> R.string.term_detached
-        ShellState.Lost -> R.string.term_lost
-        ShellState.Ended -> R.string.term_ended
-        ShellState.Quota -> R.string.term_quota
-        ShellState.Failed -> R.string.term_failed
+
+    val heading = if (target.projectId == null) stringResource(R.string.terminal_workspace_title)
+        else target.name.ifBlank { stringResource(R.string.terminal_project_workspace) }
+    val surface = panel
+    when {
+        phase == ShellState.Quota -> TerminalQuotaState(onPlans = { nav.push("account/pricing") })
+        surface == null -> TerminalStartState(heading, phase, onOpen = { connect(reset = phase != ShellState.Detached) })
+        else -> TerminalLiveView(
+            phase = phase, path = path, surface = surface, sticky = sticky, onKey = ::send,
+            onReopen = { connect(reset = phase == ShellState.Failed || phase == ShellState.Ended) },
+            onClear = surface::reset,
+            onPaste = {
+                val text = context.getSystemService(ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }
+                    ?.getItemAt(0)?.coerceToText(context)?.toString()
+                if (!text.isNullOrEmpty()) send(text)
+            },
+            onInterrupt = { term.input(TerminalKeys.CTRL_C) },
+            onEnd = { confirmEnd = true },
+        )
     }
-    val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = colors.surfaceContainerLow,
-            contentColor = colors.onSurface
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    stringResource(if (project == null) R.string.term_workspace_scope else R.string.term_project_scope),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.primary
-                )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (phase == ShellState.Connecting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Text(stringResource(status), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                }
-                if (path.isNotBlank()) Text(
-                    path,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    when (phase) {
-                        ShellState.Idle, ShellState.Ended, ShellState.Failed, ShellState.Quota ->
-                            Button(onClick = { connect(true) }) { Text(stringResource(R.string.term_open)) }
-                        ShellState.Lost, ShellState.Detached ->
-                            Button(onClick = { connect(false) }) { Text(stringResource(R.string.term_resume)) }
-                        ShellState.Ready -> {
-                            OutlinedButton(onClick = { term.input("\u0003") }) { Text("Ctrl-C") }
-                            TextButton(onClick = term::detach) { Text(stringResource(R.string.term_detach)) }
-                        }
-                        ShellState.Connecting -> Unit
-                    }
-                    if (phase == ShellState.Ready || phase == ShellState.Detached || phase == ShellState.Lost) {
-                        TextButton(onClick = { confirmEnd = true }, colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) {
-                            Text(stringResource(R.string.term_end))
-                        }
-                    }
-                }
-            }
-        }
-        val surface = panel
-        if (surface != null) {
-            AndroidView(
-                factory = { surface.view },
-                modifier = Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(10.dp))
-            )
-        } else {
-            Box(Modifier.fillMaxWidth().weight(1f).padding(16.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    stringResource(R.string.term_waiting_display),
-                    color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        }
-        Spacer(Modifier.height(2.dp))
-    }
-    if (confirmEnd) AlertDialog(
-        onDismissRequest = { confirmEnd = false },
-        title = { Text(stringResource(R.string.term_end_confirm)) },
-        confirmButton = {
-            TextButton(onClick = { confirmEnd = false; term.end() },
-                colors = ButtonDefaults.textButtonColors(contentColor = colors.error)) {
-                Text(stringResource(R.string.term_end))
-            }
-        },
-        dismissButton = { TextButton(onClick = { confirmEnd = false }) { Text(stringResource(android.R.string.cancel)) } }
+    if (confirmEnd) Confirm(
+        title = stringResource(R.string.terminal_end_title), message = stringResource(R.string.terminal_end_message),
+        action = stringResource(R.string.terminal_end), danger = true,
+        close = { confirmEnd = false }, confirm = { confirmEnd = false; term.end() },
     )
 }
 
