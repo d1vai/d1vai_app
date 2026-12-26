@@ -55,6 +55,8 @@ apple/D1V.xcodeproj/
 # The Flutter app is gone. Older checkouts still hold ignored files at its former paths, some of
 # them secrets: keep those ignored.
 /flutter/
+/.dart_tool/
+/.flutter-plugins-dependencies
 /.env/
 /android/.gradle/
 /android/app/debug
