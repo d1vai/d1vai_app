@@ -81,7 +81,7 @@ public static partial class AppServices
                     if (Updates.Preferences.AutomaticChecks && (first || Updates.IsBackgroundCheckDue)
                         && Updates.Status.Phase is UpdatePhase.Idle or UpdatePhase.UpToDate or UpdatePhase.Failed
                         && await Updates.CheckForUpdateAsync(false, token) is { } offer
-                        && Updates.Preferences.AutomaticChecks && Updates.Status.Phase == UpdatePhase.Available)
+                        && (Updates.Preferences.AutomaticChecks || offer.IsMandatory) && Updates.Status.Phase == UpdatePhase.Available)
                         await Updates.DownloadAsync(offer, token);
                 }
                 catch (Exception e) when (!token.IsCancellationRequested) { AppLog.Write($"update: {e.Message}"); }

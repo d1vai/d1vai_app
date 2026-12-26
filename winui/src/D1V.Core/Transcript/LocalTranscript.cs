@@ -544,6 +544,12 @@ public sealed class LocalTranscript
         }
         switch (e.Body)
         {
+            // The note of a background task also wakes the session as a message: one row.
+            case LocalEventBody.Message { Source.Kind: LocalMessageSourceKind.System } m
+                when LocalBackgroundResult.Parse(m.Text) is null && m.Text.StartsWith("Background task \"", StringComparison.Ordinal)
+                    && LocalTaskNote.Parse(m.Text) is { Title: not null }:
+                AppendTaskNote(e, TaskIdIn(m.Text), m.Text);
+                break;
             case LocalEventBody.Message m:
                 Append(e, new LocalTranscriptKind.Message(m.Source, m.Text), m.Extras.IsEmpty ? null : m.Extras);
                 break;
@@ -646,7 +652,7 @@ public sealed class LocalTranscript
                 // A subagent's report arrives twice: as this note and as the message that wakes the
                 // parent. The message is the one shown (as a background-result row).
                 if (LocalBackgroundResult.Parse(note.Text) is not null) break;
-                Append(e, new LocalTranscriptKind.TaskNote(note.TaskId, note.Text));
+                AppendTaskNote(e, note.TaskId, note.Text);
                 break;
             case LocalEventBody.TurnFinished finished:
             {
@@ -688,6 +694,20 @@ public sealed class LocalTranscript
         LocalEventBody.TurnFinished finished => finished.Turn == interrupted.TurnId,
         _ => false,
     };
+
+    private static string TaskIdIn(string text)
+    {
+        var head = text.Split('\n')[0];
+        var at = head.IndexOf("\" (task_", StringComparison.Ordinal);
+        var end = at < 0 ? -1 : head.IndexOf(')', at);
+        return end < 0 ? "" : head[(at + 3)..end];
+    }
+
+    private void AppendTaskNote(LocalEvent e, string taskId, string text)
+    {
+        var shown = _items.TakeLast(400).Any(i => i.Kind is LocalTranscriptKind.TaskNote note && note.Text == text);
+        if (!shown) Append(e, new LocalTranscriptKind.TaskNote(taskId, text));
+    }
 
     /// <summary>
     /// Turns the main agent's live answer text of <paramref name="turnId"/> (or the turn-less snapshot

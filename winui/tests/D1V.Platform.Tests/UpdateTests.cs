@@ -92,6 +92,44 @@ public sealed class UpdateTests : IDisposable
     public void Bad_versions_are_rejected(string text) => Assert.Null(SemanticVersion.TryParse(text));
 
     [Fact]
+    public void Manifest_reads_notes_and_the_fallback_download()
+    {
+        var json = Feed().Replace("\"schema\":", "\"notes\":{\"en\":[\"One\",\"\",7],\"zh-Hans\":[\"一\"]},\"schema\":")
+            .Replace("\"arch\":", "\"github\":\"https://x.invalid/b.exe\",\"arch\":");
+        var manifest = UpdateManifest.Parse(json);
+        Assert.Equal(["One"], manifest.Notes.For(chinese: false));
+        Assert.Equal(["一"], manifest.Notes.For(chinese: true));
+        Assert.Equal("https://x.invalid/b.exe", manifest.Installers[0].Fallback!.ToString());
+        Assert.Empty(UpdateManifest.Parse(Feed()).Notes.For(chinese: true));
+    }
+
+    [Fact]
+    public async Task A_mirror_that_fails_falls_back_to_the_second_address()
+    {
+        var feed = Feed().Replace("\"arch\":", "\"github\":\"https://x.invalid/b.exe\",\"arch\":");
+        var http = new FakeHandler(request => request.RequestUri!.ToString() switch
+        {
+            FeedUrl => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(feed) },
+            "https://x.invalid/b.exe" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(_installer) },
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        });
+        var service = new InstallerUpdateService(new Uri(FeedUrl), SemanticVersion.Parse("1.2.0"), _dir, http,
+            new FakeVerifier(SignatureState.Unsigned), new FakeLauncher(), () => SignatureState.Unsigned,
+            osArchitecture: "x64", processArchitecture: "x64");
+        var offer = await service.CheckForUpdateAsync(userInitiated: true);
+        Assert.Equal(_installer, await File.ReadAllBytesAsync(await service.DownloadAsync(offer!)));
+    }
+
+    [Theory]
+    [InlineData("https://github.com/d1vai/d1v-app/releases/download/windows-v2.1.1/D1V-Setup-x64-unsigned.exe", true)]
+    [InlineData("https://storage.d1v.ai/public/files/50f4502a-5822-4974-9ede-a2a508a410db", true)]
+    [InlineData("https://github.com/someone/else/releases/download/windows-v2.1.1/D1V-Setup-x64.exe", false)]
+    [InlineData("https://storage.d1v.ai.example.invalid/public/files/1", false)]
+    [InlineData("http://storage.d1v.ai/public/files/1", false)]
+    public void Only_D1Vs_own_downloads_are_trusted(string url, bool trusted) =>
+        Assert.Equal(trusted, InstallerUpdateService.IsPublishedByD1V(new Uri(url)));
+
+    [Fact]
     public void Manifest_parses_and_picks_the_native_installer()
     {
         var json = Feed().Replace("\"installers\": [", "\"installers\": [ { \"arch\": \"arm64\", \"url\": \"https://x.invalid/a.exe\", \"sha256\": \"" + new string('a', 64) + "\", \"size\": 10 },");

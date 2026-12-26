@@ -8,7 +8,10 @@ using D1V.Platform.SystemServices;
 namespace D1V.Platform.Update;
 
 /// <summary>An update the feed offers for this machine.</summary>
-public sealed record UpdateOffer(SemanticVersion Version, UpdateInstaller Installer, Uri? NotesUrl, bool IsMandatory);
+public sealed record UpdateOffer(SemanticVersion Version, UpdateInstaller Installer, Uri? NotesUrl, bool IsMandatory)
+{
+    public UpdateNotes Notes { get; init; } = UpdateNotes.None;
+}
 
 /// <summary>What is running in the local agent right now; an update stops all of it.</summary>
 public sealed record BusyState(int RunningSessions, int BackgroundTasks, bool Unknown = false)
@@ -201,7 +204,11 @@ public sealed class InstallerUpdateService : IUpdateService
                 SetStatus(new UpdateStatus(UpdatePhase.UpToDate, LastChecked: Preferences.LastCheck));
                 return null;
             }
-            var offer = new UpdateOffer(manifest.Version, installer, manifest.NotesUrl, mandatory);
+            // An unsigned build has only the feed's checksum to go by, so D1V's own feed may name only D1V's downloads.
+            if (_feed.Host == "api.d1v.ai" && !_ownSignature().IsValid
+                && !(IsPublishedByD1V(installer.Url) && (installer.Fallback is null || IsPublishedByD1V(installer.Fallback))))
+                throw new InvalidDataException("The update feed points at an unknown download server");
+            var offer = new UpdateOffer(manifest.Version, installer, manifest.NotesUrl, mandatory) { Notes = manifest.Notes };
             SetStatus(new UpdateStatus(UpdatePhase.Available, offer, LastChecked: Preferences.LastCheck));
             AppLog.Write($"update available: {offer.Version} ({installer.Architecture})");
             return offer;
@@ -245,28 +252,11 @@ public sealed class InstallerUpdateService : IUpdateService
             }
             foreach (var stale in Directory.GetFiles(_downloadDirectory, "D1V-Setup-*")) { try { File.Delete(stale); } catch (Exception) { } }
             var partial = target + ".partial";
-            using (var response = await _http.GetAsync(offer.Installer.Url, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+            try { await FetchAsync(offer.Installer.Url, offer.Installer, partial, target, cancellationToken); }
+            catch (Exception) when (offer.Installer.Fallback is not null && !cancellationToken.IsCancellationRequested)
             {
-                response.EnsureSuccessStatusCode();
-                if (response.Content.Headers.ContentLength is { } length && length != offer.Installer.Size)
-                    throw new UpdateVerificationException($"The installer is {length} bytes, the feed says {offer.Installer.Size}");
-                await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
-                await using var file = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None);
-                var buffer = new byte[81920];
-                long total = 0;
-                int read;
-                while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
-                {
-                    total += read;
-                    if (total > offer.Installer.Size) throw new UpdateVerificationException("The installer is larger than the feed says");
-                    await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                    var percent = (int)(total * 100 / offer.Installer.Size);
-                    if (percent != (int)(Status.Progress * 100)) SetStatus(Status with { Progress = percent / 100.0 });
-                }
-                if (total != offer.Installer.Size) throw new UpdateVerificationException($"The download ended after {total} of {offer.Installer.Size} bytes");
+                await FetchAsync(offer.Installer.Fallback, offer.Installer, partial, target, cancellationToken);
             }
-            File.Move(partial, target, overwrite: true);
-            await Task.Run(() => Verify(target, offer.Installer), cancellationToken);
             _verifiedInstaller = target;
             SetStatus(Status with { Phase = UpdatePhase.ReadyToInstall, Progress = 1 });
             AppLog.Write($"update {offer.Version} downloaded and verified");
@@ -282,6 +272,37 @@ public sealed class InstallerUpdateService : IUpdateService
             throw;
         }
         finally { _gate.Release(); }
+    }
+
+    /// <summary>One of the places D1V publishes its installers.</summary>
+    public static bool IsPublishedByD1V(Uri url) => url.Scheme == Uri.UriSchemeHttps && url.IsDefaultPort && url.UserInfo.Length == 0
+        && (url.Host == "github.com" && url.AbsolutePath.StartsWith("/d1vai/d1v-app/releases/download/windows-v", StringComparison.Ordinal)
+            || url.Host == "storage.d1v.ai" && url.AbsolutePath.StartsWith("/public/files/", StringComparison.Ordinal));
+
+    private async Task FetchAsync(Uri url, UpdateInstaller installer, string partial, string target, CancellationToken cancellationToken)
+    {
+        using (var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+        {
+            response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentLength is { } length && length != installer.Size)
+                throw new UpdateVerificationException($"The installer is {length} bytes, the feed says {installer.Size}");
+            await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
+            await using var file = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None);
+            var buffer = new byte[81920];
+            long total = 0;
+            int read;
+            while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                total += read;
+                if (total > installer.Size) throw new UpdateVerificationException("The installer is larger than the feed says");
+                await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                var percent = (int)(total * 100 / installer.Size);
+                if (percent != (int)(Status.Progress * 100)) SetStatus(Status with { Progress = percent / 100.0 });
+            }
+            if (total != installer.Size) throw new UpdateVerificationException($"The download ended after {total} of {installer.Size} bytes");
+        }
+        File.Move(partial, target, overwrite: true);
+        await Task.Run(() => Verify(target, installer), cancellationToken);
     }
 
     /// <summary>Checksum and signature policy (see the class summary).</summary>

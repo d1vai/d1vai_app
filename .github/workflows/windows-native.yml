@@ -2,29 +2,28 @@ name: Windows native app (winui)
 
 # The WinUI 3 app in winui/.
 # Pull requests and pushes: restore, build, build d1vd from d1v-cli at a pinned commit, run every
-# unit test and the headless self-check, for x64 and ARM64. No secrets are used or needed.
-# Manual release runs publish explicitly labelled unsigned preview installers after all checks pass.
+# unit test and the headless self-check, for x64 and ARM64, then the installers. No secrets are used or needed.
+# A push to main whose version (winui/version.json) has no release yet publishes it: installed apps
+# update to it, and the website serves it. See "Releases" in winui/docs/RELEASE.md.
 
 on:
   pull_request:
     paths:
       - "winui/**"
+      - "ReleaseTour/**"
       - ".github/workflows/windows-native.yml"
   push:
     branches: [main]
     paths:
       - "winui/**"
+      - "ReleaseTour/**"
       - ".github/workflows/windows-native.yml"
   workflow_dispatch:
     inputs:
-      version:
-        description: "Version to stamp (x.y.z or x.y.z-pre); the release folder is only built on manual runs"
-        required: true
-        default: "0.0.0-ci"
-      release:
-        description: "Build the unsigned installer, symbols and manifests and upload them"
+      publish:
+        description: "Publish the version in winui/version.json (main only, when it has no release yet)"
         type: boolean
-        default: true
+        default: false
       ui_e2e:
         description: "Also try the UI Automation end-to-end run (needs an interactive desktop; may not work on hosted runners)"
         type: boolean
@@ -35,18 +34,44 @@ permissions:
 
 concurrency:
   group: windows-native-${{ github.ref }}
-  cancel-in-progress: true
+  # Never stopped halfway through publishing.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   # d1v-cli commit the bundled daemon is built from. Bump it deliberately, like a dependency.
-  D1V_CLI_REF: 2a4b98e1f74e6fc6cc16b3ea0a5251315e6ff680
+  D1V_CLI_REF: 1bcd0624ad5db061c31c79233d9c177b38338255
   DOTNET_NOLOGO: "1"
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   NUGET_PACKAGES: ${{ github.workspace }}\.nuget\packages
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ (github.event_name == 'push' || inputs.publish == true) && github.ref == 'refs/heads/main' }}
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version winui/version.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'winui/version.json needs a stable x.y.z version'; exit 1; }
+          publish=false
+          if [ "$WANTED" = true ] && ! gh release view "windows-v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            publish=true
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.arch }}
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
@@ -157,6 +182,38 @@ jobs:
             throw "self-check failed ($($p.ExitCode))"
           }
 
+      # Pictures of the release tour with an image on its first page, to look at by hand.
+      - name: Release tour screenshots
+        if: github.event_name == 'pull_request' && matrix.arch == 'x64'
+        continue-on-error: true
+        working-directory: d1vai_app
+        run: |
+          $exe = Get-ChildItem "$env:RUNNER_TEMP/app/bin/D1V.App" -Recurse -Filter D1V.exe | Select-Object -First 1
+          $tour = Join-Path $exe.DirectoryName 'ReleaseTour'
+          Copy-Item winui/docs/tour-sample.png (Join-Path $tour 'sample.png')
+          $pages = @(Get-Content (Join-Path $tour 'pages.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
+          $pages[0] | Add-Member -NotePropertyName media -NotePropertyValue 'sample.png' -Force
+          ConvertTo-Json $pages -Depth 4 | Set-Content (Join-Path $tour 'pages.json') -Encoding utf8
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/tour" | Out-Null
+          $env:D1V_TEST_MODE = '1'
+          foreach ($shot in @(@('0','light','en-US'), @('1','light','zh-Hans'), @('2','dark','en-US'))) {
+            $env:D1V_SCREENSHOT_TOUR = $shot[0]
+            $png = "$env:RUNNER_TEMP/tour/tour-$($shot[0])-$($shot[1]).png"
+            $p = Start-Process $exe.FullName -ArgumentList '--demo','--screenshot',$png,'--theme',$shot[1],'--lang',$shot[2],'--allow-elevated' -PassThru
+            if (-not $p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; Write-Warning 'timed out' }
+            if (Test-Path "$png.error.txt") { Get-Content "$png.error.txt" }
+          }
+          Get-ChildItem "$env:RUNNER_TEMP/tour"
+
+      - name: Upload tour screenshots
+        if: github.event_name == 'pull_request' && matrix.arch == 'x64'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: tour-screenshots
+          path: ${{ runner.temp }}/tour
+          retention-days: 7
+
       - name: UI end-to-end run (opt-in)
         if: github.event_name == 'workflow_dispatch' && inputs.ui_e2e
         continue-on-error: true
@@ -164,7 +221,7 @@ jobs:
         run: scripts/e2e/run-e2e.ps1 -Daemon "$env:RUNNER_TEMP/daemon/${{ matrix.arch }}/d1vd.exe" -Root "$env:RUNNER_TEMP/e2e" -Platform ${{ matrix.platform }}
 
       - name: Inno Setup
-        if: github.event_name == 'workflow_dispatch' && inputs.release
+        if: github.event_name == 'pull_request' || needs.plan.outputs.publish == 'true'
         run: |
           $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $iscc) { choco install innosetup --no-progress -y; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
@@ -172,21 +229,35 @@ jobs:
           (Get-Item $iscc).VersionInfo.ProductVersion
 
       - name: Unsigned release build
-        if: github.event_name == 'workflow_dispatch' && inputs.release
+        if: github.event_name == 'pull_request' || needs.plan.outputs.publish == 'true'
         env:
           D1V_TEST_MODE: '1'
         working-directory: d1vai_app/winui
         run: >
-          scripts/release.ps1 -Version '${{ inputs.version }}' -Arch ${{ matrix.arch }}
+          scripts/release.ps1 -Version '${{ needs.plan.outputs.version }}' -Arch ${{ matrix.arch }}
+          -UpdateFeed 'https://api.d1v.ai/api/desktop/updates/windows'
           -Daemon "$env:RUNNER_TEMP/daemon/${{ matrix.arch }}/d1vd.exe" -CliRepo "$env:GITHUB_WORKSPACE/d1v-cli"
           -BuildNumber ${{ github.run_number }} -SkipTests
 
+      # The preview users have now, upgraded silently by the new installer, then removed.
+      - name: Upgrade from the previous preview
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          D1V_TEST_MODE: '1'
+          GH_TOKEN: ${{ github.token }}
+        working-directory: d1vai_app/winui
+        run: |
+          gh release download windows-v2.0.1 -R ${{ github.repository }} -p 'D1V-Setup-${{ matrix.arch }}-unsigned.exe' -D "$env:RUNNER_TEMP/old"
+          scripts/verify-install.ps1 -Installer "$env:RUNNER_TEMP/old/D1V-Setup-${{ matrix.arch }}-unsigned.exe" `
+            -Upgrade "artifacts/release/${{ needs.plan.outputs.version }}/D1V-Setup-${{ matrix.arch }}-unsigned.exe" -Scratch "$env:RUNNER_TEMP/verify"
+
       - name: Upload the unsigned release
-        if: github.event_name == 'workflow_dispatch' && inputs.release
+        if: github.event_name == 'pull_request' || needs.plan.outputs.publish == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: d1v-windows-${{ inputs.version }}-${{ matrix.arch }}-unsigned
-          path: d1vai_app/winui/artifacts/release/${{ inputs.version }}
+          name: d1v-windows-${{ needs.plan.outputs.version }}-${{ matrix.arch }}-unsigned
+          path: d1vai_app/winui/artifacts/release/${{ needs.plan.outputs.version }}
           retention-days: 14
           if-no-files-found: error
 
@@ -197,33 +268,47 @@ jobs:
 
   publish:
     name: Publish native Windows installers
-    if: github.event_name == 'workflow_dispatch' && inputs.release
-    needs: build
+    if: needs.plan.outputs.publish == 'true'
+    needs: [plan, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          path: source
       - name: Download tested installers
         uses: actions/download-artifact@v4
         with:
-          pattern: d1v-windows-${{ inputs.version }}-*-unsigned
+          pattern: d1v-windows-${{ needs.plan.outputs.version }}-*-unsigned
           path: installers
-      - name: Publish unsigned preview
+      # The installed app reads the hidden line, by way of api.d1v.ai/api/desktop/updates/windows.
+      - name: Write what is new
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          required = json.load(open("source/winui/version.json"))["required"]
+          pages = json.load(open("source/ReleaseTour/pages.json", encoding="utf-8"))
+          notes = {"en": [p["title"] for p in pages], "zh-Hans": [p["zhTitle"] for p in pages]}
+          hidden = json.dumps({"required": required is True, "notes": notes}, ensure_ascii=False)
+          assert pages and "-->" not in hidden
+          text = "\n\n".join("\n".join("- " + line for line in notes[key]) for key in ("en", "zh-Hans"))
+          text += "\n\nWindows 10 2004 or later, x64 or ARM64. These installers are unsigned: Windows may display a SmartScreen warning.\n"
+          open("notes.md", "w", encoding="utf-8").write(f"{text}\n<!-- d1v-update {hidden} -->\n")
+          PYTHON
+          cat notes.md
+      # A prerelease: "latest" stays the release the website reads D1V.dmg and D1V.apk from.
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.plan.outputs.version }}
           REPOSITORY: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Use a stable x.y.z version'; exit 1; }
           x64="installers/d1v-windows-${VERSION}-x64-unsigned/D1V-Setup-x64-unsigned.exe"
           arm="installers/d1v-windows-${VERSION}-arm64-unsigned/D1V-Setup-arm64-unsigned.exe"
           test -s "$x64" && test -s "$arm"
-          tag="windows-v${VERSION}"
-          if ! gh release view "$tag" --repo "$REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$tag" --repo "$REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-              --title "D1V for Windows ${VERSION} (unsigned preview)" \
-              --notes 'Native WinUI installers for x64 and ARM64. These preview builds are unsigned and do not support automatic updates. Windows may display a SmartScreen warning.'
-          fi
-          gh release upload "$tag" "$x64" "$arm" --repo "$REPOSITORY" --clobber
+          gh release create "windows-v${VERSION}" "$x64" "$arm" --repo "$REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "D1V for Windows ${VERSION}" --notes-file notes.md

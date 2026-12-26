@@ -245,6 +245,19 @@ public class LocalTranscriptTests
         new() { Id = id, Kind = kind, Title = title, Origin = origin, State = state, ExitCode = exitCode };
 
     [Fact]
+    public void A_task_note_and_the_message_that_wakes_the_session_are_one_row()
+    {
+        const string text = "Background task \"Run tests\" (task_01a) succeeded with exit code 0 after 27.7s.\nLast output:\nBUILD SUCCESSFUL";
+        var transcript = new LocalTranscript("s1");
+        transcript.Apply([
+            Ev(1, new LocalEventBody.TaskNote("task_01a", text)),
+            Ev(2, new LocalEventBody.Message(LocalMessageSource.System, text)),
+        ]);
+        var note = Assert.IsType<LocalTranscriptKind.TaskNote>(Assert.Single(transcript.Items).Kind);
+        Assert.Equal("task_01a", note.TaskId);
+    }
+
+    [Fact]
     public void TaskBoard()
     {
         var origin = new LocalOrigin("a");
