@@ -24,7 +24,7 @@ import java.time.format.DateTimeFormatter
     val service = rememberProjectData()
     ProjectGate(projectId, stringResource(R.string.data_payments)) { project, loadable ->
         if (!project.hasPayments) {
-            val action = rememberAction()
+            val action = keptAction()
             Activation(Icons.Rounded.CreditCard, stringResource(R.string.data_payments_off), stringResource(R.string.data_payments_off_detail),
                 stringResource(R.string.data_setup_payments), action) {
                 action.run {

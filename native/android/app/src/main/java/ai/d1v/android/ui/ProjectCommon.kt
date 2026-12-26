@@ -29,6 +29,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -57,7 +58,7 @@ internal fun message(e: Exception): Msg {
         if (busy) return
         busy = true; error = null
         scope.launch {
-            try { block() } catch (e: Exception) { error = message(e) } finally { busy = false }
+            try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { error = message(e) } finally { busy = false }
         }
     }
 }

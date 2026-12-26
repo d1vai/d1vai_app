@@ -87,37 +87,15 @@ import kotlinx.coroutines.launch
 
 // ---- Actions -------------------------------------------------------------------------------
 
-/** What went wrong with an action: the server's words when it sent some. */
-internal data class Problem(val text: String?, @StringRes val res: Int) {
-    companion object {
-        fun of(e: Exception) = Problem((e as? ApiFailure)?.message?.takeUnless { it.startsWith("Request failed") }, failure(e))
-    }
-}
-@Composable internal fun Problem.message() = text ?: stringResource(res)
-
-/** A change sent once: busy until it answers, further taps ignored. */
-@Stable internal class Action(private val scope: CoroutineScope) {
-    var busy by mutableStateOf(false); private set
-    var problem by mutableStateOf<Problem?>(null)
-    fun run(block: suspend () -> Unit) {
-        if (busy) return
-        busy = true
-        problem = null
-        scope.launch {
-            try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = Problem.of(e) }
-            finally { busy = false }
-        }
-    }
-}
-
-@Composable internal fun rememberAction(key: String = "action"): Action {
+/** A change that goes on while its screen is covered; `key` tells several on one screen apart. */
+@Composable internal fun keptAction(key: String = "action"): Action {
     val here = rememberCoroutineScope()
     val scope = LocalEntry.current?.scope ?: here
     return rememberKept(key) { Action(scope) }
 }
 
-@Composable internal fun ProblemBanner(problem: Problem?, modifier: Modifier = Modifier) {
-    if (problem != null) Banner(problem.message(), Tone.Danger, modifier)
+@Composable internal fun ProblemBanner(problem: Msg?, modifier: Modifier = Modifier) {
+    if (problem != null) Banner(problem.string(), Tone.Danger, modifier)
 }
 
 // ---- Parts ---------------------------------------------------------------------------------
@@ -128,7 +106,7 @@ internal data class Problem(val text: String?, @StringRes val res: Int) {
         Spacer(Modifier.weight(0.6f))
         EmptyState(icon, title, message)
         Column(Modifier.widthIn(max = 360.dp).fillMaxWidth().padding(horizontal = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.m)) {
-            ProblemBanner(action.problem)
+            ProblemBanner(action.error)
             PrimaryButton(button, busy = action.busy, onClick = activate)
         }
         Spacer(Modifier.weight(1f))

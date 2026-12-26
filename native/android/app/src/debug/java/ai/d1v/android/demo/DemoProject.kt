@@ -33,6 +33,7 @@ internal fun Demo.projectDemo() {
         project("demo-5", "Pantry Pal", "Scan receipts, track what's in the kitchen, get recipe ideas.", "🥫", 200.0, 120.0).put("status", "creating"),
         project("demo-6", "Launch Countdown", "Landing page with a waitlist for a product launch.", "🚀", 1500.0, 700.0).put("status", "archived"),
     ).associateBy { it.getString("id") }.toMutableMap()
+    demoProjects = projects
 
     fun empty(id: String) = id == "demo-4"
     fun live(id: String) = projects[id]?.has("vercel_prod_domain") == true
@@ -51,11 +52,6 @@ internal fun Demo.projectDemo() {
     on("POST", "/api/projects/{id}/transfer") { call ->
         json("transfer_request" to json("status" to "pending", "target_email" to JSONObject(call.body).optString("target_email"))).toString()
     }
-    on("GET", "/api/projects/{id}/integrations/storage-status") { call ->
-        val on = call.params[0] in listOf("demo-1", "demo-3")
-        json("enabled" to on, "provisioned" to on, "writable" to on).toString()
-    }
-
     // Deployments
 
     fun deployment(id: String, status: String, environment: String, hours: Double, branch: String, sha: String, message: String,

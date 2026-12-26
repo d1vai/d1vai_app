@@ -46,7 +46,7 @@ import kotlinx.coroutines.withContext
         when {
             value == null -> if (status.loading) SkeletonRows() else FailedState(status.error, status::reload)
             !value.ready -> {
-                val action = rememberAction()
+                val action = keptAction()
                 Activation(Icons.Outlined.Storage, stringResource(R.string.data_storage_off), stringResource(R.string.data_storage_off_detail),
                     stringResource(R.string.data_setup_storage), action) {
                     action.run { service.enableStorage(projectId); status.reload() }
@@ -62,13 +62,13 @@ import kotlinx.coroutines.withContext
     val files = rememberLoadable(projectId, "files") { service.storageFiles(projectId) }
     var opened by remember { mutableStateOf<StoredFile?>(null) }
     var deleting by remember { mutableStateOf<StoredFile?>(null) }
-    val action = rememberAction("delete")
+    val action = keptAction("delete")
     val say = LocalShell.current.say
     val deleted = stringResource(R.string.data_deleted)
     val locale = currentLocale()
     Refreshable(status) { s ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
-            action.problem?.let { item { Readable { ProblemBanner(it) } } }
+            action.error?.let { item { Readable { ProblemBanner(it) } } }
             item { Readable { Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 SectionLabel(R.string.data_status)
                 Card {
@@ -155,19 +155,19 @@ private fun fileIcon(mime: String): ImageVector {
     val shell = LocalShell.current
     val saved = stringResource(R.string.data_saved)
     var content by remember(file.id) { mutableStateOf<ByteArray?>(null) }
-    var problem by remember(file.id) { mutableStateOf<Problem?>(null) }
+    var problem by remember(file.id) { mutableStateOf<Msg?>(null) }
     var busy by remember(file.id) { mutableStateOf(false) }
 
     suspend fun read(): ByteArray = content ?: service.fileBytes(projectId, file.id).also { content = it }
     // Small images are shown at once.
-    val preview = service.canDownload && file.isImage && (file.size ?: Long.MAX_VALUE) <= 12L * 1024 * 1024
+    val preview = service.canDownload(file) && file.isImage && (file.size ?: Long.MAX_VALUE) <= 12L * 1024 * 1024
     var picture by remember(file.id) { mutableStateOf<ImageBitmap?>(null) }
     var loadingPicture by remember(file.id) { mutableStateOf(preview) }
     LaunchedEffect(file.id) {
         if (preview) try {
             val data = read()
             picture = withContext(Dispatchers.Default) { decodeImage(data) }
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = Problem.of(e) }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = message(e) }
         loadingPicture = false
     }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(file.mime.ifEmpty { "application/octet-stream" })) { uri ->
@@ -179,7 +179,7 @@ private fun fileIcon(mime: String): ImageVector {
                 withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openOutputStream(uri)).use { it.write(data) } }
                 shell.say(saved)
                 close()
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = Problem.of(e) }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = message(e) }
             busy = false
         }
     }
@@ -194,7 +194,7 @@ private fun fileIcon(mime: String): ImageVector {
                 ValueRow(stringResource(R.string.data_visibility), stringResource(if (file.visibility == "public") R.string.data_public else R.string.data_private))
             }
             ProblemBanner(problem)
-            if (service.canDownload) PrimaryButton(stringResource(R.string.data_save_file), busy = busy) { save.launch(file.name.replace('/', '_')) }
+            if (service.canDownload(file)) PrimaryButton(stringResource(R.string.data_save_file), busy = busy) { save.launch(file.name.replace('/', '_')) }
             else SecondaryButton(stringResource(R.string.data_open_web)) { shell.openWeb(projectWebPage(projectId, "storage")) }
             TextButton(delete, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy) {
                 Text(stringResource(R.string.data_delete_file), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)

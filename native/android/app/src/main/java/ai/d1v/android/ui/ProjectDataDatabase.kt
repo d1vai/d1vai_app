@@ -26,7 +26,7 @@ import java.util.Locale
     val service = rememberProjectData()
     ProjectGate(projectId, stringResource(R.string.data_database)) { project, loadable ->
         if (!project.hasDatabase) {
-            val action = rememberAction()
+            val action = keptAction()
             Activation(Icons.Outlined.Storage, stringResource(R.string.data_no_database), stringResource(R.string.data_no_database_detail),
                 stringResource(R.string.data_setup_database), action) {
                 action.run {

@@ -60,7 +60,7 @@ private class Editing(val row: DataRow?, columns: List<DataColumn>) {
     var offset by rememberKept("offset") { mutableIntStateOf(0) }
     var editing by rememberKept("editing") { mutableStateOf<Editing?>(null) }
     var deleting by remember { mutableStateOf<DataRow?>(null) }
-    val action = rememberAction()
+    val action = keptAction()
 
     val tableData = rememberLoadable(projectId, schema, name, environment) {
         service.tables(projectId, environment).first { it.schema == schema && it.name == name }
@@ -76,12 +76,12 @@ private class Editing(val row: DataRow?, columns: List<DataColumn>) {
     val noIdentity = stringResource(R.string.data_no_identity)
     fun askDelete(row: DataRow) {
         val t = table ?: return
-        if (Cells.where(row, t).isEmpty()) action.problem = Problem(noIdentity, R.string.ui_error_request) else deleting = row
+        if (Cells.where(row, t).isEmpty()) action.error = Msg(R.string.ui_error_request, noIdentity) else deleting = row
     }
 
     val target = editing
     if (target != null && table != null) {
-        RowEditor(table, columns, environment, target, action, close = { editing = null; action.problem = null },
+        RowEditor(table, columns, environment, target, action, close = { editing = null; action.error = null },
             copy = copy, delete = { askDelete(it) }) { insert, where, values ->
             action.run {
                 if (insert) service.insertRow(projectId, table, environment, values)
@@ -93,15 +93,15 @@ private class Editing(val row: DataRow?, columns: List<DataColumn>) {
         }
     } else {
         Page(name, { nav.pop() }, environmentName(environment), actions = {
-            if (canEdit) IconAction(Icons.Rounded.Add, stringResource(R.string.data_add_row)) { action.problem = null; editing = Editing(null, columns) }
+            if (canEdit) IconAction(Icons.Rounded.Add, stringResource(R.string.data_add_row)) { action.error = null; editing = Editing(null, columns) }
         }) {
-            ProblemBanner(action.problem, Modifier.padding(horizontal = Space.l, vertical = Space.s))
+            ProblemBanner(action.error, Modifier.padding(horizontal = Space.l, vertical = Space.s))
             if (table == null || rows == null) {
                 if (tableData.loading) SkeletonRows() else FailedState(tableData.error.takeIf { it != 0 } ?: R.string.ui_error_request, tableData::reload)
             } else {
                 Box(Modifier.weight(1f)) {
-                    Rows(table, columns, rows, page, canEdit, { action.problem = null; editing = Editing(null, columns) },
-                        edit = { action.problem = null; editing = Editing(it, columns) }, copy = copy, delete = ::askDelete)
+                    Rows(table, columns, rows, page, canEdit, { action.error = null; editing = Editing(null, columns) },
+                        edit = { action.error = null; editing = Editing(it, columns) }, copy = copy, delete = ::askDelete)
                 }
                 Pager(page, rows.value?.size ?: 0, environment, rows.loading, previous = { offset = maxOf(0, page - PageSize) }, next = { offset = page + PageSize })
             }
@@ -243,7 +243,7 @@ private class Editing(val row: DataRow?, columns: List<DataColumn>) {
 
     fun save() {
         invalid = null
-        action.problem = null
+        action.error = null
         try {
             if (row == null) pending = emptyMap<String, Any>() to editing.draft.insertValues(columns)
             else {
@@ -278,7 +278,7 @@ private class Editing(val row: DataRow?, columns: List<DataColumn>) {
                 Readable {
                     Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
                         invalid?.let { Banner(it, Tone.Danger) }
-                        ProblemBanner(action.problem)
+                        ProblemBanner(action.error)
                         PrimaryButton(stringResource(if (row == null) R.string.data_add_row else R.string.ui_save), busy = action.busy, onClick = ::save)
                         if (row != null) TextButton({ delete(row) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !action.busy) {
                             Text(stringResource(R.string.data_delete_row), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)

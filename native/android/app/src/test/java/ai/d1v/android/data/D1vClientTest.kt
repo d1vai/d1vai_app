@@ -70,6 +70,21 @@ class D1vClientTest {
         assertEquals(4, server.requestCount)
     }
 
+    @Test fun storedFilesArriveAsTheyAreAndTheirErrorsStillRead() = runBlocking {
+        login()
+        val api = client.boundWorkspace(client.accountKey) as ProjectFileBytes
+        val bytes = byteArrayOf(0, -1, 0x7b, 10, -128)
+        server.enqueue(MockResponse().setHeader("Content-Type", "image/png").setBody(okio.Buffer().write(bytes)))
+        assertArrayEquals(bytes, api.fileBytes("/api/projects/p/integrations/storage-files/f"))
+        assertEquals("Bearer fixture-token", server.takeRequest().getHeader("Authorization"))
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"code":404,"msg":"No such file","data":null}"""))
+        assertEquals(404, (runCatching { api.fileBytes("/api/projects/p/integrations/storage-files/g") }.exceptionOrNull() as ApiFailure).status)
+        assertTrue(client.hasToken())
+        client.signOut()
+        assertTrue(runCatching { api.fileBytes("/api/projects/p/integrations/storage-files/f") }.isFailure)
+        assertEquals(3, server.requestCount)
+    }
+
     @Test fun usagePreservesServerNumbersAndDistinguishesUnknownFromUnlimited() = runBlocking {
         login()
         response("""{"plan":"launch","limits":{"max_projects":40,"workspace_seconds_per_month":36000,"workspace_profile":"pro","workspace_storage_gib":10},"usage":{"projects":6,"workspace_seconds":"1234","period_start":"2027-01-01","period_end":"2027-02-01"},"enforced":true}""")

@@ -29,7 +29,7 @@ import ai.d1v.android.data.EnvVar
 import ai.d1v.android.data.ProjectAdmin
 
 private data class Variables(val dev: List<EnvVar>, val prod: List<EnvVar>)
-private data class Editing(val scope: EnvScope, val variable: EnvVar?, val known: String?)
+private data class EnvEdit(val scope: EnvScope, val variable: EnvVar?, val known: String?)
 
 private const val HIDDEN = "••••••••"
 private val EnvScope.title get() = if (this == EnvScope.DEV) R.string.project_development else R.string.project_production
@@ -44,7 +44,7 @@ private val EnvScope.title get() = if (this == EnvScope.DEV) R.string.project_de
     // Secrets live in memory only: nothing below is saved with the screen.
     var revealed by remember { mutableStateOf(setOf<Int>()) }
     var plain by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
-    var editing by remember { mutableStateOf<Editing?>(null) }
+    var editing by remember { mutableStateOf<EnvEdit?>(null) }
     var importing by remember { mutableStateOf(false) }
     var exported by remember { mutableStateOf<EnvExport?>(null) }
     var deleting by remember { mutableStateOf<EnvVar?>(null) }
@@ -60,7 +60,7 @@ private val EnvScope.title get() = if (this == EnvScope.DEV) R.string.project_de
     fun saved() { plain = emptyMap(); revealed = emptySet(); data.reload(); nav.changed() }
 
     Page(stringResource(R.string.project_env), { nav.pop() }, actions = {
-        IconAction(Icons.Rounded.Add, stringResource(R.string.project_add_variable), enabled = data.value != null) { editing = Editing(EnvScope.DEV, null, null) }
+        IconAction(Icons.Rounded.Add, stringResource(R.string.project_add_variable), enabled = data.value != null) { editing = EnvEdit(EnvScope.DEV, null, null) }
         OverflowMenu(listOf(
             MenuItem(stringResource(R.string.project_import_menu), Icons.Outlined.FileDownload) { importing = true },
             MenuItem(stringResource(R.string.project_export_menu), Icons.Outlined.FileUpload) { action.run { exported = admin.export() } },
@@ -74,7 +74,7 @@ private val EnvScope.title get() = if (this == EnvScope.DEV) R.string.project_de
                 action.error?.let { Banner(it.string(), Tone.Danger) }
                 if (value.dev.isEmpty() && value.prod.isEmpty()) {
                     EmptyState(Icons.Rounded.Key, stringResource(R.string.project_no_variables), stringResource(R.string.project_no_variables_message),
-                        action = stringResource(R.string.project_add_variable)) { editing = Editing(EnvScope.DEV, null, null) }
+                        action = stringResource(R.string.project_add_variable)) { editing = EnvEdit(EnvScope.DEV, null, null) }
                     SecondaryButton(stringResource(R.string.project_import_menu), icon = Icons.Outlined.FileDownload) { importing = true }
                 } else {
                     SearchField(query, { query = it }, stringResource(R.string.project_search_variables))
@@ -108,7 +108,7 @@ private val EnvScope.title get() = if (this == EnvScope.DEV) R.string.project_de
                                     edit = {
                                         action.run {
                                             val known = if (!variable.masked) variable.value else if (variable.scope == EnvScope.DEV) plainValues()[variable.id] else null
-                                            editing = Editing(variable.scope, variable, known)
+                                            editing = EnvEdit(variable.scope, variable, known)
                                         }
                                     },
                                     delete = { deleting = variable })
@@ -167,7 +167,7 @@ private val EnvScope.title get() = if (this == EnvScope.DEV) R.string.project_de
     }
 }
 
-@Composable private fun VariableEditor(admin: ProjectAdmin, target: Editing, close: () -> Unit, saved: () -> Unit) {
+@Composable private fun VariableEditor(admin: ProjectAdmin, target: EnvEdit, close: () -> Unit, saved: () -> Unit) {
     val variable = target.variable
     var scope by remember { mutableStateOf(target.scope) }
     var key by remember { mutableStateOf(variable?.key.orEmpty()) }

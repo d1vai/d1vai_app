@@ -54,26 +54,11 @@ private fun file(id: String, name: String, size: Long, mime: String, visibility:
 
 /** The data screens' half of the Apple demo: Bloom Florist has everything, Trailhead nothing yet. */
 internal fun Demo.projectDataDemo() {
-    fun project(id: String, name: String, summary: String, emoji: String, extra: Map<String, String> = emptyMap()) = obj(
-        "id" to id, "project_name" to name, "project_description" to summary, "emoji" to emoji, "status" to "active",
-        "repository_full_name" to "d1v-apps/" + name.lowercase().replace(" ", "-"), "repository_default_branch" to "main",
-        "workspace_current_branch" to "dev",
-    ).also { p -> extra.forEach { (k, v) -> p.put(k, v) } }
-    val projects = mapOf(
-        "demo-1" to project("demo-1", "Bloom Florist", "Online shop for a neighborhood florist with same-day delivery slots.", "💐",
-            mapOf("project_database_id" to "41", "project_pay_id" to "pay_demo", "analytics_id" to "site-demo-1",
-                "latest_preview_url" to "https://bloom-preview.d1v.app", "vercel_prod_domain" to "bloomflorist.example.com")),
-        "demo-2" to project("demo-2", "Trailhead", "Hiking route planner with offline maps and elevation profiles.", "🥾").apply {
-            remove("repository_full_name")
-        },
-    )
-    projects.forEach { (id, value) -> on("GET", "/api/projects/$id") { value.toString() } }
-
-    fun activate(id: String, key: String, value: String) = obj("project" to projects[id]?.apply { put(key, value) }, "message" to "ok").toString()
+    fun activate(id: String, key: String, value: String) = obj("project" to demoProjects[id]?.apply { put(key, value) }, "message" to "ok").toString()
     on("POST", "/api/projects/{id}/integrations/activate-database") { activate(it.params[0], "project_database_id", "77") }
     on("POST", "/api/projects/{id}/integrations/activate-pay") { activate(it.params[0], "project_pay_id", "pay_${it.params[0]}") }
     on("POST", "/api/analytics/{id}/init") { call ->
-        projects[call.params[0]]?.put("analytics_id", "site-${call.params[0]}")
+        demoProjects[call.params[0]]?.put("analytics_id", "site-${call.params[0]}")
         obj("analytics_id" to "site-${call.params[0]}", "message" to "ok").toString()
     }
 
@@ -185,7 +170,7 @@ internal fun Demo.projectDataDemo() {
     }
 
     // Storage
-    val enabled = mutableSetOf("demo-1")
+    val enabled = mutableSetOf("demo-1", "demo-3")
     val files = mutableListOf(
         file("file_1", "spring-mix-hero.jpg", 1_842_113, "image/jpeg", "public", 3.0),
         file("file_2", "peony-bundle.jpg", 1_204_887, "image/jpeg", "public", 30.0),

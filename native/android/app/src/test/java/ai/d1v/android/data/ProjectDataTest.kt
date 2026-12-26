@@ -164,7 +164,7 @@ class ProjectDataTest {
             """{"projects":[{"project_id":"p","totals":{"compute_unit_seconds":"90","public_network_transfer_bytes":1,"private_network_transfer_bytes":2}}]}"""))
         assertEquals(DatabaseUsage(90.0, 3.0), ProjectData(api).databaseUsage("p"))
         assertNull(ProjectData(api).databaseUsage("other"))
-        assertFalse(ProjectData(api).canDownload)
+        assertFalse(ProjectData(api).canDownload(StoredFile.of(JSONObject("""{"id":"f"}"""))))
     }
 
     @Test fun idsCannotChangeThePath() {

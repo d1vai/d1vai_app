@@ -42,7 +42,7 @@ private val AnalyticsRange.label get() = when (this) {
     var enabledId by rememberKept("analyticsId") { mutableStateOf("") }
     ProjectGate(projectId, stringResource(R.string.data_analytics)) { project, loadable ->
         if (!project.hasAnalytics && enabledId.isEmpty()) {
-            val action = rememberAction()
+            val action = keptAction()
             Activation(Icons.Rounded.BarChart, stringResource(R.string.data_analytics_off), stringResource(R.string.data_analytics_off_detail),
                 stringResource(R.string.data_enable_analytics), action) {
                 action.run { enabledId = service.enableAnalytics(projectId).orEmpty(); loadable.reload() }

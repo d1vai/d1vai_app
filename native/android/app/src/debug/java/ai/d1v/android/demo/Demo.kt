@@ -23,6 +23,8 @@ internal class Demo {
     fun on(method: String, path: String, reply: (Call) -> String) {
         answers.add(0, Answer(method, Regex(path.split(Regex("\\{[^}]*\\}")).joinToString("([^/]+)") { Regex.escape(it) }), reply))
     }
+    /** The projects behind `/api/projects/{id}`, set by `projectDemo` and changed by the data screens. */
+    var demoProjects = mutableMapOf<String, org.json.JSONObject>()
     /** Requests nothing answers get a 404; the tests list them. */
     val missing = mutableSetOf<String>()
 

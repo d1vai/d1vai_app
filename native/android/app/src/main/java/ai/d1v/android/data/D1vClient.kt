@@ -190,7 +190,7 @@ class D1vClient internal constructor(
         BoundWorkspace(synchronized(lock) { AccountScope(expectedFingerprint, accountEpoch) })
 
     private inner class BoundWorkspace(private val scope: AccountScope) :
-        WorkspaceApi, ProjectInspectorApi, CommunityCatalogApi, ImageUploadApi, AccountProfileApi {
+        WorkspaceApi, ProjectInspectorApi, CommunityCatalogApi, ImageUploadApi, AccountProfileApi, ProjectFileBytes {
         // A signed-in facade has no unscoped authentication entrypoint. Sign-in owns the raw client.
         private fun signInOnly(): Nothing = throw IllegalStateException("Use the sign-in screen")
         override fun hasToken() = synchronized(lock) { validLocked(scope) }
@@ -198,6 +198,7 @@ class D1vClient internal constructor(
             within(scope) { this@D1vClient.call(method, path, query, body) }
         override suspend fun upload(path: String, bytes: ByteArray, mime: String, filename: String, fields: Map<String, String>) =
             within(scope) { this@D1vClient.upload(path, bytes, mime, filename, fields) }
+        override suspend fun fileBytes(path: String) = within(scope) { this@D1vClient.fileBytes(path) }
         override fun signOut() = signOutScoped(scope)
         override fun beginBrowserLogin(): String = signInOnly()
         override suspend fun completeBrowserLogin(callback: String): Unit = signInOnly()
@@ -248,6 +249,10 @@ class D1vClient internal constructor(
         return perform("POST", path, emptyMap(), null, authenticated = true, binary = form.build())
     }
 
+    /** A stored file as it is. An error still arrives as the usual JSON envelope. */
+    suspend fun fileBytes(path: String): ByteArray =
+        perform("GET", path, emptyMap(), null, authenticated = true, raw = true) as ByteArray
+
     suspend fun request(method: String, path: String, query: Map<String, String> = emptyMap(), body: JSONObject? = null): Any? =
         perform(method, path, query, body, authenticated = true)
 
@@ -259,7 +264,7 @@ class D1vClient internal constructor(
             request(method, path, body = body)
         }
 
-    private suspend fun perform(method: String, path: String, query: Map<String, String>, body: Any?, authenticated: Boolean, binary: RequestBody? = null): Any? {
+    private suspend fun perform(method: String, path: String, query: Map<String, String>, body: Any?, authenticated: Boolean, binary: RequestBody? = null, raw: Boolean = false): Any? {
         require(path.startsWith("/api/") && (body == null || body is JSONObject || body is JSONArray))
         val expectedAccount = coroutineContext[AccountScope]
         val (captured, epoch) = synchronized(lock) {
@@ -294,8 +299,9 @@ class D1vClient internal constructor(
                     try {
                         val data = response.use {
                             val source = it.body?.source()
-                            if (source != null && source.request(16L * 1024 * 1024 + 1)) throw IOException("Response is too large")
-                            Wire.decode(it.code, source?.readUtf8().orEmpty())
+                            val bytes = raw && it.isSuccessful
+                            if (source != null && source.request((if (bytes) ProjectFileBytes.LIMIT else 16L * 1024 * 1024) + 1)) throw IOException("Response is too large")
+                            if (bytes) source?.readByteArray() ?: ByteArray(0) else Wire.decode(it.code, source?.readUtf8().orEmpty())
                         }
                         if (captured != null && synchronized(lock) { token != captured || epoch != accountEpoch })
                             throw CancellationException("Account changed")

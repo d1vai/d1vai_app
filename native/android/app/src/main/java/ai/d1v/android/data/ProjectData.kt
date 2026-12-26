@@ -19,6 +19,11 @@ import org.json.JSONTokener
 /** The bytes of a stored file, for a client that can read more than JSON. */
 interface ProjectFileBytes {
     suspend fun fileBytes(path: String): ByteArray
+
+    companion object {
+        /** A file is held in memory while it is saved; larger ones open on the web. */
+        const val LIMIT = 32L * 1024 * 1024
+    }
 }
 
 // ---- Lenient reading -----------------------------------------------------------------------
@@ -495,7 +500,7 @@ internal class ProjectData(private val api: AccountHttp) {
     suspend fun deleteFile(projectId: String, fileId: String) {
         api.call("DELETE", "/api/projects/${id(projectId)}/integrations/storage-files/${id(fileId)}")
     }
-    val canDownload get() = api is ProjectFileBytes
+    fun canDownload(file: StoredFile) = api is ProjectFileBytes && (file.size ?: 0) <= ProjectFileBytes.LIMIT
     suspend fun fileBytes(projectId: String, fileId: String): ByteArray =
         (api as ProjectFileBytes).fileBytes("/api/projects/${id(projectId)}/integrations/storage-files/${id(fileId)}")
 
