@@ -19,16 +19,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ai.d1v.android.R
 import ai.d1v.android.data.*
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import java.text.NumberFormat
 
 private data class Profile(val user: CommunityUser, val activity: CommunityActivity?, val posts: List<Long>)
-
-/** What a profile can do without: its failure leaves that part out. */
-private suspend fun <T> optional(block: suspend () -> T): T? =
-    try { block() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun CommunityUserScreen(slug: String) {

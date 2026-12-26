@@ -11,7 +11,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.io.IOException
 
-private class FakeHttp(val reply: (method: String, path: String, query: Map<String, String>, body: Any?) -> Any?) : AccountHttp {
+private class CommunityHttp(val reply: (method: String, path: String, query: Map<String, String>, body: Any?) -> Any?) : AccountHttp {
     val calls = mutableListOf<String>()
     var lastBody: JSONObject? = null
     override suspend fun call(method: String, path: String, query: Map<String, String>, body: Any?): Any? {
@@ -59,7 +59,7 @@ class CommunityTest {
     }
 
     @Test fun componentsSurviveMissingLikeStats() {
-        val http = FakeHttp { _, path, _, _ ->
+        val http = CommunityHttp { _, path, _, _ ->
             if (path == "/api/likes/stats") throw IOException("down")
             JSONObject("""{"items":[{"id":"c1","title":"Hero","description":"d","previewImageUrl":"https://x/y.png"}],"total":1}""")
         }
@@ -92,7 +92,7 @@ class CommunityTest {
 
     @Test fun likeRollsBackWhenTheRequestFails() {
         var fail = true
-        val http = FakeHttp { _, _, _, _ -> if (fail) throw ApiFailure(500, null, "nope"); JSONObject("""{"liked":true,"like_count":9}""") }
+        val http = CommunityHttp { _, _, _, _ -> if (fail) throw ApiFailure(500, null, "nope"); JSONObject("""{"liked":true,"like_count":9}""") }
         val store = CommunityStore(http, scope)
         val post = store.put(CommunityPost(1, "a", likes = 3))
         var said = ""
@@ -105,7 +105,7 @@ class CommunityTest {
     }
 
     @Test fun mineListsOnlyOwnPosts() {
-        val http = FakeHttp { _, path, _, _ ->
+        val http = CommunityHttp { _, path, _, _ ->
             if (path == "/api/user/info") JSONObject("""{"id":5}""")
             else JSONArray("""[{"id":1,"user_id":5,"status":"published"},{"id":2,"user_id":6,"status":"published"}]""")
         }
@@ -116,7 +116,7 @@ class CommunityTest {
         assertEquals(listOf(1L), store.visiblePosts(true)!!.map { it.id })
     }
 
-    private fun publishHttp(existing: JSONObject?, failSave: Boolean = false) = FakeHttp { method, path, _, body ->
+    private fun publishHttp(existing: JSONObject?, failSave: Boolean = false) = CommunityHttp { method, path, _, body ->
         when {
             method == "GET" -> existing
             failSave -> throw ApiFailure(400, 1, "Title taken")
@@ -160,7 +160,7 @@ class CommunityTest {
     }
 
     @Test fun aFailedLookupBlocksSaving() {
-        val form = CommunityPublishForm(CommunityService(FakeHttp { _, _, _, _ -> throw IOException("down") }), scope)
+        val form = CommunityPublishForm(CommunityService(CommunityHttp { _, _, _, _ -> throw IOException("down") }), scope)
         form.choose("p1", "Atlas", "")
         assertNotNull(form.checkError); assertFalse(form.canSave)
     }

@@ -42,21 +42,13 @@ internal fun hostOf(url: String): String = url.substringAfter("://").substringBe
 
 // ---- Project -------------------------------------------------------------------------------
 
-internal enum class ProjectState { LIVE, PREVIEW, DRAFT, SETTING_UP, FAILED, ARCHIVED, OTHER }
-
 internal data class ProjectInfo(
     val id: String, val name: String, val summary: String, val emoji: String?, val status: String,
     val createdAt: Instant?, val updatedAt: Instant?, val previewUrl: String?, val productionUrl: String?,
     val hasDatabase: Boolean, val hasPayments: Boolean, val hasAnalytics: Boolean,
     val repository: String?, val branch: String?, val deviceDefault: Boolean,
 ) {
-    val state: ProjectState get() = when (status.lowercase(Locale.ROOT)) {
-        "archived" -> ProjectState.ARCHIVED
-        "creating", "initializing", "pending", "provisioning" -> ProjectState.SETTING_UP
-        "failed", "error" -> ProjectState.FAILED
-        "", "active" -> if (productionUrl != null) ProjectState.LIVE else if (previewUrl != null) ProjectState.PREVIEW else ProjectState.DRAFT
-        else -> ProjectState.OTHER
-    }
+    val state: ProjectState get() = ProjectState.of(status, productionUrl != null, previewUrl != null)
 
     companion object {
         fun parse(o: JSONObject): ProjectInfo {

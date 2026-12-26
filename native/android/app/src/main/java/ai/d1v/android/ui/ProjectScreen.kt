@@ -163,13 +163,13 @@ private data class Counts(val domains: Int? = null, val variables: Int? = null, 
 
 @Composable private fun ProjectStatePill(state: ProjectState) {
     val (label, tone, icon) = when (state) {
-        ProjectState.LIVE -> Triple(R.string.project_state_live, Tone.Success, Icons.Rounded.Language)
-        ProjectState.PREVIEW -> Triple(R.string.project_preview, Tone.Info, Icons.Outlined.Visibility)
-        ProjectState.DRAFT -> Triple(R.string.project_state_draft, Tone.Neutral, Icons.Outlined.Edit)
-        ProjectState.SETTING_UP -> Triple(R.string.project_state_setting_up, Tone.Warning, Icons.Rounded.HourglassEmpty)
-        ProjectState.FAILED -> Triple(R.string.project_failed, Tone.Danger, Icons.Rounded.ErrorOutline)
-        ProjectState.ARCHIVED -> Triple(R.string.project_state_archived, Tone.Neutral, Icons.Outlined.Archive)
-        ProjectState.OTHER -> Triple(R.string.ui_unknown_status, Tone.Neutral, Icons.Outlined.Info)
+        ProjectState.Live -> Triple(R.string.project_state_live, Tone.Success, Icons.Rounded.Language)
+        ProjectState.Preview -> Triple(R.string.project_preview, Tone.Info, Icons.Outlined.Visibility)
+        ProjectState.Draft -> Triple(R.string.project_state_draft, Tone.Neutral, Icons.Outlined.Edit)
+        ProjectState.SettingUp -> Triple(R.string.project_state_setting_up, Tone.Warning, Icons.Rounded.HourglassEmpty)
+        ProjectState.Failed -> Triple(R.string.project_failed, Tone.Danger, Icons.Rounded.ErrorOutline)
+        ProjectState.Archived -> Triple(R.string.project_state_archived, Tone.Neutral, Icons.Outlined.Archive)
+        ProjectState.Other -> Triple(R.string.ui_unknown_status, Tone.Neutral, Icons.Outlined.Info)
     }
     StatusPill(stringResource(label), tone, icon)
 }

@@ -4,9 +4,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.OffsetDateTime
-import java.time.ZoneOffset
 
 internal data class CommunityPost(
     val id: Long, val slug: String, val title: String = "", val summary: String = "", val content: String = "",
@@ -155,13 +152,6 @@ internal object CommunityLinks {
     /** What may be loaded inside the app. */
     fun secure(raw: String?): String? = raw?.trim()?.takeIf { it.startsWith("https://", true) }
     fun host(url: String): String = runCatching { java.net.URI(url).host }.getOrNull() ?: url
-}
-
-internal fun parseInstant(raw: String?): Instant? {
-    val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    return runCatching { OffsetDateTime.parse(text).toInstant() }.getOrNull()
-        // The server writes UTC without a zone.
-        ?: runCatching { LocalDateTime.parse(text.replace(' ', 'T')).toInstant(ZoneOffset.UTC) }.getOrNull()
 }
 
 private fun JSONObject.text(name: String): String? = string(name)

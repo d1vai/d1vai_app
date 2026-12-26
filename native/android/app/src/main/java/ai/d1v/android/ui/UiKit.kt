@@ -9,6 +9,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -250,8 +251,8 @@ internal val IconRowInset = 52.dp
 @Composable internal fun ActionRow(label: String, subtitle: String? = null, action: () -> Unit) = ListRow(label, subtitle = subtitle, onClick = action)
 
 @Composable internal fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, icon: ImageVector? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    ListRow(title, Modifier.semantics(mergeDescendants = true) {}, subtitle, icon, enabled = enabled, subtitleLines = 4,
-        trailing = { Switch(checked, onChange, enabled = enabled) })
+    ListRow(title, Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange), subtitle, icon,
+        enabled = enabled, subtitleLines = 4, trailing = { Switch(checked, null, enabled = enabled) })
 }
 
 @Composable internal fun Chevron() = Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)

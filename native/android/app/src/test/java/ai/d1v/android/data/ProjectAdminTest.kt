@@ -13,14 +13,14 @@ class ProjectAdminTest {
     @Test fun projectFromSparseReply() {
         val p = ProjectInfo.parse(obj("""{"id":"p1","project_name":"Atlas","emoji":null,"project_database_id":0}"""))
         assertEquals("Atlas", p.name); assertNull(p.emoji); assertFalse(p.hasDatabase)
-        assertEquals(ProjectState.DRAFT, p.state); assertNull(p.previewUrl); assertNull(p.createdAt)
+        assertEquals(ProjectState.Draft, p.state); assertNull(p.previewUrl); assertNull(p.createdAt)
     }
 
     @Test fun projectAddressesAndState() {
         val p = ProjectInfo.parse(obj("""{"id":"p","latest_preview_url":"a.d1v.app","vercel_prod_domain":"shop.example.com",
             "created_at":"2026-01-02T03:04:05","updated_at":"2026-01-02T03:04:05.123456+08:00"}"""))
         assertEquals("https://a.d1v.app", p.previewUrl); assertEquals("https://shop.example.com", p.productionUrl)
-        assertEquals(ProjectState.LIVE, p.state)
+        assertEquals(ProjectState.Live, p.state)
         assertNotNull(p.createdAt); assertNotNull(p.updatedAt)
     }
 

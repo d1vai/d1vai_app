@@ -1,14 +1,8 @@
 package ai.d1v.android.ui
 
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
-import android.content.Context
 import android.icu.text.CompactDecimalFormat
 import android.icu.text.RelativeDateTimeFormatter
 import android.icu.util.ULocale
-import android.os.Build
-import android.os.PersistableBundle
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -134,14 +128,6 @@ internal fun formatAgo(at: Instant, locale: Locale, now: Instant = Instant.now()
     }
     return RelativeDateTimeFormatter.getInstance(ULocale.forLocale(locale))
         .format(amount.toDouble(), RelativeDateTimeFormatter.Direction.LAST, unit)
-}
-
-internal fun copyText(context: Context, text: String, secret: Boolean = false) {
-    val clip = ClipData.newPlainText("D1V", text)
-    if (secret && Build.VERSION.SDK_INT >= 24) clip.description.extras = PersistableBundle().apply {
-        putBoolean(if (Build.VERSION.SDK_INT >= 33) ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE", true)
-    }
-    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
 }
 
 // ---- Pieces --------------------------------------------------------------------------------

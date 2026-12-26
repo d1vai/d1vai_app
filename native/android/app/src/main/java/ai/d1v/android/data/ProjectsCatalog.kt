@@ -10,23 +10,24 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 
-internal enum class ProjectState { Live, Preview, Draft, SettingUp, Failed, Archived, Other }
+internal enum class ProjectState { Live, Preview, Draft, SettingUp, Failed, Archived, Other;
+    companion object {
+        /** An active project is as far along as its newest address. */
+        fun of(status: String, live: Boolean, preview: Boolean) = when (status.lowercase(java.util.Locale.ROOT)) {
+            "archived" -> Archived
+            "creating", "initializing", "pending", "provisioning" -> SettingUp
+            "failed", "error" -> Failed
+            "", "active" -> if (live) Live else if (preview) Preview else Draft
+            else -> Other
+        }
+    }
+}
 
 internal data class ProjectItem(
     val id: String, val name: String, val summary: String, val emoji: String?, val tags: List<String>,
     val status: String, val updatedAt: Long?, val previewUrl: String?, val productionUrl: String?, val deviceDefault: Boolean,
 ) {
-    val state: ProjectState get() = when (status.lowercase()) {
-        "archived" -> ProjectState.Archived
-        "creating", "initializing", "pending", "provisioning" -> ProjectState.SettingUp
-        "failed", "error" -> ProjectState.Failed
-        "", "active" -> when {
-            productionUrl != null -> ProjectState.Live
-            previewUrl != null -> ProjectState.Preview
-            else -> ProjectState.Draft
-        }
-        else -> ProjectState.Other
-    }
+    val state: ProjectState get() = ProjectState.of(status, productionUrl != null, previewUrl != null)
     fun matches(query: String): Boolean {
         val needle = query.trim()
         return needle.isEmpty() || name.contains(needle, true) || summary.contains(needle, true) || tags.any { it.contains(needle, true) }
