@@ -86,6 +86,7 @@ struct InspectorPreviewStack: View {
         GeometryReader { area in
             ScrollView {
                 VStack(alignment: .trailing, spacing: 8) {
+                    AndroidEmulatorTrigger(sessionID: id, transcript: transcript, tabs: tabs, working: working)
                     if !tabs.tabs.contains(.simulator) {
                         SimulatorPreview(sessionID: id, transcript: transcript, tabs: tabs, working: working)
                     }
