@@ -260,3 +260,9 @@ private fun requestLatest(list:LazyListState) {
     // supplies its height and, for oversized messages, requests just the required offset.
     list.requestScrollToItem(finalIndex,offset)
 }
+
+/** Routes: chat(id, name) */
+@Composable internal fun ChatRoutes(route: Route) {
+    val shell = LocalShell.current
+    Page(route.arg(1).ifBlank { stringResource(R.string.ui_chat) }, { shell.nav.pop() }) { ChatScreen(shell.api, route.arg(0)) }
+}

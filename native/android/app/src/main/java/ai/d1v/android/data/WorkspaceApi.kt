@@ -11,8 +11,21 @@ data class ChatRow(
     val sessionId: String? = null, val delta: Boolean = false, val terminal: Boolean = false,
 )
 
+/**
+ * Any other D1V endpoint, bound to the account the screen was drawn for: a reply that arrives after
+ * an account switch is dropped. Feature services (`ProjectAdmin`, `Billing`, …) are built on this,
+ * so a new endpoint needs no change to the client. Paths start with `/api/`; put every id through
+ * `Wire.segment`. Returns the unwrapped `data`: JSONObject, JSONArray, String, Number or null.
+ */
+interface AccountHttp {
+    suspend fun call(method: String, path: String, query: Map<String, String> = emptyMap(), body: Any? = null): Any? =
+        throw java.io.IOException("Not available")
+    suspend fun upload(path: String, bytes: ByteArray, mime: String, filename: String, fields: Map<String, String> = emptyMap()): Any? =
+        throw java.io.IOException("Not available")
+}
+
 /** Apple AuthService, ProjectService, and ChatService contracts; Android has no local execution. */
-interface WorkspaceApi {
+interface WorkspaceApi : AccountHttp {
     fun hasToken(): Boolean
     fun signOut()
     fun beginBrowserLogin(): String

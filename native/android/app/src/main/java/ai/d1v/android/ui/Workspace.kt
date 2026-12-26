@@ -1,46 +1,53 @@
 package ai.d1v.android.ui
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
-import android.app.Activity
-import android.content.ContextWrapper
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import ai.d1v.android.R
-import ai.d1v.android.data.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ai.d1v.android.R
+import ai.d1v.android.data.D1vClient
+import ai.d1v.android.data.WorkspaceApi
 import ai.d1v.android.remote.RemoteScreen
 import ai.d1v.android.terminal.TerminalScreen
+import kotlinx.coroutines.launch
 
-internal enum class Destination(val label: Int) { Projects(R.string.ui_projects), Computers(R.string.ui_computers), Terminal(R.string.ui_terminal), Community(R.string.ui_community), Account(R.string.ui_account) }
+/** The five tabs, in the order of the iPhone app. */
+internal enum class Destination(@StringRes val label: Int, val icon: ImageVector, val selectedIcon: ImageVector) {
+    Projects(R.string.ui_projects, Icons.Outlined.Layers, Icons.Rounded.Layers),
+    Computers(R.string.ui_computers, Icons.Outlined.DesktopWindows, Icons.Rounded.DesktopWindows),
+    Terminal(R.string.ui_terminal, Icons.Outlined.Terminal, Icons.Rounded.Terminal),
+    Community(R.string.ui_community, Icons.Outlined.People, Icons.Rounded.People),
+    Account(R.string.ui_account, Icons.Outlined.AccountCircle, Icons.Rounded.AccountCircle),
+}
 
 /** MainActivity delivers an updated revision only after its verified browser callback is processed. */
 @Composable fun D1vApp(client: D1vClient, authRevision: Int = 0, authError: String? = null) {
@@ -50,12 +57,17 @@ internal enum class Destination(val label: Int) { Projects(R.string.ui_projects)
         val uri = Uri.parse(url)
         require(uri.scheme == "https" && uri.host in setOf("www.d1v.ai", "d1v.ai")) { "Unsupported browser destination" }
         context.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
-    }, accountIdentity = accountIdentity, terminal = { project -> TerminalScreen(client, project) }) { back -> RemoteScreen(client, back) }
+    }, accountIdentity = accountIdentity, terminal = { project -> TerminalScreen(client, project) }) { hideTabs -> RemoteScreen(client, hideTabs) }
 }
 
+/**
+ * `remote` is told whether to hide the tab bar while a computer is open; it keeps its own back stack
+ * because leaving it also ends the connection.
+ */
 @Composable internal fun WorkspaceRoot(
     api: WorkspaceApi, authRevision: Int = 0, authError: String? = null,
-    openBrowser: (String) -> Unit, accountIdentity: String? = null, terminal: @Composable (String?) -> Unit, remote: @Composable (() -> Unit) -> Unit,
+    openBrowser: (String) -> Unit, accountIdentity: String? = null, start: Route? = null,
+    terminal: @Composable (String?) -> Unit, remote: @Composable ((Boolean) -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("d1v_appearance", Context.MODE_PRIVATE) }
@@ -72,13 +84,11 @@ internal enum class Destination(val label: Int) { Projects(R.string.ui_projects)
         }
     }
     D1vTheme(dark) {
-        Surface(Modifier.fillMaxSize()) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             // All account-bound navigation, jobs and editable fields are discarded on logout.
             key(signedIn, accountIdentity, authRevision, epoch) {
                 Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).imePadding()) {
-                    if (!online()) Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier=Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.ui_offline), Modifier.padding(horizontal=Space.l, vertical=Space.s),style=MaterialTheme.typography.bodySmall)
-                    }
+                    if (!online()) Banner(stringResource(R.string.ui_offline), Tone.Warning, Modifier.padding(horizontal = Space.m, vertical = Space.xs), Icons.Rounded.CloudOff)
                     if (!signedIn) {
                         SignIn(api, openBrowser, authError, onSignedIn = { epoch++ })
                     } else {
@@ -88,8 +98,8 @@ internal enum class Destination(val label: Int) { Projects(R.string.ui_projects)
                         val scoped = remember(api, accountIdentity, authRevision) {
                             if (api is D1vClient) api.boundWorkspace(checkNotNull(accountIdentity)) else api
                         }
-                        WorkspaceNavigation(scoped, appearance, { appearance = it; prefs.edit().putString("appearance", it).apply() },
-                            openBrowser, { scoped.signOut(); epoch++ }, terminal, remote)
+                        Tabs(scoped, appearance, { appearance = it; prefs.edit().putString("appearance", it).apply() },
+                            openBrowser, { scoped.signOut(); epoch++ }, start, terminal, remote)
                     }
                 }
             }
@@ -97,152 +107,108 @@ internal enum class Destination(val label: Int) { Projects(R.string.ui_projects)
     }
 }
 
-@Composable private fun WorkspaceNavigation(
+@Composable private fun Tabs(
     api: WorkspaceApi, appearance: String, setAppearance: (String) -> Unit, openBrowser: (String) -> Unit,
-    signOut: () -> Unit, terminal: @Composable (String?) -> Unit, remote: @Composable (() -> Unit) -> Unit,
+    signOut: () -> Unit, start: Route?, terminal: @Composable (String?) -> Unit, remote: @Composable ((Boolean) -> Unit) -> Unit,
 ) {
-    var selected by rememberSaveable { mutableStateOf(Destination.Projects) }
+    var selected by rememberSaveable { mutableStateOf(Destination.entries.firstOrNull { it.name.equals(start?.name?.substringBefore('/'), true) } ?: Destination.Projects) }
     var organizationId by rememberSaveable { mutableStateOf<String?>(null) }
-    var projectId by rememberSaveable { mutableStateOf<String?>(null) }
-    var projectName by rememberSaveable { mutableStateOf("") }
-    var projectDescription by rememberSaveable { mutableStateOf("") }
-    var projectStatus by rememberSaveable { mutableStateOf("") }
-    fun pick(p: Project) { projectId=p.id; projectName=p.name; projectDescription=p.summary; projectStatus=p.status }
-    val accountBack: () -> Unit = { selected=Destination.Projects }
-    val destinations=Destination.entries.filter { it!=Destination.Community || api is CommunityCatalogApi }
-    // The remote screen owns its own back stack, including disconnect-on-exit.
-    BackHandler(selected == Destination.Account || selected == Destination.Terminal) { accountBack() }
+    var computerOpen by remember { mutableStateOf(false) }
+    val navs = Destination.entries.associateWith { rememberNav(remember(it) { Route(it.name.lowercase()) }) }
+    val nav = navs.getValue(selected)
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val noBrowser = stringResource(R.string.ui_error_browser)
+    val say: (String) -> Unit = { text -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) } }
+    val shell = Shell(api, nav, organizationId, { id -> if (id != organizationId) { organizationId = id; navs.getValue(Destination.Projects).popToRoot() } },
+        appearance, setAppearance, signOut, { url -> if (runCatching { openBrowser(url) }.isFailure) say(noBrowser) }, say)
+    // A screen opened directly (screenshots, and later links into the app).
+    LaunchedEffect(Unit) {
+        if (start != null && nav.atRoot && start.name.lowercase() != selected.name.lowercase()) nav.push(start)
+    }
+    // The computers screen handles Back itself while a computer is open.
+    BackHandler(!nav.atRoot) { nav.pop() }
+    BackHandler(nav.atRoot && selected != Destination.Projects && !(selected == Destination.Computers && computerOpen)) { selected = Destination.Projects }
+
+    fun select(d: Destination) { if (d == selected) nav.popToRoot() else selected = d }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 720.dp || (maxWidth >= 600.dp && maxHeight < 480.dp)
-        val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current)>0
-        val detail = selected == Destination.Projects && projectId != null
-        val rootNav = !detail && selected != Destination.Computers
-        Row(Modifier.fillMaxSize()) {
-            if (wide) {
-                NavigationRail(containerColor=MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment=Alignment.CenterHorizontally) {
-                        Spacer(Modifier.height(Space.l))
-                        BrandMark(40.dp)
-                        Text("D1V", fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelLarge,
-                            modifier=Modifier.padding(top=Space.xs,bottom=Space.l))
-                        destinations.forEach { d -> NavigationRailItem(selected==d, onClick={ selected=d },
-                            icon={Mark(d)}, label={Text(stringResource(d.label),maxLines=2,overflow=TextOverflow.Ellipsis)}) }
-                    }
-                }
-                VerticalDivider()
-            }
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when (selected) {
-                        Destination.Projects -> if (projectId == null) Projects(api, organizationId, {organizationId=it}, ::pick) else {
-                            val p = Project(checkNotNull(projectId), projectName, projectDescription, projectStatus)
-                            key(p.id) { ProjectWorkspace(api, p, openBrowser, { terminal(p.id) }) { projectId=null } }
+        val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val covered = !nav.atRoot || (selected == Destination.Computers && computerOpen)
+        CompositionLocalProvider(LocalShell provides shell) {
+            Row(Modifier.fillMaxSize()) {
+                if (wide) SideBar(selected, ::select)
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        when (selected) {
+                            Destination.Computers -> remote { computerOpen = it }
+                            else -> key(selected) { NavHost(nav) { route -> Screen(route, terminal) } }
                         }
-                        Destination.Community -> if(api is CommunityCatalogApi) Community(api,accountBack) else Text(stringResource(R.string.ui_error_request))
-                        Destination.Terminal -> Column { Heading(R.string.ui_terminal, back=accountBack); terminal(null) }
-                        Destination.Computers -> remote(accountBack)
-                        Destination.Account -> AccountScreen(api, appearance, setAppearance, openBrowser, signOut, organizationId) { organizationId=it;projectId=null;selected=Destination.Projects }
+                        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) { data ->
+                            Snackbar(Modifier.padding(Space.m), shape = MaterialTheme.shapes.small) { Text(data.visuals.message) }
+                        }
                     }
+                    if (!wide && !covered && !imeOpen) TabBar(selected, ::select)
+                    else if (!imeOpen) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                 }
-                if (!wide && rootNav && !imeOpen) {
-                    HorizontalDivider()
-                    NavigationBar(containerColor=MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation=0.dp) {
-                    destinations.forEach { d -> NavigationBarItem(selected==d,onClick={selected=d},
-                        icon={Mark(d)},label={
-                            // Five destinations on a 360dp phone: preserve the full semantic
-                            // label but avoid broken words. Large user font settings still scale.
-                            Text(stringResource(d.label),style=MaterialTheme.typography.labelMedium.copy(fontSize=11.sp),
-                                maxLines=1,softWrap=false,overflow=TextOverflow.Ellipsis)
-                        },alwaysShowLabel=true) }
-                    }
-                } else if (wide || selected != Destination.Projects) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }
+        }
+    }
+}
+
+@Composable private fun TabBar(selected: Destination, select: (Destination) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    HorizontalDivider(color = c.outlineVariant)
+    NavigationBar(containerColor = c.surfaceContainerLow, tonalElevation = 0.dp) {
+        Destination.entries.forEach { d ->
+            NavigationBarItem(selected == d, { select(d) }, { Icon(if (selected == d) d.selectedIcon else d.icon, null, Modifier.size(24.dp)) },
+                // Five labels on a 360 dp phone: 10 sp fits every language here, and still scales.
+                label = { Text(stringResource(d.label), style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Visible) },
+                colors = NavigationBarItemDefaults.colors(selectedIconColor = c.primary, selectedTextColor = c.primary, indicatorColor = c.primaryContainer.copy(alpha = 0.7f),
+                    unselectedIconColor = c.onSurfaceVariant, unselectedTextColor = c.onSurfaceVariant))
+        }
+    }
+}
+
+@Composable private fun SideBar(selected: Destination, select: (Destination) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Column(Modifier.width(212.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(Space.m).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.padding(start = Space.s, top = Space.s, bottom = Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BrandMark(32.dp); Text("D1V", style = MaterialTheme.typography.titleLarge)
+        }
+        Destination.entries.forEach { d ->
+            NavigationDrawerItem({ Text(stringResource(d.label), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) }, selected == d, { select(d) },
+                icon = { Icon(if (selected == d) d.selectedIcon else d.icon, null, Modifier.size(22.dp)) }, modifier = Modifier.height(46.dp), shape = MaterialTheme.shapes.small,
+                colors = NavigationDrawerItemDefaults.colors(selectedContainerColor = c.primaryContainer, selectedIconColor = c.onPrimaryContainer, selectedTextColor = c.onPrimaryContainer,
+                    unselectedContainerColor = Color.Transparent, unselectedIconColor = c.onSurfaceVariant))
+        }
+    }
+    VerticalDivider(color = c.outlineVariant)
+}
+
+/**
+ * The first part of a route's name says which feature draws it; each feature has its own `…Routes`
+ * function, so adding a screen touches only that feature. See DESIGN.md for the names.
+ */
+@Composable private fun Screen(route: Route, terminal: @Composable (String?) -> Unit) {
+    when (route.name.substringBefore('/')) {
+        "projects" -> ProjectsRoutes(route)
+        "files" -> FilesRoutes(route)
+        "project" -> ProjectRoutes(route)
+        "data" -> ProjectDataRoutes(route)
+        "chat" -> ChatRoutes(route)
+        "community" -> CommunityRoutes(route)
+        "account" -> AccountRoutes(route)
+        "terminal" -> if (route.args.isEmpty()) terminal(null) else {
+            val nav = LocalShell.current.nav
+            Page(stringResource(R.string.ui_terminal), { nav.pop() }, route.arg(1)) { terminal(route.arg(0)) }
         }
     }
 }
 
 @Composable internal fun BrandMark(size: Dp = 56.dp) {
-    // Use the shipped bitmap foreground (not an unsupported adaptive-icon vector/AndroidView).
     // A pale tile keeps the dark portion of the logo legible in both themes.
-    Surface(Modifier.size(size), shape = RoundedCornerShape(size * .24f), color = Color(0xFFFCF8F1),
-        border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
-        Image(painterResource(R.mipmap.ic_launcher_foreground),contentDescription=null,modifier=Modifier.fillMaxSize())
+    Surface(Modifier.size(size), RoundedCornerShape(size * .24f), Color(0xFFFCF8F1)) {
+        Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = null, modifier = Modifier.fillMaxSize())
     }
-}
-
-@Composable private fun AccountScreen(api: WorkspaceApi, appearance: String, setAppearance: (String)->Unit,
-    openBrowser: (String)->Unit, signOut: ()->Unit, org:String?, selectWorkspace:(String?)->Unit) {
-    var revision by remember { mutableIntStateOf(0) }
-    var confirm by remember { mutableStateOf(false) }
-    var browserError by remember { mutableStateOf(false) }
-    Readable(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.l),
-            verticalArrangement=Arrangement.spacedBy(Space.l)) {
-            Text(stringResource(R.string.ui_account), style=MaterialTheme.typography.headlineMedium,
-                modifier=Modifier.semantics { heading() })
-            val account = load(api,revision) { api.me() }
-            GroupSurface {
-                Content(account,{revision++}) { a ->
-                    Row(Modifier.fillMaxWidth().padding(Space.l),verticalAlignment=Alignment.CenterVertically,
-                        horizontalArrangement=Arrangement.spacedBy(Space.m)) {
-                        Surface(Modifier.size(50.dp),shape=MaterialTheme.shapes.medium,
-                            color=MaterialTheme.colorScheme.primaryContainer) {
-                            Box(contentAlignment=Alignment.Center) {
-                                Text((a.name.ifBlank { a.email }).take(1).uppercase(),style=MaterialTheme.typography.titleLarge,
-                                    color=MaterialTheme.colorScheme.onPrimaryContainer)
-                            }
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(a.name.ifBlank { a.email },style=MaterialTheme.typography.titleLarge)
-                            if(a.name.isNotBlank()) Text(a.email,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                if(api is AccountProfileApi) {
-                    HorizontalDivider()
-                    Column(Modifier.padding(Space.l),verticalArrangement=Arrangement.spacedBy(Space.s)) { AccountDetails(api) }
-                }
-            }
-            SectionLabel(R.string.ui_plan)
-            GroupSurface {
-                Column(Modifier.padding(Space.l),verticalArrangement=Arrangement.spacedBy(Space.s)) {
-                    if(api is AccountProfileApi) AccountUsage(api,revision,{revision++})
-                    else Content(load(api,revision){api.membership()}, {revision++}) { plan -> Text(plan.ifBlank { "—" }) }
-                }
-            }
-            SectionLabel(R.string.ui_organization)
-            GroupSurface { Column(Modifier.padding(Space.l)) { OrgPicker(api,org,selectWorkspace) } }
-            SectionLabel(R.string.ui_appearance)
-            GroupSurface {
-                Column(Modifier.padding(Space.m).selectableGroup(),verticalArrangement=Arrangement.spacedBy(Space.xs)) {
-                    listOf("system" to R.string.ui_system,"light" to R.string.ui_light,"dark" to R.string.ui_dark).forEach { (mode,label) ->
-                        Row(Modifier.fillMaxWidth().heightIn(min=48.dp).selectable(appearance==mode, role=Role.RadioButton,
-                            onClick={setAppearance(mode)}).padding(horizontal=Space.s),verticalAlignment=Alignment.CenterVertically,
-                            horizontalArrangement=Arrangement.spacedBy(Space.m)) {
-                            RadioButton(appearance==mode,onClick=null)
-                            Text(stringResource(label),style=MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            }
-            SectionLabel(R.string.ui_settings)
-            Text(stringResource(R.string.ui_advanced),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            if(browserError) ErrorPanel(R.string.ui_error_browser)
-            GroupSurface {
-                val links=listOf(R.string.ui_web to "https://www.d1v.ai/settings", R.string.ui_connected to "https://www.d1v.ai/settings?tab=github",
-                    R.string.ui_pricing to "https://www.d1v.ai/pricing",R.string.ui_help to "https://www.d1v.ai/docs",R.string.ui_privacy to "https://www.d1v.ai/docs/privacy-policy")
-                links.forEachIndexed { index,(label,url) ->
-                    if(index>0) HorizontalDivider()
-                    ActionRow(stringResource(label)){browserError=runCatching { openBrowser(url) }.isFailure}
-                }
-            }
-            OutlinedButton(onClick={confirm=true}, modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
-                colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.ui_sign_out)) }
-            Spacer(Modifier.height(Space.s))
-        }
-    }
-    if(confirm) AlertDialog(onDismissRequest={confirm=false}, title={Text(stringResource(R.string.ui_sign_out_confirm))},
-        text={Text(stringResource(R.string.ui_sign_out_info))},
-        confirmButton={TextButton(onClick={confirm=false;signOut()}){Text(stringResource(R.string.ui_sign_out))}},
-        dismissButton={TextButton(onClick={confirm=false}){Text(stringResource(R.string.ui_cancel))}})
 }

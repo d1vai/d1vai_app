@@ -120,4 +120,8 @@
     <string name="ui_unreported">Not reported</string>
     <string name="ui_unlimited">Unlimited</string>
     <string name="ui_period">Usage period</string>
+    <string name="ui_clear">Clear</string>
+    <string name="ui_could_not_load">Couldn\'t load</string>
+    <string name="ui_copied">Copied</string>
+    <string name="ui_copy">Copy</string>
 </resources>

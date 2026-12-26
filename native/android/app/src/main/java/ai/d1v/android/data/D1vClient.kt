@@ -193,6 +193,10 @@ class D1vClient internal constructor(
         // A signed-in facade has no unscoped authentication entrypoint. Sign-in owns the raw client.
         private fun signInOnly(): Nothing = throw IllegalStateException("Use the sign-in screen")
         override fun hasToken() = synchronized(lock) { validLocked(scope) }
+        override suspend fun call(method: String, path: String, query: Map<String, String>, body: Any?) =
+            within(scope) { this@D1vClient.call(method, path, query, body) }
+        override suspend fun upload(path: String, bytes: ByteArray, mime: String, filename: String, fields: Map<String, String>) =
+            within(scope) { this@D1vClient.upload(path, bytes, mime, filename, fields) }
         override fun signOut() = signOutScoped(scope)
         override fun beginBrowserLogin(): String = signInOnly()
         override suspend fun completeBrowserLogin(callback: String): Unit = signInOnly()
@@ -235,6 +239,14 @@ class D1vClient internal constructor(
             .header("Authorization", "Bearer " + credential())
     }
 
+    override suspend fun call(method: String, path: String, query: Map<String, String>, body: Any?): Any? =
+        perform(method, path, query, body, authenticated = true)
+    override suspend fun upload(path: String, bytes: ByteArray, mime: String, filename: String, fields: Map<String, String>): Any? {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file", filename, bytes.toRequestBody(mime.toMediaType()))
+        fields.forEach { (name, value) -> form.addFormDataPart(name, value) }
+        return perform("POST", path, emptyMap(), null, authenticated = true, binary = form.build())
+    }
+
     suspend fun request(method: String, path: String, query: Map<String, String> = emptyMap(), body: JSONObject? = null): Any? =
         perform(method, path, query, body, authenticated = true)
 
@@ -246,8 +258,8 @@ class D1vClient internal constructor(
             request(method, path, body = body)
         }
 
-    private suspend fun perform(method: String, path: String, query: Map<String, String>, body: JSONObject?, authenticated: Boolean, binary: RequestBody? = null): Any? {
-        require(path.startsWith("/api/"))
+    private suspend fun perform(method: String, path: String, query: Map<String, String>, body: Any?, authenticated: Boolean, binary: RequestBody? = null): Any? {
+        require(path.startsWith("/api/") && (body == null || body is JSONObject || body is JSONArray))
         val expectedAccount = coroutineContext[AccountScope]
         val (captured, epoch) = synchronized(lock) {
             if (expectedAccount != null) {

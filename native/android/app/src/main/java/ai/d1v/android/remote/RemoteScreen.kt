@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
 
 /** The remote daemon is selected explicitly. No messages enter the cloud project transcript. */
 @Composable
-fun RemoteScreen(client: D1vClient, onBack: () -> Unit) {
+fun RemoteScreen(client: D1vClient, hideTabs: (Boolean) -> Unit) {
     val account by client.accountIdentity.collectAsState()
     if (account == null) { Text(tr("Sign in to see your computers.")); return }
     val context = LocalContext.current
@@ -55,9 +55,12 @@ fun RemoteScreen(client: D1vClient, onBack: () -> Unit) {
         onDispose { life?.removeObserver(observer); c.close(); positions.clear() }
     }
     val back = {
-        when { c.selected != null -> c.leaveSession(); c.computer != null -> c.leaveHost(); else -> onBack() }
+        when { c.selected != null -> c.leaveSession(); c.computer != null -> c.leaveHost(); }
     }
-    BackHandler(onBack = back)
+    val inside = c.computer != null
+    LaunchedEffect(inside) { hideTabs(inside) }
+    DisposableEffect(Unit) { onDispose { hideTabs(false) } }
+    BackHandler(inside, back)
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = back, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text(tr("Back")) }
