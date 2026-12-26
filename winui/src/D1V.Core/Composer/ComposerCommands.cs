@@ -16,6 +16,7 @@ public sealed partial class ComposerSessionState
             // The New Session page offers only the options of the session it starts.
             switch (builtin)
             {
+                case ComposerBuiltin.Plan: TogglePlanning(); break;
                 case ComposerBuiltin.Model: ShowOptionList(ComposerMenuMode.Model); break;
                 case ComposerBuiltin.Effort: ShowOptionList(ComposerMenuMode.Effort); break;
                 case ComposerBuiltin.Mode: ShowOptionList(ComposerMenuMode.Mode); break;
@@ -29,6 +30,9 @@ public sealed partial class ComposerSessionState
             case ComposerBuiltin.Btw:
                 if (arguments.Length == 0) { NeedsArguments(builtin); return; }
                 AskSide(arguments, session);
+                break;
+            case ComposerBuiltin.Plan:
+                TogglePlanning();
                 break;
             case ComposerBuiltin.Fork:
                 Track(RunCommandAsync(builtin, LocalMethod.SessionsFork, () => Host.ForkSessionAsync(session.Id)));
@@ -100,6 +104,69 @@ public sealed partial class ComposerSessionState
                 break;
         }
     }
+
+    /// <summary>Starts or ends planning (<c>/plan</c>, the permission menu, the Planning chip).</summary>
+    public void TogglePlanning()
+    {
+        if (DraftHost is { } draftHost)
+        {
+            draftHost.ComposerPlan = !draftHost.ComposerPlan;
+            return;
+        }
+        if (Session is not { } session) return;
+        if (IsTurnRunning) { FailRunning(); return; }
+        Track(TogglePlanningAsync(!session.Plan));
+    }
+
+    private async Task TogglePlanningAsync(bool plan)
+    {
+        try { await Host.SetPlanningAsync(SessionId, plan); }
+        catch (Exception error) { Error = ComposerErrors.Message(error); }
+    }
+
+    /// <summary><c>/plan</c> with a task: the message is sent as usual, without the command, once the session plans.</summary>
+    private void SubmitPlanning()
+    {
+        if (DraftHost is { } draftHost)
+        {
+            RemoveCommand("/plan");
+            draftHost.ComposerPlan = true;
+            Submit();
+            return;
+        }
+        if (IsTurnRunning) { FailRunning(); return; }
+        IsSending = true;
+        Track(SubmitPlanningAsync());
+    }
+
+    private async Task SubmitPlanningAsync()
+    {
+        try
+        {
+            await Host.SetPlanningAsync(SessionId, true);
+        }
+        catch (Exception error)
+        {
+            // The draft stays as typed.
+            Error = ComposerErrors.Message(error);
+            return;
+        }
+        finally
+        {
+            IsSending = false;
+        }
+        RemoveCommand("/plan");
+        Submit();
+    }
+
+    /// <summary>Takes a typed command off the front of the message, whose mentions stay.</summary>
+    private void RemoveCommand(string command)
+    {
+        var at = Text.String.IndexOf(command, StringComparison.Ordinal);
+        if (at >= 0) Replace(new ComposerTextRange(at, command.Length), ComposerText.Empty);
+    }
+
+    private void FailRunning() => Error = L.T("Planning can change once the running turn has ended.");
 
     /// <summary><c>/btw</c>: opens the side panel on the Side Chat pane and asks the question there.</summary>
     public void AskSide(string question, LocalSessionInfo session)
@@ -202,13 +269,13 @@ public static class ComposerTranscriptExport
                 case LocalTranscriptKind.Assistant assistant:
                     lines.Add("## " + L.T("Agent"));
                     lines.Add("");
-                    lines.Add(assistant.Text);
+                    lines.Add(LocalProposedPlan.Plain(assistant.Text));
                     lines.Add("");
                     break;
                 case LocalTranscriptKind.PartialAnswer partial:
                     lines.Add("## " + L.T("Agent") + " (" + L.T("Interrupted") + ")");
                     lines.Add("");
-                    lines.Add(partial.Text);
+                    lines.Add(LocalProposedPlan.Plain(partial.Text));
                     lines.Add("");
                     break;
                 case LocalTranscriptKind.Tool tool:

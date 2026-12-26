@@ -45,6 +45,7 @@ public sealed partial class NewSessionPage : UserControl
     private readonly Button _modelButton = ComposerOptionButtons.Create();
     private readonly Button _effort = ComposerOptionButtons.Create();
     private readonly Button _preset = ComposerOptionButtons.Create();
+    private readonly Button _plan;
     private string _key = "";
     private bool _updating;
 
@@ -99,8 +100,14 @@ public sealed partial class NewSessionPage : UserControl
         _worktreeHost.Children.Add(_worktree);
         _modelButton.Click += (_, _) => OpenModels();
 
+        _plan = ComposerOptionButtons.CreatePlanChip(() =>
+        {
+            _model.ComposerPlan = false;
+            _composer.FocusField();
+        });
+
         var options = new WrapRow { Margin = new Thickness(2, 8, 2, 0) };
-        foreach (var option in new FrameworkElement[] { _folder, _environment, _worktreeHost, _modelButton, _effort, _preset })
+        foreach (var option in new FrameworkElement[] { _folder, _environment, _worktreeHost, _modelButton, _effort, _plan, _preset })
             options.Children.Add(option);
 
         _notes.Margin = new Thickness(10, 0, 10, 0);
@@ -230,7 +237,7 @@ public sealed partial class NewSessionPage : UserControl
         // Rebuilding an option while its menu is open would close the menu.
         var key = string.Join("|", folder, string.Join(";", _model.Recents), readable, _model.EnvironmentChoice, _model.Env?.EnvFile, _model.Env?.ProjectId,
             _model.Env?.KeyNames.Count, _model.IsLoading, _model.NewEnvironmentGate,
-            _model.Environment.Title, _model.Environment.IsBusy, _model.Environment.IsSupported, _model.Environment.Choice?.Project?.Id, modelTitle, supportsEffort, _model.Choice?.Effort, _model.Preset,
+            _model.Environment.Title, _model.Environment.IsBusy, _model.Environment.IsSupported, _model.Environment.Choice?.Project?.Id, modelTitle, supportsEffort, _model.Choice?.Effort, _model.Preset, _model.ComposerPlan,
             _model.SupportsOptions, _model.Worktree, _worktree.IsEnabled, ActualTheme);
         if (key == _key) return;
         _key = key;
@@ -261,7 +268,9 @@ public sealed partial class NewSessionPage : UserControl
 
         ComposerOptionButtons.Show(_preset, ComposerIcons.Preset(_model.Preset), ComposerOptions.PresetTitle(_model.Preset),
             ViewStrings.T("NewSession_Permissions"), p, _model.Preset == LocalPermissionPreset.FullAccess ? p.Waiting : null);
-        _preset.Flyout = ComposerOptionButtons.PresetMenu(_model.Preset, value => AsyncHandler.Run(() => PickPresetAsync(value)));
+        ComposerOptionButtons.ShowPlan(_plan, _model.ComposerPlan, p);
+        _preset.Flyout = ComposerOptionButtons.PresetMenu(_model.Preset, value => AsyncHandler.Run(() => PickPresetAsync(value)),
+            _model.ComposerPlan, () => _model.ComposerPlan = !_model.ComposerPlan);
     }
 
     private MenuFlyout FolderMenu()

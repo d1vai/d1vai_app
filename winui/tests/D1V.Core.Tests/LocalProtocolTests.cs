@@ -44,8 +44,9 @@ public class LocalProtocolTests
             {"id":"s1","title":"Checkout","cwd":"/Users/a/shop","parent_id":"s0","state":"waiting","preset":"accept_edits",
              "engine":"claude_code","provider":"openrouter","model":"m-1","color":11,"last_seq":42,
              "created_at":1765000000000,"updated_at":1765000000500,"emoji":"🛒","title_source":"user",
-             "project_root":"/Users/a/shop","branch":"feature/apple-pay","effort":"high","worktree":true}
+             "project_root":"/Users/a/shop","branch":"feature/apple-pay","effort":"high","worktree":true,"plan":true}
             """);
+        Assert.True(full.Plan);
         Assert.Equal(LocalEffort.High, full.Effort);
         Assert.True(full.Worktree);
         Assert.Equal("s0", full.ParentId);
@@ -394,6 +395,7 @@ public class LocalProtocolTests
         Encodes(new LocalSessionRef("s1"), """{"session_id":"s1"}""");
         Encodes(new LocalSessionsSendParams("s1", "hi"), """{"session_id":"s1","text":"hi","delivery":"queue"}""");
         Encodes(new LocalSessionsUpdateParams("s1", Preset: LocalPermissionPreset.ReadOnly), """{"session_id":"s1","preset":"read_only"}""");
+        Encodes(new LocalSessionsUpdateParams("s1", Preset: LocalPermissionPreset.Ask, Plan: false), """{"session_id":"s1","preset":"ask","plan":false}""");
         Encodes(new LocalSessionsUpdateParams("s1", Title: "T", Emoji: "🐛"), """{"session_id":"s1","title":"T","emoji":"🐛"}""");
         Encodes(new LocalEventsSubscribeParams(), """{"after_seq":0}""");
         Encodes(new LocalEventsSubscribeParams("s1", 9), """{"session_id":"s1","after_seq":9}""");

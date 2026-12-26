@@ -25,6 +25,7 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
     private int _lastEventsVersion = -1;
     private long? _forkingSeq;
     private bool _busy;
+    private bool _startingPlan;
     private bool _disposed;
     private bool _attached;
     private readonly HashSet<string> _pendingInFlight = new(StringComparer.Ordinal);
@@ -166,7 +167,8 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
         SessionId, Session, Center.Supports, IsWorking, IsConnected,
         id => _store.Session(id), text => Center.TypedCommand(text, SessionId),
         Busy, _speaker?.Speaking is { } key && key.SessionId == SessionId ? key.Seq : null, _forkingSeq,
-        SpeechAvailable: _speaker is not null, Compact: IsCompact, BrowserSupported: _store.Browser.IsSupported);
+        SpeechAvailable: _speaker is not null, Compact: IsCompact, BrowserSupported: _store.Browser.IsSupported,
+        StartingPlan: _startingPlan);
 
     /// <summary>Re-maps every row (events arrived, or something the rows depend on changed).</summary>
     public void Refresh()
@@ -384,6 +386,33 @@ public sealed class ConversationViewModel : INotifyPropertyChanged, IDisposable
         // Not taken (connection lost, an error): the card may be answered again.
         if (!await _store.RespondAsync(entry.Approval, SessionId, decision, note)) _responded.Remove(entry.Approval.Id);
     }
+
+    // MARK: Plan actions
+
+    /// <summary>Start Working: ends planning and tells the agent to carry out the plan, once however often it is pressed.</summary>
+    public async Task StartPlanAsync()
+    {
+        if (_startingPlan || !IsConnected || IsWorking || Session is not { Plan: true }) return;
+        _startingPlan = true;
+        Follow.Resume();
+        Refresh();
+        try
+        {
+            await _store.CarryOutPlanAsync(SessionId);
+        }
+        catch (Exception error)
+        {
+            Center.State(SessionId, _store).Error = LocalAgentStore.Message(error);
+        }
+        finally
+        {
+            _startingPlan = false;
+            Refresh();
+        }
+    }
+
+    /// <summary>Change the Plan: the message field takes the focus; nothing is sent.</summary>
+    public void ChangePlan() => Center.State(SessionId, _store).RequestFocus();
 
     // MARK: User message actions
 

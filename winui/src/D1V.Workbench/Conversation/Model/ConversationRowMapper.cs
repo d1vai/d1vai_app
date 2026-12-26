@@ -24,7 +24,8 @@ public sealed record ConversationContext(
     long? ForkingSeq = null,
     bool SpeechAvailable = true,
     bool Compact = false,
-    bool BrowserSupported = true);
+    bool BrowserSupported = true,
+    bool StartingPlan = false);
 
 /// <summary>
 /// Maps a session's transcript to the page's rows (port of TranscriptItemRows, TranscriptRow and
@@ -60,6 +61,9 @@ public static class ConversationRowMapper
             if (items[i].Kind is LocalTranscriptKind.TurnFinished) { latestTurnEnd = items[i].Seq; break; }
         var runningTurnId = transcript.RunningTurnId;
         var isMain = TurnActions.IsMain(context.Session);
+        // The plan that can be approved: while the session plans and is idle, and nothing was said since.
+        var openPlanSeq = !context.Compact && context.Session is { Plan: true, State: LocalSessionState.Idle } && !context.IsWorking
+            && runningTurnId is null ? items.OpenPlanSeq() : null;
 
         // A call that needed approval is recorded before its approval request, so its row would sit
         // above the card and, once allowed, show its result there. The call's row goes right after
@@ -124,6 +128,11 @@ public static class ConversationRowMapper
                 continue;
             }
             var mapped = MapItem(first, segment.Start, items, context, forkEnds, latestTurnEnd, runningTurnId, isMain);
+            if (mapped is ProposedPlanRow proposal && proposal.Item.Seq == openPlanSeq)
+                mapped = proposal with
+                {
+                    Actions = new PlanActions(context.Session!.PresetAfterPlan(), context.IsConnected && !context.Busy && !context.StartingPlan),
+                };
             if (mapped is AssistantRow answer && AssistantChunks.Split(answer.Markdown) is { Count: > 1 } parts)
             {
                 // A long answer is several rows of comparable height (the list's layout estimates).
@@ -228,10 +237,11 @@ public static class ConversationRowMapper
                 }
                 return new MarkerRow(key, item, ConversationMarkerKind.System, text);
             case LocalTranscriptKind.Assistant(_, var text):
-                return text.Length == 0 ? null : new AssistantRow(key, item, text);
+                if (item.ProposedPlan() is { } proposed) return new ProposedPlanRow(key, item, proposed);
+                return text.Length == 0 ? null : new AssistantRow(key, item, LocalProposedPlan.Plain(text));
             case LocalTranscriptKind.PartialAnswer partial:
                 // Its own key: it shares its seq with the error or turn end that stopped it.
-                return partial.Text.Length == 0 ? null : new AssistantRow(PartialKey + item.Seq, item, partial.Text);
+                return partial.Text.Length == 0 ? null : new AssistantRow(PartialKey + item.Seq, item, LocalProposedPlan.Plain(partial.Text));
             case LocalTranscriptKind.Reasoning:
                 // Reasoning is always part of a step group; a lone one has nothing to add.
                 return null;

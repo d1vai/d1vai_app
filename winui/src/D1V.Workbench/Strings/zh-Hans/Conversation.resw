@@ -55,4 +55,8 @@
   <data name="TaskFailedCode" xml:space="preserve"><value>“{0}”失败（退出码 {1}）</value></data>
   <data name="TaskTimedOut" xml:space="preserve"><value>“{0}”超时</value></data>
   <data name="TaskLost" xml:space="preserve"><value>“{0}”失去联系</value></data>
+  <data name="ProposedPlan" xml:space="preserve"><value>计划</value></data>
+  <data name="StartWorking" xml:space="preserve"><value>开始执行</value></data>
+  <data name="ChangePlan" xml:space="preserve"><value>修改计划</value></data>
+  <data name="ChangePlanHelp" xml:space="preserve"><value>写下要改的地方，智能体会给出新的计划。</value></data>
 </root>

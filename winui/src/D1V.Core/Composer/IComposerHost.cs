@@ -75,6 +75,9 @@ public interface IComposerHost
     /// </summary>
     Task<LocalSessionInfo> StartSubtaskAsync(LocalSessionInfo parent, string prompt, CancellationToken cancellationToken = default);
 
+    /// <summary>Starts or ends planning. Throws when the daemon refused or is older than planning.</summary>
+    Task SetPlanningAsync(string sessionId, bool plan);
+
     /// <summary><c>sessions.compact</c>.</summary>
     Task CompactSessionAsync(string sessionId, CancellationToken cancellationToken = default);
 
@@ -103,6 +106,8 @@ public interface IComposerDraftHost
     LocalModelsListResult? ComposerCatalog { get; }
     LocalModelChoice? ComposerChoice { get; }
     LocalPermissionPreset ComposerPreset { get; }
+    /// <summary>The session starts by planning (<c>/plan</c>).</summary>
+    bool ComposerPlan { get; set; }
     void ComposerPick(LocalModelChoice choice);
     void ComposerPick(LocalPermissionPreset preset);
     /// <summary>Shift+Tab in the field.</summary>

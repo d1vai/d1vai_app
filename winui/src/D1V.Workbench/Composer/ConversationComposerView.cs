@@ -75,6 +75,7 @@ public sealed class ConversationComposerView : UserControl
     private readonly Button _model = ComposerOptionButtons.Create();
     private readonly Button _effort = ComposerOptionButtons.Create();
     private readonly Button _preset = ComposerOptionButtons.Create();
+    private readonly Button _plan;
     private readonly StackPanel _column;
     private readonly Border _field;
     private readonly Popup _menuPopup = new() { IsLightDismissEnabled = false };
@@ -202,17 +203,25 @@ public sealed class ConversationComposerView : UserControl
         Add(_status, _statusAction, 2);
         Add(_status, _dismiss, 3);
 
-        // Model (the one that gives way when narrow), effort, permission mode, at the field's right end.
+        // Model (the one that gives way when narrow), effort, planning, permission mode, at the field's right end.
         _options.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _options.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _options.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _options.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _options.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _plan = ComposerOptionButtons.CreatePlanChip(() =>
+        {
+            _state.TogglePlanning();
+            // The chip goes away with its click: keep the focus by the field.
+            FocusField();
+        });
         _model.HorizontalAlignment = HorizontalAlignment.Right;
         _model.Click += (_, _) => OpenModels();
         Add(_options, _hint, 0);
         Add(_options, _model, 1);
         Add(_options, _effort, 2);
-        Add(_options, _preset, 3);
+        Add(_options, _plan, 3);
+        Add(_options, _preset, 4);
         _options.MinHeight = 28;
 
         _column = new StackPanel();
@@ -837,7 +846,7 @@ public sealed class ConversationComposerView : UserControl
         var hasEffort = model?.SupportsEffort != false;
         var nextTurn = ComposerOptions.PresetAppliesNextTurn(session.Provider, session.State);
         // The sessions list changes all the time while a turn runs: rebuilding then would close an open menu.
-        var key = string.Join("|", session.Id, title, hasEffort, session.Effort, session.Preset, nextTurn, ActualTheme);
+        var key = string.Join("|", session.Id, title, hasEffort, session.Effort, session.Preset, session.Plan, nextTurn, ActualTheme);
         if (key == _optionsKey) return;
         _optionsKey = key;
 
@@ -849,8 +858,10 @@ public sealed class ConversationComposerView : UserControl
             Pick(new ComposerMenuItem("effort", "", value.Title(), new ComposerMenuAction.Effort(value), "")));
         ComposerOptionButtons.Show(_preset, ComposerIcons.Preset(session.Preset), ComposerOptions.PresetTitle(session.Preset),
             ConversationStrings.Get("Permissions"), p, session.Preset == LocalPermissionPreset.FullAccess ? p.Waiting : null);
+        ComposerOptionButtons.ShowPlan(_plan, session.Plan, p);
         _preset.Flyout = ComposerOptionButtons.PresetMenu(session.Preset, value =>
             Pick(new ComposerMenuItem("mode", "", ComposerOptions.PresetTitle(value), new ComposerMenuAction.Preset(value), "")),
+            session.Plan, _state.TogglePlanning,
             nextTurn ? L.T("Changes apply from the next turn") : null);
 
         void Pick(ComposerMenuItem item) => _state.Accept(item);

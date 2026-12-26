@@ -39,7 +39,7 @@ concurrency:
 
 env:
   # d1v-cli commit the bundled daemon is built from. Bump it deliberately, like a dependency.
-  D1V_CLI_REF: 1bcd0624ad5db061c31c79233d9c177b38338255
+  D1V_CLI_REF: a0727b90e3fa08be1392cae54064e1d75606605b
   DOTNET_NOLOGO: "1"
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   NUGET_PACKAGES: ${{ github.workspace }}\.nuget\packages

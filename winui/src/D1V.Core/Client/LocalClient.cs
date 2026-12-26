@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using D1V.Core.Json;
 using D1V.Core.Protocol;
+using D1V.Core.Transcript;
 using D1V.Core.Transport;
 
 namespace D1V.Core.Client;
@@ -634,6 +635,18 @@ public sealed class LocalClient
     }
 
     public Task UpdateSessionAsync(LocalSessionsUpdateParams parameters) => CallAsync<LocalSessionsUpdateParams, LocalEmpty>(LocalMethod.SessionsUpdate, parameters);
+
+    /// <summary>
+    /// Starts or ends planning and gives the session as it is now. Throws when the daemon does not
+    /// know planning: the session would go on working with its usual permissions.
+    /// </summary>
+    public async Task<LocalSessionInfo> SetPlanningAsync(string sessionId, bool plan, LocalPermissionPreset? preset = null)
+    {
+        var session = await CallAsync<LocalSessionsUpdateParams, LocalSessionInfo>(LocalMethod.SessionsUpdate,
+            new LocalSessionsUpdateParams(sessionId, Preset: preset, Plan: plan)).ConfigureAwait(false);
+        if (session.Plan != plan) throw new LocalPlanningUnsupportedException();
+        return session;
+    }
 
     /// <summary>Subscribes and remembers the cursor, so a reconnect resumes from the last event seen.</summary>
     public Task SubscribeAsync(string? sessionId = null, long afterSeq = 0)

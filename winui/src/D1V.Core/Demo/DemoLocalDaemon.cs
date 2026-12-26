@@ -61,6 +61,8 @@ public sealed partial class DemoLocalDaemon : IDisposable
     private readonly bool _supportsInbox;
     /// <summary>Methods this daemon plays without: they answer <c>method_not_found</c> and are left out of <c>hello</c>'s list.</summary>
     private readonly HashSet<string> _without = new(StringComparer.Ordinal);
+    /// <summary>False plays a daemon that predates planning: it ignores <c>plan</c>.</summary>
+    private readonly bool _supportsPlanning;
     /// <summary>Whether <c>hello</c> lists the methods (d1vd does since the field was added).</summary>
     private readonly bool _listsMethods;
 
@@ -95,8 +97,9 @@ public sealed partial class DemoLocalDaemon : IDisposable
     /// <param name="listsMethods">Whether <c>hello</c> carries <c>methods</c>; by default only a daemon with the inbox methods does (one without them predates the list too).</param>
     /// <param name="withoutMethods">Methods to play without, besides the inbox ones when <paramref name="supportsInbox"/> is false.</param>
     public DemoLocalDaemon(TimeSpan? stepDelay = null, TimeSpan? tickInterval = null, TimeSpan? titleDelay = null, bool supportsInbox = true,
-        string? codeRoot = null, bool? listsMethods = null, IEnumerable<string>? withoutMethods = null)
+        string? codeRoot = null, bool? listsMethods = null, IEnumerable<string>? withoutMethods = null, bool supportsPlanning = true)
     {
+        _supportsPlanning = supportsPlanning;
         _codeRoot = codeRoot ?? DefaultCodeRoot;
         _stepDelay = stepDelay ?? TimeSpan.FromSeconds(0.35);
         _tickInterval = tickInterval;
@@ -587,9 +590,10 @@ public sealed partial class DemoLocalDaemon : IDisposable
                 if (update.Provider is { } provider) s = s with { Provider = provider.Length == 0 ? null : provider };
                 if (update.Model is { } model) s = s with { Model = model };
                 if (update.Effort is { } effort) s = s with { Effort = effort };
+                if (update.Plan is { } plan && _supportsPlanning) s = s with { Plan = plan };
                 _sessions[index] = s with { UpdatedAt = now };
                 Broadcast(LocalNotificationMethod.SessionChanged, _sessions[index]);
-                return Reply(LocalEmpty.Instance);
+                return Reply(_sessions[index]);
             }
             case LocalMethod.EventsSubscribe:
             {
@@ -1140,7 +1144,8 @@ public sealed partial class DemoLocalDaemon : IDisposable
         var running = Find(sessionId)?.State == LocalSessionState.Running;
         _counter++;
         var turnId = running ? CurrentTurn(sessionId) : $"t{_counter}";
-        var answer = cannedAnswer ?? $"On it. I read your note (“{Prefix(send.Text, 60)}”) and checked the project: nothing else is blocking, so I'll keep the current plan and report back when the checks pass.";
+        var planning = Find(sessionId)?.Plan == true;
+        var answer = cannedAnswer ?? (planning ? DemoPlan : null) ?? $"On it. I read your note (“{Prefix(send.Text, 60)}”) and checked the project: nothing else is blocking, so I'll keep the current plan and report back when the checks pass.";
         // Attachments are echoed with their size, as the daemon does after copying them.
         var attachments = send.Attachments.Select(a => a with { Size = File.Exists(a.Path) ? new FileInfo(a.Path).Length : null }).ToValueList();
         var extras = new LocalMessageExtras(attachments, send.Mentions);
@@ -1159,12 +1164,45 @@ public sealed partial class DemoLocalDaemon : IDisposable
         steps.Add(() => Emit(sessionId, new LocalEventBody.AssistantText(turnId, answer)));
         steps.Add(() =>
         {
-            Emit(sessionId, new LocalEventBody.TurnFinished(turnId, LocalTurnOutcome.Completed, new LocalWrapUp(
+            Emit(sessionId, new LocalEventBody.TurnFinished(turnId, LocalTurnOutcome.Completed, planning ? null : new LocalWrapUp(
                 "Your message is handled and the dev server is still up. Nothing new needs your attention.", null, ["Run the tests again"]),
                 new LocalUsage(12_400, 640, 9_800)));
             SetState(sessionId, LocalSessionState.Idle);
         });
         Play(steps);
+    }
+
+    /// <summary>What a planning session answers, as in the macOS demo.</summary>
+    public static readonly string DemoPlan = string.Join('\n',
+        "The checkout already has a payment step, so this fits in without a new page.",
+        "",
+        "<proposed_plan>",
+        "## Let customers save a card",
+        "",
+        "**Goal:** a returning customer pays without typing the card again.",
+        "",
+        "1. **Data:** a `saved_cards` table with the provider's token and the last four digits.",
+        "2. **Server:** `POST /api/cards` stores a token after a payment; `DELETE` removes it.",
+        "3. **Checkout:** saved cards come first in `src/checkout.ts`, with \"Use another card\" below.",
+        "",
+        "**Checks:** the payment tests, and one new test for removing a card.",
+        "",
+        "**Assumption:** one default card per customer is enough for now.",
+        "</proposed_plan>");
+
+    /// <summary>Puts <paramref name="sessionId"/> into planning with a plan waiting (<c>--demo --plan</c>, for screenshots).</summary>
+    public void ShowPlan(string sessionId)
+    {
+        lock (_gate)
+        {
+            if (IndexOf(sessionId) is not { } index) return;
+            _sessions[index] = _sessions[index] with { Plan = true };
+            Broadcast(LocalNotificationMethod.SessionChanged, _sessions[index]);
+            Emit(sessionId, new LocalEventBody.Message(LocalMessageSource.User, "Let customers save a card", new LocalMessageExtras()));
+            Emit(sessionId, new LocalEventBody.TurnStarted("tplan"));
+            Emit(sessionId, new LocalEventBody.AssistantText("tplan", DemoPlan));
+            Emit(sessionId, new LocalEventBody.TurnFinished("tplan", LocalTurnOutcome.Completed, null, new LocalUsage(12_400, 640, 9_800)));
+        }
     }
 
     private void RunApproval(LocalApprovalsRespondParams answer)

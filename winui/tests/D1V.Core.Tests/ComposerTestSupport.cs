@@ -159,6 +159,13 @@ internal sealed class FakeComposerHost : IComposerHost
         return Task.FromResult(session);
     }
 
+    public Task SetPlanningAsync(string sessionId, bool plan)
+    {
+        Calls.Add($"plan:{sessionId}:{plan}");
+        All[sessionId] = All[sessionId] with { Plan = plan };
+        return Task.CompletedTask;
+    }
+
     public Task CompactSessionAsync(string sessionId, CancellationToken cancellationToken = default)
     {
         Calls.Add("compact:" + sessionId);
@@ -200,6 +207,7 @@ internal sealed class FakeDraftHost : IComposerDraftHost
     public LocalPermissionPreset ComposerPreset { get; set; } = LocalPermissionPreset.Ask;
     public int Submits { get; private set; }
     public int Changes { get; private set; }
+    public bool ComposerPlan { get; set; }
     public List<string> DroppedFolders { get; } = [];
 
     public void ComposerPick(LocalModelChoice choice) => ComposerChoice = choice;

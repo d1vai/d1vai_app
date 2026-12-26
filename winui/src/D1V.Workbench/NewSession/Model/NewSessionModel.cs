@@ -78,6 +78,7 @@ public sealed class NewSessionModel : INotifyPropertyChanged, IComposerDraftHost
     {
         public string? Folder;
         public bool Worktree;
+        public bool Plan;
     }
 
     /// <param name="fromOutside">
@@ -96,6 +97,7 @@ public sealed class NewSessionModel : INotifyPropertyChanged, IComposerDraftHost
         _presets = store.PresetMemory;
         _models = store.ModelMemory;
         FromOutside = fromOutside;
+        _plan = Places.TryGetValue(store, out var kept) && kept.Plan;
         // A link must never start a session in a remembered Bypass (or Accept Edits) default.
         Preset = fromOutside ? LocalPermissionPreset.Ask : _presets.DefaultPreset;
         IsOnline = isOnline;
@@ -142,6 +144,19 @@ public sealed class NewSessionModel : INotifyPropertyChanged, IComposerDraftHost
         }
     }
     public LocalPermissionPreset Preset { get; private set; }
+    private bool _plan;
+    /// <summary>The session starts by planning; for this one only, kept with the unsent draft.</summary>
+    public bool ComposerPlan
+    {
+        get => _plan;
+        set
+        {
+            if (_plan == value) return;
+            _plan = value;
+            Places.GetOrCreateValue(_store).Plan = value;
+            Raise();
+        }
+    }
     public LocalModelChoice? Choice { get; private set; }
     public LocalEnvStatus? Env => Environment.Status;
     public SessionEnvironmentKind? EnvironmentChoice => Environment.Choice?.Kind;
@@ -517,17 +532,23 @@ public sealed class NewSessionModel : INotifyPropertyChanged, IComposerDraftHost
                 Effort = options ? Choice?.Effort : null,
                 Worktree = options && Worktree && IsGitRepository ? true : null,
             };
-            var session = await _store.StartSessionAsync(parameters, message.Text, message.Attachments, message.Mentions);
+            var session = await _store.StartSessionAsync(parameters, message.Text, message.Attachments, message.Mentions, ComposerPlan);
             if (returned is { } draft)
             {
                 // The message did not go: it waits in the new session's composer, attachments and all.
                 if (composer is null) NewSessionDrafts.Put(session.Id, draft);
-                else composer.Center.State(session.Id, _store).AdoptDraft(composer);
+                else
+                {
+                    var held = composer.Center.State(session.Id, _store);
+                    held.AdoptDraft(composer);
+                    held.Error = _store.DraftReturnedReason;
+                }
             }
             else composer?.DraftStarted(message, session.Id);
             RememberFolder(folder);
             if (Choice is { } choice) _models.Remember(choice);
             Places.Remove(_store);
+            _plan = false;
             Text = "";
             _attachmentCount = 0;
             Notice = null;

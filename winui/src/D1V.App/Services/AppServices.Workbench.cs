@@ -93,6 +93,8 @@ public static partial class AppServices
         var automated = options.ScreenshotPath is not null;
         var daemon = new DemoLocalDaemon(TimeSpan.FromSeconds(automated ? 0.15 : 0.6), tickInterval: TimeSpan.FromSeconds(2),
             titleDelay: TimeSpan.FromSeconds(automated ? 0.3 : 1.5), codeRoot: DemoCodeRoot);
+        // For screenshots: a plan waiting in one session.
+        if (Environment.GetCommandLineArgs().Contains("--plan", StringComparer.OrdinalIgnoreCase)) daemon.ShowPlan(DemoLocalDaemon.DocsSession);
         var state = new DemoWorkbenchState(DemoCodeRoot).WithOllama();
         var settings = new InMemorySettingsStore();
         if (!Environment.GetCommandLineArgs().Contains("--entry", StringComparer.OrdinalIgnoreCase)) settings.SetBool(EntryModel.LocalOnlyKey, true);
