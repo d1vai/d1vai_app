@@ -50,6 +50,25 @@ final class RemoteScreensTests: XCTestCase {
         XCTAssertEqual(RemoteConnectionBarModel(.computerOffline)?.message, RemoteConnectionState.computerOffline.message)
     }
 
+    func testTheWordsOfAPausedComputer() {
+        var computer = RemoteComputer(id: "h", name: "Mac", platform: "macos", isOnline: true, access: .control, publicKey: Data())
+        let allowed = RemoteComputerText.detail(computer)
+        computer.isPaused = true
+        XCTAssertNotEqual(RemoteComputerText.detail(computer), allowed)
+        XCTAssertEqual(RemoteComputerText.detail(computer), String(localized: "Paused by your plan"))
+        XCTAssertEqual(RemoteConnectionBarModel(.paused)?.message, RemoteError.paused.message)
+        XCTAssertEqual(RemoteConnectionBarModel(.paused)?.canRetry, true)
+        XCTAssertEqual(RemoteConnectionBarModel(.paused)?.isWorking, false)
+
+        XCTAssertNil(RemoteComputerText.coverage(nil))
+        XCTAssertNil(RemoteComputerText.coverage(RemoteHostLimit(plan: "free", maxComputers: 1, enforced: false)))
+        XCTAssertNil(RemoteComputerText.coverage(RemoteHostLimit(enforced: true)))
+        let one = RemoteComputerText.coverage(RemoteHostLimit(maxComputers: 1, enforced: true))
+        let three = RemoteComputerText.coverage(RemoteHostLimit(maxComputers: 3, enforced: true))
+        XCTAssertNotEqual(one, three)
+        XCTAssertTrue(three?.contains("3") == true)
+    }
+
     func testEveryPermissionModeIsListedWithWhyItIsNotAllowed() {
         let options = RemotePermissionOption.all { $0 == .fullAccess ? "needs full" : nil }
         XCTAssertEqual(options.map(\.preset), [.readOnly, .ask, .acceptEdits, .fullAccess])

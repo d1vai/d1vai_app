@@ -5,18 +5,27 @@ import SwiftUI
 struct CloudComputerSettingsView: View {
     let remote: LocalRemoteControl
 
+    @Environment(AppRouter.self) private var router
     @State private var granting: LocalRemoteDevice?
     @State private var removing: LocalRemoteDevice?
 
     var body: some View {
         Form {
+            if remote.isPaused { pausedSection }
             switchSection
             if !remote.requests.isEmpty { requestsSection }
             devicesSection
             if remote.isOn, let others = remote.status?.signedIn, !others.isEmpty { signedInSection(others) }
         }
         .formStyle(.grouped)
-        .task { await remote.refresh() }
+        .task {
+            await remote.refresh()
+            await remote.refreshPlan()
+        }
+        // Back from buying a plan in the browser.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await remote.refreshPlan() }
+        }
         .alert(Text("Give “\(granting?.name ?? "")” full control?"), isPresented: presenting($granting), presenting: granting) { device in
             Button("Give Full Control", role: .destructive) {
                 Task { await remote.setAccess(.full, of: device.id) }
@@ -40,6 +49,32 @@ struct CloudComputerSettingsView: View {
     }
 
     // MARK: Sections
+
+    private var pausedSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("This Mac is paused")
+                Text(verbatim: CloudComputerPause.explanation(plan: remote.status?.plan, maxComputers: remote.status?.maxComputers))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            HStack(spacing: DS.Spacing.s) {
+                Spacer()
+                if remote.isSwitchingComputer {
+                    ProgressView().controlSize(.small)
+                }
+                Button("Upgrade Plan") { router.open(.plan) }
+                Button("Use This Mac Instead") { Task { await remote.useInstead() } }
+                    .disabled(remote.isSwitchingComputer)
+            }
+        } footer: {
+            if let message = remote.useError {
+                Text(verbatim: message).foregroundStyle(.red)
+            }
+        }
+    }
 
     private var switchSection: some View {
         Section {

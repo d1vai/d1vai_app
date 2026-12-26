@@ -138,10 +138,15 @@ public struct LocalRemoteStatus: Codable, Equatable, Sendable {
     public var requests: [LocalRemoteRequest]
     /// Devices of the account that are not in `devices`.
     public var signedIn: [LocalRemoteDevice]
+    /// The relay's last word on the plan; an older daemon or relay says nothing.
+    public var paused: Bool
+    public var plan: String?
+    public var maxComputers: Int?
 
     public init(enabled: Bool = false, connection: LocalRemoteConnection = .off, problem: String? = nil, name: String = "",
                 hostId: String = "", accountId: String? = nil, accountLabel: String? = nil, keepAwake: Bool = true,
-                devices: [LocalRemoteDevice] = [], requests: [LocalRemoteRequest] = [], signedIn: [LocalRemoteDevice] = []) {
+                devices: [LocalRemoteDevice] = [], requests: [LocalRemoteRequest] = [], signedIn: [LocalRemoteDevice] = [],
+                paused: Bool = false, plan: String? = nil, maxComputers: Int? = nil) {
         self.enabled = enabled
         self.connection = connection
         self.problem = problem
@@ -153,10 +158,14 @@ public struct LocalRemoteStatus: Codable, Equatable, Sendable {
         self.devices = devices
         self.requests = requests
         self.signedIn = signedIn
+        self.paused = paused
+        self.plan = plan
+        self.maxComputers = maxComputers
     }
 
     enum CodingKeys: String, CodingKey {
-        case enabled, connection, problem, name, devices, requests
+        case enabled, connection, problem, name, devices, requests, paused, plan
+        case maxComputers = "max_computers"
         case hostId = "host_id"
         case accountId = "account_id"
         case accountLabel = "account_label"
@@ -177,6 +186,9 @@ public struct LocalRemoteStatus: Codable, Equatable, Sendable {
         devices = try c.decodeIfPresent([LocalRemoteDevice].self, forKey: .devices) ?? []
         requests = try c.decodeIfPresent([LocalRemoteRequest].self, forKey: .requests) ?? []
         signedIn = try c.decodeIfPresent([LocalRemoteDevice].self, forKey: .signedIn) ?? []
+        paused = c.lenientBool(.paused) ?? false
+        plan = c.lenientString(.plan)
+        maxComputers = c.lenientInt(.maxComputers)
     }
 }
 
@@ -282,13 +294,15 @@ struct LocalRemoteAccount: Equatable, Sendable {
     var label: String
 }
 
-/// What Cloud Computer is doing, in the words of the sidebar row.
+/// What Cloud Computer is doing, in the words of the account menu.
 public enum CloudComputerState: Equatable, Sendable {
     case signedOut, off, connecting, ready
     case connected(Int)
     /// A device is waiting to be allowed; its name.
     case asking(String)
     case offline
+    /// The account's plan does not cover this Mac: phones are refused.
+    case paused
     /// The relay no longer accepts this Mac.
     case rejected
 
@@ -302,12 +316,13 @@ public enum CloudComputerState: Equatable, Sendable {
             count == 1 ? String(localized: "1 device connected") : String(localized: "\(count) devices connected")
         case .asking(let name): String(localized: "\(name) wants to connect")
         case .offline: String(localized: "No connection, retrying…")
+        case .paused: String(localized: "Paused by your plan")
         case .rejected: String(localized: "Turn it off and on again")
         }
     }
 }
 
-/// Cloud Computer as the sidebar, the settings page and the request sheet see it.
+/// Cloud Computer as the account menu, the settings page and the request sheet see it.
 @MainActor @Observable
 public final class LocalRemoteControl {
     /// Set at sign-out until the daemon has forgotten the account's devices.
@@ -325,11 +340,17 @@ public final class LocalRemoteControl {
     private var gone: Set<String> = []
     /// Bumped each time the user turns it on here.
     public private(set) var turnedOnCount = 0
+    /// `useInstead()` is running, and why it failed.
+    public private(set) var isSwitchingComputer = false
+    public private(set) var useError: String?
 
     /// Nil when nobody is signed in (or this daemon must not be told who is).
     @ObservationIgnored var account: () -> LocalRemoteAccount? = { nil }
     /// The login token, read only for `remote.enable`.
     @ObservationIgnored var userToken: () -> String? = { nil }
+    /// The relay as the signed-in user; the daemon has no call for the plan.
+    @ObservationIgnored var relay: (any RemoteRelaying)?
+    @ObservationIgnored private var isAskingPlan = false
     @ObservationIgnored var deviceName: () async -> String = { await Task.detached { MacDeviceIdentity.shared.displayName }.value }
     /// A device started asking, and a request went away.
     @ObservationIgnored var onRequest: (LocalRemoteRequest) -> Void = { _ in }
@@ -350,6 +371,8 @@ public final class LocalRemoteControl {
     public var isOn: Bool { switching ?? status?.enabled ?? false }
     public var isSwitching: Bool { switching != nil }
     public var isSignedIn: Bool { account() != nil }
+    /// Phones are refused because of the plan.
+    public var isPaused: Bool { isSignedIn && isOn && status?.paused == true }
     /// The switch can be used: somebody is signed in and the daemon has answered.
     public var canSwitch: Bool { isSignedIn && status != nil && !isSwitching }
 
@@ -371,6 +394,7 @@ public final class LocalRemoteControl {
         if switching == true { return .connecting }
         switch status?.connection ?? .connecting {
         case .online:
+            if status?.paused == true { return .paused }
             let count = status?.devices.filter(\.online).count ?? 0
             return count > 0 ? .connected(count) : .ready
         case .offline: return .offline
@@ -410,6 +434,7 @@ public final class LocalRemoteControl {
             }
             return
         }
+        if !next.paused { useError = nil }
         if status != next { status = next }
         track(next)
     }
@@ -477,6 +502,30 @@ public final class LocalRemoteControl {
         status = nil
     }
 
+    /// While paused: asking the relay for the list makes it read the plan again, and the daemon
+    /// hears of a change from the relay.
+    func refreshPlan() async {
+        guard isPaused, !isAskingPlan, let relay else { return }
+        isAskingPlan = true
+        defer { isAskingPlan = false }
+        _ = try? await relay.hosts()
+    }
+
+    /// Makes this Mac one of the computers the plan covers.
+    func useInstead() async {
+        guard !isSwitchingComputer, let relay, let hostId = status?.hostId, !hostId.isEmpty else { return }
+        isSwitchingComputer = true
+        useError = nil
+        defer { isSwitchingComputer = false }
+        do {
+            try await relay.use(hostId)
+            // The daemon's own word follows.
+            status?.paused = false
+        } catch {
+            useError = (error as? RemoteError)?.message ?? error.localizedDescription
+        }
+    }
+
     public func setKeepAwake(_ keepAwake: Bool) async {
         await change { $0.keepAwake = keepAwake } send: { try await $0.remoteSet(keepAwake: keepAwake) }
     }
@@ -506,7 +555,7 @@ public final class LocalRemoteControl {
         }
     }
 
-    /// Closes the sheet without answering; the sidebar row keeps showing the request.
+    /// Closes the sheet without answering; the account menu keeps showing the request.
     public func dismiss(_ requestId: String) { dismissed.insert(requestId) }
 
     /// Shows the sheet of a waiting request again.

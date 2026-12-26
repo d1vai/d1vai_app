@@ -94,7 +94,7 @@ struct CloudComputerRequestSheet: View {
         .padding(DS.Spacing.xl)
         .frame(width: 380)
         .fixedSize(horizontal: false, vertical: true)
-        // Escape closes without answering; the sidebar row keeps showing the request.
+        // Escape closes without answering; the account menu keeps showing the request.
         .onExitCommand(perform: close)
         .background {
             Button("Close", action: close)

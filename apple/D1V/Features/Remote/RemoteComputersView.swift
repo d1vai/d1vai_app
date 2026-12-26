@@ -6,10 +6,13 @@ struct RemoteComputersView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(AuthStore.self) private var auth
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(AppRouter.self) private var router
 
     @State private var openedId: String?
     @State private var pairing: RemoteComputer?
     @State private var offline: RemoteComputer?
+    @State private var paused: RemoteComputer?
+    @State private var switchError: String?
 
     private var computers: RemoteComputers { environment.remoteComputers }
 
@@ -44,6 +47,16 @@ struct RemoteComputersView: View {
             } message: {
                 Text("The Mac must be awake and online, with Cloud Computer on.")
             }
+            .alert(paused.map { String(localized: "\($0.name) is paused by your plan") } ?? "", isPresented: Binding(
+                get: { paused != nil }, set: { if !$0 { paused = nil } }), presenting: paused) { computer in
+                Button("Use This Computer Instead") { use(computer) }
+                    .keyboardShortcut(.defaultAction)
+                Button("Upgrade Plan") { router.open(.plan) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text(verbatim: RemoteComputerText.pausedMessage(computers.limit))
+            }
+            .errorAlert("Something Went Wrong", message: $switchError)
     }
 
     @ViewBuilder
@@ -59,7 +72,12 @@ struct RemoteComputersView: View {
                     if let error = computers.error {
                         Label { Text(verbatim: error) } icon: { Image(systemName: "exclamationmark.triangle") }
                     } else {
-                        Text("Connections are end-to-end encrypted. Sessions stay on your computer.")
+                        VStack(alignment: .leading, spacing: DS.Spacing.s) {
+                            if let coverage = RemoteComputerText.coverage(computers.limit) {
+                                Text(verbatim: coverage)
+                            }
+                            Text("Connections are end-to-end encrypted. Sessions stay on your computer.")
+                        }
                     }
                 }
             }
@@ -86,8 +104,21 @@ struct RemoteComputersView: View {
         }
     }
 
+    private func use(_ computer: RemoteComputer) {
+        Task {
+            do {
+                guard try await computers.use(computer.id), let now = computers.computer(computer.id), now.isOnline else { return }
+                tap(now)
+            } catch {
+                switchError = RemoteComputers.message(error)
+            }
+        }
+    }
+
     private func tap(_ computer: RemoteComputer) {
-        if !computer.isOnline {
+        if computer.isPaused {
+            paused = computer
+        } else if !computer.isOnline {
             offline = computer
         } else if computer.isAllowed {
             openedId = computer.id
@@ -103,7 +134,9 @@ struct RemoteComputersView: View {
         case "pair": pairing = computers.computers.first { !$0.isAllowed }
         case "offline-alert": offline = computers.computers.first { !$0.isOnline }
         case "offline": openedId = computers.computers.first { !$0.isOnline }?.id
-        case "list", "empty": break
+        case "list", "empty", "paused-list": break
+        case "paused": paused = computers.computers.first { $0.isPaused }
+        case "paused-sessions": openedId = computers.computers.first { $0.isPaused }?.id
         default: openedId = computers.computers.first { $0.isOnline && $0.isAllowed }?.id
         }
     }
@@ -137,10 +170,10 @@ private struct RemoteComputerRow: View {
                 .foregroundStyle(.secondary)
                 Text(verbatim: RemoteComputerText.detail(computer))
                     .font(.subheadline)
-                    .foregroundStyle(computer.isOnline && !computer.isAllowed ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(computer.isOnline && !computer.isAllowed && !computer.isPaused ? Color.accentColor : Color.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if computer.isOnline {
+            if computer.isOnline, !computer.isPaused {
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
@@ -174,7 +207,7 @@ private struct RemoteComputersEmptyView: View {
             .multilineTextAlignment(.center)
             VStack(alignment: .leading, spacing: DS.Spacing.l) {
                 step(1, Text("Open D1V for Mac and sign in as \(account)."))
-                step(2, Text("Turn on the Cloud Computer switch at the bottom of the sidebar."))
+                step(2, Text("Click your avatar at the bottom of the sidebar and turn on Cloud Computer."))
                 step(3, Text("Your Mac appears here. Choose it and allow this device on the Mac."))
             }
             .padding(DS.Spacing.l)

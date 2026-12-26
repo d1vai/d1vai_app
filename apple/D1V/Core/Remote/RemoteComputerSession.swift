@@ -12,6 +12,8 @@ public enum RemoteConnectionState: Equatable, Sendable {
     case accessRemoved
     /// Cloud Computer is off on that computer.
     case turnedOff
+    /// The account's plan does not cover the computer.
+    case paused
     /// The sign-in expired.
     case signedOut
     /// Cannot go on until something is updated or fixed; the text says what.
@@ -28,6 +30,7 @@ public enum RemoteConnectionState: Equatable, Sendable {
         case .computerOffline: RemoteError.computerOffline.message
         case .accessRemoved: RemoteError.removed.message
         case .turnedOff: RemoteError.unknownHost.message
+        case .paused: RemoteError.paused.message
         case .signedOut: RemoteError.unauthorized.message
         case .failed(let why): why
         }
@@ -38,7 +41,7 @@ extension RemoteError {
     /// Trying again by itself would only fail the same way.
     var stopsRetrying: Bool {
         switch self {
-        case .removed, .notPaired, .unknownHost, .unauthorized, .version, .hostKeyMismatch, .replaced: true
+        case .removed, .notPaired, .unknownHost, .paused, .unauthorized, .version, .hostKeyMismatch, .replaced: true
         default: false
         }
     }
@@ -81,6 +84,7 @@ public final class RemoteComputerSession: Identifiable {
             switch failure {
             case .removed, .notPaired: return .accessRemoved
             case .unknownHost: return .turnedOff
+            case .paused: return .paused
             case .unauthorized: return .signedOut
             default: return .failed(failure.message)
             }
@@ -95,6 +99,9 @@ public final class RemoteComputerSession: Identifiable {
     }
 
     public var isConnected: Bool { state == .connected }
+
+    /// It stopped because of the plan, even while suspended.
+    var isPausedByPlan: Bool { failure == .paused }
 
     /// Starts connecting; calling it again does nothing.
     public func start() {

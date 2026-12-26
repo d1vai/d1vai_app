@@ -82,6 +82,7 @@ final class CommerceModelTests: XCTestCase {
         XCTAssertEqual(Plan.free.features.maxProjects, 10)
         XCTAssertEqual(Plan.build.features.maxProjects, 200)
         XCTAssertEqual(Plan.launch.features.maxProjects, 2000)
+        XCTAssertEqual(Plan.allCases.map(\.features.maxCloudComputers), [1, 3, 10])
         XCTAssertEqual(Plan.free.features.workspaceHoursPerMonth, 3)
         XCTAssertEqual(Plan.build.features.workspaceHoursPerMonth, 50)
         XCTAssertNil(Plan.launch.features.workspaceHoursPerMonth)

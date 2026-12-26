@@ -16,20 +16,20 @@ public enum DemoData {
         case .free:
             return Membership(
                 isMember: false, plan: .free, source: "free",
-                limits: .init(maxProjects: 10, workspaceSecondsPerMonth: 3 * 3600, workspaceProfile: "basic", workspaceStorageGib: 5),
+                limits: .init(maxProjects: 10, workspaceSecondsPerMonth: 3 * 3600, workspaceProfile: "basic", workspaceStorageGib: 5, maxCloudComputers: 1),
                 usage: .init(projects: projects, workspaceSeconds: 9_400, periodStart: period.start, periodEnd: period.end),
                 canCreateProject: projects < 10
             )
         case .build:
             return Membership(
                 isMember: true, plan: .build, source: "subscription", expiresAt: period.end,
-                limits: .init(maxProjects: 200, workspaceSecondsPerMonth: 50 * 3600, workspaceProfile: "standard", workspaceStorageGib: 15),
+                limits: .init(maxProjects: 200, workspaceSecondsPerMonth: 50 * 3600, workspaceProfile: "standard", workspaceStorageGib: 15, maxCloudComputers: 3),
                 usage: .init(projects: projects, workspaceSeconds: 64_800, periodStart: period.start, periodEnd: period.end)
             )
         case .launch:
             return Membership(
                 isMember: true, plan: .launch, source: "subscription", expiresAt: period.end,
-                limits: .init(maxProjects: 2000, workspaceSecondsPerMonth: nil, workspaceProfile: "performance", workspaceStorageGib: 50),
+                limits: .init(maxProjects: 2000, workspaceSecondsPerMonth: nil, workspaceProfile: "performance", workspaceStorageGib: 50, maxCloudComputers: 10),
                 usage: .init(projects: projects, workspaceSeconds: 412_000, periodStart: period.start, periodEnd: period.end)
             )
         }

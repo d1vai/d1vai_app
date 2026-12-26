@@ -1,13 +1,15 @@
 #if DEBUG
 import Foundation
 
-/// `-demoRemote on|request`: how the scripted daemon's Cloud Computer starts. Off by default.
+/// `-demoRemote on|request|paused`: how the scripted daemon's Cloud Computer starts. Off by default.
 public enum DemoRemoteScenario: String, Sendable {
     case off
     /// On, with two devices and one signed-in device.
     case on
     /// On, and a phone is asking with code 482193.
     case request
+    /// On, and paused by the Free plan.
+    case paused
 
     public static var launch: DemoRemoteScenario {
         DemoRemoteScenario(rawValue: UserDefaults.standard.string(forKey: "demoRemote") ?? "") ?? .off
@@ -31,6 +33,11 @@ public enum DemoRemoteScenario: String, Sendable {
             LocalRemoteDevice(deviceId: "dev_pixel", name: "Pixel 9", platform: "android", model: "Pixel 9",
                               lastSeenAt: Int64(now - 2 * day)),
         ]
+        if self == .paused {
+            status.paused = true
+            status.plan = "free"
+            status.maxComputers = 1
+        }
         if self == .request {
             status.requests = [LocalRemoteRequest(requestId: "req_1", deviceId: "dev_new", name: "iPhone", platform: "ios",
                                                   model: "iPhone 17 Pro", code: "482193", expiresAt: Int64(now + 300_000))]
@@ -39,7 +46,26 @@ public enum DemoRemoteScenario: String, Sendable {
     }
 }
 
+/// The relay as the scripted daemon's Mac sees it: only the plan calls do anything.
+struct DemoHostRelay: RemoteRelaying {
+    let daemon: DemoLocalDaemon
+
+    func hosts() async throws -> RemoteHostList { RemoteHostList(hosts: []) }
+    func use(_ hostId: String) async throws { daemon.endRemotePause() }
+    func removeHost(_ hostId: String) async throws {}
+    func putDevice(_ deviceId: String, info: RemoteDeviceInfo) async throws {}
+    func deleteDevice(_ deviceId: String, token: String?) async throws {}
+    func connect(hostId: String, deviceId: String) async throws -> any RemoteSocket { throw RemoteError.closed }
+}
+
 extension DemoLocalDaemon {
+    func endRemotePause() {
+        queue.async { [self] in
+            remoteStatus.paused = false
+            broadcast(LocalNotificationMethod.remoteChanged, remoteStatus)
+        }
+    }
+
     /// Refuses every change from now on, or accepts again with nil (tests).
     func refuseRemote(_ message: String?) { queue.sync { remoteRefusal = message } }
 

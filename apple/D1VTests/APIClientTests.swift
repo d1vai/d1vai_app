@@ -175,7 +175,37 @@ final class APIClientTests: XCTestCase {
         XCTAssertTrue(text.hasSuffix("\r\n--B--\r\n"))
     }
 
+    /// Saving with `publish: false` leaves a public post public on the server, so the app takes it down itself.
+    func testSharingWithVisibleOffTakesAPublicPostDown() async throws {
+        let (client, transport) = makeClient()
+        let community = CommunityService(api: client)
+        func paths() -> [String] { transport.requests.compactMap { $0.url?.path } }
+
+        transport.body = #"{"code":0,"msg":"ok","data":{"id":7,"slug":"a","status":"published"}}"#
+        try await community.upsertPost(projectId: "p", title: "T", summary: "S", publish: false)
+        XCTAssertEqual(paths(), ["/api/community/posts", "/api/community/posts/7/unpublish"])
+
+        try await community.upsertPost(projectId: "p", title: "T", summary: "S", publish: true)
+        XCTAssertEqual(paths().count, 3, "a post that stays public needs no second call")
+
+        transport.body = #"{"code":0,"msg":"ok","data":{"id":7,"slug":"a","status":"draft"}}"#
+        try await community.upsertPost(projectId: "p", title: "T", summary: "S", publish: false)
+        XCTAssertEqual(paths().count, 4, "a draft is already hidden")
+    }
+
     #if DEBUG
+    func testDemoSharedProjectCanBeHiddenAndShownAgain() async throws {
+        let server = DemoServer()
+        server.latency = .zero
+        DemoCommunityFixtures.install(on: server)
+        let community = CommunityService(api: APIClient(baseURL: APIClient.defaultBaseURL, transport: server))
+        for visible in [true, false, true] {
+            try await community.upsertPost(projectId: "share-test", title: "Title", summary: "Summary", publish: visible)
+            let post = try await community.post(forProject: "share-test")
+            XCTAssertEqual(post?.isPublished, visible)
+        }
+    }
+
     func testDemoServerAnswersCoreRoutesAndEnforcesLimit() async throws {
         let server = DemoServer()
         server.latency = .zero

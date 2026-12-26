@@ -501,7 +501,8 @@ final class LocalTransportTests: XCTestCase {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(server, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
         try XCTSkipIf(bound != 0, "cannot bind a Unix socket here (errno \(errno))")
-        XCTAssertEqual(listen(server, 1), 0)
+        // Room for the probe below, which may not be accepted yet when the transport connects.
+        XCTAssertEqual(listen(server, 4), 0)
         defer { close(server); unlink(path) }
         XCTAssertTrue(UnixSocketTransport.isListening(path: path))
 

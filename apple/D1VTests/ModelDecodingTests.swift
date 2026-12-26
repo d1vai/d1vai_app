@@ -18,6 +18,9 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertFalse(membership.isMember)
         XCTAssertTrue(membership.enforced)
         XCTAssertEqual(membership.limits.maxProjects, 10)
+        XCTAssertNil(membership.limits.maxCloudComputers, "an older server says nothing")
+        let limits = #"{"max_projects":10,"max_cloud_computers":3}"#
+        XCTAssertEqual(try JSONDecoder().decode(Membership.Limits.self, from: Data(limits.utf8)).maxCloudComputers, 3)
         XCTAssertEqual(membership.workspaceHoursLimit, 3)
         XCTAssertEqual(membership.workspaceHoursUsed, 2.7, accuracy: 0.001)
         XCTAssertEqual(membership.workspaceFraction ?? 0, 0.9, accuracy: 0.001)

@@ -22,6 +22,35 @@ extension LocalRemoteAccess {
     }
 }
 
+extension CloudComputerState {
+    /// The colour of the dot on the account's avatar; nil for no dot.
+    var dot: Color? {
+        switch self {
+        case .connected: .green
+        case .asking: .accentColor
+        default: nil
+        }
+    }
+
+    /// What the account row says about the dot.
+    var dotSummary: String? {
+        dot == nil ? nil : String(localized: "Cloud Computer: \(line)")
+    }
+}
+
+enum CloudComputerPause {
+    /// Why the plan pauses this Mac, as far as the daemon knows the plan.
+    static func explanation(plan: String?, maxComputers: Int?) -> String {
+        guard let plan, let count = maxComputers, count > 0 else {
+            return String(localized: "Your plan does not cover this Mac. Devices and permissions are kept.")
+        }
+        let name = Plan(rawValue: plan)?.displayName ?? plan.capitalized
+        return count == 1
+            ? String(localized: "Your \(name) plan covers 1 cloud computer, and another one is using it. Devices and permissions are kept.")
+            : String(localized: "Your \(name) plan covers \(count) cloud computers, and others are using them. Devices and permissions are kept.")
+    }
+}
+
 enum CloudComputerDevice {
     /// The symbol of a device, by what it says it is.
     static func symbol(platform: String, model: String) -> String {

@@ -325,6 +325,7 @@ private struct PlanCard: View {
 
             VStack(alignment: .leading, spacing: DS.Spacing.s) {
                 benefit(Text("\(features.maxProjects) projects"))
+                benefit(Text("\(features.maxCloudComputers) cloud computers"))
                 if let hours = features.workspaceHoursPerMonth {
                     benefit(Text("\(hours) cloud workspace hours a month"), limitedTime: features.hoursAreLimitedTime)
                 } else {

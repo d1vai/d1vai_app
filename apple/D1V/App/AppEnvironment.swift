@@ -121,6 +121,12 @@ public final class AppEnvironment {
             return LocalRemoteAccount(id: String(user.id), label: user.email ?? user.profileName)
         }
         remote.userToken = { [weak api] in api?.tokenBox.token }
+        #if DEBUG
+        // A demo account never reaches the real relay either.
+        remote.relay = isDemo ? DemoHostRelay(daemon: .shared) : RemoteRelayClient(tokenBox: api.tokenBox)
+        #else
+        remote.relay = RemoteRelayClient(tokenBox: api.tokenBox)
+        #endif
         remote.onRequest = { SystemIntegrationCenter.shared.announce($0) }
         remote.onRequestGone = { SystemIntegrationCenter.shared.withdrawRemoteRequest($0) }
     }

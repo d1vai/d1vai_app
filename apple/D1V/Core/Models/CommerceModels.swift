@@ -15,6 +15,8 @@ public enum BillingPeriod: String, Codable, CaseIterable, Identifiable, Sendable
 public struct PlanFeatures: Equatable, Sendable {
     public let plan: Plan
     public let maxProjects: Int
+    /// Computers usable from other devices.
+    public let maxCloudComputers: Int
     /// `nil` means unlimited.
     public let workspaceHoursPerMonth: Int?
     /// True while the hour allowance is a limited-time offer that may change.
@@ -25,13 +27,13 @@ public struct PlanFeatures: Equatable, Sendable {
     public static func features(for plan: Plan) -> PlanFeatures {
         switch plan {
         case .free:
-            return PlanFeatures(plan: .free, maxProjects: 10, workspaceHoursPerMonth: 3, hoursAreLimitedTime: true,
+            return PlanFeatures(plan: .free, maxProjects: 10, maxCloudComputers: 1, workspaceHoursPerMonth: 3, hoursAreLimitedTime: true,
                                 workspaceProfile: "basic", storageGib: 5)
         case .build:
-            return PlanFeatures(plan: .build, maxProjects: 200, workspaceHoursPerMonth: 50, hoursAreLimitedTime: true,
+            return PlanFeatures(plan: .build, maxProjects: 200, maxCloudComputers: 3, workspaceHoursPerMonth: 50, hoursAreLimitedTime: true,
                                 workspaceProfile: "standard", storageGib: 15)
         case .launch:
-            return PlanFeatures(plan: .launch, maxProjects: 2000, workspaceHoursPerMonth: nil, hoursAreLimitedTime: false,
+            return PlanFeatures(plan: .launch, maxProjects: 2000, maxCloudComputers: 10, workspaceHoursPerMonth: nil, hoursAreLimitedTime: false,
                                 workspaceProfile: "performance", storageGib: 50)
         }
     }

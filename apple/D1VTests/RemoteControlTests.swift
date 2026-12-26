@@ -76,6 +76,54 @@ final class RemoteControlTests: XCTestCase {
         XCTAssertEqual(CloudComputerDevice.symbol(platform: "ios", model: "iPad Air"), "ipad")
     }
 
+    func testThePlanFieldsAreOptional() throws {
+        let old = try JSONDecoder().decode(LocalRemoteStatus.self, from: Data(#"{"enabled":true}"#.utf8))
+        XCTAssertFalse(old.paused)
+        XCTAssertNil(old.plan)
+        XCTAssertNil(old.maxComputers)
+        let json = #"{"enabled":true,"paused":true,"plan":"free","max_computers":1}"#
+        let new = try JSONDecoder().decode(LocalRemoteStatus.self, from: Data(json.utf8))
+        XCTAssertTrue(new.paused)
+        XCTAssertEqual(new.plan, "free")
+        XCTAssertEqual(new.maxComputers, 1)
+    }
+
+    func testWhatThePausedPageSays() {
+        let one = CloudComputerPause.explanation(plan: "free", maxComputers: 1)
+        let three = CloudComputerPause.explanation(plan: "build", maxComputers: 3)
+        XCTAssertTrue(one.contains("Free"))
+        XCTAssertTrue(three.contains("Build") && three.contains("3"))
+        XCTAssertFalse(CloudComputerPause.explanation(plan: nil, maxComputers: nil).isEmpty)
+    }
+
+    func testPausedThenUseThisMacInstead() async throws {
+        let daemon = daemon(.paused)
+        let (client, remote) = try await control(daemon, account: me)
+        defer { Task { await client.stop() } }
+        let relay = FakeRelay()
+        relay.computer.paused = true
+        remote.relay = relay
+        await remote.refreshPlan()
+        XCTAssertEqual(relay.calls, [], "nothing is known to be paused yet")
+        await remote.refresh()
+        XCTAssertEqual(remote.state, .paused)
+        await remote.refreshPlan()
+        XCTAssertEqual(relay.calls, ["hosts"])
+
+        relay.useError = .backendUnavailable
+        await remote.useInstead()
+        XCTAssertEqual(remote.useError, RemoteError.backendUnavailable.message)
+        XCTAssertFalse(remote.isSwitchingComputer)
+        XCTAssertTrue(remote.isPaused)
+
+        relay.useError = nil
+        await remote.useInstead()
+        XCTAssertNil(remote.useError)
+        XCTAssertFalse(remote.isPaused)
+        XCTAssertEqual(remote.state, .connected(1))
+        XCTAssertEqual(relay.calls.last, "use \(remote.status?.hostId ?? "")")
+    }
+
     func testTheNotificationIsDecoded() {
         let line = #"{"jsonrpc":"2.0","method":"remote.changed","params":{"enabled":false,"connection":"off"}}"#
         guard case .remoteChanged(let status)? = LocalClient.decodeIncoming(Data(line.utf8)) else { return XCTFail("not decoded") }
@@ -257,10 +305,20 @@ final class RemoteControlTests: XCTestCase {
 
     func testStateLines() {
         let states: [CloudComputerState] = [.signedOut, .off, .connecting, .ready, .connected(1), .connected(2),
-                                            .asking("iPhone"), .offline, .rejected]
+                                            .asking("iPhone"), .offline, .paused, .rejected]
         XCTAssertEqual(Set(states.map(\.line)).count, states.count)
         XCTAssertTrue(CloudComputerState.connected(2).line.contains("2"))
         XCTAssertTrue(CloudComputerState.asking("iPhone").line.contains("iPhone"))
+    }
+
+    func testTheAvatarDot() {
+        XCTAssertEqual(CloudComputerState.connected(1).dot, .green)
+        XCTAssertEqual(CloudComputerState.asking("iPhone").dot, .accentColor)
+        XCTAssertTrue(CloudComputerState.connected(1).dotSummary?.contains(CloudComputerState.connected(1).line) == true)
+        for state in [CloudComputerState.signedOut, .off, .connecting, .ready, .offline, .paused, .rejected] {
+            XCTAssertNil(state.dot)
+            XCTAssertNil(state.dotSummary)
+        }
     }
 
     func testAClickOnTheNotificationOpensTheRequest() throws {
@@ -281,7 +339,9 @@ final class RemoteControlTests: XCTestCase {
         @objc func _hasKeyAppearance() -> Bool { true }
     }
 
-    private static func png<V: View>(of view: V, width: CGFloat, appearance: NSAppearance.Name) async throws -> Data {
+    /// `act` runs once the view is up, for what only shows after a change.
+    private static func png<V: View>(of view: V, width: CGFloat, appearance: NSAppearance.Name,
+                                     act: (() async -> Void)? = nil) async throws -> Data {
         let host = NSHostingView(rootView: view)
         host.appearance = NSAppearance(named: appearance)
         let window = KeyWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 400), styleMask: [.borderless],
@@ -292,6 +352,14 @@ final class RemoteControlTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         host.frame.size.height = max(host.fittingSize.height, 100)
         window.setContentSize(host.frame.size)
+        if let act {
+            try await Task.sleep(for: .milliseconds(200))
+            await act()
+            try await Task.sleep(for: .milliseconds(500))
+            host.layoutSubtreeIfNeeded()
+            host.frame.size.height = max(host.fittingSize.height, 100)
+            window.setContentSize(host.frame.size)
+        }
         // Long enough for the sheet's Allow to become the default button.
         try await Task.sleep(for: .milliseconds(1_300))
         host.layoutSubtreeIfNeeded()
@@ -302,7 +370,7 @@ final class RemoteControlTests: XCTestCase {
         return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
     }
 
-    /// The row, the page and the sheet as PNGs, for a person to look at. Skipped unless
+    /// The account menu, the page and the sheet as PNGs, for a person to look at. Skipped unless
     /// `REMOTE_SNAPSHOT_DIR` is set. `-testLanguage zh-Hans` gives the Chinese ones.
     func testSnapshots() async throws {
         guard let path = ProcessInfo.processInfo.environment["REMOTE_SNAPSHOT_DIR"], !path.isEmpty else {
@@ -325,39 +393,49 @@ final class RemoteControlTests: XCTestCase {
         let asking = try await make(.request)
         let signedOut = try await make(.off, signedOut: true)
         let ready = try await make(.on)
+        let paused = try await make(.paused)
         // Removed at the daemon: the settings page reads the status again when it appears.
         await ready.remove("dev_iphone")
         await ready.remove("dev_ipad")
 
+        // A device with a name longer than the menu.
+        let long = try await make(.request)
+        var status = try XCTUnwrap(long.status)
+        status.requests[0].name = "“My very long iPhone name”"
+        long.apply(status)
         let environment = AppEnvironment.demo()
+        await environment.auth.restore()
         for (scheme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            func save<V: View>(_ view: V, _ name: String, width: CGFloat) async throws {
+            func save<V: View>(_ view: V, _ name: String, width: CGFloat, act: (() async -> Void)? = nil) async throws {
                 let framed = view
                     .frame(width: width)
                     .background(Color(nsColor: .windowBackgroundColor))
                     .environment(\.controlActiveState, .key)
                     .appEnvironment(environment)
-                try await Self.png(of: framed, width: width, appearance: appearance)
+                    .defaultAppStorage(defaults)
+                try await Self.png(of: framed, width: width, appearance: appearance, act: act)
                     .write(to: directory.appendingPathComponent("\(name)-\(language)-\(scheme).png"))
             }
-            for width in [230, 280] as [CGFloat] {
-                try await save(VStack(spacing: 6) {
-                    ForEach(Array([off, ready, on, asking, signedOut].enumerated()), id: \.offset) { _, remote in
-                        VStack(spacing: 0) {
-                            Divider()
-                            CloudComputerSidebarRow(remote: remote)
-                            SidebarAccountStandIn()
-                        }
-                    }
-                }.padding(.vertical, 8), "sidebar-\(Int(width))", width: width)
+            for (name, remote) in [("off", off), ("ready", ready), ("connected", on), ("paused", paused),
+                                   ("asking", asking), ("asking-long", long), ("signedout", signedOut)] {
+                try await save(AccountMenuPopover(remote: remote, isPresented: .constant(true)),
+                               "menu-\(name)", width: AccountMenuPopover.width)
             }
-            for (name, remote) in [("off", off), ("on", on), ("request", asking), ("empty", ready)] {
-                try await save(CloudComputerSettingsView(remote: remote).frame(height: name == "request" ? 660 : 540),
+            let first = try await make(.off)
+            defaults.removeObject(forKey: "remote.hintShown")
+            try await save(AccountMenuPopover(remote: first, isPresented: .constant(true)),
+                           "menu-hint", width: AccountMenuPopover.width) { await first.setEnabled(true) }
+            try await save(VStack(spacing: 6) {
+                ForEach(Array([off, on, asking].enumerated()), id: \.offset) { _, remote in
+                    SidebarAccountStandIn(state: remote.state)
+                }
+            }.padding(.vertical, 8), "account-row", width: 230)
+            for (name, remote) in [("off", off), ("on", on), ("paused", paused), ("request", asking), ("empty", ready)] {
+                try await save(CloudComputerSettingsView(remote: remote).frame(height: name == "request" || name == "paused" ? 660 : 540),
                          "settings-\(name)", width: 560)
             }
             let request = try XCTUnwrap(asking.presentedRequest)
             try await save(CloudComputerRequestSheet(request: request, waiting: 1) { _, _ in } close: {}, "sheet", width: 380)
-            try await save(CloudComputerHint(account: "avery@bloom.shop", name: "Avery’s MacBook Pro") {}, "hint", width: 280)
         }
         for client in clients { await client.stop() }
     }
@@ -365,10 +443,13 @@ final class RemoteControlTests: XCTestCase {
 
 /// The account row of the sidebar, as `RootView` lays it out, to judge the alignment.
 private struct SidebarAccountStandIn: View {
+    let state: CloudComputerState
+
     var body: some View {
         HStack(spacing: 12) {
             HStack(spacing: DS.Spacing.s) {
                 UserAvatar(url: "", name: "Avery", size: 24)
+                    .overlay(alignment: .bottomTrailing) { CloudComputerDot(state: state) }
                 Text(verbatim: "Avery Chen").font(.subheadline)
                 Spacer(minLength: 0)
             }
