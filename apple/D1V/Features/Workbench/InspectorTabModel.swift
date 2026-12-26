@@ -10,6 +10,8 @@ struct InspectorTabs: Equatable {
     private(set) var minimized: [WorkbenchInspector.Pane] = []
     // Do not bring back a dismissed device on the next transcript redraw.
     private(set) var dismissedSimulator: UInt64?
+    /// The Android tab was closed by hand, so it does not open by itself again.
+    private(set) var dismissedAndroid = false
     private(set) var tabs: [WorkbenchInspector.Pane]
     private(set) var selected: WorkbenchInspector.Pane?
 
@@ -63,6 +65,7 @@ struct InspectorTabs: Equatable {
     /// Closes `pane`'s tab. Closing the selected tab selects the one after it, or the one before
     /// when it was the last.
     mutating func close(_ pane: WorkbenchInspector.Pane) {
+        if pane == .android { dismissedAndroid = true }
         minimized.removeAll { $0 == pane }
         guard let index = tabs.firstIndex(of: pane) else { return }
         tabs.remove(at: index)
@@ -74,7 +77,7 @@ struct InspectorTabs: Equatable {
 }
 
 extension InspectorTabs: Codable {
-    private enum CodingKeys: String, CodingKey { case tabs, selected, mode, minimized, dismissedSimulator }
+    private enum CodingKeys: String, CodingKey { case tabs, selected, mode, minimized, dismissedSimulator, dismissedAndroid }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -87,6 +90,7 @@ extension InspectorTabs: Codable {
             minimized.append(pane)
         }
         dismissedSimulator = try c.decodeIfPresent(UInt64.self, forKey: .dismissedSimulator)
+        dismissedAndroid = try c.decodeIfPresent(Bool.self, forKey: .dismissedAndroid) ?? false
         show((try c.decodeIfPresent(String.self, forKey: .mode)).flatMap(Mode.init) ?? .split)
     }
 
@@ -97,6 +101,7 @@ extension InspectorTabs: Codable {
         try c.encode(mode.rawValue, forKey: .mode)
         try c.encode(minimized.map(\.rawValue), forKey: .minimized)
         try c.encodeIfPresent(dismissedSimulator, forKey: .dismissedSimulator)
+        if dismissedAndroid { try c.encode(true, forKey: .dismissedAndroid) }
     }
 }
 

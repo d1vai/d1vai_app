@@ -7,7 +7,7 @@ import SwiftUI
 /// session are kept in `InspectorTabStore`.
 struct WorkbenchInspector: View {
     enum Pane: String, CaseIterable, Identifiable {
-        case changes, files, terminal, tasks, sideChat, simulator
+        case changes, files, terminal, tasks, sideChat, simulator, android
         var id: String { rawValue }
     }
 
@@ -40,6 +40,7 @@ struct WorkbenchInspector: View {
     private func content(_ pane: Pane) -> some View {
         switch pane {
         case .simulator: SimulatorPanel(sessionID: session.id).id(session.id)
+        case .android: AndroidEmulatorPanel(sessionID: session.id).id(session.id)
         case .changes: ChangesPane(store: store, session: session, changes: store.transcriptChanges(for: session.id)).id(session.id)
         // Closing the tab leaves the shell running: reopening it shows the same one.
         case .terminal:
@@ -62,6 +63,7 @@ extension WorkbenchInspector.Pane {
     var title: String {
         switch self {
         case .simulator: return String(localized: "iOS Simulator")
+        case .android: return String(localized: "Android Emulator")
         case .changes: return String(localized: "Changes")
         case .files: return String(localized: "Files")
         case .terminal: return String(localized: "Terminal")
@@ -73,6 +75,7 @@ extension WorkbenchInspector.Pane {
     var systemImage: String {
         switch self {
         case .simulator: return "iphone"
+        case .android: return "smartphone"
         case .changes: return "plusminus.circle"
         case .files: return "folder"
         case .terminal: return "apple.terminal"
@@ -87,7 +90,7 @@ extension WorkbenchInspector.Pane {
         case .changes: return KeyboardShortcut("d", modifiers: [.command, .shift])
         case .files: return KeyboardShortcut("f", modifiers: [.command, .shift])
         case .terminal: return KeyboardShortcut("j", modifiers: .command)
-        case .tasks, .sideChat, .simulator: return nil
+        case .tasks, .sideChat, .simulator, .android: return nil
         }
     }
 
@@ -97,7 +100,7 @@ extension WorkbenchInspector.Pane {
         case .changes: return "⇧⌘D"
         case .files: return "⇧⌘F"
         case .terminal: return "⌘J"
-        case .tasks, .sideChat, .simulator: return nil
+        case .tasks, .sideChat, .simulator, .android: return nil
         }
     }
 }
@@ -301,6 +304,7 @@ struct InspectorAddTabMenu: View {
             row(.files)
             row(.terminal)
             row(.simulator)
+            row(.android)
             Divider().padding(.vertical, 4).padding(.horizontal, 6)
             item(systemImage: WorkbenchInspector.Pane.sideChat.systemImage, title: String(localized: "New Side Chat")) {
                 ComposerCenter.shared.startSideChat(for: session.id)
