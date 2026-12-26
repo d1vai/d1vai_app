@@ -1,5 +1,5 @@
 // Create or update one version on iOS and macOS: What's New and screenshots per locale.
-//   node publish.mjs <version> <shots dir> [--only en-US,ja]
+//   node publish.mjs <version> <shots dir> [IOS|MAC_OS] [--only en-US,ja]      both platforms by default
 // Pass - as the shots dir to set only What's New and keep the screenshots of the last version.
 // Needs ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_FILE. Copy comes from <version>/copy.json,
 // images from <shots dir>/<locale>/{iphone,ipad,mac}/*.jpg. Safe to run again: finished sets are skipped.
@@ -9,7 +9,8 @@ import { api, all } from './asc.mjs'
 
 const APP = '6760222863'
 const [version, shots, ...rest] = process.argv.slice(2)
-const only = rest[0] === '--only' ? rest[1].split(',') : null
+const platforms = rest.filter((a) => a === 'IOS' || a === 'MAC_OS')
+const only = rest.includes('--only') ? rest[rest.indexOf('--only') + 1].split(',') : null
 const copy = JSON.parse(readFileSync(new URL(`./${version}/copy.json`, import.meta.url)))
 const SETS = { IOS: [['APP_IPHONE_67', 'iphone'], ['APP_IPAD_PRO_3GEN_129', 'ipad']], MAC_OS: [['APP_DESKTOP', 'mac']] }
 
@@ -79,7 +80,7 @@ async function doLocale(platform, loc) {
 }
 
 let failed = 0
-for (const platform of ['IOS', 'MAC_OS']) {
+for (const platform of platforms.length ? platforms : ['IOS', 'MAC_OS']) {
   const v = await ensureVersion(platform)
   console.log(platform, version, v.id, v.attributes.appStoreState)
   const locs = (await all(`/v1/appStoreVersions/${v.id}/appStoreVersionLocalizations?limit=50`)).filter((l) => !only || only.includes(l.attributes.locale))
