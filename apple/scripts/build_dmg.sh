@@ -127,10 +127,12 @@ install_app() {
   host="$(sysctl -n hw.optional.arm64 2>/dev/null | grep -qx 1 && echo arm64 || echo x86_64)"
   [[ "${host}" == "${ARCH}" ]] || die "This Mac is ${host}; the ${KIND} build is for ${ARCH} Macs. Copy ${DMG_PATH} to one instead."
   log "Installing ${APP_NAME}.app into /Applications"
-  if pgrep -xq "${APP_NAME}"; then
+  # By path: D1V in the iOS Simulator is a process of the same name.
+  local app="^${INSTALL_PATH}/Contents/MacOS/${APP_NAME}"
+  if pgrep -qf "${app}"; then
     osascript -e "tell application id \"${BUNDLE_ID}\" to quit" >/dev/null 2>&1 || true
-    for _ in $(seq 1 50); do pgrep -xq "${APP_NAME}" || break; sleep 0.2; done
-    pgrep -xq "${APP_NAME}" && die "${APP_NAME} is still running (it may be asking to save); quit it and run with --install-only."
+    for _ in $(seq 1 50); do pgrep -qf "${app}" || break; sleep 0.2; done
+    pgrep -qf "${app}" && die "${APP_NAME} is still running (it may be asking to save); quit it and run with --install-only."
   fi
   # A daemon started from the old bundle keeps running its binary from the Trash; stop only
   # that one. Builds before the signal fix could not see SIGTERM, hence the SIGKILL fallback.
