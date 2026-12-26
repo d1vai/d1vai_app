@@ -3,7 +3,18 @@ using System.Text.Json;
 namespace D1V.Platform.Update;
 
 /// <summary>One installer in the feed.</summary>
-public sealed record UpdateInstaller(string Architecture, Uri Url, string Sha256, long Size);
+public sealed record UpdateInstaller(string Architecture, Uri Url, string Sha256, long Size)
+{
+    /// <summary>Where else the same file can be fetched (the feed's <c>github</c> next to a mainland mirror).</summary>
+    public Uri? Fallback { get; init; }
+}
+
+/// <summary>What is new in the offered version, by language.</summary>
+public sealed record UpdateNotes(IReadOnlyList<string> English, IReadOnlyList<string> Chinese)
+{
+    public static UpdateNotes None { get; } = new([], []);
+    public IReadOnlyList<string> For(bool chinese) => chinese && Chinese.Count > 0 ? Chinese : English;
+}
 
 /// <summary>
 /// The update feed: a small JSON file the owner hosts (scripts\release.ps1 writes it next to the
@@ -26,6 +37,7 @@ public sealed record UpdateManifest(SemanticVersion Version, DateTimeOffset? Rel
     IReadOnlyList<UpdateInstaller> Installers, bool ForceUpdate = false)
 {
     public const string Product = "d1v-windows";
+    public UpdateNotes Notes { get; init; } = UpdateNotes.None;
     public const long MaxInstallerBytes = 1L << 30;
 
     public static UpdateManifest Parse(string json, bool allowInsecureUrls = false)
@@ -53,11 +65,25 @@ public sealed record UpdateManifest(SemanticVersion Version, DateTimeOffset? Rel
             if (sha.Length != 64 || !sha.All(Uri.IsHexDigit)) throw new FormatException("An installer has no valid sha256");
             if (!item.TryGetProperty("size", out var sizeElement) || !sizeElement.TryGetInt64(out var size) || size <= 0 || size > MaxInstallerBytes)
                 throw new FormatException("An installer has no valid size");
-            installers.Add(new UpdateInstaller(arch, url, sha, size));
+            var fallback = String(item, "github") is { } g ? CheckedUrl(g, allowInsecureUrls) : null;
+            installers.Add(new UpdateInstaller(arch, url, sha, size) { Fallback = fallback });
         }
         if (installers.Count == 0) throw new FormatException("The update feed lists no installers");
         return new UpdateManifest(version, released, notes, minimum, installers,
-            root.TryGetProperty("forceUpdate", out var force) && force.ValueKind == JsonValueKind.True);
+            root.TryGetProperty("forceUpdate", out var force) && force.ValueKind == JsonValueKind.True)
+        { Notes = ParseNotes(root) };
+    }
+
+    /// <summary>Plain text, at most 12 lines of 300 characters per language. Notes never make a feed invalid.</summary>
+    private static UpdateNotes ParseNotes(JsonElement root)
+    {
+        if (!root.TryGetProperty("notes", out var notes) || notes.ValueKind != JsonValueKind.Object) return UpdateNotes.None;
+        IReadOnlyList<string> Lines(string language) =>
+            notes.TryGetProperty(language, out var lines) && lines.ValueKind == JsonValueKind.Array
+                ? lines.EnumerateArray().Where(l => l.ValueKind == JsonValueKind.String).Select(l => l.GetString()!.Trim())
+                    .Where(l => l.Length > 0).Select(l => l.Length > 300 ? l[..300] : l).Take(12).ToList()
+                : [];
+        return new UpdateNotes(Lines("en"), Lines("zh-Hans"));
     }
 
     /// <summary>The installer for this machine: the OS's own architecture first (an x64 build on ARM64 moves to the native build), then the process's.</summary>

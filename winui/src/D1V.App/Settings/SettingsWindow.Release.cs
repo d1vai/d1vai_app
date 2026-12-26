@@ -133,6 +133,8 @@ public sealed partial class SettingsWindow
                 UpdatePhase.Failed => (Loc.Format("Update_Failed", s.Error ?? ""), Loc.Get("Update_Check")),
                 _ => ("", Loc.Get("Update_Check")),
             };
+            if (s.Phase is UpdatePhase.Available or UpdatePhase.ReadyToInstall)
+                status.Text += string.Concat(s.Offer!.Notes.For(Loc.Get("Update_TourLanguage") == "zh").Select(line => "\n• " + line));
         }
 
         void OnStatus(UpdateStatus _) => DispatcherQueue.TryEnqueue(Refresh);

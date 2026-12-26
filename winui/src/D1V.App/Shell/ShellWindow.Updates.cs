@@ -27,7 +27,7 @@ public sealed partial class ShellWindow
                    && !_waitingForUpdate && Root.IsLoaded)
             {
                 var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = Loc.Get("Update_Required"),
-                    Content = Loc.Get("Update_RequiredBody"), PrimaryButtonText = Loc.Get("Update_Relaunch"),
+                    Content = WithNotes(Loc.Get("Update_RequiredBody"), AppServices.Updates.Status.Offer?.Notes ?? UpdateNotes.None), PrimaryButtonText = Loc.Get("Update_Relaunch"),
                     DefaultButton = ContentDialogButton.Primary };
                 try
                 {
@@ -56,7 +56,8 @@ public sealed partial class ShellWindow
         {
             Root.Loaded -= FirstLoad;
             RefreshUpdate();
-            DispatcherQueue.TryEnqueue(() => _ = ShowReleaseTourAsync());
+            // Test builds only take the tour's picture when asked (see Screenshot).
+            DispatcherQueue.TryEnqueue(() => _ = ShowReleaseTourAsync(replay: Screenshot.TourPage is not null));
         }
     }
 
@@ -85,7 +86,31 @@ public sealed partial class ShellWindow
     private void OnUpdateClick(object sender, RoutedEventArgs args)
     {
         if (_waitingForUpdate) { _waitingForUpdate = false; RefreshUpdate(); }
-        else _ = InstallUpdateAsync();
+        else _ = OfferUpdateAsync();
+    }
+
+    /// <summary>What the update brings, then the user's go-ahead.</summary>
+    private async Task OfferUpdateAsync()
+    {
+        var offer = AppServices.Updates.Status.Offer;
+        if (offer is null || offer.Notes.English.Count == 0 || Root.XamlRoot is null) { await InstallUpdateAsync(); return; }
+        try
+        {
+            var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = Loc.Format("Update_Available", offer.Version),
+                Content = WithNotes(null, offer.Notes), PrimaryButtonText = Loc.Get("Update_InstallRestart"),
+                CloseButtonText = Loc.Get("Update_Later"), DefaultButton = ContentDialogButton.Primary };
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary) await InstallUpdateAsync();
+        }
+        catch (System.Runtime.InteropServices.COMException e) { AppLog.Write($"update dialog: {e.Message}"); }
+    }
+
+    private static UIElement WithNotes(string? body, UpdateNotes notes)
+    {
+        var panel = new StackPanel { Spacing = 8 };
+        if (body is not null) panel.Children.Add(new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap });
+        foreach (var line in notes.For(Loc.Get("Update_TourLanguage") == "zh"))
+            panel.Children.Add(new TextBlock { Text = "•   " + line, TextWrapping = TextWrapping.Wrap });
+        return new ScrollViewer { Content = panel, MaxHeight = 320 };
     }
 
     private async Task InstallUpdateAsync()
@@ -145,16 +170,18 @@ public sealed partial class ShellWindow
             var zh = Loc.Get("Update_TourLanguage") == "zh";
             string Title(JsonElement page) => page.GetProperty(zh ? "zhTitle" : "title").GetString()!;
             var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, DefaultButton = ContentDialogButton.Primary };
-            int index = 0;
+            dialog.Resources["ContentDialogMaxWidth"] = 560d;
+            var animate = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+            int index = Math.Clamp(Screenshot.TourPage ?? 0, 0, pages.Length);
             void Render()
             {
                 player?.Dispose();
                 player = null;
                 dialog.Title = Loc.Get("Update_New") + "  ·  D1V " + version;
-                var panel = new StackPanel { Width = 396, Spacing = 14 };
+                var panel = new StackPanel { Width = 456, Spacing = 14 };
                 var hero = new Grid
                 {
-                    Height = 196, CornerRadius = new CornerRadius(16),
+                    Height = 232, CornerRadius = new CornerRadius(16),
                     Background = new LinearGradientBrush
                     {
                         StartPoint = new(0, 0), EndPoint = new(1, 1),
@@ -180,9 +207,9 @@ public sealed partial class ShellWindow
                         var video = new MediaPlayerElement { AreTransportControlsEnabled = true };
                         video.SetMediaPlayer(player);
                         hero.Children.Add(video);
-                        if (new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) player.Play();
+                        if (animate) player.Play();
                     }
-                    else hero.Children.Add(new Image { Source = new BitmapImage(uri), Stretch = Stretch.Uniform });
+                    else hero.Children.Add(new Image { Source = new BitmapImage { AutoPlay = animate, UriSource = uri }, Stretch = Stretch.Uniform });
                 }
                 panel.Children.Add(new TextBlock { Text = index == 0 ? Loc.Get("Update_Welcome") : Title(page),
                     FontSize = 21, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });

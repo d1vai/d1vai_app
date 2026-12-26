@@ -14,6 +14,10 @@ namespace D1V.App.Services;
 /// </summary>
 public static class Screenshot
 {
+    /// <summary>With <c>D1V_SCREENSHOT_TOUR=n</c> in a screenshot run, the release tour opens on page n and is what gets captured.</summary>
+    public static int? TourPage { get; } = App.Current?.Options.ScreenshotPath is not null
+        && int.TryParse(Environment.GetEnvironmentVariable("D1V_SCREENSHOT_TOUR"), out var page) ? page : null;
+
     public static Task CaptureWhenReadyAsync(ShellWindow window, string path, bool exitAfter) =>
         CaptureWhenReadyAsync(window.RootElement, path, exitAfter);
 
@@ -29,7 +33,10 @@ public static class Screenshot
         await Task.Delay(TimeSpan.FromSeconds(2.5));
         try
         {
-            await CaptureAsync(root, path);
+            var dialog = TourPage is null ? null
+                : VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot).Select(p => p.Child).OfType<FrameworkElement>().FirstOrDefault();
+            if (TourPage is not null && dialog is null) throw new InvalidOperationException("The release tour is not open");
+            await CaptureAsync(dialog ?? root, path);
             Diagnostics.Log($"screenshot written: {path}");
         }
         catch (Exception e)

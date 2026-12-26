@@ -18,6 +18,22 @@ and check, a person uploads.
 - [Licences](#licences)
 - [CI](#ci)
 
+## Releases
+
+Merging to `main` publishes by itself (`.github/workflows/windows-native.yml`) when the version in
+`winui/version.json` has no `windows-v<version>` release yet. So to release:
+
+- Raise `version` in `winui/version.json`.
+- Write what is new in `ReleaseTour/pages.json` (shared with macOS; `media` may name an image, GIF or MP4 next to
+  it). The app shows the titles before an update and the whole tour, with its media, after it.
+- `"required": true` makes the update required: older apps must install it. Set it back to `false` for the next
+  release; the older one stays required.
+
+Installed apps ask `https://api.d1v.ai/api/desktop/updates/windows`, which the backend builds from those releases.
+The backend also copies the installers to D1V Storage for mainland China. The installers are unsigned, so an app
+accepts them by the feed's SHA-256 and only from D1V's GitHub releases or storage. Version 2.0.1 has no update check
+and must be updated by hand once.
+
 ## What a release is
 
 `scripts\release.ps1 -Version x.y.z` builds, for each architecture (`-Arch x64|arm64|both`):
