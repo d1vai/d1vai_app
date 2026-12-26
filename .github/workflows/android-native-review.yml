@@ -97,7 +97,7 @@ jobs:
             {
               echo "Process-cold signed-out launcher; Android am start -W TotalTime (ms)."
               echo "First launch after install and four force-stopped repeats; OS caches not cleared."
-              echo "Debug emulator only: not release performance, TTFD, LLM latency, or a Flutter speedup."
+              echo "Debug emulator only: not release performance, TTFD, or LLM latency."
             } > "$log"
             if adb shell pm list packages -3 | tr -d '\r' | grep -Fxq "package:$package"; then
               echo "Skipped: package already installed." >> "$log"

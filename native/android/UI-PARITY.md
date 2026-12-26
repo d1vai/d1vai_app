@@ -20,11 +20,8 @@ official site opens in the system browser, without this app's token in the addre
 Two deliberate differences from iPhone: after Stop the queued messages wait for a tap, and a
 connection refused for a reason of trust (key changed, declined, expired) is never retried by itself.
 
-## Before it replaces the Flutter app
+## Still to check on real devices
 
-- **Version and key.** Sign with the key of the published APK, and use a version code above the one
-  published (`-Pd1vVersionCode`, `-Pd1vVersionName`). The default in `build.gradle.kts` is not above it.
-- **Upgrade.** Install a signed build over the published app on a device and check that the sign-in survives.
 - **Real services.** Browser and email sign-in, a paid plan, a deployment, a paired computer
   (allow, decline, view only, removed), a cloud terminal. The tests use made-up data only.
 - **Android 8.0 or later.** Check how many current users are below that.

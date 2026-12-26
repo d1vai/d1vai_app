@@ -2,11 +2,15 @@
 
 The native app lives in `apple/` (SwiftUI, XcodeGen, one codebase for iOS, iPadOS and macOS).
 The native Windows app lives in `winui/` (WinUI 3).
+The native Android app lives in `native/android/` (Kotlin, Jetpack Compose).
 
-The older Flutter client lives in `flutter/`. This is a temporary arrangement: it stays only until
-the native clients cover its platforms (the Android APK is still built from it). New desktop and
-iOS work goes in `apple/` and `winui/`. Run every `flutter` and `tool/` command from `flutter/`;
-see `flutter/README.md`.
+The Flutter client these replaced was removed on 2026-12-26; `3d64ae1d` is a commit that still has it.
+
+A push to `main` that changes `native/android/` builds, checks and publishes the APK by itself
+(`.github/workflows/android-release.yml`), and the website serves it at once. Merge only what may
+go to users. The version name is `d1vVersionName` in `native/android/gradle.properties`.
+The website reads `D1V.apk` and `D1V.dmg` from the latest release, so a new Mac release must carry
+over the `D1V.apk` of the release before it.
 
 ## Ship every macOS change to this Mac
 

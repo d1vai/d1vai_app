@@ -23,21 +23,9 @@ migrate_working_dir/
 # is commented out by default.
 #.vscode/
 
-# Flutter/Dart/Pub related
-**/doc/api/
-**/ios/Flutter/.last_build_id
-.dart_tool/
-.flutter-plugins-dependencies
-.pub-cache/
-.pub/
+# Local README picture drafts
 docs/readme-assets-zh/
 docs/readme-assets/iphone-6.5/
-
-# Symbolication related
-app.*.symbols
-
-# Obfuscation related
-app.*.map.json
 
 # Native SwiftUI client (apple/)
 apple/build/
@@ -46,6 +34,8 @@ xcuserdata/
 *.xcarchive
 *.ipa
 *.dmg
+*.apk
+*.aab
 apple/D1V.xcodeproj/
 
 # Local tool state
@@ -62,8 +52,9 @@ apple/D1V.xcodeproj/
 *.jks
 *.keystore
 
-# The Flutter app moved to flutter/, which has its own .gitignore. Checkouts from before the move
-# still hold ignored files at the former paths, some of them secrets: keep those ignored.
+# The Flutter app is gone. Older checkouts still hold ignored files at its former paths, some of
+# them secrets: keep those ignored.
+/flutter/
 /.env/
 /android/.gradle/
 /android/app/debug

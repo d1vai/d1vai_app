@@ -118,7 +118,7 @@ D1V 冷启动到出现第一个窗口用了 1.8 秒（只测了一次）。守�
 | macOS 14 及以上 | SwiftUI，`apple/` | 支持 | 已发布：[v2.1.0](https://github.com/d1vai/d1v-app/releases/tag/v2.1.0)，Apple 芯片和 Intel |
 | Windows 10 2004 及以上 | WinUI 3，`winui/` | 支持 | [未签名预览版 2.0.1](https://github.com/d1vai/d1v-app/releases/tag/windows-v2.0.1)，x64 和 ARM64 |
 | iOS 和 iPadOS 17 及以上 | SwiftUI，`apple/` | 不支持，使用云端项目 | [App Store](https://apps.apple.com/us/app/d1v-ai-coding-workspace/id6760222863) |
-| Android | Flutter，`flutter/` | 不支持，使用云端项目 | v2.1.0 发布页里的 [APK](https://github.com/d1vai/d1v-app/releases/download/v2.1.0/D1V.apk) |
+| Android 8.0 及以上 | Kotlin，`native/android/` | 不支持，使用云端项目和已配对的电脑 | [APK](https://github.com/d1vai/d1v-app/releases/latest/download/D1V.apk) |
 | Linux | 无 | 在终端里用 [d1v-cli](https://github.com/d1vai/d1v-cli) | 没有桌面应用 |
 
 Windows 预览版没有签名，系统可能弹出 SmartScreen 警告。它不会自动更新，云端页面和登录目前还是占位。
@@ -167,14 +167,15 @@ scripts\build.ps1 -Configuration Release -Daemon ..\..\d1v-cli\target\release\d1
 
 ARM64 还需要额外配置。相关说明以及测试、打包方法见 [winui/README.md](winui/README.md)。
 
-## 原生 Android 客户端
+### Android
 
-[Kotlin/Compose 原生工程](native/android/README.md) 可独立构建，无需 Flutter；提供云端项目和已配对电脑的编程会话。上方 APK 链接仍指向已发布的 Flutter 版，两者不会因本次迁移自动切换。
+需要 JDK 17 和 Android SDK（platform 35）。在 `native/android/` 目录下执行：
 
-## Flutter 客户端
+```bash
+./gradlew :app:assembleDebug
+```
 
-较早的 Flutter 客户端在 [`flutter/`](flutter/README.md)。它暂时保留在那里，直到原生客户端覆盖它支持的
-平台。
+测试、演示和发版说明见 [native/android/README.md](native/android/README.md)。
 
 ## 更多
 
