@@ -41,11 +41,27 @@ class TerminalSurfaceTest {
                     }
                 }
                 assertEquals("true",display)
-                activity.onActivity { surface.view.requestFocus();surface.view.evaluateJavascript(
-                    "document.querySelector('textarea.xterm-helper-textarea').focus()",null) }
+                // Focusing is asynchronous: a key sent before the field has it is lost. Wait until both
+                // the window and the terminal's field are focused.
+                var focused = false
+                for (attempt in 1..100) {
+                    val latch = CountDownLatch(1)
+                    activity.onActivity {
+                        surface.view.requestFocus()
+                        surface.view.evaluateJavascript("(() => { const field = document.querySelector('textarea.xterm-helper-textarea'); " +
+                            "field.focus(); return document.activeElement === field })()") { result ->
+                            focused = result == "true" && surface.view.hasWindowFocus()
+                            latch.countDown()
+                        }
+                    }
+                    assertTrue(latch.await(2, TimeUnit.SECONDS))
+                    if (focused) break
+                    Thread.sleep(100)
+                }
+                assertTrue("The terminal field has the keyboard focus", focused)
                 InstrumentationRegistry.getInstrumentation().waitForIdleSync()
                 InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_A)
-                assertEquals("a",input.poll(3,TimeUnit.SECONDS))
+                assertEquals("a",input.poll(10,TimeUnit.SECONDS))
             }finally {activity.onActivity { surface.close() }}
         }
     }
