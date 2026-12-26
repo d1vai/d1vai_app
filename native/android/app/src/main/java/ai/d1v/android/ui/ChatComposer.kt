@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -50,14 +51,9 @@ import kotlinx.coroutines.launch
     var draft: String
         get() = text
         set(value) { text = value; save(value) }
-}
-
-@Composable internal fun rememberComposerState(project: String): ComposerState {
-    val context = LocalContext.current
-    return remember(project) {
-        val prefs = ChatPrefs(context)
-        ComposerState(prefs.draft(project)) { prefs.saveDraft(project, it) }
-    }
+    /** Empties the field while its prompt is being submitted; the saved draft stays until [accepted]. */
+    fun take() { text = "" }
+    fun accepted() { save(text) }
 }
 
 @Composable internal fun ChatComposer(
@@ -94,17 +90,29 @@ import kotlinx.coroutines.launch
     }
     val images = hold.images
     val controller = hold.controller
-    val canSend = (composer.draft.isNotBlank() || images.isNotEmpty()) && !picking && !state.sending && !state.loading &&
-        !state.interrupted && !exhausted && state.active == null
+    val busy = state.active != null || state.sending
+    val filled = composer.draft.isNotBlank() || images.isNotEmpty()
+    val canSend = filled && !picking && !state.loading && !state.interrupted && !exhausted
+    SideEffect { controller.choose(engine, model?.id) }
 
     fun send() {
         if (!canSend) return
+        val text = composer.draft
         val chosen = images.toList()
+        if (busy) {
+            if (controller.queue(text, chosen)) { composer.draft = ""; images.clear() }
+            return
+        }
         val upload = api as? ImageUploadApi
         val preparation: (suspend (String) -> String)? = if (chosen.isEmpty() || upload == null) null
-            else ({ text -> ChatImage.prompt(text, chosen, upload) })
+            else ({ prompt -> ChatImage.prompt(prompt, chosen, upload) })
         focus.clearFocus()
-        controller.send(composer.draft, engine, model?.id, preparation) { composer.draft = ""; images.clear() }
+        controller.send(text, engine, model?.id, preparation, rejected = {
+            // Back into the composer, unless something new was typed there meanwhile.
+            if (composer.draft.isEmpty() && images.isEmpty()) { composer.draft = text; images.addAll(chosen) }
+            else controller.keep(text, chosen)
+        }) { composer.accepted() }
+        if (controller.state.value.pending != null || controller.state.value.active != null) { composer.take(); images.clear() }
         sent()
     }
 
@@ -121,6 +129,13 @@ import kotlinx.coroutines.launch
                     action = if (state.interrupted) stringResource(R.string.chat_reconnect) else null, onAction = controller::refresh)
             modelError?.let { Banner(it, Tone.Danger) }
             if (imageError) Banner(stringResource(R.string.ui_invalid_image), Tone.Danger)
+            if (state.queue.isNotEmpty()) QueueList(state, busy, exhausted, controller::resume, controller::unqueue,
+                canEdit = { images.size + it.images.size <= ChatImage.MAX_COUNT }) { item ->
+                controller.unqueue(item.id)?.let {
+                    composer.draft = listOf(composer.draft, it.text).filter(String::isNotBlank).joinToString("\n")
+                    images.addAll(it.images)
+                }
+            }
             when (state.handoff) {
                 "dropped" -> R.string.chat_dropped
                 "condensed" -> R.string.chat_condensed
@@ -132,22 +147,23 @@ import kotlinx.coroutines.launch
             }
             Surface(Modifier.fillMaxWidth(), RoundedCornerShape(22.dp), MaterialTheme.colorScheme.surfaceContainerLowest) {
                 Column(Modifier.padding(horizontal = Space.xs)) {
-                    // While a prompt is on its way it shows in the transcript, not here as well.
-                    val hidden = state.pending != null
-                    if (images.isNotEmpty() && !hidden) Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = Space.s, top = Space.s),
+                    if (images.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = Space.s, top = Space.s),
                         horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                        images.forEach { image -> Thumbnail(image, !state.sending) { images.remove(image) } }
+                        images.forEach { image -> Thumbnail(image, true) { images.remove(image) } }
                     }
-                    DraftField(if (hidden) "" else composer.draft, { composer.draft = it }, !state.sending && !exhausted,
+                    DraftField(composer.draft, { composer.draft = it }, !exhausted,
                         stringResource(if (exhausted) R.string.chat_placeholder_paused else R.string.chat_placeholder), lines)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         if (api is ImageUploadApi) IconAction(Icons.Rounded.Add, stringResource(R.string.chat_add_image),
-                            enabled = !state.sending && !picking && !exhausted && images.size < ChatImage.MAX_COUNT,
+                            enabled = !picking && !exhausted && images.size < ChatImage.MAX_COUNT,
                             tint = MaterialTheme.colorScheme.primary) { picker.launch("image/*") }
                         Box(Modifier.weight(1f)) {
-                            ModelChip(engine, model, !state.sending && !exhausted) { choosing = true }
+                            ModelChip(engine, model, !exhausted) { choosing = true }
                         }
                         when {
+                            // While the agent is busy a typed prompt is queued; an empty field leaves Stop.
+                            busy && filled -> RoundAction(Icons.Rounded.ArrowUpward, stringResource(R.string.chat_queue_add), canSend,
+                                MaterialTheme.colorScheme.primary, ::send)
                             state.active != null -> RoundAction(Icons.Rounded.Stop, stringResource(R.string.chat_stop), !state.sending,
                                 MaterialTheme.colorScheme.onSurface, controller::stop)
                             state.sending -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -179,6 +195,47 @@ import kotlinx.coroutines.launch
                 }
             }
         }, close = { choosing = false })
+}
+
+/** Prompts waiting for the current run to finish, or for the user's word after something went wrong. */
+@Composable private fun QueueList(state: Conversation, busy: Boolean, exhausted: Boolean, resume: () -> Unit, remove: (Long) -> Unit,
+    canEdit: (Queued) -> Boolean, edit: (Queued) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val waiting = busy && !state.held
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(start = Space.s), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(Icons.Rounded.Schedule, null, Modifier.size(14.dp), tint = c.onSurfaceVariant)
+            Text(stringResource(if (waiting) R.string.chat_queue_waiting else R.string.chat_queue_paused), Modifier.weight(1f),
+                style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+            if (!waiting) TextButton(resume, enabled = !state.interrupted && !exhausted && !state.loading,
+                contentPadding = PaddingValues(horizontal = Space.m), modifier = Modifier.heightIn(min = 32.dp)) {
+                Text(stringResource(R.string.chat_queue_send), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        Column(Modifier.heightIn(max = 156.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            state.queue.forEach { item ->
+                key(item.id) {
+                    Row(Modifier.fillMaxWidth().background(c.surfaceContainer, MaterialTheme.shapes.medium).padding(start = Space.m),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                        if (item.images.isNotEmpty()) Icon(Icons.Outlined.Image,
+                            pluralStringResource(R.plurals.chat_queue_images, item.images.size, item.images.size),
+                            Modifier.size(16.dp), tint = c.onSurfaceVariant)
+                        Text(item.text.ifEmpty { "—" }, Modifier.weight(1f).padding(vertical = Space.s),
+                            style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row {
+                            IconButton({ edit(item) }, enabled = canEdit(item)) {
+                                Icon(Icons.Outlined.Edit, stringResource(R.string.chat_queue_edit), Modifier.size(18.dp))
+                            }
+                            IconButton({ remove(item.id) }) {
+                                Icon(Icons.Rounded.Close, stringResource(R.string.chat_queue_remove), Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable private fun DraftField(value: String, onChange: (String) -> Unit, enabled: Boolean, placeholder: String, maxLines: Int) {

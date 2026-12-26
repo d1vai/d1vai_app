@@ -102,4 +102,11 @@
         <item quantity="one">%d file changed</item>
         <item quantity="other">%d files changed</item>
     </plurals>
+    <string name="chat_queue_waiting">Sends when the agent finishes</string>
+    <string name="chat_queue_paused">Not sent</string>
+    <string name="chat_queue_send">Send Now</string>
+    <string name="chat_queue_edit">Edit queued message</string>
+    <string name="chat_queue_remove">Remove queued message</string>
+    <string name="chat_queue_add">Queue Message</string>
+    <plurals name="chat_queue_images"><item quantity="one">%d image attached</item><item quantity="other">%d images attached</item></plurals>
 </resources>

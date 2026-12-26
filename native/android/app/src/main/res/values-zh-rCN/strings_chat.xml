@@ -100,4 +100,11 @@
     <plurals name="chat_files">
         <item quantity="other">改动了 %d 个文件</item>
     </plurals>
+    <string name="chat_queue_waiting">智能体完成后发送</string>
+    <string name="chat_queue_paused">未发送</string>
+    <string name="chat_queue_send">立即发送</string>
+    <string name="chat_queue_edit">编辑排队中的消息</string>
+    <string name="chat_queue_remove">移除排队中的消息</string>
+    <string name="chat_queue_add">加入队列</string>
+    <plurals name="chat_queue_images"><item quantity="other">附带 %d 张图片</item></plurals>
 </resources>

@@ -57,6 +57,10 @@ internal enum class ChatArea { Chat, Preview }
 /** What outlives the composition while the screen is on the stack: the live run and the chosen images. */
 internal class ChatHold(val controller: ChatController) {
     val images = mutableStateListOf<ChatImage>()
+    private var composer: ComposerState? = null
+    fun composer(context: Context, project: String): ComposerState = composer ?: ChatPrefs(context.applicationContext).let { prefs ->
+        ComposerState(prefs.draft(project)) { prefs.saveDraft(project, it) }.also { composer = it }
+    }
 }
 
 /** The choices the iPhone app remembers, under the same names. */
@@ -93,9 +97,12 @@ private val SplitWidth = 840.dp
     val owner = LocalLifecycleOwner.current
     DisposableEffect(controller, owner) {
         // On returning to the app, read server state; a fresh subscription does not submit a new turn.
-        val observer = LifecycleEventObserver { _, ev -> if (ev == Lifecycle.Event.ON_START) controller.refresh() }
+        val observer = LifecycleEventObserver { _, ev ->
+            if (ev == Lifecycle.Event.ON_START) controller.refresh()
+            if (ev == Lifecycle.Event.ON_STOP) controller.endTail()
+        }
         owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer); if (entry == null) controller.close() }
+        onDispose { owner.lifecycle.removeObserver(observer); controller.endTail(); if (entry == null) controller.close() }
     }
     val state by controller.state.collectAsState()
     val service = remember(api) { ChatService(api) }
@@ -117,7 +124,8 @@ private val SplitWidth = 840.dp
     val preview = rememberLoadable(project) { service.previewUrl(project) }
     var area by rememberSaveable(project) { mutableStateOf(ChatArea.Chat) }
     var sidePane by rememberSaveable(project) { mutableStateOf(true) }
-    val composer = rememberComposerState(project)
+    val context = LocalContext.current
+    val composer = remember(hold) { hold.composer(context, project) }
     val deployed = remember(state.rows) {
         state.rows.asReversed().firstNotNullOfOrNull { row ->
             if (row.role != ChatParts.ROLE) null else ChatParts.of(row).filterIsInstance<ChatPart.Deployment>()

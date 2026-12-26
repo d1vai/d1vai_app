@@ -286,13 +286,24 @@ internal object ChatWire {
             row.string("session_id") ?: p.string("session_id"))
     }
 
+    /** Shared by all streams: a later run of the same session must not reuse an earlier row's id. */
+    private val counter = AtomicLong()
+
+    /**
+     * Decodes one run. After its `result` only commit, push and deployment frames still come through
+     * ([tailing]); after any other end, nothing does.
+     */
     class Stream(private val session: String, expectedTurn: String? = null) {
-        private val counter = AtomicLong()
         private var turn = expectedTurn
         private var done = false
+        @Volatile var tailing = false
+            private set
+        /** A deployment is under way, so more frames are expected. */
+        @Volatile var deploying = false
+            private set
         @Synchronized
         fun parse(raw: String): ChatRow? {
-            if (done) return null
+            if (done && !tailing) return null
             val outer = objectValue(raw) ?: return null
             // Deployment frames carry their own "payload" beside the type; every other wrapper is an envelope.
             val p = objectValue(outer.opt("payload")).takeIf { outer.string("type")?.startsWith("deployment_") != true } ?: outer
@@ -302,7 +313,8 @@ internal object ChatWire {
             if (turn != null && receivedTurn != null && receivedTurn != turn) return null
             if (turn == null && receivedTurn != null) turn = receivedTurn
             if (type in emptyTypes || p.string("role") == "system" || p.optJSONObject("message")?.string("role") == "system") return null
-            val terminal = type in terminalTypes
+            if (done && type != "git_commit" && type != "git_push" && !type.startsWith("deployment_")) return null
+            val terminal = !done && type in terminalTypes
             val delta = type == "content_block_delta" || type == "message_delta"
             val parts = if (delta) {
                 val d = p.optJSONObject("delta")
@@ -310,7 +322,8 @@ internal object ChatWire {
                     ?.takeIf(String::isNotEmpty)?.let { listOf(ChatPart.Text(it)) }.orEmpty()
             } else parts(type, p)
             if (parts.isEmpty() && !terminal) return null
-            done = terminal
+            parts.filterIsInstance<ChatPart.Deployment>().lastOrNull()?.let { deploying = it.phase.inProgress }
+            if (terminal) { done = true; tailing = type == "result" }
             val role = if (type == "user" && parts.all { it is ChatPart.Text }) "user" else "assistant"
             // Tool and state frames are separate events even when they share a message id.
             val own = if (type.startsWith("tool_") || type.startsWith("deployment_")) null else p.string("message_id", "uuid")

@@ -100,4 +100,11 @@
     <plurals name="chat_files">
         <item quantity="other">%d 件のファイルを変更</item>
     </plurals>
+    <string name="chat_queue_waiting">エージェントの完了後に送信</string>
+    <string name="chat_queue_paused">未送信</string>
+    <string name="chat_queue_send">今すぐ送信</string>
+    <string name="chat_queue_edit">順番待ちのメッセージを編集</string>
+    <string name="chat_queue_remove">順番待ちのメッセージを削除</string>
+    <string name="chat_queue_add">順番待ちに追加</string>
+    <plurals name="chat_queue_images"><item quantity="other">画像 %d 枚を添付</item></plurals>
 </resources>

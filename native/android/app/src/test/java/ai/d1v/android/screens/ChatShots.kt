@@ -80,7 +80,9 @@ class ChatShots : Shots() {
     private fun running(): WorkspaceApi {
         val client = demo.client()
         return object : WorkspaceApi by client, ImageUploadApi by client {
-            override suspend fun activeSession(projectId: String) = Run("live")
+            var stopped = false
+            override suspend fun activeSession(projectId: String) = if (stopped) null else Run("live")
+            override suspend fun cancel(sessionId: String) { stopped = true }
             override fun chatFrames(run: Run) = flow {
                 val stream = ChatWire.Stream("live")
                 listOf(
@@ -99,6 +101,27 @@ class ChatShots : Shots() {
         look(Look.Light); direct(running())
         compose.onNodeWithContentDescription("Stop generating").assertExists()
         shot("chat-running")
+    }
+
+    private fun queueShot(look: Look, name: String, first: String, second: String) {
+        look(look); direct(running())
+        listOf(first, second).forEach {
+            compose.onNodeWithTag("composer").performTextInput(it)
+            compose.onNode(hasContentDescription("Queue Message") or hasContentDescription("加入队列")).performClick(); settle()
+        }
+        shot(name)
+    }
+    @Test fun queued() = queueShot(Look.Light, "chat-queue", "Also add a gift note field to checkout.",
+        "Then run the tests again and tell me if anything fails.")
+    @Test fun queuedChinese() = queueShot(Look.Chinese, "chat-queue-zh", "结账页再加一个礼品卡片留言框。", "然后重新跑一遍测试。")
+
+    @Test fun queuePaused() {
+        look(Look.Light); direct(running())
+        compose.onNodeWithTag("composer").performTextInput("Also add a gift note field to checkout.")
+        compose.onNodeWithContentDescription("Queue Message").performClick(); settle()
+        compose.onNodeWithContentDescription("Stop generating").performClick(); settle()
+        compose.onNodeWithText("Send Now").assertExists()
+        shot("chat-queue-paused")
     }
 
     private fun picture(color: Int): ChatImage {
