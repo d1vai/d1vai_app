@@ -10,7 +10,7 @@ official site opens in the system browser, without this app's token in the addre
 | Project | Overview, deployments with logs, promote and roll back, domains, environment variables with import and export, settings, transfer, delete | |
 | Project data | Branches, commits and diffs; tables with adding, editing and deleting rows; storage with preview and saving; payments; analytics | Uploading a file (web, as on iPhone); a stored file over 32 MB opens on the web |
 | Chat | Structured transcript (steps, thinking, diffs, questions), images, models, queue, stop, preview, reconnecting without sending twice | Voice input |
-| Files | Tree, code and image viewer | Editing |
+| Files | Tree, code and image viewer, editing text files | |
 | Computers | Pairing by code, sessions, approvals, questions, models, permissions, new sessions, changes, the plan's limit | The list of queued messages |
 | Terminal | Cloud shell of an account or a project | |
 | Community | Posts, components, skills, profiles, likes, comments, publishing | |
