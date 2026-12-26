@@ -39,10 +39,10 @@ final class LiveRemoteBackend: RemoteBackend {
         identities.save(computers, account: account)
     }
 
-    func computers() async throws -> [RemoteComputer] {
-        let hosts = try await relay.hosts()
+    func computers() async throws -> RemoteComputerList {
+        let list = try await relay.hosts()
         let known = known()
-        return hosts.compactMap { host in
+        let computers: [RemoteComputer] = list.hosts.compactMap { host in
             // A key that does not match its id is not listed at all.
             guard let key = Data(base64Encoded: host.publicKey), key.count == 32,
                   RemoteCrypto.id(ofPublicKey: key) == host.hostId else { return nil }
@@ -50,8 +50,13 @@ final class LiveRemoteBackend: RemoteBackend {
             return RemoteComputer(id: host.hostId, name: host.name, platform: host.platform, isOnline: host.online,
                                   lastSeenAt: host.lastSeenAt.map { Date(timeIntervalSince1970: Double($0) / 1000) },
                                   access: pinned.flatMap { $0.revoked || $0.publicKey != key ? nil : $0.access },
-                                  publicKey: key)
+                                  publicKey: key, isPaused: host.paused)
         }
+        return RemoteComputerList(computers: computers, limit: list.limit)
+    }
+
+    func use(_ hostId: String) async throws {
+        try await relay.use(hostId)
     }
 
     func register() async throws {

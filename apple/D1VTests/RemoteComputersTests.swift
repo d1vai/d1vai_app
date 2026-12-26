@@ -95,6 +95,78 @@ final class RemoteComputersTests: XCTestCase {
         computers.close()
     }
 
+    func testOldAndNewListsDecode() throws {
+        let old = #"{"hosts":[{"host_id":"h","name":"Mac","platform":"macos","public_key":"k","online":true}]}"#
+        let before = try JSONDecoder().decode(RemoteHostList.self, from: Data(old.utf8))
+        XCTAssertEqual(before.hosts.first?.paused, false)
+        XCTAssertNil(before.limit)
+
+        let new = #"{"hosts":[{"host_id":"h","name":"Mac","platform":"macos","public_key":"k","online":true,"last_seen_at":5,"paused":true}],"limit":{"plan":"free","max_computers":1,"enforced":true}}"#
+        let now = try JSONDecoder().decode(RemoteHostList.self, from: Data(new.utf8))
+        XCTAssertEqual(now.hosts.first?.paused, true)
+        XCTAssertEqual(now.limit, RemoteHostLimit(plan: "free", maxComputers: 1, enforced: true))
+    }
+
+    func testPausedIsMappedAndNotRevoked() {
+        XCTAssertEqual(RemoteError.httpStatus(402), .paused)
+        XCTAssertEqual(RemoteError.closeCode(4402), .paused)
+        XCTAssertTrue(RemoteError.paused.stopsRetrying)
+        XCTAssertFalse(RemoteError.paused.message.isEmpty)
+    }
+
+    func testThePlanPausesStopsRetryingAndARefreshRecovers() async throws {
+        let computers = make()
+        let session = try await paired(computers)
+        computer.paused = true
+        computer.drop(.paused) // 4402
+        await remoteEventually("paused") { session.state == .paused }
+        XCTAssertTrue(computers.computers[0].isPaused)
+        XCTAssertTrue(computers.computers[0].isAllowed, "the device keeps its access")
+        let connects = relay.connectCount
+        try await Task.sleep(for: .milliseconds(1200))
+        XCTAssertEqual(relay.connectCount, connects, "it stops trying")
+
+        await computers.refresh()
+        XCTAssertEqual(session.state, .paused)
+        computer.paused = false
+        await computers.refresh()
+        await remoteEventually("connected") { session.isConnected }
+        computers.close()
+    }
+
+    func testUseThisComputerInstead() async throws {
+        computer.paused = true
+        computer.limit = RemoteHostLimit(plan: "free", maxComputers: 1, enforced: true)
+        let computers = make()
+        await computers.refresh()
+        XCTAssertTrue(computers.computers[0].isPaused)
+        XCTAssertEqual(computers.limit?.maxComputers, 1)
+
+        relay.useError = .backendUnavailable
+        do {
+            _ = try await computers.use(computer.hostId)
+            XCTFail("it should fail")
+        } catch {
+            XCTAssertEqual(error as? RemoteError, .backendUnavailable)
+        }
+        XCTAssertFalse(computers.isSwitching)
+        XCTAssertTrue(computers.computers[0].isPaused)
+
+        relay.useError = nil
+        let used = try await computers.use(computer.hostId)
+        XCTAssertTrue(used)
+        XCTAssertFalse(computers.computers[0].isPaused)
+        XCTAssertEqual(Array(relay.calls.suffix(2)), ["use \(computer.hostId)", "hosts"])
+        computers.close()
+    }
+
+    func testPausedSortsAfterTheOthersThatAreAsOnline() async {
+        let computers = RemoteComputers.demo(showsPaused: true)
+        await computers.refresh()
+        XCTAssertEqual(computers.computers.map(\.name), ["Mac mini", "MacBook Pro", "MacBook Air", "Mac Studio"])
+        XCTAssertEqual(computers.computers.map(\.isPaused), [false, false, true, false])
+    }
+
     func testBackgroundClosesAfterTheGraceAndForegroundReconnects() async throws {
         let computers = make()
         let session = try await paired(computers)

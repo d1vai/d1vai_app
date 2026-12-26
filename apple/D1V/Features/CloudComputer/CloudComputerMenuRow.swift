@@ -1,31 +1,36 @@
 #if os(macOS)
 import SwiftUI
 
-/// The sidebar row above the account: what Cloud Computer is doing, its settings and its switch.
-struct CloudComputerSidebarRow: View {
+/// Cloud Computer in the account menu: what it is doing, its settings and its switch. The first
+/// time it is turned on here, what to do next shows under it until the menu closes.
+struct CloudComputerMenuRow: View {
     let remote: LocalRemoteControl
+    /// Closes the menu.
+    let close: () -> Void
+
+    @Environment(AppRouter.self) private var router
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("remote.hintShown") private var hintShown = false
+    @State private var showsHint = false
 
     var body: some View {
         if remote.isSupported {
-            CloudComputerRow(remote: remote)
-                .padding(.horizontal, DS.Spacing.s)
-                .padding(.top, DS.Spacing.s)
+            VStack(alignment: .leading, spacing: 2) {
+                row(remote.state)
+                if showsHint, remote.isOn {
+                    hint
+                }
+            }
+            .onChange(of: remote.turnedOnCount) {
+                guard !hintShown else { return }
+                hintShown = true
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { showsHint = true }
+            }
         }
     }
-}
 
-struct CloudComputerRow: View {
-    let remote: LocalRemoteControl
-
-    @Environment(AppRouter.self) private var router
-    @AppStorage("remote.hintShown") private var hintShown = false
-    @State private var showsHint = false
-    @State private var hovering = false
-
-    var body: some View {
-        let state = remote.state
-        // The controls share the title's line, so the state below has the row's whole width
-        // and stays readable at the narrowest sidebar.
+    private func row(_ state: CloudComputerState) -> some View {
+        // The controls share the title's line, so the state below has the row's whole width.
         ZStack(alignment: .topTrailing) {
             Button(action: open) {
                 label(state)
@@ -41,7 +46,7 @@ struct CloudComputerRow: View {
                     Image(systemName: "gearshape")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
-                        .frame(width: 24, height: 24)
+                        .frame(width: 22, height: 22)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -51,44 +56,24 @@ struct CloudComputerRow: View {
 
                 CloudComputerSwitch(remote: remote)
             }
-            // 24 points high, centred on the title.
-            .padding(.top, -5)
+            .frame(height: 24)
+            // Centred on the title.
+            .padding(.top, 1)
+            .padding(.trailing, 6)
         }
-        // The symbol sits under the avatar of the account row.
-        .padding(.leading, 20)
-        .padding(.trailing, 6)
-        .padding(.vertical, 6)
-        .background(hovering || showsHint ? AnyShapeStyle(.quaternary.opacity(0.7)) : AnyShapeStyle(.clear),
-                    in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
-        .onHover { hovering = $0 }
-        .popover(isPresented: $showsHint, arrowEdge: .trailing) {
-            CloudComputerHint(account: remote.status?.accountLabel, name: remote.status?.name) { showsHint = false }
-        }
-        .onChange(of: remote.turnedOnCount) {
-            guard !hintShown else { return }
-            hintShown = true
-            showsHint = true
-        }
+        .hoverHighlight()
     }
 
     private func label(_ state: CloudComputerState) -> some View {
         let asking = if case .asking = state { true } else { false }
-        let connected = if case .connected = state { true } else { false }
-        return HStack(spacing: 6) {
+        return HStack(alignment: .top, spacing: DS.Spacing.s) {
             Image(systemName: "macbook.and.iphone")
-                .font(.system(size: 13))
                 .foregroundStyle(asking ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
-                .frame(width: 22)
-                .overlay(alignment: .bottomTrailing) {
-                    if connected {
-                        Circle().fill(Color.green).frame(width: 6, height: 6).offset(x: 1, y: 2)
-                    }
-                }
+                .frame(width: 20, height: 16)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Cloud Computer")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.primary)
+                    .frame(height: 16)
                 Text(verbatim: state.line)
                     .font(.caption)
                     .foregroundStyle(asking ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
@@ -97,20 +82,60 @@ struct CloudComputerRow: View {
             .truncationMode(.tail)
             Spacer(minLength: 0)
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+    }
+
+    private var hint: some View {
+        let account = remote.status?.accountLabel ?? "D1V"
+        let name = remote.status?.name ?? String(localized: "this Mac")
+        return Text("Open D1V on your iPhone or iPad, sign in with \(account) and choose \(name).")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            // Under the row's text.
+            .padding(.leading, 8 + 20 + DS.Spacing.s)
+            .padding(.trailing, 8)
+            .padding(.bottom, 4)
+            .transition(.opacity)
     }
 
     /// The row opens the settings page; while a device is asking, its request.
     private func open() {
+        close()
         if let request = remote.requests.first {
             remote.show(request.id)
         } else {
-            openSettings()
+            showSettings()
         }
     }
 
     private func openSettings() {
+        close()
+        showSettings()
+    }
+
+    private func showSettings() {
         SettingsTabRequest.cloudComputer()
         router.open(.settings)
+    }
+}
+
+/// The dot on the account's avatar, which says with the menu closed that a device is connected
+/// or asking.
+struct CloudComputerDot: View {
+    let state: CloudComputerState
+
+    var body: some View {
+        if let color = state.dot {
+            Circle()
+                .fill(color)
+                .frame(width: 7, height: 7)
+                .padding(1.5)
+                .background(Color(nsColor: .windowBackgroundColor), in: Circle())
+                .offset(x: 2.5, y: 2.5)
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -138,30 +163,6 @@ struct CloudComputerSwitch: View {
             }
             .help(remote.isOn ? Text("Turn off Cloud Computer") : Text("Turn on Cloud Computer"))
             .accessibilityLabel(Text("Cloud Computer"))
-    }
-}
-
-/// Shown once, the first time it is turned on: what to do next.
-struct CloudComputerHint: View {
-    let account: String?
-    let name: String?
-    let close: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.m) {
-            Text("Now on your phone")
-                .font(.headline)
-            Text("Open D1V on your iPhone or iPad, sign in with \(account ?? "D1V") and choose \(name ?? String(localized: "this Mac")).")
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Spacer()
-                Button("Got It", action: close)
-                    .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(DS.Spacing.l)
-        .frame(width: 280)
     }
 }
 #endif

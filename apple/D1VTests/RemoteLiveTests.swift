@@ -121,7 +121,104 @@ final class RemoteLiveTests: XCTestCase {
 
         await phone.signOut(token: token)
         let _: Status = try await mac.call("remote.disable", ["forget": true])
-        try await eventually("the computer is gone") { try await !RemoteRelayClient(tokenBox: TokenBox(token)).hosts().contains { $0.hostId == hostId } }
+        try await eventually("the computer is gone") { try await !RemoteRelayClient(tokenBox: TokenBox(token)).hosts().hosts.contains { $0.hostId == hostId } }
+    }
+
+    /// The plan limit, with a stand-in backend that can change it: `D1V_PLAN_SOCKET` and
+    /// `D1V_PLAN_BACKEND`, whose `/set?plan=&max=&enforced=` sets the limit of every `ok-…` token.
+    func testThePlanPausesAndResumesThisMac() async throws {
+        struct PlanStatus: Decodable {
+            var connection: String
+            var host_id: String?
+            var paused: Bool
+            var plan: String?
+            var max_computers: Int?
+        }
+        let env = ProcessInfo.processInfo.environment
+        guard let socket = env["D1V_PLAN_SOCKET"], let backend = env["D1V_PLAN_BACKEND"] else {
+            throw XCTSkip("Set D1V_PLAN_* to run this against a local relay.")
+        }
+        // A fresh token each time passes the relay's cache.
+        var tokens = 0
+        let box = TokenBox()
+        func limit(_ plan: String, _ max: Int, enforced: Bool) async throws {
+            _ = try await URLSession.shared.data(from: XCTUnwrap(URL(string: "\(backend)/set?plan=\(plan)&max=\(max)&enforced=\(enforced ? 1 : 0)")))
+            tokens += 1
+            box.token = "ok-\(UUID().uuidString)-\(tokens)"
+        }
+        let mac = LocalClient(connector: { try await UnixSocketTransport.connect(path: socket) })
+        await mac.start()
+        defer { Task { await mac.stop() } }
+        func status() async throws -> PlanStatus { try await mac.call("remote.status", Nothing()) }
+        try await eventually("the daemon answers") { (try? await status()) != nil }
+        try await limit("free", 1, enforced: false)
+
+        // Another computer is there first, so this Mac is the second one.
+        let relay = RemoteRelayClient(tokenBox: box)
+        let other = Data((0..<32).map { _ in UInt8.random(in: 0...255) })
+        let otherId = RemoteCrypto.id(ofPublicKey: other)
+        var register = URLRequest(url: relay.baseURL.appendingPathComponent("v1/hosts"))
+        register.httpMethod = "POST"
+        register.setValue("Bearer \(box.token ?? "")", forHTTPHeaderField: "Authorization")
+        register.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        register.httpBody = try JSONEncoder().encode(["host_id": otherId, "name": "Other Mac", "platform": "macos",
+                                                      "public_key": other.base64EncodedString()])
+        let (_, answer) = try await URLSession.shared.data(for: register)
+        XCTAssertEqual((answer as? HTTPURLResponse)?.statusCode, 200)
+
+        let _: Status = try await mac.call("remote.enable", Enable(user_token: box.token ?? "", account_id: "liveplan", account_label: "live", name: "Live check"))
+        try await eventually("the computer is online, not paused") {
+            let now = try await status()
+            return now.connection == "online" && now.plan == "free" && !now.paused
+        }
+        let hostId = try await XCTUnwrapAsync(status().host_id)
+
+        let phone = RemoteComputers(relay: relay, account: { "liveplan" }, identities: RemoteIdentityStore(keychain: InMemoryKeychain()),
+                                    device: RemoteDeviceInfo(name: "Live phone", platform: "ios", model: "iPhone"))
+        await phone.refresh()
+        XCTAssertEqual(phone.limit?.enforced, false)
+        let pairing = phone.pair(try XCTUnwrap(phone.computer(hostId)))
+        func requests() async throws -> [Status.Request] {
+            let now: Status = try await mac.call("remote.status", Nothing())
+            return now.requests
+        }
+        try await eventually("a request") { try await !requests().isEmpty }
+        let _: Status = try await mac.call("remote.respond", Respond(request_id: requests()[0].request_id, allow: true, access: "control"))
+        try await eventually("approval") { pairing.state == .approved(.control) }
+        let session = phone.session(for: try XCTUnwrap(phone.computer(hostId)))
+        try await eventually("connected") { session.isConnected }
+
+        // The limit starts to apply: the open connection ends, and the Mac is told.
+        try await limit("free", 1, enforced: true)
+        await phone.refresh()
+        try await eventually("paused on the phone") { session.state == .paused }
+        try await eventually("paused on the Mac") { try await status().paused }
+        XCTAssertEqual(phone.computer(hostId)?.isPaused, true)
+        XCTAssertEqual(phone.computer(otherId)?.isPaused, false)
+        let afterPause = try await status()
+        XCTAssertEqual(afterPause.connection, "online")
+        // Asking again is refused before the upgrade, and the permission is kept.
+        session.retry()
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(session.state, .paused)
+        XCTAssertEqual(phone.computer(hostId)?.isAllowed, true)
+
+        // Used in place of the other one.
+        let used = try await phone.use(hostId)
+        XCTAssertTrue(used)
+        try await eventually("connected again") { session.isConnected }
+        try await eventually("the Mac is not paused") { try await !status().paused }
+        XCTAssertEqual(phone.computer(otherId)?.isPaused, true)
+
+        // An upgrade covers both.
+        try await limit("build", 3, enforced: true)
+        await phone.refresh()
+        XCTAssertEqual(phone.computers.filter(\.isPaused).count, 0)
+        try await eventually("the Mac knows the plan") { try await status().max_computers == 3 }
+
+        await phone.signOut(token: box.token)
+        try await relay.removeHost(otherId)
+        let _: Status = try await mac.call("remote.disable", ["forget": true])
     }
 
     private func XCTUnwrapAsync<T>(_ value: T?) throws -> T { try XCTUnwrap(value) }

@@ -3,13 +3,16 @@ import Foundation
 
 /// Demo computers: one online and allowed, one offline, one that needs approval (code
 /// 482 193, allowed after three seconds). Sessions are `DemoLocalDaemon`'s.
+/// `-demoRemoteScreen paused…` adds one the plan pauses.
 @MainActor
 final class DemoRemoteBackend: RemoteBackend {
     private let approvalDelay: Duration
     private var listed: [RemoteComputer]
     private var daemons: [String: DemoLocalDaemon] = ["demo-macbook": .shared]
+    private var limit: RemoteHostLimit?
 
-    init(approvalDelay: Duration = .seconds(3)) {
+    init(approvalDelay: Duration = .seconds(3),
+         showsPaused: Bool = UserDefaults.standard.string(forKey: "demoRemoteScreen")?.hasPrefix("paused") == true) {
         self.approvalDelay = approvalDelay
         func computer(_ id: String, _ name: String, online: Bool, access: RemoteAccess?) -> RemoteComputer {
             RemoteComputer(id: id, name: name, platform: "macos", isOnline: online,
@@ -18,11 +21,24 @@ final class DemoRemoteBackend: RemoteBackend {
         listed = [computer("demo-macbook", "MacBook Pro", online: true, access: .control),
                   computer("demo-studio", "Mac Studio", online: false, access: .control),
                   computer("demo-mini", "Mac mini", online: true, access: nil)]
+        if showsPaused {
+            var air = computer("demo-air", "MacBook Air", online: true, access: .control)
+            air.isPaused = true
+            listed.append(air)
+            limit = RemoteHostLimit(plan: "build", maxComputers: 3, enforced: true)
+        }
     }
 
-    func computers() async throws -> [RemoteComputer] {
+    func computers() async throws -> RemoteComputerList {
         // `-demoRemoteEmpty 1`: no computer has Cloud Computer on.
-        UserDefaults.standard.bool(forKey: "demoRemoteEmpty") ? [] : listed
+        RemoteComputerList(computers: UserDefaults.standard.bool(forKey: "demoRemoteEmpty") ? [] : listed, limit: limit)
+    }
+
+    /// The chosen one takes the place of the last one the plan covered.
+    func use(_ hostId: String) async throws {
+        guard let chosen = listed.firstIndex(where: { $0.id == hostId }), listed[chosen].isPaused else { return }
+        listed[chosen].isPaused = false
+        if let other = listed.lastIndex(where: { !$0.isPaused && $0.id != hostId }) { listed[other].isPaused = true }
     }
     func register() async throws {}
     func unregister(token: String?) async throws {}
@@ -37,10 +53,11 @@ final class DemoRemoteBackend: RemoteBackend {
     }
 
     func makeStore(_ computer: RemoteComputer, onEnd: @escaping @MainActor (RemoteError) -> Void) -> LocalAgentStore {
-        guard computer.isOnline else {
+        if computer.isPaused || !computer.isOnline {
+            let refusal: RemoteError = computer.isPaused ? .paused : .computerOffline
             return .scripted {
-                await onEnd(.computerOffline)
-                throw RemoteError.computerOffline
+                await onEnd(refusal)
+                throw refusal
             }
         }
         let daemon = daemons[computer.id] ?? DemoLocalDaemon()
@@ -58,8 +75,9 @@ final class DemoRemoteBackend: RemoteBackend {
 }
 
 extension RemoteComputers {
-    public static func demo(approvalDelay: Duration = .seconds(3)) -> RemoteComputers {
-        RemoteComputers(backend: DemoRemoteBackend(approvalDelay: approvalDelay))
+    public static func demo(approvalDelay: Duration = .seconds(3), showsPaused: Bool? = nil) -> RemoteComputers {
+        RemoteComputers(backend: showsPaused.map { DemoRemoteBackend(approvalDelay: approvalDelay, showsPaused: $0) }
+            ?? DemoRemoteBackend(approvalDelay: approvalDelay))
     }
 }
 #endif

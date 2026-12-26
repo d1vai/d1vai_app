@@ -15,6 +15,8 @@ public enum RemoteError: Error, Equatable, Sendable {
     case replaced
     /// 4410: the computer went away.
     case computerOffline
+    /// 402 `host_paused` and 4402: the account's plan does not cover the computer.
+    case paused
     case messageTooLarge
     case closed
     case network(String)
@@ -33,6 +35,7 @@ public enum RemoteError: Error, Equatable, Sendable {
 
     static func closeCode(_ code: Int) -> RemoteError? {
         switch code {
+        case 4402: .paused
         case 4403: .removed
         case 4409: .replaced
         case 4410: .computerOffline
@@ -45,6 +48,7 @@ public enum RemoteError: Error, Equatable, Sendable {
         switch status {
         case 400: .badRequest
         case 401, 403: .unauthorized
+        case 402: .paused
         case 404: .unknownHost
         case 429: .tooMany
         case 502: .backendUnavailable
@@ -69,6 +73,7 @@ public enum RemoteError: Error, Equatable, Sendable {
         case .unauthorized: String(localized: "Your sign-in has expired. Sign in again.")
         case .unknownHost: String(localized: "Cloud Computer is turned off on that computer.")
         case .hostOffline, .computerOffline: String(localized: "The computer is offline.")
+        case .paused: String(localized: "Your plan has paused this computer.")
         case .tooMany: String(localized: "Too many connections. Try again later.")
         case .backendUnavailable: String(localized: "The relay service is unavailable. Try again later.")
         case .removed, .notPaired: String(localized: "The computer removed access for this device.")

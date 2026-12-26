@@ -9,12 +9,73 @@ public struct RemoteHost: Codable, Equatable, Sendable {
     public var online: Bool
     /// Unix milliseconds.
     public var lastSeenAt: Int64?
+    /// The account's plan does not cover this computer: phones are refused.
+    public var paused: Bool
 
     enum CodingKeys: String, CodingKey {
-        case name, platform, online
+        case name, platform, online, paused
         case hostId = "host_id"
         case publicKey = "public_key"
         case lastSeenAt = "last_seen_at"
+    }
+
+    public init(hostId: String, name: String, platform: String, publicKey: String, online: Bool, lastSeenAt: Int64? = nil,
+                paused: Bool = false) {
+        self.hostId = hostId
+        self.name = name
+        self.platform = platform
+        self.publicKey = publicKey
+        self.online = online
+        self.lastSeenAt = lastSeenAt
+        self.paused = paused
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        hostId = try c.decode(String.self, forKey: .hostId)
+        name = try c.decode(String.self, forKey: .name)
+        platform = try c.decode(String.self, forKey: .platform)
+        publicKey = try c.decode(String.self, forKey: .publicKey)
+        online = try c.decode(Bool.self, forKey: .online)
+        lastSeenAt = try c.decodeIfPresent(Int64.self, forKey: .lastSeenAt)
+        paused = c.lenientBool(.paused) ?? false
+    }
+}
+
+/// How many computers the account's plan covers.
+public struct RemoteHostLimit: Decodable, Equatable, Sendable {
+    public var plan: String?
+    public var maxComputers: Int?
+    /// When false nothing is paused; the limit is only counted.
+    public var enforced: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case plan, enforced
+        case maxComputers = "max_computers"
+    }
+
+    public init(plan: String? = nil, maxComputers: Int? = nil, enforced: Bool = false) {
+        self.plan = plan
+        self.maxComputers = maxComputers
+        self.enforced = enforced
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        plan = c.lenientString(.plan)
+        maxComputers = c.lenientInt(.maxComputers)
+        enforced = c.lenientBool(.enforced) ?? false
+    }
+}
+
+/// `GET /v1/hosts`. An older relay sends no limit.
+public struct RemoteHostList: Decodable, Equatable, Sendable {
+    public var hosts: [RemoteHost]
+    public var limit: RemoteHostLimit?
+
+    public init(hosts: [RemoteHost], limit: RemoteHostLimit? = nil) {
+        self.hosts = hosts
+        self.limit = limit
     }
 }
 
@@ -27,7 +88,9 @@ public protocol RemoteSocket: AnyObject, Sendable {
 
 /// The relay as this app uses it; tests use a fake.
 public protocol RemoteRelaying: Sendable {
-    func hosts() async throws -> [RemoteHost]
+    func hosts() async throws -> RemoteHostList
+    /// Makes this computer one of those the plan covers.
+    func use(_ hostId: String) async throws
     func removeHost(_ hostId: String) async throws
     func putDevice(_ deviceId: String, info: RemoteDeviceInfo) async throws
     /// `token` overrides the signed-in one: at sign-out it is already gone.
@@ -64,11 +127,14 @@ public struct RemoteRelayClient: RemoteRelaying {
         return defaultBaseURL
     }
 
-    public func hosts() async throws -> [RemoteHost] {
-        struct Reply: Decodable { var hosts: [RemoteHost] }
+    public func hosts() async throws -> RemoteHostList {
         let data = try await request("GET", "v1/hosts")
-        guard let reply = try? JSONDecoder().decode(Reply.self, from: data) else { throw RemoteError.protocolViolation }
-        return reply.hosts
+        guard let list = try? JSONDecoder().decode(RemoteHostList.self, from: data) else { throw RemoteError.protocolViolation }
+        return list
+    }
+
+    public func use(_ hostId: String) async throws {
+        _ = try await request("POST", "v1/hosts/\(hostId)/use")
     }
 
     public func removeHost(_ hostId: String) async throws {

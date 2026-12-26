@@ -27,19 +27,24 @@ public struct Membership: Codable, Equatable, Sendable {
         public var workspaceSecondsPerMonth: Int?
         public var workspaceProfile: String
         public var workspaceStorageGib: Int
+        /// Computers usable from other devices; nil from an older server.
+        public var maxCloudComputers: Int?
 
         private enum CodingKeys: String, CodingKey {
             case maxProjects = "max_projects"
             case workspaceSecondsPerMonth = "workspace_seconds_per_month"
             case workspaceProfile = "workspace_profile"
             case workspaceStorageGib = "workspace_storage_gib"
+            case maxCloudComputers = "max_cloud_computers"
         }
 
-        public init(maxProjects: Int, workspaceSecondsPerMonth: Int?, workspaceProfile: String = "", workspaceStorageGib: Int = 0) {
+        public init(maxProjects: Int, workspaceSecondsPerMonth: Int?, workspaceProfile: String = "", workspaceStorageGib: Int = 0,
+                    maxCloudComputers: Int? = nil) {
             self.maxProjects = maxProjects
             self.workspaceSecondsPerMonth = workspaceSecondsPerMonth
             self.workspaceProfile = workspaceProfile
             self.workspaceStorageGib = workspaceStorageGib
+            self.maxCloudComputers = maxCloudComputers
         }
 
         public init(from decoder: Decoder) throws {
@@ -48,6 +53,7 @@ public struct Membership: Codable, Equatable, Sendable {
             workspaceSecondsPerMonth = c.lenientInt(.workspaceSecondsPerMonth)
             workspaceProfile = c.lenientString(.workspaceProfile) ?? ""
             workspaceStorageGib = c.lenientInt(.workspaceStorageGib) ?? 0
+            maxCloudComputers = c.lenientInt(.maxCloudComputers)
         }
     }
 

@@ -4,6 +4,7 @@ import SwiftUI
 /// Under the title while the computer is not connected.
 struct RemoteConnectionBar: View {
     let session: RemoteComputerSession
+    @Environment(AppEnvironment.self) private var environment
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -36,6 +37,10 @@ struct RemoteConnectionBar: View {
             .background(.bar)
             .overlay(alignment: .bottom) { Divider() }
             .accessibilityElement(children: .contain)
+            // Coming back from the plans reads the list again, which ends the pause.
+            .task {
+                if session.state == .paused { await environment.remoteComputers.refresh() }
+            }
         }
     }
 }

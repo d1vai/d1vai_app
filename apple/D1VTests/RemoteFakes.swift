@@ -13,6 +13,8 @@ final class FakeComputer: @unchecked Sendable {
     private var devices: [String: Data] = [:]
     private var sockets: [FakeSocket] = []
     var online = true
+    var paused = false
+    var limit: RemoteHostLimit?
     var access = RemoteAccess.control
     /// What `pair_result` says: nil allows, else the reason of the refusal.
     var refusal: String?
@@ -26,7 +28,7 @@ final class FakeComputer: @unchecked Sendable {
 
     var host: RemoteHost {
         RemoteHost(hostId: hostId, name: "Test Mac", platform: "macos", publicKey: publicKey.base64EncodedString(),
-                   online: online, lastSeenAt: 0)
+                   online: online, lastSeenAt: 0, paused: paused)
     }
 
     var connections: [FakeSocket] { lock.withLock { sockets.filter { !$0.isClosed } } }
@@ -224,13 +226,26 @@ final class FakeRelay: RemoteRelaying, @unchecked Sendable {
 
     private func note(_ call: String) { lock.withLock { calls.append(call) } }
 
-    func hosts() async throws -> [RemoteHost] { [computer.host] }
+    func hosts() async throws -> RemoteHostList {
+        note("hosts")
+        return RemoteHostList(hosts: [computer.host], limit: computer.limit)
+    }
+
+    /// What `use` fails with.
+    var useError: RemoteError?
+
+    func use(_ hostId: String) async throws {
+        note("use \(hostId)")
+        if let useError { throw useError }
+        computer.paused = false
+    }
     func removeHost(_ hostId: String) async throws { note("removeHost") }
     func putDevice(_ deviceId: String, info: RemoteDeviceInfo) async throws { note("put \(deviceId)") }
     func deleteDevice(_ deviceId: String, token: String?) async throws { note("delete \(token ?? "-")") }
 
     func connect(hostId: String, deviceId: String) async throws -> any RemoteSocket {
         lock.withLock { connectCount += 1 }
+        guard !computer.paused else { throw RemoteError.paused }
         guard computer.online else { throw RemoteError.hostOffline }
         return computer.connect(deviceId: deviceId)
     }

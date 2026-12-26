@@ -13,6 +13,8 @@ public struct RemoteComputer: Identifiable, Equatable, Sendable {
     /// The level this device was last given; nil while it needs approval.
     public var access: RemoteAccess?
     var publicKey: Data
+    /// The account's plan does not cover it.
+    public var isPaused = false
 
     public var isAllowed: Bool { access != nil }
 }
@@ -50,10 +52,17 @@ public final class RemotePairingSession: Identifiable {
     }
 }
 
+/// The computers and how many of them the plan covers.
+struct RemoteComputerList: Equatable, Sendable {
+    var computers: [RemoteComputer]
+    var limit: RemoteHostLimit?
+}
+
 /// What `RemoteComputers` needs from the outside: the relay, or demo data.
 @MainActor
 protocol RemoteBackend: AnyObject {
-    func computers() async throws -> [RemoteComputer]
+    func computers() async throws -> RemoteComputerList
+    func use(_ hostId: String) async throws
     func register() async throws
     func unregister(token: String?) async throws
     func pair(_ computer: RemoteComputer, onCode: @escaping @Sendable (String) async -> Void) async throws -> RemoteAccess
@@ -69,8 +78,12 @@ protocol RemoteBackend: AnyObject {
 @MainActor
 @Observable
 public final class RemoteComputers {
-    /// Online first, then by name.
+    /// Online first, those the plan pauses after the others, then by name.
     public private(set) var computers: [RemoteComputer] = []
+    /// Nil with a relay that has no limit.
+    public private(set) var limit: RemoteHostLimit?
+    /// `use(_:)` is running.
+    public private(set) var isSwitching = false
     public private(set) var isLoading = false
     /// True after the first list that succeeded.
     public private(set) var hasLoaded = false
@@ -82,6 +95,8 @@ public final class RemoteComputers {
     @ObservationIgnored private let backend: any RemoteBackend
     @ObservationIgnored private let backgroundGrace: Duration
     @ObservationIgnored private var suspension: Task<Void, Never>?
+    /// Only the latest list is taken.
+    @ObservationIgnored private var listing = 0
 
     init(backend: any RemoteBackend, backgroundGrace: Duration = .seconds(20)) {
         self.backend = backend
@@ -100,25 +115,54 @@ public final class RemoteComputers {
 
     public func refresh() async {
         guard !isLoading else { return }
+        await load()
+    }
+
+    private func load() async {
+        listing += 1
+        let current = listing
         isLoading = true
-        defer { isLoading = false }
+        defer { if current == listing { isLoading = false } }
         do {
-            let listed = try await backend.computers()
+            let list = try await backend.computers()
+            guard current == listing else { return }
+            let listed = list.computers
             let wasOnline = Set(computers.filter(\.isOnline).map(\.id))
             computers = listed.sorted {
-                $0.isOnline != $1.isOnline ? $0.isOnline : $0.name.localizedStandardCompare($1.name) == .orderedAscending
+                if $0.isOnline != $1.isOnline { return $0.isOnline }
+                if $0.isPaused != $1.isPaused { return $1.isPaused }
+                return $0.name.localizedStandardCompare($1.name) == .orderedAscending
             }
+            limit = list.limit
             hasLoaded = true
             error = nil
-            // A computer that came back need not wait out the backoff.
-            for computer in listed where computer.isOnline && !wasOnline.contains(computer.id) {
-                if let session = sessions[computer.id], session.state == .computerOffline || session.state == .turnedOff {
+            for computer in listed {
+                guard let session = sessions[computer.id] else { continue }
+                // An upgrade, or a switch to this computer, ends the pause.
+                if session.isPausedByPlan, !computer.isPaused {
+                    session.retry()
+                } else if computer.isOnline, !wasOnline.contains(computer.id),
+                          session.state == .computerOffline || session.state == .turnedOff {
+                    // A computer that came back need not wait out the backoff.
                     session.retry()
                 }
             }
         } catch {
+            guard current == listing else { return }
             self.error = Self.message(error)
         }
+    }
+
+    /// Makes `computerId` one of those the plan covers and reads the list again. True when it
+    /// is no longer paused; false also while another switch is running.
+    public func use(_ computerId: String) async throws -> Bool {
+        guard !isSwitching else { return false }
+        isSwitching = true
+        defer { isSwitching = false }
+        try await backend.use(computerId)
+        // A list asked for before the switch would still show it paused.
+        await load()
+        return computer(computerId)?.isPaused == false
     }
 
     /// Tells the relay this device is signed in (at sign-in and app start). Best effort.
@@ -141,6 +185,9 @@ public final class RemoteComputers {
         sessions.values.forEach { $0.close() }
         sessions = [:]
         computers = []
+        limit = nil
+        listing += 1
+        isLoading = false
         hasLoaded = false
         error = nil
     }
@@ -217,12 +264,13 @@ public final class RemoteComputers {
     }
 
     private func ended(_ id: String, error: RemoteError) {
+        if error == .paused, let index = computers.firstIndex(where: { $0.id == id }) { computers[index].isPaused = true }
         guard error == .removed || error == .notPaired else { return }
         backend.revoke(id, forget: error == .notPaired)
         if let index = computers.firstIndex(where: { $0.id == id }) { computers[index].access = nil }
     }
 
-    private static func message(_ error: Error) -> String {
+    static func message(_ error: Error) -> String {
         (error as? RemoteError)?.message ?? error.localizedDescription
     }
 }

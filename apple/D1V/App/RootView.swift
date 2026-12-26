@@ -236,7 +236,6 @@ struct SidebarRootView: View {
                 #endif
                 #if os(macOS)
                 if LocalWorkbench.isAvailable {
-                    CloudComputerSidebarRow(remote: environment.localAgent.remote)
                     HStack(spacing: 12) {
                         accountFooter
                         LocalUsageRings(store: environment.localAgent) {
@@ -332,13 +331,14 @@ struct SidebarRootView: View {
         .buttonStyle(.plain)
         .contextMenu { accountMenuItems }
         .onHover { footerHovering = $0 }
-        .help(SidebarRootView.routesLiveInAccountMenu ? Text("Account") : Text("Plan & Usage"))
+        .help(cloudComputerState.dotSummary.map { Text(verbatim: $0) }
+              ?? (SidebarRootView.routesLiveInAccountMenu ? Text("Account") : Text("Plan & Usage")))
         .popover(isPresented: $showsAccountMenu, arrowEdge: .top) {
-            AccountMenuPopover(isPresented: $showsAccountMenu)
+            AccountMenuPopover(remote: environment.localAgent.remote, isPresented: $showsAccountMenu)
         }
         .padding(DS.Spacing.s)
         .accessibilityLabel(Text("Account"))
-        .accessibilityValue(Text(verbatim: accountNickname))
+        .accessibilityValue(Text(verbatim: [accountNickname, cloudComputerState.dotSummary].compactMap { $0 }.joined(separator: ", ")))
         #else
         Menu {
             accountMenuItems
@@ -362,8 +362,27 @@ struct SidebarRootView: View {
         #endif
     }
 
+    #if os(macOS)
+    /// Cloud Computer for the account row: off where the account menu does not offer it.
+    private var cloudComputerState: CloudComputerState {
+        let remote = environment.localAgent.remote
+        return SidebarRootView.routesLiveInAccountMenu && remote.isSupported ? remote.state : .off
+    }
+    #endif
+
     @ViewBuilder
     private var accountMenuItems: some View {
+        #if os(macOS)
+        if SidebarRootView.routesLiveInAccountMenu, environment.localAgent.remote.isSupported {
+            Button {
+                SettingsTabRequest.cloudComputer()
+                router.open(.settings)
+            } label: {
+                Label("Cloud Computer Settings", systemImage: "macbook.and.iphone")
+            }
+            Divider()
+        }
+        #endif
         if SidebarRootView.routesLiveInAccountMenu {
             ForEach([AppRoute.projects, .terminal, .community]) { route in
                 let gate = OnlineGate.make(requiresCloud: true, availability: cloudAvailability)
@@ -402,6 +421,9 @@ struct SidebarRootView: View {
     private var accountRow: some View {
         HStack(spacing: DS.Spacing.s) {
             UserAvatar(url: auth.user?.picture ?? "", name: accountNickname, size: 24)
+                #if os(macOS)
+                .overlay(alignment: .bottomTrailing) { CloudComputerDot(state: cloudComputerState) }
+                #endif
             Text(verbatim: accountNickname)
                 .font(.subheadline)
                 .foregroundStyle(Color.primary)
@@ -418,12 +440,15 @@ struct SidebarRootView: View {
 }
 
 #if os(macOS)
-/// The menu behind the account row of the sidebar: who is signed in, then the cloud screens
-/// (projects, terminal, community, plan, settings) and help.
-private struct AccountMenuPopover: View {
+/// The menu behind the account row of the sidebar: who is signed in and Cloud Computer, then the
+/// cloud screens (projects, terminal, community, plan, settings) and help.
+struct AccountMenuPopover: View {
+    static let width: CGFloat = 240
+
     @Environment(AppRouter.self) private var router
     @Environment(AuthStore.self) private var auth
     @Environment(MembershipStore.self) private var membership
+    let remote: LocalRemoteControl
     @Binding var isPresented: Bool
 
     var body: some View {
@@ -439,6 +464,7 @@ private struct AccountMenuPopover: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
+            CloudComputerMenuRow(remote: remote) { isPresented = false }
             Divider().padding(.vertical, 2)
             ForEach([AppRoute.projects, .terminal, .community]) { route in
                 row(route.title, systemImage: route.systemImage, selected: router.selection == route) { router.open(route) }
@@ -452,7 +478,7 @@ private struct AccountMenuPopover: View {
             row("Help & Docs", systemImage: "questionmark.circle", selected: false) { HelpLinks.openDocs(router: router) }
         }
         .padding(6)
-        .frame(width: 232)
+        .frame(width: AccountMenuPopover.width)
     }
 
     private func row(_ title: LocalizedStringKey, systemImage: String, selected: Bool, action: @escaping () -> Void) -> some View {

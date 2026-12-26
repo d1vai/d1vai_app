@@ -22,12 +22,26 @@ enum RemoteComputerText {
         computer.isOnline ? String(localized: "Online") : String(localized: "Offline")
     }
 
-    /// "Allowed · Control", "Needs approval", with "Last seen …" for a computer that is away.
+    /// "Allowed · Control", "Needs approval", with "Last seen …" for a computer that is away,
+    /// and "Paused by your plan" before all of them.
     static func detail(_ computer: RemoteComputer, now: Date = Date()) -> String {
+        if computer.isPaused { return String(localized: "Paused by your plan") }
         let access = computer.access.map { String(localized: "Allowed · \(title($0))") } ?? String(localized: "Needs approval")
         guard !computer.isOnline, let seen = computer.lastSeenAt else { return access }
         let when = seen.formatted(.relative(presentation: .named))
         return String(localized: "Last seen \(when)")
+    }
+
+    /// How many computers the plan covers; nil unless the limit is enforced.
+    static func coverage(_ limit: RemoteHostLimit?) -> String? {
+        guard let limit, limit.enforced, let count = limit.maxComputers else { return nil }
+        return count == 1 ? String(localized: "Your plan covers 1 cloud computer.")
+            : String(localized: "Your plan covers \(count) cloud computers.")
+    }
+
+    static func pausedMessage(_ limit: RemoteHostLimit?) -> String {
+        let choice = String(localized: "Use this computer in place of another one, or upgrade your plan.")
+        return coverage(limit).map { $0 + " " + choice } ?? choice
     }
 
     static func title(_ access: RemoteAccess) -> String {
@@ -138,7 +152,7 @@ struct RemoteConnectionBarModel: Equatable {
         case .reconnecting:
             isWorking = true
             canRetry = true
-        case .computerOffline, .failed, .turnedOff:
+        case .computerOffline, .failed, .turnedOff, .paused:
             isWorking = false
             canRetry = true
         case .connected, .accessRemoved, .signedOut:
