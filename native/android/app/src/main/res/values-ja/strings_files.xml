@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_search">ファイルを検索</string>
+    <string name="files_empty_title">ファイルはまだありません</string>
+    <string name="files_empty_message">エージェントがファイルを作成すると、ここに表示されます。</string>
+    <string name="files_no_match">一致するファイルがありません</string>
+    <string name="files_select_title">ファイルを選択</string>
+    <string name="files_select_message">内容を表示するファイルを選んでください。</string>
+    <string name="files_hours_message">ファイルはクラウドワークスペースにあります。時間がリセットされるかアップグレードするまで停止中です。</string>
+    <string name="files_expanded">展開済み</string>
+    <string name="files_collapsed">折りたたみ済み</string>
+    <string name="files_discard_title">変更を破棄しますか？</string>
+    <string name="files_discard">変更を破棄</string>
+    <string name="files_keep_editing">編集を続ける</string>
+    <string name="files_save">保存</string>
+    <string name="files_saved">保存しました</string>
+    <string name="files_save_failed">保存できませんでした。%1$s</string>
+    <string name="files_edit">編集</string>
+    <string name="files_editor">ファイルの内容</string>
+    <string name="files_copy_content">内容をコピー</string>
+    <string name="files_copy_path">パスをコピー</string>
+    <string name="files_reload">再読み込み</string>
+    <string name="files_more">その他</string>
+    <string name="files_read_only">1 MB を超えるため、読み取り専用で開きます。</string>
+    <string name="files_blank">このファイルは空です</string>
+    <string name="files_binary_title">このファイルは表示できません</string>
+    <string name="files_binary_message">バイナリファイルです。</string>
+    <string name="files_image_size">%1$d × %2$d · %3$s</string>
+</resources>

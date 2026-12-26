@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_search">Search files</string>
+    <string name="files_empty_title">No Files Yet</string>
+    <string name="files_empty_message">Files appear here once the agent creates them.</string>
+    <string name="files_no_match">No matching files</string>
+    <string name="files_select_title">Select a File</string>
+    <string name="files_select_message">Choose a file to view its contents.</string>
+    <string name="files_hours_message">Files live in your cloud workspace, which is paused until your hours reset or you upgrade.</string>
+    <string name="files_expanded">Expanded</string>
+    <string name="files_collapsed">Collapsed</string>
+    <string name="files_discard_title">Discard your changes?</string>
+    <string name="files_discard">Discard Changes</string>
+    <string name="files_keep_editing">Keep Editing</string>
+    <string name="files_save">Save</string>
+    <string name="files_saved">Saved</string>
+    <string name="files_save_failed">Couldn\'t save. %1$s</string>
+    <string name="files_edit">Edit</string>
+    <string name="files_editor">File contents</string>
+    <string name="files_copy_content">Copy contents</string>
+    <string name="files_copy_path">Copy Path</string>
+    <string name="files_reload">Reload</string>
+    <string name="files_more">More</string>
+    <string name="files_read_only">This file is larger than 1 MB, so it opens read-only.</string>
+    <string name="files_blank">This file is empty</string>
+    <string name="files_binary_title">Can\'t Show This File</string>
+    <string name="files_binary_message">This is a binary file.</string>
+    <string name="files_image_size">%1$d × %2$d · %3$s</string>
+</resources>
