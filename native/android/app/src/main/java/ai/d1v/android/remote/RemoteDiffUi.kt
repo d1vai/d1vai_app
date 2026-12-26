@@ -1,5 +1,6 @@
 package ai.d1v.android.remote
 
+import ai.d1v.android.ui.LeftToRight
 import ai.d1v.android.R
 import ai.d1v.android.ui.*
 import androidx.compose.foundation.background
@@ -41,7 +42,7 @@ internal data class FileDiff(val path: String, val diff: String)
             Text(file.path, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             LineCounts(file.diff)
         }
-        SelectionContainer(Modifier.weight(1f, fill = false)) {
+        Box(Modifier.weight(1f, fill = false)) { LeftToRight { SelectionContainer {
             LazyColumn(Modifier.fillMaxWidth().fillMaxHeight().background(colors.surfaceContainerLowest), contentPadding = PaddingValues(vertical = Space.s)) {
                 items(lines) { line ->
                     val fill = when {
@@ -54,6 +55,6 @@ internal data class FileDiff(val path: String, val diff: String)
                         color = if (line.startsWith("@@")) colors.onSurfaceVariant else colors.onSurface)
                 }
             }
-        }
+        } } }
     }
 }

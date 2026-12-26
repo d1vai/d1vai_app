@@ -177,7 +177,7 @@ private val codeStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 
     val density = LocalDensity.current
     val digits = maxOf(2, (rows.lastOrNull { it.number > 0 }?.number ?: 1).toString().length)
     val gutter = remember(digits, density) { with(density) { measurer.measure("0".repeat(digits), codeStyle).size.width.toDp() + 1.dp } }
-    SelectionContainer(Modifier.fillMaxSize().background(c.surfaceContainerLowest)) {
+    LeftToRight { SelectionContainer(Modifier.fillMaxSize().background(c.surfaceContainerLowest)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Space.m, end = Space.m, top = Space.s, bottom = Space.xxl)) {
             items(rows) { line ->
                 Row {
@@ -191,7 +191,7 @@ private val codeStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable private fun Editor(session: FileSession) {

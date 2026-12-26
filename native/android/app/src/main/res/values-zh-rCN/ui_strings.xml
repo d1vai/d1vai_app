@@ -43,4 +43,10 @@
     <string name="ui_could_not_load">加载失败</string>
     <string name="ui_copied">已复制</string>
     <string name="ui_copy">复制</string>
+    <string name="voice_start">语音输入</string>
+    <string name="voice_stop">结束语音输入</string>
+    <string name="voice_listening">正在听…</string>
+    <string name="voice_denied">请在系统设置里允许 D1V 使用麦克风。</string>
+    <string name="voice_language">这部手机的语音输入不支持当前语言。</string>
+    <string name="voice_failed">语音输入出错了，请重试。</string>
 </resources>

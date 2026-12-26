@@ -1,5 +1,7 @@
 package ai.d1v.android.ui
 
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -454,3 +456,7 @@ internal val LocalOnline = staticCompositionLocalOf<Boolean?> { null }
     }
     return active
 }
+
+/** Code, diffs, logs and terminal keys read left to right in every language. */
+@Composable internal fun LeftToRight(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content = content)

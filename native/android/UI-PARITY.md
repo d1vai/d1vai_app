@@ -9,13 +9,13 @@ official site opens in the system browser, without this app's token in the addre
 | Projects | List with search, sorting, pinning and filters; organization switching; new project from a prompt or a template; GitHub import | The list kept for offline use |
 | Project | Overview, deployments with logs, promote and roll back, domains, environment variables with import and export, settings, transfer, delete | |
 | Project data | Branches, commits and diffs; tables with adding, editing and deleting rows; storage with preview and saving; payments; analytics | Uploading a file (web, as on iPhone); a stored file over 32 MB opens on the web |
-| Chat | Structured transcript (steps, thinking, diffs, questions), images, models, queue, stop, preview, reconnecting without sending twice | Voice input |
+| Chat | Structured transcript (steps, thinking, diffs, questions), images, models, queue, stop, preview, reconnecting without sending twice, voice input (also in computer sessions) | |
 | Files | Tree, code and image viewer, editing text files | |
 | Computers | Pairing by code, sessions, approvals, questions, models, permissions, new sessions, changes, the plan's limit | The list of queued messages |
 | Terminal | Cloud shell of an account or a project | |
 | Community | Posts, components, skills, profiles, likes, comments, publishing | |
 | Account | Profile, plan, usage, credits, orders, API keys, GitHub, invitations, appearance, language, deletion | Buying a plan (web); see below |
-| Languages | English, Simplified Chinese, Japanese | The other languages of the Flutter app |
+| Languages | The 35 of the Flutter app, right to left included | A native reader has not checked the translations other than English and Chinese |
 
 Two deliberate differences from iPhone: after Stop the queued messages wait for a tap, and a
 connection refused for a reason of trust (key changed, declined, expired) is never retried by itself.

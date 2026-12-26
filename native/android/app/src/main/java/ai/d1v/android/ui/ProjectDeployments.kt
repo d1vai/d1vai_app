@@ -218,7 +218,7 @@ internal enum class DeploymentFilter(val label: Int) { ALL(R.string.project_filt
                         Modifier.padding(horizontal = Space.xs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = Space.l).clip(RoundedCornerShape(12.dp))) {
                         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
-                            SelectionContainer {
+                            LeftToRight { SelectionContainer {
                                 LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(Space.m)) {
                                     itemsIndexed(visible) { _, line ->
                                         val lowered = line.lowercase()
@@ -229,7 +229,7 @@ internal enum class DeploymentFilter(val label: Int) { ALL(R.string.project_filt
                                         })
                                     }
                                 }
-                            }
+                            } }
                         }
                     }
                 }

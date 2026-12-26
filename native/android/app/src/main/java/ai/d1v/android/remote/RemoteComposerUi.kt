@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
     val canSend = !empty && c.mayWrite && !c.busy
     val choice = ModelChoice(session.provider, session.model, session.effort)
     val queued = stringResource(R.string.remote_queued)
+    val dictation = rememberDictation(session.id, { c.draft }, c::setText)
     Readable {
         Column(Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
             if (c.draft.startsWith("/") && c.draft.none(Char::isWhitespace) && c.mayWrite) {
@@ -59,7 +60,7 @@ import androidx.compose.ui.unit.dp
             }
             Column(Modifier.fillMaxWidth().background(colors.surfaceContainerLowest, RoundedCornerShape(24.dp))
                 .padding(start = 14.dp, end = Space.s, top = 12.dp, bottom = Space.xs)) {
-                val hint = stringResource(R.string.remote_message)
+                val hint = stringResource(if (dictation?.listening == true) R.string.voice_listening else R.string.remote_message)
                 // A disconnected composer stays useful as a draft; sending is not enabled.
                 BasicTextField(c.draft, c::setText, Modifier.fillMaxWidth().padding(end = Space.s, bottom = Space.xs).semantics { contentDescription = hint },
                     enabled = c.canDraft, maxLines = 6, textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
@@ -76,6 +77,7 @@ import androidx.compose.ui.unit.dp
                         Chip(presetIcon(session.preset), stringResource(presetLabel(session.preset)), stringResource(R.string.remote_permission_mode),
                             enabled = c.ready && c.loaded, warning = session.preset == "full_access") { choosing = "preset" }
                     }
+                    if (dictation != null) MicButton(dictation, enabled = c.canDraft)
                     if (running) RoundButton(Icons.Rounded.Stop, stringResource(R.string.remote_stop), colors.onSurface, colors.surface,
                         enabled = c.mayWrite && !c.busy, onClick = c::interrupt)
                     if (!running || !empty) RoundButton(Icons.Rounded.ArrowUpward, stringResource(R.string.remote_send), colors.primary, colors.onPrimary,

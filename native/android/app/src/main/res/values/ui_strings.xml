@@ -43,4 +43,10 @@
     <string name="ui_could_not_load">Couldn\'t load</string>
     <string name="ui_copied">Copied</string>
     <string name="ui_copy">Copy</string>
+    <string name="voice_start">Dictate</string>
+    <string name="voice_stop">Stop dictating</string>
+    <string name="voice_listening">Listening…</string>
+    <string name="voice_denied">Allow the microphone for D1V in Settings to dictate.</string>
+    <string name="voice_language">Voice input doesn\'t support this language on this phone.</string>
+    <string name="voice_failed">Voice input didn\'t work. Try again.</string>
 </resources>

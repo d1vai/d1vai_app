@@ -43,4 +43,10 @@
     <string name="ui_could_not_load">読み込めませんでした</string>
     <string name="ui_copied">コピーしました</string>
     <string name="ui_copy">コピー</string>
+    <string name="voice_start">音声入力</string>
+    <string name="voice_stop">音声入力を終了</string>
+    <string name="voice_listening">聞き取っています…</string>
+    <string name="voice_denied">音声入力を使うには、設定で D1V のマイクを許可してください。</string>
+    <string name="voice_language">この端末の音声入力は、この言語に対応していません。</string>
+    <string name="voice_failed">音声入力に失敗しました。もう一度お試しください。</string>
 </resources>
