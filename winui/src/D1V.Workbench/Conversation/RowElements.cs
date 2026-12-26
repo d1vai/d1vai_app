@@ -677,10 +677,12 @@ internal sealed class LiveTextRowElement : RowElement
     private readonly StreamingMarkdownView _markdown = new();
     private LocalLiveStream? _stream;
     private int _shownLength;
+    /// <summary>Leaves a plan's tag lines out of the text as it arrives.</summary>
+    private LocalPlanTagFilter _filter = new();
 
     public LiveTextRowElement(ConversationTranscriptView owner) : base(owner) => SetBody(_markdown);
 
-    public override string? CopyText => (Row as LiveTextRow)?.Text;
+    public override string? CopyText => (Row as LiveTextRow) is { } live ? LocalProposedPlan.Plain(live.Text) : null;
 
     protected override void Apply(ConversationRow row, ConversationRow? old)
     {
@@ -688,12 +690,13 @@ internal sealed class LiveTextRowElement : RowElement
         if (ReferenceEquals(live.Stream, _stream) && live.Length >= _shownLength)
         {
             // The same stream grew: append the new part only.
-            if (live.Length > _shownLength) _markdown.Append(live.Appended(_shownLength));
+            if (live.Length > _shownLength && _filter.Feed(live.Appended(_shownLength)) is { Length: > 0 } more) _markdown.Append(more);
         }
         else
         {
             // Another stream (recycled element, or a snapshot replaced the text after a reconnect).
-            _markdown.Text = live.Text;
+            _filter = new LocalPlanTagFilter();
+            _markdown.Text = _filter.Feed(live.Text);
         }
         _stream = live.Stream;
         _shownLength = live.Length;

@@ -32,6 +32,10 @@ internal class DemoRemote(
     private var limit = if (showsPaused) HostLimit(3, true) else null
     /** Methods received, for tests. */
     val calls = mutableListOf<String>()
+    /** What changed a session or was sent to it, with its parameters. */
+    val requests = mutableListOf<Pair<String, JSONObject>>()
+    /** A method the computer refuses. */
+    var refuses: String? = null
     val forgotten = mutableListOf<String>()
 
     override fun signedIn() = true
@@ -77,7 +81,7 @@ internal class DemoRemote(
     private val sessions = mutableListOf(
         session("ses_checkout", "🛒", "Apple Pay in checkout", shop, "waiting", "ask", 1, "feature/apple-pay"),
         session("ses_docs", "📝", "Fix docs links", docs, "idle", "accept_edits", 25, "main"),
-        session("ses_explore", "🔍", "Map payment intents", shop, "idle", "read_only", 30, "explore-2"),
+        session("ses_explore", "🔍", "Map payment intents", shop, "idle", "read_only", 30, "explore-2").put("plan", true),
         session("ses_release", "⚡️", "Speed up the release build", cli, "running", "accept_edits", 190, "perf/release-build"),
         session("ses_emails", "🌐", "Order emails in Spanish", shop, "idle", "ask", 2_880, "main"),
     )
@@ -141,6 +145,30 @@ internal class DemoRemote(
             "recap" to "Six broken links are fixed and the preview on :4321 shows the new pages. `markdownlint` still reports two heading warnings that I did not touch.",
             "ask" to "Fix the two heading warnings too?", "actions" to JSONArray().put("Fix them").put("Leave them")))
 
+        val p = "ses_explore"
+        event(p, 33, "message", "source" to obj("kind" to "user"), "text" to "Plan how to move all payment intents into one place.")
+        event(p, 33, "turn_started", "plan" to true)
+        call(p, 32, "p1", "grep", obj("pattern" to "paymentIntents.create"))
+        result(p, 32, "p1", "3 matches")
+        event(p, 30, "assistant_text", "text" to """
+            I looked through the payment code. Here is what I suggest.
+
+            <proposed_plan>
+            ## One place for payment intents
+
+            Three files build their own intent today, with different currencies and metadata.
+
+            1. Add `createIntent()` in `src/lib/payments/intent.ts`.
+            2. Use it in checkout, in the mobile web route and for gift subscriptions.
+            3. Cover amounts, currency and metadata with tests.
+
+            **Not changing:** webhooks and the database.
+            </proposed_plan>
+
+            Tell me if subscriptions should stay as they are.
+        """.trimIndent())
+        event(p, 30, "turn_finished", "outcome" to "completed")
+
         val r = "ses_release"
         event(r, 3, "message", "source" to obj("kind" to "user"), "text" to "The release build takes nine minutes. Make it faster.")
         event(r, 3, "turn_started")
@@ -177,6 +205,8 @@ internal class DemoRemote(
             calls += method
             val id = params?.optString("session_id").orEmpty()
             val session = sessions.firstOrNull { it.getString("id") == id }
+            if (method == "sessions.update" || method == "sessions.send") requests += method to JSONObject(params.toString())
+            if (method == refuses) throw RemoteRejected("The computer said no.")
             return when (method) {
                 "hello" -> obj("protocol" to 1)
                 "remote.self" -> obj("access" to level.wire)
@@ -190,7 +220,7 @@ internal class DemoRemote(
                 "commands.expand" -> obj("text" to "Review the uncommitted changes.")
                 "sessions.create" -> session("ses_new", "🚀", "New session", params!!.getString("cwd"), "idle", params.getString("preset"), 0, "main")
                     .also { sessions += it }.let { obj("session" to it) }
-                "sessions.update" -> { params!!.keys().forEach { key -> if (key != "session_id") session?.put(key, params.get(key)) }; obj() }
+                "sessions.update" -> { params!!.keys().forEach { key -> if (key != "session_id") session?.put(key, params.get(key)) }; session ?: obj() }
                 else -> obj()
             }
         }

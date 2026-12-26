@@ -974,6 +974,13 @@
     <string name="remote_r_view">Ez a számítógép csak a munkamenetek megtekintését engedi.</string>
     <string name="remote_r_bypass_session">Ez a munkamenet jogosultság-kihagyási módban van. Benne csak a Teljes vezérlés tud műveletet végezni.</string>
     <string name="remote_r_bypass_full">A jogosultság-kihagyási módhoz Teljes vezérlés szükséges.</string>
+    <string name="remote_plan_title">Javasolt terv</string>
+    <string name="remote_plan_start">Munka indítása</string>
+    <string name="remote_plan_change">Terv módosítása</string>
+    <string name="remote_plan_change_hint">Írja le, mit módosítson. Az ügynök új tervvel válaszol.</string>
+    <string name="remote_plan_planning">Tervezés</string>
+    <string name="remote_plan_off">Tervezési mód kikapcsolása</string>
+    <string name="remote_plan_carry_out">Hajtsa végre a tervet.</string>
     <string name="remote_delivery_uncertain">A kézbesítés nincs megerősítve. Ellenőrizze ezt a beszélgetést, mielőtt újra küldene.</string>
     <string name="remote_load_earlier">Korábbi üzenetek betöltése</string>
     <string name="remote_load_failed">Ezt a munkamenetet nem sikerült betölteni.</string>

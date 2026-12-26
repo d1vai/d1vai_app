@@ -5,6 +5,8 @@ import SwiftUI
 struct RemoteComposer: View {
     let session: RemoteComputerSession
     let sessionId: LocalSessionID
+    /// Bumped to put the cursor in the message field.
+    var focusRequest = 0
     /// A message left: bring the end into view.
     let didSend: () -> Void
 
@@ -41,7 +43,14 @@ struct RemoteComposer: View {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: DS.Spacing.m))
                     : AnyLayout(HStackLayout(spacing: DS.Spacing.s))
                 HStack(alignment: .bottom, spacing: DS.Spacing.s) {
-                    layout { chips }
+                    // The Planning marker takes its own line rather than squeeze the others.
+                    ViewThatFits(in: .horizontal) {
+                        layout { chips; planningChip }
+                        VStack(alignment: .leading, spacing: DS.Spacing.m) {
+                            planningChip
+                            layout { chips }
+                        }
+                    }
                     Spacer(minLength: 0)
                     buttons(sendReason)
                 }
@@ -66,6 +75,7 @@ struct RemoteComposer: View {
         .padding(.horizontal, DS.Spacing.m)
         .padding(.vertical, DS.Spacing.s)
         .sensoryFeedback(.impact(weight: .light), trigger: sends)
+        .onChange(of: focusRequest) { _, _ in focused = true }
         .task(id: session.isConnected) {
             guard session.isConnected, let cwd = info?.cwd else { return }
             catalog = try? await store.listModels(cwd: cwd)
@@ -106,6 +116,16 @@ struct RemoteComposer: View {
                    tint: preset == .fullAccess ? .orange : .secondary) { showsPermissions = true }
             .accessibilityLabel(Text("Permission Mode"))
             .accessibilityValue(Text(verbatim: RemotePermissionOption.title(preset)))
+    }
+
+    @ViewBuilder
+    private var planningChip: some View {
+        if info?.plan == true {
+            RemotePlanningChip {
+                Task { await session.endPlanning(in: sessionId) }
+            }
+            .disabled(!session.may(.changeSettings, in: sessionId) || running)
+        }
     }
 
     private func buttons(_ sendReason: String?) -> some View {

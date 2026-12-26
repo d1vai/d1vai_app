@@ -974,6 +974,13 @@
     <string name="remote_r_view">Tämä tietokone sallii vain istuntojen katselun.</string>
     <string name="remote_r_bypass_session">Tämä istunto on Ohita käyttöoikeudet -tilassa. Vain Täysi ohjaus voi toimia siinä.</string>
     <string name="remote_r_bypass_full">Ohita käyttöoikeudet -tila vaatii Täyden ohjauksen.</string>
+    <string name="remote_plan_title">Ehdotettu suunnitelma</string>
+    <string name="remote_plan_start">Aloita työ</string>
+    <string name="remote_plan_change">Muuta suunnitelmaa</string>
+    <string name="remote_plan_change_hint">Kirjoita, mitä muutetaan. Agentti vastaa uudella suunnitelmalla.</string>
+    <string name="remote_plan_planning">Suunnittelu</string>
+    <string name="remote_plan_off">Sulje suunnittelutila</string>
+    <string name="remote_plan_carry_out">Toteuta suunnitelma.</string>
     <string name="remote_delivery_uncertain">Toimitusta ei ole vahvistettu. Tarkista keskustelu ennen kuin lähetät uudelleen.</string>
     <string name="remote_load_earlier">Lataa aiemmat viestit</string>
     <string name="remote_load_failed">Tätä istuntoa ei voitu ladata.</string>

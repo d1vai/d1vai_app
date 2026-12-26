@@ -1,5 +1,6 @@
 using D1V.Controls.Theme;
 using D1V.Core.Composer;
+using D1V.Core.Localization;
 using D1V.Core.Options;
 using D1V.Core.Protocol;
 using D1V.Workbench.Common;
@@ -125,7 +126,29 @@ internal static class ComposerOptionButtons
         return menu;
     }
 
-    public static MenuFlyout PresetMenu(LocalPermissionPreset current, Action<LocalPermissionPreset> pick, string? footer = null)
+    /// <summary>The Planning chip beside the permission menu; a click ends planning. Hidden until <see cref="ShowPlan"/>.</summary>
+    public static Button CreatePlanChip(Action end)
+    {
+        var button = Create((_, _) => end());
+        button.Visibility = Visibility.Collapsed;
+        return button;
+    }
+
+    public static void ShowPlan(Button button, bool planning, D1VPalette p)
+    {
+        button.Visibility = planning ? Visibility.Visible : Visibility.Collapsed;
+        var ink = p.IsHighContrast ? p.Text : p.Accent;
+        D1V.Controls.UI.StyleButton(button, p.Transparent, p.Hover, p.Pressed, ink, p.IsHighContrast ? p.OnAccent : ink, disabledForeground: p.TertiaryText);
+        var content = Row(Icon(ComposerIcons.Plan), L.T("Planning"), 200, chevron: false);
+        var close = new FontIcon { Glyph = Glyph.Close, FontFamily = D1VTypography.Icons, FontSize = 8 };
+        Grid.SetColumn(close, 2); // the chevron's place
+        content.Children.Add(close);
+        button.Content = content;
+        AutomationProperties.SetName(button, L.T("Turn off planning"));
+        ToolTipService.SetToolTip(button, L.T("Planning: the agent only reads until you approve its plan. Click to turn off."));
+    }
+
+    public static MenuFlyout PresetMenu(LocalPermissionPreset current, Action<LocalPermissionPreset> pick, bool planning, Action plan, string? footer = null)
     {
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         foreach (var preset in PermissionPresets.Offered)
@@ -141,6 +164,13 @@ internal static class ComposerOptionButtons
             item.Click += (_, _) => pick(value);
             menu.Items.Add(item);
         }
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var description = L.T("Reads and proposes a plan; works in the mode above once you approve it.");
+        var first = new ToggleMenuFlyoutItem { Text = L.T("Plan First"), IsChecked = planning, Icon = MenuIcon(ComposerIcons.Plan) };
+        AutomationProperties.SetHelpText(first, description);
+        first.Click += (_, _) => plan();
+        menu.Items.Add(first);
+        menu.Items.Add(new MenuFlyoutItem { Text = description, IsEnabled = false });
         if (footer is not null)
         {
             menu.Items.Add(new MenuFlyoutSeparator());

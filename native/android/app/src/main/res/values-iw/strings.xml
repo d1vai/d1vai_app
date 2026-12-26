@@ -982,6 +982,13 @@
     <string name="remote_r_view">המחשב הזה מאפשר לך לצפות בסשנים בלבד.</string>
     <string name="remote_r_bypass_session">הסשן הזה נמצא במצב עקיפת הרשאות. רק שליטה מלאה יכולה לפעול בו.</string>
     <string name="remote_r_bypass_full">מצב עקיפת הרשאות דורש שליטה מלאה.</string>
+    <string name="remote_plan_title">תוכנית מוצעת</string>
+    <string name="remote_plan_start">התחל לעבוד</string>
+    <string name="remote_plan_change">שנה את התוכנית</string>
+    <string name="remote_plan_change_hint">כתוב מה לשנות. הסוכן יענה עם תוכנית חדשה.</string>
+    <string name="remote_plan_planning">תכנון</string>
+    <string name="remote_plan_off">כבה מצב תכנון</string>
+    <string name="remote_plan_carry_out">בצע את התוכנית.</string>
     <string name="remote_delivery_uncertain">המסירה לא אושרה. בדוק את השיחה הזו לפני שליחה חוזרת.</string>
     <string name="remote_load_earlier">טען הודעות קודמות</string>
     <string name="remote_load_failed">לא ניתן לטעון את הסשן הזה.</string>

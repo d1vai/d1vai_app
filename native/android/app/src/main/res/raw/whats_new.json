@@ -1,16 +1,12 @@
 {
   "notes": {
     "en": [
-      "Updates download by themselves. Confirm once and the new version is installed.",
-      "Pick Claude Code, Codex and the computer's other agents as the model when you control a computer.",
-      "Background task results in computer sessions take one line. Tap to see the output.",
-      "The screen after pairing a computer is centred."
+      "When an agent on your computer proposes a plan, read it on the phone and start the work or ask for changes.",
+      "The app icon is as large as the ones around it."
     ],
     "zh-Hans": [
-      "新版本会自动下载，确认一下就能装好。",
-      "控制电脑时，可以选 Claude Code、Codex 等电脑上的智能体作为模型。",
-      "电脑会话里的后台任务结果收成一行，点开再看输出。",
-      "与电脑配对成功后的画面已居中。"
+      "电脑上的智能体写好计划后，可以在手机上查看，直接开始执行或让它修改。",
+      "应用图标不再比其他应用显得大。"
     ]
   }
 }

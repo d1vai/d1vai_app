@@ -990,6 +990,13 @@
     <string name="remote_r_view">Tento počítač umožňuje jen zobrazovat relace.</string>
     <string name="remote_r_bypass_session">Tato relace je v režimu obejití oprávnění. Jednat v ní může jen Plné ovládání.</string>
     <string name="remote_r_bypass_full">Režim obejití oprávnění vyžaduje Plné ovládání.</string>
+    <string name="remote_plan_title">Navržený plán</string>
+    <string name="remote_plan_start">Začít pracovat</string>
+    <string name="remote_plan_change">Změnit plán</string>
+    <string name="remote_plan_change_hint">Napište, co změnit. Agent odpoví novým plánem.</string>
+    <string name="remote_plan_planning">Plánování</string>
+    <string name="remote_plan_off">Vypnout plánování</string>
+    <string name="remote_plan_carry_out">Proveďte plán.</string>
     <string name="remote_delivery_uncertain">Doručení není potvrzeno. Před dalším odesláním zkontrolujte tuto konverzaci.</string>
     <string name="remote_load_earlier">Načíst starší zprávy</string>
     <string name="remote_load_failed">Tuto relaci nelze načíst.</string>

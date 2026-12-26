@@ -152,7 +152,7 @@ public sealed record ComposerCommandLine(string Name, string Arguments)
 }
 
 /// <summary>The commands built into the app.</summary>
-public enum ComposerBuiltin { Btw, Fork, Subtask, New, Compact, Model, Effort, Mode, Tasks, Changes, Terminal, Rename, Copy, Export, Interrupt, Archive }
+public enum ComposerBuiltin { Btw, Plan, Fork, Subtask, New, Compact, Model, Effort, Mode, Tasks, Changes, Terminal, Rename, Copy, Export, Interrupt, Archive }
 
 public static class ComposerBuiltins
 {
@@ -177,6 +177,7 @@ public static class ComposerBuiltins
     public static string? ArgumentHint(this ComposerBuiltin builtin) => builtin switch
     {
         ComposerBuiltin.Btw => L.T("<question>"),
+        ComposerBuiltin.Plan => L.T("[task]"),
         ComposerBuiltin.Subtask => L.T("<prompt>"),
         ComposerBuiltin.Rename => L.T("<title>"),
         _ => null,
@@ -185,6 +186,7 @@ public static class ComposerBuiltins
     public static string Summary(this ComposerBuiltin builtin) => builtin switch
     {
         ComposerBuiltin.Btw => L.T("Ask a side question without adding it to this session"),
+        ComposerBuiltin.Plan => L.T("Have a plan to approve before any work is done"),
         ComposerBuiltin.Fork => L.T("Continue in a copy of this session"),
         ComposerBuiltin.Subtask => L.T("Start a linked session that reports back here"),
         ComposerBuiltin.New => L.T("Start a new session in this folder"),
@@ -207,6 +209,7 @@ public static class ComposerBuiltins
     public static string SystemImage(this ComposerBuiltin builtin) => builtin switch
     {
         ComposerBuiltin.Btw => "bubble.left.and.text.bubble.right",
+        ComposerBuiltin.Plan => "list.bullet.clipboard",
         ComposerBuiltin.Fork => "arrow.triangle.branch",
         ComposerBuiltin.Subtask => "arrow.turn.down.right",
         ComposerBuiltin.New => "plus.bubble",

@@ -29,6 +29,7 @@ $views = @(
     @{ Name = 'session-tasks'; Args = @('--session', 'ses_checkout', '--pane', 'tasks') },
     @{ Name = 'session-sidechat'; Args = @('--session', 'ses_checkout', '--pane', 'sidechat') },
     @{ Name = 'session-running'; Args = @('--session', 'ses_release') },
+    @{ Name = 'session-plan'; Args = @('--session', 'ses_docs', '--plan') },
     @{ Name = 'background-tasks'; Args = @('--background-tasks') },
     @{ Name = 'settings-providers'; Args = @('--settings', 'providers') },
     @{ Name = 'entry'; Args = @('--entry') }

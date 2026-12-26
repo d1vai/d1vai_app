@@ -17,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -30,7 +32,7 @@ import androidx.compose.ui.unit.dp
 
 /** The message field, the model and permission chips, and send or stop. */
 @OptIn(ExperimentalLayoutApi::class)
-@Composable internal fun Composer(c: RemoteController, sent: () -> Unit) {
+@Composable internal fun Composer(c: RemoteController, field: FocusRequester, changing: Boolean, sent: () -> Unit) {
     val session = c.session ?: return
     val colors = MaterialTheme.colorScheme
     val shell = LocalShell.current
@@ -61,15 +63,17 @@ import androidx.compose.ui.unit.dp
             Column(Modifier.fillMaxWidth().background(colors.surfaceContainerLowest, RoundedCornerShape(24.dp))
                 .padding(start = 14.dp, end = Space.s, top = 12.dp, bottom = Space.xs)) {
                 val hint = stringResource(if (dictation?.listening == true) R.string.voice_listening else R.string.remote_message)
+                val placeholder = if (changing && dictation?.listening != true) stringResource(R.string.remote_plan_change_hint) else hint
                 // A disconnected composer stays useful as a draft; sending is not enabled.
-                BasicTextField(c.draft, c::setText, Modifier.fillMaxWidth().padding(end = Space.s, bottom = Space.xs).semantics { contentDescription = hint },
+                BasicTextField(c.draft, c::setText, Modifier.fillMaxWidth().focusRequester(field).padding(end = Space.s, bottom = Space.xs).semantics { contentDescription = hint },
                     enabled = c.canDraft, maxLines = 6, textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                     cursorBrush = SolidColor(colors.primary), decorationBox = { inner ->
                         Box {
-                            if (c.draft.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = colors.outline)
+                            if (c.draft.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = colors.outline)
                             inner()
                         }
                     })
+                if (session.plan) PlanningChip(enabled = c.mayWrite && !c.busy && !c.turnRunning, end = c::endPlanning)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                         Chip(Icons.Rounded.Memory, modelTitle(c.catalog, choice), stringResource(R.string.remote_model),
@@ -86,7 +90,9 @@ import androidx.compose.ui.unit.dp
                     }
                 }
             }
-            if (c.loaded) writeReason(c.ready, c.grant, session.preset)?.takeIf { c.ready }?.let {
+            // A pinned plan gives the reason itself.
+            val planPinned = c.openPlan != null && c.timeline.approvals.isEmpty()
+            if (c.loaded && !planPinned) writeReason(c.ready, c.grant, session.preset)?.takeIf { c.ready }?.let {
                 Hint(stringResource(it), modifier = Modifier.padding(horizontal = Space.s))
             }
         }

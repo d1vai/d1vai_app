@@ -53,6 +53,11 @@ class RemoteShots : Shots() {
     @Test fun approvalDark() { start(Look.Dark); session(); shot("remote-approval-dark") }
     @Test fun approvalChinese() { start(Look.Chinese); session(); shot("remote-approval-zh") }
     @Test fun approvalSmall() { start(Look.Small); tap("MacBook Pro"); tap("Apple Pay in checkout"); shot("remote-approval-small") }
+    @Test fun plan() { start(); session("Map payment intents"); shot("remote-plan") }
+    @Test fun planDark() { start(Look.Dark); session("Map payment intents"); shot("remote-plan-dark") }
+    @Test fun planChinese() { start(Look.Chinese); session("Map payment intents"); shot("remote-plan-zh") }
+    @Test fun planSmall() { start(Look.Small); session("Map payment intents"); shot("remote-plan-small") }
+    @Test fun planViewOnly() { start(remote = DemoRemote(Grant.VIEW)); session("Map payment intents"); shot("remote-plan-view-only") }
     @Test fun diff() { start(); session(); tap("View Changes"); shot("remote-diff") }
     @Test fun question() { start(); session("Fix docs links"); shot("remote-question") }
     @Test fun steps() { start(); session("Fix docs links"); tap("Ran pnpm markdownlint", substring = true); shot("remote-steps-open") }

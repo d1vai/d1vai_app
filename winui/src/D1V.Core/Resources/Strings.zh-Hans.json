@@ -472,5 +472,15 @@
   "Enter a name to save.": "输入名称后才能保存。",
   "Loading scheduled tasks…": "正在加载定时任务…",
   "Scheduled tasks could not be loaded.": "无法加载定时任务。",
-  "Try again": "重试"
+  "Try again": "重试",
+  "[task]": "[任务]",
+  "Have a plan to approve before any work is done": "先给出计划，批准后再动手",
+  "Planning": "计划中",
+  "Turn off planning": "关闭计划模式",
+  "Planning: the agent only reads until you approve its plan. Click to turn off.": "计划中：在你批准计划之前，智能体只会读取。点击关闭。",
+  "Plan First": "先做计划",
+  "Reads and proposes a plan; works in the mode above once you approve it.": "只读取并给出计划；你批准后按上面的模式工作。",
+  "Carry out the plan.": "按计划执行。",
+  "Planning can change once the running turn has ended.": "等当前这一轮结束后才能切换计划模式。",
+  "The local agent on this PC is too old to plan. Update D1V to use it.": "这台电脑上的本地智能体版本过旧，无法先做计划。请更新 D1V。"
 }

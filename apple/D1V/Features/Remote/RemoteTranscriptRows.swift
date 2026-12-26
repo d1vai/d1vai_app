@@ -17,8 +17,16 @@ struct RemoteTranscriptRow: View {
         case let .message(source, text):
             message(source, text)
         case let .assistant(_, text):
-            MarkdownView(text: LocalProposedPlan.plain(text))
-                .textSelection(.enabled)
+            if let proposed = item.proposedPlan {
+                VStack(alignment: .leading, spacing: 12) {
+                    if !proposed.before.isEmpty { MarkdownView(text: proposed.before).textSelection(.enabled) }
+                    RemoteProposedPlanCard(plan: proposed.plan)
+                    if !proposed.after.isEmpty { MarkdownView(text: proposed.after).textSelection(.enabled) }
+                }
+            } else {
+                MarkdownView(text: LocalProposedPlan.plain(text))
+                    .textSelection(.enabled)
+            }
         case let .reasoning(_, text):
             RemoteDisclosure(title: String(localized: "Thought"), symbol: "brain") {
                 Text(verbatim: text).font(.footnote).foregroundStyle(.secondary)

@@ -966,6 +966,13 @@
     <string name="remote_r_view">이 컴퓨터는 세션 보기만 허용합니다.</string>
     <string name="remote_r_bypass_session">이 세션은 권한 확인 생략 모드입니다. 전체 제어 권한이 있어야 실행할 수 있습니다.</string>
     <string name="remote_r_bypass_full">권한 확인 생략 모드에는 전체 제어 권한이 필요합니다.</string>
+    <string name="remote_plan_title">제안된 계획</string>
+    <string name="remote_plan_start">작업 시작</string>
+    <string name="remote_plan_change">계획 수정</string>
+    <string name="remote_plan_change_hint">수정할 내용을 적어 주세요. 에이전트가 새 계획을 제시합니다.</string>
+    <string name="remote_plan_planning">계획 중</string>
+    <string name="remote_plan_off">계획 모드 끄기</string>
+    <string name="remote_plan_carry_out">계획을 실행해 주세요.</string>
     <string name="remote_delivery_uncertain">전송이 확인되지 않았습니다. 다시 보내기 전에 이 대화를 확인하세요.</string>
     <string name="remote_load_earlier">이전 메시지 불러오기</string>
     <string name="remote_load_failed">이 세션을 불러올 수 없습니다.</string>

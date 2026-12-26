@@ -1,18 +1,10 @@
 [
   {
-    "title": "Bypass Permissions asks less",
-    "zhTitle": "“绕过权限”问得更少",
-    "body": "Everyday scripts with variables or piped text run without stopping. Turning the mode on also releases what was already waiting.",
-    "zhBody": "带变量、带大段文本的日常脚本不会再停下来问。中途开启这个模式，正在等待的确认也会直接放行。",
-    "symbol": "hand.raised.slash",
-    "glyph": "E72E"
-  },
-  {
-    "title": "Tidy background results",
-    "zhTitle": "后台任务结果更清爽",
-    "body": "A finished background task takes one line. Click it to see the output.",
-    "zhBody": "后台任务结束后只占一行，点开才显示输出。",
-    "symbol": "list.bullet.rectangle",
-    "glyph": "E8FD"
+    "title": "A plan before any work",
+    "zhTitle": "先看计划，再动手",
+    "body": "Type /plan and say what you want. The agent only reads the project and writes a plan. Start when it looks right, or ask for changes.",
+    "zhBody": "输入 /plan 并说明需求，智能体只读取项目并写出计划。觉得合适就开始执行，也可以让它修改。",
+    "symbol": "list.bullet.clipboard",
+    "glyph": "F0E3"
   }
 ]

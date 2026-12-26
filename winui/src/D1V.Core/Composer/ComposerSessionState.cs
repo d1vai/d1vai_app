@@ -383,7 +383,7 @@ public sealed partial class ComposerSessionState : INotifyPropertyChanged
         get
         {
             // Before the session exists, only its options can change.
-            if (IsDraft) return [ComposerBuiltin.Model, ComposerBuiltin.Effort, ComposerBuiltin.Mode];
+            if (IsDraft) return [ComposerBuiltin.Plan, ComposerBuiltin.Model, ComposerBuiltin.Effort, ComposerBuiltin.Mode];
             return ComposerBuiltins.All.Where(builtin => builtin switch
             {
                 ComposerBuiltin.Btw => Center.Supports(LocalMethod.SessionsSide),

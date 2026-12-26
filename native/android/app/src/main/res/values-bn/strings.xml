@@ -974,6 +974,13 @@
     <string name="remote_r_view">এই কম্পিউটার শুধু সেশন দেখতে দেয়।</string>
     <string name="remote_r_bypass_session">এই সেশনটি অনুমতি বাইপাস মোডে আছে। শুধু পূর্ণ নিয়ন্ত্রণ থাকলেই এতে কাজ করা যায়।</string>
     <string name="remote_r_bypass_full">অনুমতি বাইপাস মোডের জন্য পূর্ণ নিয়ন্ত্রণ প্রয়োজন।</string>
+    <string name="remote_plan_title">প্রস্তাবিত পরিকল্পনা</string>
+    <string name="remote_plan_start">কাজ শুরু করুন</string>
+    <string name="remote_plan_change">পরিকল্পনা বদলান</string>
+    <string name="remote_plan_change_hint">কী বদলাতে হবে লিখুন। এজেন্ট একটি নতুন পরিকল্পনা দেবে।</string>
+    <string name="remote_plan_planning">পরিকল্পনা</string>
+    <string name="remote_plan_off">পরিকল্পনা মোড বন্ধ করুন</string>
+    <string name="remote_plan_carry_out">পরিকল্পনাটি কার্যকর করুন।</string>
     <string name="remote_delivery_uncertain">পৌঁছানো নিশ্চিত হয়নি। আবার পাঠানোর আগে এই কথোপকথন দেখে নিন।</string>
     <string name="remote_load_earlier">আগের বার্তা লোড করুন</string>
     <string name="remote_load_failed">এই সেশন লোড করা যায়নি।</string>

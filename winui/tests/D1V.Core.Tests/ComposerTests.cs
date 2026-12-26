@@ -222,7 +222,7 @@ public class ComposerCommandTests
         Assert.Equal(ComposerBuiltin.Btw, ComposerBuiltins.FromName("btw"));
         Assert.True(ComposerBuiltin.Btw.TakesArguments());
         Assert.False(ComposerBuiltin.Fork.TakesArguments());
-        Assert.Equal(16, ComposerBuiltins.All.Count);
+        Assert.Equal(17, ComposerBuiltins.All.Count);
     }
 
     [Fact]
@@ -250,9 +250,9 @@ public class ComposerCommandTests
             new("fork", "shadowed", null, LocalCommandSource.Project),
         ];
         var all = ComposerSessionState.SlashItems("", ComposerBuiltins.All, custom);
-        Assert.Equal(18, all.Count); // 16 built-ins and two custom commands; a custom `fork` is shadowed
+        Assert.Equal(19, all.Count); // 17 built-ins and two custom commands; a custom `fork` is shadowed
         Assert.Equal("/notes", all[^1].Title); // user commands after project ones
-        Assert.Equal("[path]", all[16].Hint);
+        Assert.Equal("[path]", all[17].Hint);
         var filtered = ComposerSessionState.SlashItems("re", ComposerBuiltins.All, custom);
         Assert.Equal("/rename", filtered[0].Title);
         Assert.Contains(filtered, r => r.Title == "/review");

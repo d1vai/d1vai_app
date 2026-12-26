@@ -54,17 +54,17 @@ import kotlinx.coroutines.delay
                     style = MaterialTheme.typography.bodyLarge)
             }
         }
-        Kind.ASSISTANT -> MarkdownText(row.text)
+        Kind.ASSISTANT -> AssistantText(row)
         Kind.FROM_SESSION -> Card {
             Column(Modifier.padding(Space.m), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 Text(stringResource(R.string.remote_from, row.label.ifBlank { stringResource(R.string.remote_a_session) }),
                     style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                Text(row.text, style = MaterialTheme.typography.bodyMedium)
+                Text(ProposedPlan.plain(row.text), style = MaterialTheme.typography.bodyMedium)
             }
         }
         Kind.SYSTEM -> Marker(Icons.Outlined.Settings, row.text)
         Kind.BACKGROUND -> Disclosure(listOf(stringResource(R.string.remote_background), row.label).filter(String::isNotBlank).joinToString(" · "),
-            Icons.Outlined.Inbox) { MarkdownText(row.text.ifBlank { stringResource(R.string.remote_no_output) }, style = MaterialTheme.typography.bodyMedium) }
+            Icons.Outlined.Inbox) { MarkdownText(ProposedPlan.plain(row.text).ifBlank { stringResource(R.string.remote_no_output) }, style = MaterialTheme.typography.bodyMedium) }
         Kind.TOOL -> row.tool?.let { call ->
             Disclosure(toolTitle(call, call.running), Icons.Outlined.Build, running = false, failed = call.failed) { ToolDetail(call, openDiff) }
         }
@@ -87,7 +87,7 @@ import kotlinx.coroutines.delay
                     Icon(Icons.Outlined.Flag, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
                     Text(stringResource(R.string.remote_where), style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
                 }
-                MarkdownText(row.text)
+                MarkdownText(ProposedPlan.plain(row.text))
                 val question = row.question
                 // The latest question and its answers are pinned above the composer.
                 if (question != null && question.prompt.isNotBlank() && !(isLast && question.options.isNotEmpty()))

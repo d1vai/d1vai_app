@@ -63,6 +63,10 @@ public static class ConversationStrings
         ["CopyAnswer"] = "Copy answer",
         ["CodeSaved"] = "Saved {0}",
         ["SaveFailed"] = "Could not save the file: {0}",
+        ["ProposedPlan"] = "Proposed Plan",
+        ["StartWorking"] = "Start Working",
+        ["ChangePlan"] = "Change the Plan",
+        ["ChangePlanHelp"] = "Write what to change. The agent answers with a new plan.",
         ["BrowserOpenFailed"] = "Could not open the browser. Open this address yourself: {0}",
         ["FolderOpenFailed"] = "Could not open the folder: {0}",
     };

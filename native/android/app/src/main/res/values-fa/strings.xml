@@ -974,6 +974,13 @@
     <string name="remote_r_view">این رایانه فقط اجازه مشاهده نشست‌ها را می‌دهد.</string>
     <string name="remote_r_bypass_session">این نشست در حالت عبور از دسترسی‌ها است. فقط کنترل کامل می‌تواند در آن عمل کند.</string>
     <string name="remote_r_bypass_full">حالت عبور از دسترسی‌ها به کنترل کامل نیاز دارد.</string>
+    <string name="remote_plan_title">برنامه پیشنهادی</string>
+    <string name="remote_plan_start">شروع کار</string>
+    <string name="remote_plan_change">تغییر برنامه</string>
+    <string name="remote_plan_change_hint">بنویسید چه چیزی را باید تغییر داد. عامل با برنامه‌ای تازه پاسخ می‌دهد.</string>
+    <string name="remote_plan_planning">برنامه‌ریزی</string>
+    <string name="remote_plan_off">خاموش کردن برنامه‌ریزی</string>
+    <string name="remote_plan_carry_out">برنامه را اجرا کنید.</string>
     <string name="remote_delivery_uncertain">ارسال تأیید نشده است. پیش از ارسال دوباره، این گفتگو را بررسی کنید.</string>
     <string name="remote_load_earlier">بارگذاری پیام‌های قبلی</string>
     <string name="remote_load_failed">این نشست بارگذاری نشد.</string>

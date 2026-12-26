@@ -134,7 +134,8 @@ D1V.exe --demo --entry         # starts on the entry screen
 
 Demo mode needs no daemon and no network. Its sessions live in folders that do not exist
 (`C:\Users\avery\code\…`), so the Files pane shows in-memory demo files and the Terminal pane opens
-a shell in your profile folder.
+a shell in your profile folder. `--plan` puts the docs session (`ses_docs`) into planning with a
+proposed plan waiting.
 
 ## Tests
 
@@ -165,7 +166,7 @@ scripts\screenshots.ps1 -Exe <D1V.exe> -Out C:\shots [-Only dark-zh-Hans]
 ```
 
 Starts `D1V.exe --demo --screenshot <png>` for every main view (New Session, a session with each
-side panel pane, a running session, Background Tasks, Model Providers, the entry screen) in light
+side panel pane, a running session, a proposed plan, Background Tasks, Model Providers, the entry screen) in light
 and dark, English and Simplified Chinese. Run it in a signed-in desktop session.
 
 ### End-to-end run

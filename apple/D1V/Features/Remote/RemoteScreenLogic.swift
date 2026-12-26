@@ -309,6 +309,43 @@ struct RemoteQuestion: Equatable {
     }
 }
 
+// MARK: - Plan
+
+/// The buttons for the plan that waits for the user's answer.
+struct RemotePlanActionsModel: Equatable {
+    /// The permission mode the plan would be carried out with.
+    var mode: LocalPermissionPreset
+    /// Why the buttons are disabled; nil when they may be used.
+    var disabledReason: String?
+
+    /// Nil unless the session plans, rests and nothing was said since its latest plan.
+    init?(session: LocalSessionInfo?, items: @autoclosure () -> [LocalTranscriptItem], running: Bool,
+          sendReason: String?, settingsReason: String?) {
+        guard let session, session.plan, session.state == .idle, !running, items().openPlanSeq != nil else { return nil }
+        mode = session.presetAfterPlan
+        disabledReason = sendReason ?? settingsReason
+    }
+}
+
+/// The one card above the composer: an approval first, then an open plan, then a question.
+enum RemotePinnedCard: Equatable {
+    case approval(RemoteApprovalCardModel)
+    case plan(RemotePlanActionsModel)
+    case question(RemoteQuestion)
+
+    init?(approval: RemoteApprovalCardModel?, plan: RemotePlanActionsModel?, question: RemoteQuestion?) {
+        if let approval {
+            self = .approval(approval)
+        } else if let plan {
+            self = .plan(plan)
+        } else if let question {
+            self = .question(question)
+        } else {
+            return nil
+        }
+    }
+}
+
 // MARK: - Slash commands
 
 enum RemoteSlash {

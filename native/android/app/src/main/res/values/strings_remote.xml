@@ -104,6 +104,13 @@
     <string name="remote_r_view">This computer only lets you view sessions.</string>
     <string name="remote_r_bypass_session">This session is in Bypass Permissions mode. Only Full Control can act in it.</string>
     <string name="remote_r_bypass_full">Bypass Permissions mode needs Full Control.</string>
+    <string name="remote_plan_title">Proposed Plan</string>
+    <string name="remote_plan_start">Start Working</string>
+    <string name="remote_plan_change">Change the Plan</string>
+    <string name="remote_plan_change_hint">Write what to change. The agent answers with a new plan.</string>
+    <string name="remote_plan_planning">Planning</string>
+    <string name="remote_plan_off">Turn off planning</string>
+    <string name="remote_plan_carry_out">Carry out the plan.</string>
     <string name="remote_delivery_uncertain">Delivery is not confirmed. Check this conversation before sending again.</string>
     <string name="remote_load_earlier">Load Earlier Messages</string>
     <string name="remote_load_failed">Couldn\'t load this session.</string>

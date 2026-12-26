@@ -104,6 +104,13 @@
     <string name="remote_r_view">这台电脑只允许查看会话。</string>
     <string name="remote_r_bypass_session">此会话处于“绕过权限”模式，只有“完全控制”才能操作。</string>
     <string name="remote_r_bypass_full">“绕过权限”模式需要“完全控制”。</string>
+    <string name="remote_plan_title">计划</string>
+    <string name="remote_plan_start">开始执行</string>
+    <string name="remote_plan_change">修改计划</string>
+    <string name="remote_plan_change_hint">写下要改的地方，智能体会给出新的计划。</string>
+    <string name="remote_plan_planning">计划中</string>
+    <string name="remote_plan_off">关闭计划模式</string>
+    <string name="remote_plan_carry_out">按计划执行。</string>
     <string name="remote_delivery_uncertain">尚未确认是否送达，请先查看对话再重新发送。</string>
     <string name="remote_load_earlier">载入更早的消息</string>
     <string name="remote_load_failed">无法载入这个会话。</string>

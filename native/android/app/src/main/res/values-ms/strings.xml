@@ -966,6 +966,13 @@
     <string name="remote_r_view">Komputer ini hanya membenarkan anda melihat sesi.</string>
     <string name="remote_r_bypass_session">Sesi ini dalam mod Pintas Kebenaran. Hanya Kawalan Penuh boleh bertindak di dalamnya.</string>
     <string name="remote_r_bypass_full">Mod Pintas Kebenaran memerlukan Kawalan Penuh.</string>
+    <string name="remote_plan_title">Rancangan Dicadangkan</string>
+    <string name="remote_plan_start">Mula Bekerja</string>
+    <string name="remote_plan_change">Ubah Rancangan</string>
+    <string name="remote_plan_change_hint">Tulis apa yang perlu diubah. Ejen akan membalas dengan rancangan baharu.</string>
+    <string name="remote_plan_planning">Perancangan</string>
+    <string name="remote_plan_off">Matikan mod perancangan</string>
+    <string name="remote_plan_carry_out">Laksanakan rancangan itu.</string>
     <string name="remote_delivery_uncertain">Penghantaran tidak disahkan. Semak perbualan ini sebelum menghantar semula.</string>
     <string name="remote_load_earlier">Muat Mesej Terdahulu</string>
     <string name="remote_load_failed">Sesi ini tidak dapat dimuatkan.</string>

@@ -990,6 +990,13 @@
     <string name="remote_r_view">Этот компьютер разрешает только просмотр сеансов.</string>
     <string name="remote_r_bypass_session">Этот сеанс работает в режиме без запросов разрешений. Действовать в нём может только полный доступ.</string>
     <string name="remote_r_bypass_full">Режим без запросов разрешений требует полного доступа.</string>
+    <string name="remote_plan_title">Предлагаемый план работы</string>
+    <string name="remote_plan_start">Начать работу</string>
+    <string name="remote_plan_change">Изменить план</string>
+    <string name="remote_plan_change_hint">Напишите, что нужно изменить. Агент ответит новым планом.</string>
+    <string name="remote_plan_planning">Планирование</string>
+    <string name="remote_plan_off">Выключить планирование</string>
+    <string name="remote_plan_carry_out">Выполните план.</string>
     <string name="remote_delivery_uncertain">Доставка не подтверждена. Проверьте этот диалог, прежде чем отправлять снова.</string>
     <string name="remote_load_earlier">Загрузить более ранние сообщения</string>
     <string name="remote_load_failed">Не удалось загрузить этот сеанс.</string>

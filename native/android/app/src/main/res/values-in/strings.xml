@@ -966,6 +966,13 @@
     <string name="remote_r_view">Komputer ini hanya mengizinkan Anda melihat sesi.</string>
     <string name="remote_r_bypass_session">Sesi ini berada dalam mode Lewati Izin. Hanya Kontrol Penuh yang bisa bertindak di dalamnya.</string>
     <string name="remote_r_bypass_full">Mode Lewati Izin memerlukan Kontrol Penuh.</string>
+    <string name="remote_plan_title">Rencana yang Diusulkan</string>
+    <string name="remote_plan_start">Mulai Bekerja</string>
+    <string name="remote_plan_change">Ubah Rencana</string>
+    <string name="remote_plan_change_hint">Tulis apa yang ingin diubah. Agen akan membalas dengan rencana baru.</string>
+    <string name="remote_plan_planning">Perencanaan</string>
+    <string name="remote_plan_off">Matikan mode perencanaan</string>
+    <string name="remote_plan_carry_out">Jalankan rencana ini.</string>
     <string name="remote_delivery_uncertain">Pengiriman belum dikonfirmasi. Periksa percakapan ini sebelum mengirim lagi.</string>
     <string name="remote_load_earlier">Muat Pesan Sebelumnya</string>
     <string name="remote_load_failed">Sesi ini tidak dapat dimuat.</string>

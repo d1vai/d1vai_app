@@ -974,6 +974,13 @@
     <string name="remote_r_view">Denne computer lader dig kun se sessioner.</string>
     <string name="remote_r_bypass_session">Denne session er i tilstanden Spring tilladelser over. Kun Fuld styring kan handle i den.</string>
     <string name="remote_r_bypass_full">Tilstanden Spring tilladelser over kræver Fuld styring.</string>
+    <string name="remote_plan_title">Foreslået arbejdsplan</string>
+    <string name="remote_plan_start">Start arbejdet</string>
+    <string name="remote_plan_change">Ændr arbejdsplanen</string>
+    <string name="remote_plan_change_hint">Skriv, hvad der skal ændres. Agenten svarer med en ny arbejdsplan.</string>
+    <string name="remote_plan_planning">Planlægning</string>
+    <string name="remote_plan_off">Slå planlægning fra</string>
+    <string name="remote_plan_carry_out">Udfør arbejdsplanen.</string>
     <string name="remote_delivery_uncertain">Levering er ikke bekræftet. Tjek denne samtale, før du sender igen.</string>
     <string name="remote_load_earlier">Indlæs tidligere beskeder</string>
     <string name="remote_load_failed">Denne session kunne ikke indlæses.</string>

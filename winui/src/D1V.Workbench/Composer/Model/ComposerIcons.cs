@@ -23,6 +23,7 @@ public static class ComposerIcons
 
     public const string Model = "\uE950"; // Component
     public const string Effort = "\uEC4A"; // SpeedHigh
+    public const string Plan = "\uF0E3"; // ClipboardList
 
     /// <summary>The permission mode's glyph; null for Ask, drawn from <see cref="Hand"/>.</summary>
     public static string? Preset(LocalPermissionPreset preset) => preset switch
@@ -47,6 +48,7 @@ public static class ComposerIcons
         "arrow.turn.down.right" => "\uE71B", // Link: a linked session
         "plus.bubble" => "\uE932", // the sidebar's New Session
         "rectangle.compress.vertical" or "arrow.down.right.and.arrow.up.left" => "\uE73F", // BackToWindow
+        "list.bullet.clipboard" => Plan,
         "cpu" or "brain" => Model,
         "gauge" or "gauge.medium" or "gauge.with.dots.needle.50percent" => Effort,
         "lock" or "lock.shield" => "\uE72E", // Lock

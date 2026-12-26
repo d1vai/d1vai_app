@@ -213,6 +213,11 @@ public sealed partial class ComposerSessionState
                     Error = L.T("The local agent on this PC is too old for /{0}. Update D1V to use it.", builtin.Name());
                     return;
                 }
+                if (builtin == ComposerBuiltin.Plan && (line.Arguments.Length > 0 || !Attachments.IsEmpty))
+                {
+                    SubmitPlanning();
+                    return;
+                }
                 RememberSent(text);
                 SetPlainText("");
                 Run(builtin, line.Arguments);

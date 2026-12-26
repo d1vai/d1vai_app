@@ -197,6 +197,8 @@ public sealed record LocalSessionInfo : IWire<LocalSessionInfo>
     public string? SideOf { get; init; }
     public string? ReportTo { get; init; }
     public long? SeededThrough { get; init; }
+    /// <summary>Planning: until this is turned off the agent only reads, whatever <see cref="Preset"/> says.</summary>
+    public bool Plan { get; init; }
     /// <summary>Enum words this client did not know when it read the session (written back unchanged).</summary>
     public WireEnumNames? UnknownEnumNames { get; init; }
 
@@ -238,6 +240,7 @@ public sealed record LocalSessionInfo : IWire<LocalSessionInfo>
         SideOf = e.OptStr("side_of"),
         ReportTo = e.OptStr("report_to"),
         SeededThrough = e.OptLong("seeded_through"),
+        Plan = e.BoolOr("plan", false),
         UnknownEnumNames = names.Build(),
     };
     }
@@ -268,6 +271,7 @@ public sealed record LocalSessionInfo : IWire<LocalSessionInfo>
         w.Opt("side_of", SideOf);
         w.Opt("report_to", ReportTo);
         w.Opt("seeded_through", SeededThrough);
+        if (Plan) w.WriteBoolean("plan", true);
         w.WriteEndObject();
     }
 }
@@ -1190,10 +1194,11 @@ public sealed record LocalSessionsSendParams : IWire<LocalSessionsSendParams>
 
 /// <summary>Only the set fields are sent. <c>Provider = ""</c> goes back to D1V PAI.</summary>
 public sealed record LocalSessionsUpdateParams(string SessionId, string? Title = null, LocalPermissionPreset? Preset = null, string? Provider = null,
-    string? Model = null, string? Emoji = null, LocalEffort? Effort = null) : IWire<LocalSessionsUpdateParams>
+    string? Model = null, string? Emoji = null, LocalEffort? Effort = null, bool? Plan = null) : IWire<LocalSessionsUpdateParams>
 {
     public static LocalSessionsUpdateParams Read(JsonElement e) => new(e.Str("session_id"), e.OptStr("title"), e.OptEnum<LocalPermissionPreset>("preset"),
-        e.OptStr("provider"), e.OptStr("model"), e.OptStr("emoji"), e.OptEnum<LocalEffort>("effort"));
+        e.OptStr("provider"), e.OptStr("model"), e.OptStr("emoji"), e.OptEnum<LocalEffort>("effort"),
+        e.TryGetProperty("plan", out var plan) && plan.ValueKind is JsonValueKind.True or JsonValueKind.False ? plan.GetBoolean() : null);
 
     public void Write(Utf8JsonWriter w)
     {
@@ -1205,6 +1210,7 @@ public sealed record LocalSessionsUpdateParams(string SessionId, string? Title =
         w.Opt("model", Model);
         w.Opt("emoji", Emoji);
         w.OptEnum("effort", Effort);
+        if (Plan is { } plan) w.WriteBoolean("plan", plan);
         w.WriteEndObject();
     }
 }

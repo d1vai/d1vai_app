@@ -207,9 +207,9 @@ public sealed class ComposerStateTests : IDisposable
         state.Type("/");
         Assert.Equal(ComposerMenuMode.Slash, state.Menu?.Mode);
         var titles = Titles(state);
-        Assert.Equal(18, titles.Count); // 16 built-ins and the two custom commands
-        Assert.Equal(ComposerBuiltins.All.Select(b => "/" + b.Name()), titles.Take(16));
-        Assert.Equal(["/review", "/release:notes"], titles.Skip(16));
+        Assert.Equal(19, titles.Count); // 17 built-ins and the two custom commands
+        Assert.Equal(ComposerBuiltins.All.Select(b => "/" + b.Name()), titles.Take(17));
+        Assert.Equal(["/review", "/release:notes"], titles.Skip(17));
         // Up from the first row wraps to the last.
         state.Press(ComposerKey.Up);
         Assert.Equal("/release:notes", state.Menu?.SelectedItem?.Title);
@@ -762,7 +762,7 @@ public sealed class ComposerStateTests : IDisposable
 
         // `/` lists the session's options and the folder's custom commands, nothing else.
         state.Type("/");
-        Assert.Equal(["/model", "/effort", "/mode", "/review", "/release:notes"], Titles(state));
+        Assert.Equal(["/plan", "/model", "/effort", "/mode", "/review", "/release:notes"], Titles(state));
         state.Press(ComposerKey.Cancel);
         state.Backspace();
 
@@ -915,6 +915,7 @@ public sealed class ComposerStateTests : IDisposable
             Task.FromException<LocalSessionInfo>(NotFound(LocalMethod.SessionsSide));
         public Task<LocalSessionInfo> StartSubtaskAsync(LocalSessionInfo parent, string prompt, CancellationToken cancellationToken = default) =>
             inner.StartSubtaskAsync(parent, prompt, cancellationToken);
+        public Task SetPlanningAsync(string sessionId, bool plan) => inner.SetPlanningAsync(sessionId, plan);
         public Task CompactSessionAsync(string sessionId, CancellationToken cancellationToken = default) => inner.CompactSessionAsync(sessionId, cancellationToken);
         public void Rename(string sessionId, string title) => inner.Rename(sessionId, title);
         public void Interrupt(string sessionId) => inner.Interrupt(sessionId);

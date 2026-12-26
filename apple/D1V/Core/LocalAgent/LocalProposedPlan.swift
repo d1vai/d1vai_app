@@ -38,7 +38,13 @@ public struct LocalProposedPlan: Equatable, Sendable {
 
 /// The daemon is older than planning.
 struct LocalPlanningUnsupported: LocalizedError {
-    var errorDescription: String? { String(localized: "The local agent on this Mac is too old to plan. Update D1V to use it.") }
+    var errorDescription: String? {
+        #if os(iOS)
+        String(localized: "The local agent on the computer is too old to plan. Update D1V there to use it.")
+        #else
+        String(localized: "The local agent on this Mac is too old to plan. Update D1V to use it.")
+        #endif
+    }
 }
 
 extension LocalSessionInfo {

@@ -974,6 +974,13 @@
     <string name="remote_r_view">Den här datorn tillåter dig bara att visa sessioner.</string>
     <string name="remote_r_bypass_session">Den här sessionen är i läget Kringgå behörigheter. Bara Full kontroll kan agera i den.</string>
     <string name="remote_r_bypass_full">Läget Kringgå behörigheter kräver full kontroll.</string>
+    <string name="remote_plan_title">Föreslagen arbetsplan</string>
+    <string name="remote_plan_start">Börja arbeta</string>
+    <string name="remote_plan_change">Ändra planen</string>
+    <string name="remote_plan_change_hint">Skriv vad som ska ändras. Agenten svarar med en ny plan.</string>
+    <string name="remote_plan_planning">Planering</string>
+    <string name="remote_plan_off">Stäng av planering</string>
+    <string name="remote_plan_carry_out">Utför planen.</string>
     <string name="remote_delivery_uncertain">Leveransen är inte bekräftad. Kontrollera konversationen innan du skickar igen.</string>
     <string name="remote_load_earlier">Läs in tidigare meddelanden</string>
     <string name="remote_load_failed">Den här sessionen kunde inte läsas in.</string>

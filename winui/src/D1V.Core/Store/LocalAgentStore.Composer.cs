@@ -2,6 +2,7 @@ using D1V.Core.Workbench;
 using D1V.Core.Client;
 using D1V.Core.Composer;
 using D1V.Core.Json;
+using D1V.Core.Localization;
 using D1V.Core.Options;
 using D1V.Core.Protocol;
 using D1V.Core.Transcript;
@@ -105,7 +106,7 @@ public sealed partial class LocalAgentStore : IComposerHost
     {
         var items = TranscriptItems(sessionId);
         for (var i = items.Count - 1; i >= 0; i--)
-            if (!items[i].IsFromSubagent && items[i].Kind is LocalTranscriptKind.Assistant { Text: { Length: > 0 } text }) return text;
+            if (!items[i].IsFromSubagent && items[i].Kind is LocalTranscriptKind.Assistant { Text: { Length: > 0 } text }) return LocalProposedPlan.Plain(text);
         return null;
     }
 
@@ -194,6 +195,43 @@ public sealed partial class LocalAgentStore : IComposerHost
     public async Task<LocalEnvMergeResult> MergeEnvAsync(string cwd, ValueList<LocalEnvMergeVariable> variables, LocalEnvMergeMode mode) =>
         await OnUi(_client.MergeEnvAsync(new LocalEnvMergeParams(cwd, variables, mode)));
 
+    /// <summary>Why the last first message that <see cref="DraftReturned"/> handed back was not sent.</summary>
+    public string? DraftReturnedReason { get; private set; }
+
+    /// <summary>Starts or ends planning. Returns once the daemon has it, so a message sent next is held to it.</summary>
+    public async Task SetPlanningAsync(string sessionId, bool plan) =>
+        TakePlanning(await OnUi(_client.SetPlanningAsync(sessionId, plan)), preset: false);
+
+    /// <summary>
+    /// The user approved the plan: planning ends and the agent is told to go ahead. A session that
+    /// may only read asks from now on, or nothing could be done. Throws; nothing is sent when
+    /// planning could not be ended.
+    /// </summary>
+    public async Task CarryOutPlanAsync(string sessionId)
+    {
+        if (_directory[sessionId] is not { } session) return;
+        var preset = session.PresetAfterPlan();
+        var changes = preset != session.Preset;
+        TakePlanning(await OnUi(_client.SetPlanningAsync(sessionId, false, changes ? preset : null)), changes);
+        await SendMessageAsync(new LocalSessionsSendParams(sessionId, L.T("Carry out the plan.")));
+    }
+
+    /// <summary>Takes what the daemon confirmed; a permission change still under way gives way to the one confirmed here.</summary>
+    private void TakePlanning(LocalSessionInfo confirmed, bool preset)
+    {
+        LocalSessionInfo With(LocalSessionInfo s) => s with { Plan = confirmed.Plan, Preset = preset ? confirmed.Preset : s.Preset };
+        if (_pendingEdits.TryGetValue(confirmed.Id, out var edit))
+        {
+            if (preset) edit.Generations.Remove(LocalPendingSessionEdit.Field.Preset);
+            edit.Daemon = With(edit.Daemon);
+            edit.Local = With(edit.Local);
+            if (edit.IsEmpty) _pendingEdits.Remove(confirmed.Id);
+        }
+        if (_directory.Patch(confirmed.Id, With) is null) return;
+        _sessionsDirty = true;
+        RefreshDerived();
+    }
+
     /// <summary>
     /// Creates a session with <paramref name="parameters"/>, selects it, then sends
     /// <paramref name="text"/> with its attachments and mentions in one <c>sessions.send</c>.
@@ -202,7 +240,7 @@ public sealed partial class LocalAgentStore : IComposerHost
     /// <see cref="DraftReturned"/>, so it is not lost.
     /// </summary>
     public async Task<LocalSessionInfo> StartSessionAsync(LocalSessionsCreateParams parameters, string text,
-        ValueList<LocalAttachment>? attachments = null, ValueList<LocalMention>? mentions = null)
+        ValueList<LocalAttachment>? attachments = null, ValueList<LocalMention>? mentions = null, bool plan = false)
     {
         var session = await OnUi(_client.CreateSessionAsync(parameters));
         if (_directory.Upsert(session)) _sessionsDirty = true;
@@ -213,10 +251,13 @@ public sealed partial class LocalAgentStore : IComposerHost
         {
             try
             {
+                // Before the message: without it the agent would start working.
+                if (plan) await SetPlanningAsync(session.Id, true);
                 await OnUi(_client.SendAsync(new LocalSessionsSendParams(session.Id, trimmed, LocalDelivery.Queue, attachments, mentions)));
             }
             catch (Exception e)
             {
+                DraftReturnedReason = Message(e);
                 DraftReturned?.Invoke(session.Id, trimmed);
                 Report(e);
             }

@@ -104,6 +104,13 @@
     <string name="remote_r_view">このコンピュータではセッションの閲覧のみ可能です。</string>
     <string name="remote_r_bypass_session">このセッションは「権限をスキップ」モードです。操作にはフルコントロールが必要です。</string>
     <string name="remote_r_bypass_full">「権限をスキップ」にはフルコントロールが必要です。</string>
+    <string name="remote_plan_title">提案された計画</string>
+    <string name="remote_plan_start">作業を開始</string>
+    <string name="remote_plan_change">計画を変更</string>
+    <string name="remote_plan_change_hint">変更内容を書いてください。エージェントが新しい計画を返します。</string>
+    <string name="remote_plan_planning">計画中</string>
+    <string name="remote_plan_off">計画モードをオフ</string>
+    <string name="remote_plan_carry_out">計画を実行してください。</string>
     <string name="remote_delivery_uncertain">送信を確認できません。もう一度送る前に会話を確認してください。</string>
     <string name="remote_load_earlier">以前のメッセージを読み込む</string>
     <string name="remote_load_failed">このセッションを読み込めませんでした。</string>

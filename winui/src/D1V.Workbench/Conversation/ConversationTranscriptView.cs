@@ -963,6 +963,7 @@ internal sealed class RowElementFactory(ConversationTranscriptView owner) : IEle
         {
             UserMessageRow => new UserRowElement(owner),
             AssistantRow => new AssistantRowElement(owner),
+            ProposedPlanRow => new ProposedPlanRowElement(owner),
             ToolRow => new ToolRowElement(owner),
             StepGroupRow => new StepGroupRowElement(owner),
             PlanRow => new PlanRowElement(owner),

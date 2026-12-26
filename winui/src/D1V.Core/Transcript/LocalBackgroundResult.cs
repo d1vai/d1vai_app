@@ -213,7 +213,7 @@ public static class LocalTurnAnswer
         for (var i = 0; i < endIndex; i++)
         {
             if (items[i].IsFromSubagent || items[i].Kind is not LocalTranscriptKind.Assistant a || a.TurnId != finished.TurnId) continue;
-            var trimmed = a.Text.Trim();
+            var trimmed = LocalProposedPlan.Plain(a.Text).Trim();
             if (trimmed.Length > 0) parts.Add(trimmed);
         }
         return string.Join("\n\n", parts);

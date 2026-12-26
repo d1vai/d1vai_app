@@ -974,6 +974,13 @@
     <string name="remote_r_view">यह कंप्यूटर केवल सेशन देखने देता है।</string>
     <string name="remote_r_bypass_session">यह सेशन अनुमतियाँ बायपास मोड में है। इसमें केवल पूरा नियंत्रण वाला उपयोगकर्ता कार्रवाई कर सकता है।</string>
     <string name="remote_r_bypass_full">अनुमतियाँ बायपास मोड के लिए पूरा नियंत्रण ज़रूरी है।</string>
+    <string name="remote_plan_title">प्रस्तावित योजना</string>
+    <string name="remote_plan_start">काम शुरू करें</string>
+    <string name="remote_plan_change">योजना बदलें</string>
+    <string name="remote_plan_change_hint">बदलाव लिखें। एजेंट एक नई योजना के साथ जवाब देगा।</string>
+    <string name="remote_plan_planning">योजना</string>
+    <string name="remote_plan_off">योजना मोड बंद करें</string>
+    <string name="remote_plan_carry_out">योजना लागू करें।</string>
     <string name="remote_delivery_uncertain">डिलीवरी की पुष्टि नहीं हुई। दोबारा भेजने से पहले यह बातचीत जाँचें।</string>
     <string name="remote_load_earlier">पुराने संदेश लोड करें</string>
     <string name="remote_load_failed">यह सेशन लोड नहीं हो सका।</string>

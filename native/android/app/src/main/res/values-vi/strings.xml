@@ -966,6 +966,13 @@
     <string name="remote_r_view">Máy tính này chỉ cho phép bạn xem các phiên.</string>
     <string name="remote_r_bypass_session">Phiên này đang ở chế độ Bỏ qua quyền. Chỉ Toàn quyền điều khiển mới có thể thao tác trong đó.</string>
     <string name="remote_r_bypass_full">Chế độ Bỏ qua quyền cần Toàn quyền điều khiển.</string>
+    <string name="remote_plan_title">Kế hoạch đề xuất</string>
+    <string name="remote_plan_start">Bắt đầu làm việc</string>
+    <string name="remote_plan_change">Sửa kế hoạch</string>
+    <string name="remote_plan_change_hint">Viết nội dung cần sửa. Tác nhân sẽ trả lời bằng kế hoạch mới.</string>
+    <string name="remote_plan_planning">Lập kế hoạch</string>
+    <string name="remote_plan_off">Tắt chế độ lập kế hoạch</string>
+    <string name="remote_plan_carry_out">Hãy thực hiện kế hoạch.</string>
     <string name="remote_delivery_uncertain">Chưa xác nhận đã gửi được. Hãy kiểm tra cuộc trò chuyện này trước khi gửi lại.</string>
     <string name="remote_load_earlier">Tải tin nhắn cũ hơn</string>
     <string name="remote_load_failed">Không tải được phiên này.</string>

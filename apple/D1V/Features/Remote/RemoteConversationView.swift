@@ -11,6 +11,8 @@ struct RemoteConversationView: View {
     @State private var diff: RemoteDiff?
     @State private var sent = 0
     @State private var dismissedQuestion: String?
+    /// Bumped by "Change the Plan".
+    @State private var focusRequest = 0
     @State private var height: CGFloat = 700
 
     private var store: LocalAgentStore { session.store }
@@ -27,7 +29,7 @@ struct RemoteConversationView: View {
                 session.drafts.restore(text, to: sessionId)
             }
             card
-            RemoteComposer(session: session, sessionId: sessionId) { sent += 1 }
+            RemoteComposer(session: session, sessionId: sessionId, focusRequest: focusRequest) { sent += 1 }
         }
         .background {
             GeometryReader { geometry in
@@ -38,18 +40,31 @@ struct RemoteConversationView: View {
         .onAppear { store.selectedSessionId = sessionId }
         .sheet(item: $diff) { RemoteDiffSheet(diff: $0) }
         #if DEBUG
-        .task {
-            guard RemoteDemoScreen.take(.conversation) == "diff" else { return }
+        .task { await openDemoScreen() }
+        #endif
+        .errorAlert("Something Went Wrong", message: Binding(get: { store.lastError }, set: { store.lastError = $0 }))
+    }
+
+    #if DEBUG
+    private func openDemoScreen() async {
+        switch RemoteDemoScreen.take(.conversation) {
+        case "diff":
             for _ in 0..<50 where store.transcriptStates[sessionId]?.pendingApprovals.isEmpty != false {
                 try? await Task.sleep(for: .milliseconds(100))
             }
             if let approval = store.transcriptStates[sessionId]?.pendingApprovals.first?.approval, let text = approval.diff {
                 diff = RemoteDiff(path: approval.subject, diff: text)
             }
+        case "plan":
+            // The scripted agent answers a planning session with a plan.
+            for _ in 0..<50 where !store.isLoaded(sessionId) { try? await Task.sleep(for: .milliseconds(100)) }
+            try? await store.setPlanning(true, for: sessionId)
+            store.send("Let returning customers save a card.", to: sessionId)
+        default:
+            break
         }
-        #endif
-        .errorAlert("Something Went Wrong", message: Binding(get: { store.lastError }, set: { store.lastError = $0 }))
     }
+    #endif
 
     private var header: some View {
         VStack(spacing: 0) {
@@ -73,19 +88,41 @@ struct RemoteConversationView: View {
         }
     }
 
-    /// An approval first; else the question the last turn ended with.
+    /// An approval first; then the open plan; else the question the last turn ended with.
+    private var pinnedCard: RemotePinnedCard? {
+        let state = store.transcriptStates[sessionId]
+        let question = RemoteQuestion(state?.latestWrapUp, state: info?.state)
+        return RemotePinnedCard(
+            approval: RemoteApprovalCardModel(pending: state?.pendingApprovals ?? [],
+                                              approveReason: session.reason(for: .approve, in: sessionId),
+                                              mayAlwaysAllow: session.may(.alwaysAllow, in: sessionId)),
+            plan: RemotePlanActionsModel(session: info, items: store.transcriptItems(for: sessionId),
+                                         running: store.runningTurnId(for: sessionId) != nil,
+                                         sendReason: session.reason(for: .send, in: sessionId),
+                                         settingsReason: session.reason(for: .changeSettings, in: sessionId)),
+            question: question?.ask == dismissedQuestion ? nil : question)
+    }
+
     @ViewBuilder
     private var card: some View {
-        let state = store.transcriptStates[sessionId]
-        if let model = RemoteApprovalCardModel(pending: state?.pendingApprovals ?? [],
-                                               approveReason: session.reason(for: .approve, in: sessionId),
-                                               mayAlwaysAllow: session.may(.alwaysAllow, in: sessionId)) {
+        switch pinnedCard {
+        case .approval(let model):
             pinned {
                 RemoteApprovalCard(model: model, computer: session.name, openDiff: { diff = $0 }) { decision in
                     store.respond(to: model.entry.approval, in: sessionId, with: decision)
                 }
             }
-        } else if let question = RemoteQuestion(state?.latestWrapUp, state: info?.state), question.ask != dismissedQuestion {
+        case .plan(let model):
+            pinned {
+                RemotePlanActions(model: model, starting: session.startingPlans.contains(sessionId),
+                                  change: { focusRequest += 1 }) {
+                    Task {
+                        sent += 1
+                        await session.carryOutPlan(in: sessionId)
+                    }
+                }
+            }
+        case .question(let question):
             pinned {
                 RemoteQuestionCard(question: question, disabledReason: session.reason(for: .send, in: sessionId),
                                    dismiss: { dismissedQuestion = question.ask }) { answer in
@@ -93,6 +130,8 @@ struct RemoteConversationView: View {
                     sent += 1
                 }
             }
+        case nil:
+            EmptyView()
         }
     }
 

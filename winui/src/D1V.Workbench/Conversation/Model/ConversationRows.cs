@@ -61,8 +61,8 @@ public sealed record AssistantRow(string Key, LocalTranscriptItem Item, string M
     /// <summary>The whole text of the answer this row belongs to.</summary>
     public string FullText => Item.Kind switch
     {
-        LocalTranscriptKind.Assistant(_, var text) => text,
-        LocalTranscriptKind.PartialAnswer partial => partial.Text,
+        LocalTranscriptKind.Assistant(_, var text) => LocalProposedPlan.Plain(text),
+        LocalTranscriptKind.PartialAnswer partial => LocalProposedPlan.Plain(partial.Text),
         _ => Markdown,
     };
 
@@ -71,6 +71,18 @@ public sealed record AssistantRow(string Key, LocalTranscriptItem Item, string M
 
     /// <summary>The note under a partial answer (on its last part only).</summary>
     public bool ShowsPartialNote => IsPartial && Part == Parts - 1;
+}
+
+/// <summary>The buttons of the plan that waits for an answer.</summary>
+/// <param name="Preset">The permission mode it will be carried out in.</param>
+public sealed record PlanActions(LocalPermissionPreset Preset, bool Enabled);
+
+/// <summary>An answer with a plan: what comes before it, the plan's card, what comes after. Actions only on the open plan.</summary>
+public sealed record ProposedPlanRow(string Key, LocalTranscriptItem Item, LocalProposedPlan Proposed, PlanActions? Actions = null) : ConversationRow(Key)
+{
+    public override long? Seq => Item.Seq;
+    /// <summary>The whole answer without the tag lines (Copy).</summary>
+    public string FullText => Item.Kind is LocalTranscriptKind.Assistant(_, var text) ? LocalProposedPlan.Plain(text) : Proposed.Plan;
 }
 
 /// <summary>A tool call shown on its own (not part of a step group).</summary>

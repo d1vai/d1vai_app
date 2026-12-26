@@ -974,6 +974,13 @@
     <string name="remote_r_view">Този компютър позволява само преглед на сесиите.</string>
     <string name="remote_r_bypass_session">Тази сесия е в режим „Пропускане на разрешенията“. Само пълният контрол може да действа в нея.</string>
     <string name="remote_r_bypass_full">Режимът „Пропускане на разрешенията“ изисква пълен контрол.</string>
+    <string name="remote_plan_title">Предложен план</string>
+    <string name="remote_plan_start">Започни работа</string>
+    <string name="remote_plan_change">Промени плана</string>
+    <string name="remote_plan_change_hint">Напишете какво да се промени. Агентът ще отговори с нов план.</string>
+    <string name="remote_plan_planning">Планиране</string>
+    <string name="remote_plan_off">Изключи планирането</string>
+    <string name="remote_plan_carry_out">Изпълни плана.</string>
     <string name="remote_delivery_uncertain">Доставката не е потвърдена. Проверете този разговор, преди да изпращате отново.</string>
     <string name="remote_load_earlier">Зареждане на по-ранни съобщения</string>
     <string name="remote_load_failed">Тази сесия не можа да се зареди.</string>

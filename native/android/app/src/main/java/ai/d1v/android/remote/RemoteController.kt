@@ -66,6 +66,8 @@ internal class RemoteController(private val backend: RemoteBackend) {
     private var pendingEvents: MutableMap<Long, JSONObject>? = null
     private val drafts = mutableMapOf<Pair<String, String>, String>()
     private val unconfirmed = linkedSetOf<Pair<String, String>>()
+    /** Plans being approved, so that leaving and reopening a session cannot approve one twice. */
+    private val approving = mutableSetOf<Pair<String, String>>()
     private val liveBuffer = LiveTextBuffer()
     private var streamFlush: Job? = null
     private var oldest = 0L
@@ -111,6 +113,12 @@ internal class RemoteController(private val backend: RemoteBackend) {
     val session get() = sessions.firstOrNull { it.id == selected }
     fun mayWrite(session: AgentSession) = ready && validAccount() && grant?.mayWrite(session.preset) == true
     val mayWrite get() = loaded && session?.let(::mayWrite) == true
+    val turnRunning get() = session?.working == true || timeline.runningSince != null
+    /** The row of the plan that waits for an answer; null when there is nothing to act on. */
+    val openPlan: Long? get() {
+        val s = session ?: return null
+        return if (loaded && s.plan && s.state == "idle" && !turnRunning) openPlanSeq(timeline.rows.values) else null
+    }
     val mayCreate get() = ready && validAccount() && (grant == Grant.CONTROL || grant == Grant.FULL)
     /** Folders a new session may start in: those the computer already has sessions in. */
     val folderChoices get() = sessions.sortedByDescending { it.updatedAt }.map { it.folder }.filter(String::isNotBlank).distinct()
@@ -306,7 +314,8 @@ internal class RemoteController(private val backend: RemoteBackend) {
         if (!again) timeline = Timeline()
         replaceLive(); loaded = false; loadFailed = false; catalog = null; commands = emptyList()
         draft = computer?.id?.let { drafts[it to id] }.orEmpty()
-        busy = false; failure = null; deliveryUnconfirmed = computer?.id?.let { (it to id) in unconfirmed } == true
+        busy = computer?.id?.let { (it to id) in approving } == true; failure = null
+        deliveryUnconfirmed = computer?.id?.let { (it to id) in unconfirmed } == true
         val buffer = sortedMapOf<Long, JSONObject>(); pendingEvents = buffer
         detail = scope.launch {
             try {
@@ -455,6 +464,50 @@ internal class RemoteController(private val backend: RemoteBackend) {
         act("approvals.respond", obj("approval_id" to a.id, "decision" to choice)) {
             timeline = timeline.copy(approvals = timeline.approvals - a.id)
         }
+    }
+    /**
+     * The user approved the plan: planning ends, then `message` tells the agent to go ahead. Nothing
+     * is sent if the update fails. The draft is left alone.
+     */
+    fun carryOutPlan(message: String) {
+        val conn = rpc ?: return; val id = selected ?: return; val host = computer?.id ?: return
+        val info = session ?: return
+        val key = host to id
+        if (openPlan == null || !mayWrite || busy || key in approving) return
+        val preset = presetAfterPlan(info.preset)
+        val e = epoch
+        approving += key; busy = true; failure = null
+        scope.launch {
+            // Leaving the session does not take the approval back; losing the connection does.
+            val linked = { current(e) && rpc === conn }
+            var sending = false
+            try {
+                if (!linked()) return@launch
+                conn.call("sessions.update", obj("session_id" to id, "plan" to false, "preset" to preset.takeIf { it != info.preset }))
+                if (!linked()) return@launch
+                patchSession(id) { it.copy(plan = false, preset = preset) }
+                if (grant?.mayWrite(preset) != true) return@launch
+                sending = true
+                markDelivery(host, id, true)
+                conn.call("sessions.send", obj("session_id" to id, "text" to message, "delivery" to "queue"))
+                if (linked()) markDelivery(host, id, false)
+            } catch (err: Exception) {
+                if (err !is CancellationException && linked() && selected == id)
+                    failure = noteOf(err, if (sending) R.string.remote_e_send else R.string.remote_e_failed)
+            } finally {
+                approving -= key
+                if (current(e) && selected == id) busy = false
+            }
+        }
+    }
+    fun endPlanning() {
+        val id = selected ?: return
+        if (session?.plan != true || turnRunning) return
+        act("sessions.update", obj("plan" to false)) { patchSession(id) { it.copy(plan = false) } }
+    }
+    private fun patchSession(id: String, change: (AgentSession) -> AgentSession) {
+        sessionRevision++
+        sessions = sessions.map { if (it.id == id) change(it) else it }
     }
     private fun act(method: String, params: JSONObject = JSONObject(), done: () -> Unit = {}) {
         val conn = rpc ?: return; val id = selected ?: return; val host = computer?.id ?: return
