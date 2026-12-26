@@ -40,7 +40,7 @@ class RemoteRelayTest {
         }.build()
         val app = D1vClient(TestSecrets(), "https://api.d1v.ai".toHttpUrl(), clientHttp)
         val relay = Relay(app, app.accountKey!!, clientHttp)
-        assertEquals(listOf(id), relay.hosts().map { it.id })
+        assertEquals(listOf(id), relay.hosts().hosts.map { it.id })
         val dev = RemoteCrypto.id(RemoteCrypto.publicKey(RemoteCrypto.newPrivateKey()))
         relay.register(dev, "fixture")
         assertEquals(listOf("GET /v1/hosts", "PUT /v1/devices/$dev"), requests)

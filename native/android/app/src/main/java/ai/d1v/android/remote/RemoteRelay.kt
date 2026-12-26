@@ -36,7 +36,7 @@ internal class Relay(private val client: D1vClient, private val account: String,
                 response.use {
                     if (!cont.isActive) return@use
                     try {
-                        if (!response.isSuccessful) throw RemoteFailure(status(response.code))
+                        if (!response.isSuccessful) throw RemoteFailure.ofStatus(response.code)
                         val result = response.body?.source()?.let { src ->
                             require(!src.request(1024L * 1024 + 1)) { "Unexpected relay response size." }
                             src.readUtf8()
@@ -52,10 +52,10 @@ internal class Relay(private val client: D1vClient, private val account: String,
             "platform" to "android", "model" to model.take(80)).toString().toRequestBody(JSON)).build())
         client.recordRelayRegistration(device, account)
     }
-    suspend fun hosts(): List<Computer> = JSONObject(http(request("/v1/hosts").build())).getJSONArray("hosts").objects().mapNotNull {
-        val k = it.optString("public_key"); val id = it.optString("host_id")
-        val key = runCatching { k.bytes64() }.getOrNull() ?: return@mapNotNull null
-        if (key.size != 32 || RemoteCrypto.id(key) != id) null else Computer(id, it.getString("name"), it.getString("platform"), k, it.getBoolean("online"))
+    suspend fun hosts(): HostList = hostList(JSONObject(http(request("/v1/hosts").build())))
+    /** Makes this computer one of those the plan covers. */
+    suspend fun use(host: String) {
+        http(request("/v1/hosts/$host/use").post("".toRequestBody(null)).build())
     }
 
     fun connect(host: String, device: String, scope: CoroutineScope): Wire {
@@ -71,11 +71,11 @@ internal class Relay(private val client: D1vClient, private val account: String,
                 inbox.close(RemoteFailure("protocol")); webSocket.cancel()
             }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                inbox.close(RemoteFailure(when (code) { 4403 -> "removed"; 4409 -> "replaced"; 4410 -> "offline"; else -> "network" }))
+                inbox.close(RemoteFailure.ofClose(code))
                 webSocket.close(1000, null)
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                inbox.close(RemoteFailure(response?.let { status(it.code) } ?: "network"))
+                inbox.close(response?.let { RemoteFailure.ofStatus(it.code) } ?: RemoteFailure("network"))
             }
         })
         val lastHeard = java.util.concurrent.atomic.AtomicLong(android.os.SystemClock.elapsedRealtime())
@@ -100,7 +100,7 @@ internal class Relay(private val client: D1vClient, private val account: String,
                     lastHeard.set(android.os.SystemClock.elapsedRealtime())
                     if (text == "pong") continue
                     val frame = JSONObject(text)
-                    if (frame.optString("k") == "error") throw RemoteFailure(frame.optString("code"))
+                    if (frame.optString("k") == "error") throw RemoteFailure.ofFrame(frame.optString("code"))
                     return frame
                 }
             }
@@ -109,6 +109,18 @@ internal class Relay(private val client: D1vClient, private val account: String,
     }
     companion object {
         private val JSON = "application/json; charset=utf-8".toMediaType()
-        private fun status(code: Int) = when (code) { 401, 403 -> "unauthorized"; 404 -> "removed"; 503 -> "offline"; 429 -> "busy"; else -> "network" }
     }
 }
+
+internal data class HostList(val hosts: List<Computer>, val limit: HostLimit?)
+
+/** `GET /v1/hosts`. A key that does not match its id is not listed; an older relay sends no limit. */
+internal fun hostList(reply: JSONObject) = HostList(reply.getJSONArray("hosts").objects().mapNotNull {
+    val k = it.optString("public_key"); val id = it.optString("host_id")
+    val key = runCatching { k.bytes64() }.getOrNull() ?: return@mapNotNull null
+    if (key.size != 32 || RemoteCrypto.id(key) != id) null
+    else Computer(id, it.text("name"), it.text("platform"), k, it.optBoolean("online"), it.optBoolean("paused"),
+        if (it.isNull("last_seen_at")) null else it.optLong("last_seen_at"))
+}, reply.optJSONObject("limit")?.let {
+    HostLimit(if (it.isNull("max_computers")) null else it.optInt("max_computers"), it.optBoolean("enforced"))
+})

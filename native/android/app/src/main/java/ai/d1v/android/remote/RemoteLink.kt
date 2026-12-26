@@ -8,21 +8,27 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
-/** Sentinel failures stop reconnect/clear host trust; we never fall back to plaintext. */
-internal class RemoteFailure(val reason: String) : IOException(when (reason) {
-    "unauthorized" -> "Your sign-in expired. Sign in again."
-    "removed", "not_paired" -> "Computer access was removed. Pair again."
-    "offline" -> "The computer is offline."
-    "changed_key" -> "The computer's identity could not be verified."
-    "replaced" -> "Another connection replaced this device."
-    "version" -> "Update D1V on both devices."
-    "declined", "expired" -> "The computer declined the request or the code expired."
-    "crypto", "protocol", "bad_handshake" -> "The secure remote connection could not be verified."
-    "locked" -> "Unlock this device to access its pairing key."
-    else -> "The remote connection could not be established."
-}) {
-    val retryable = reason in setOf("network", "offline", "busy", "timeout")
+/**
+ * Why a connection failed, as a short code; the screens put it into words. We never fall back to plaintext.
+ * Only the failures listed as retryable are tried again: the others would fail the same way, or concern trust.
+ */
+internal class RemoteFailure(val reason: String) : IOException(reason) {
+    val retryable = reason in setOf("network", "offline", "unavailable", "too_many", "too_large", "bad_request", "busy", "timeout")
+    companion object {
+        fun ofStatus(status: Int) = RemoteFailure(when (status) {
+            400 -> "bad_request"; 401, 403 -> "unauthorized"; 402 -> "paused"; 404 -> "turned_off"
+            429 -> "too_many"; 503 -> "offline"; else -> "unavailable"
+        })
+        fun ofClose(code: Int) = RemoteFailure(when (code) {
+            4402 -> "paused"; 4403 -> "removed"; 4409 -> "replaced"; 4410 -> "offline"; 1009 -> "too_large"; else -> "network"
+        })
+        /** An `error` frame from the computer. */
+        fun ofFrame(code: String) = RemoteFailure(if (code in setOf("not_paired", "bad_handshake", "busy", "version")) code else "protocol")
+    }
 }
+
+/** The computer answered a request with an error; its own words. */
+internal class RemoteRejected(message: String) : IOException(message)
 
 internal interface Wire {
     fun write(frame: JSONObject)
@@ -121,7 +127,7 @@ internal class Daemon(private val wire: Wire, private val secure: RemoteCrypto.S
                     // The controller is not a daemon capability provider; never execute inbound RPCs.
                     if (json.has("method")) throw RemoteFailure("protocol")
                     val result = pending[json.getLong("id")] ?: continue
-                    if (json.has("error")) result.completeExceptionally(IOException(json.getJSONObject("error").optString("message", "The computer rejected this request.")))
+                    if (json.has("error")) result.completeExceptionally(RemoteRejected(json.getJSONObject("error").optString("message")))
                     else result.complete(json.optJSONObject("result") ?: JSONObject())
                 } else notify(json.getString("method"), json.optJSONObject("params") ?: JSONObject())
             }

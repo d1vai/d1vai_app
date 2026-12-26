@@ -37,13 +37,13 @@ class RemoteUxTest {
     }
 
     @Test fun scrollAnchorUsesSequenceRatherThanIndexAcrossStreamingUpdates() {
-        val rows = (10L..14L).map { Entry(it, "Assistant", "$it") }
+        val keys = (10L..14L).toList()
         val old = ScrollAnchor(12L, 48, newest = false)
-        assertEquals(2 to 48, scrollIndex(old, rows, live = false))
-        assertEquals(3 to 48, scrollIndex(old, rows, live = true))
-        assertEquals(4 to 48, scrollIndex(old, rows + Entry(15, "Message", "new"), live = true))
-        assertNull(scrollIndex(old, rows.drop(3), live = false))
-        assertEquals(0 to 0, scrollIndex(ScrollAnchor(10L, 50, newest = true), rows, live = true))
+        assertEquals(2 to 48, scrollIndex(old, keys, emptyList()))
+        assertEquals(3 to 48, scrollIndex(old, keys, listOf("live")))
+        assertEquals(4 to 48, scrollIndex(old, keys + 15L, listOf("live")))
+        assertNull(scrollIndex(old, keys.drop(3), emptyList()))
+        assertEquals(0 to 0, scrollIndex(ScrollAnchor(10L, 50, newest = true), keys, listOf("live")))
     }
 
     @Test fun timelineCapsHistoryWithoutReorderingOrRevivingResolvedApprovals() {
