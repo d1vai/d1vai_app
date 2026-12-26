@@ -974,6 +974,13 @@
     <string name="remote_r_view">Bu bilgisayar yalnızca oturumları görüntülemenize izin veriyor.</string>
     <string name="remote_r_bypass_session">Bu oturum İzinleri Atla modunda. Bunda yalnızca Tam Denetim işlem yapabilir.</string>
     <string name="remote_r_bypass_full">İzinleri Atla modu Tam Denetim gerektirir.</string>
+    <string name="remote_plan_title">Önerilen çalışma planı</string>
+    <string name="remote_plan_start">Çalışmaya başla</string>
+    <string name="remote_plan_change">Planı değiştir</string>
+    <string name="remote_plan_change_hint">Neyin değişmesi gerektiğini yazın. Ajan yeni bir planla yanıt verecek.</string>
+    <string name="remote_plan_planning">Planlama</string>
+    <string name="remote_plan_off">Planlamayı kapat</string>
+    <string name="remote_plan_carry_out">Planı uygulayın.</string>
     <string name="remote_delivery_uncertain">Teslim onaylanmadı. Tekrar göndermeden önce bu konuşmayı kontrol edin.</string>
     <string name="remote_load_earlier">Önceki mesajları yükle</string>
     <string name="remote_load_failed">Bu oturum yüklenemedi.</string>

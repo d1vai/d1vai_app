@@ -974,6 +974,13 @@
     <string name="remote_r_view">Αυτός ο υπολογιστής σάς επιτρέπει μόνο να βλέπετε συνεδρίες.</string>
     <string name="remote_r_bypass_session">Αυτή η συνεδρία βρίσκεται σε λειτουργία παράκαμψης δικαιωμάτων. Μόνο ο Πλήρης έλεγχος μπορεί να ενεργεί σε αυτήν.</string>
     <string name="remote_r_bypass_full">Η λειτουργία παράκαμψης δικαιωμάτων χρειάζεται Πλήρη έλεγχο.</string>
+    <string name="remote_plan_title">Προτεινόμενο σχέδιο</string>
+    <string name="remote_plan_start">Έναρξη εργασίας</string>
+    <string name="remote_plan_change">Αλλαγή σχεδίου</string>
+    <string name="remote_plan_change_hint">Γράψτε τι να αλλάξει. Ο πράκτορας θα απαντήσει με νέο σχέδιο.</string>
+    <string name="remote_plan_planning">Σχεδιασμός</string>
+    <string name="remote_plan_off">Απενεργοποίηση σχεδιασμού</string>
+    <string name="remote_plan_carry_out">Εκτελέστε το σχέδιο.</string>
     <string name="remote_delivery_uncertain">Η παράδοση δεν επιβεβαιώθηκε. Ελέγξτε αυτή τη συνομιλία πριν στείλετε ξανά.</string>
     <string name="remote_load_earlier">Φόρτωση προηγούμενων μηνυμάτων</string>
     <string name="remote_load_failed">Η συνεδρία δεν μπόρεσε να φορτωθεί.</string>

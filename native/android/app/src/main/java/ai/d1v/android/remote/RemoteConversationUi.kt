@@ -13,6 +13,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -26,6 +28,10 @@ import kotlinx.coroutines.launch
     var archiving by remember { mutableStateOf(false) }
     var dismissed by remember { mutableStateOf<String?>(null) }
     var sent by remember { mutableIntStateOf(0) }
+    val field = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    /** The plan the user chose to change: the message field says what to write. */
+    var changing by remember(c.selected) { mutableStateOf<Long?>(null) }
     Column(Modifier.fillMaxSize()) {
         val title = listOfNotNull(session?.emoji?.ifBlank { null }, session?.title?.ifBlank { null } ?: stringResource(R.string.remote_untitled)).joinToString(" ")
         TopBar(title, if (embedded) null else c::leaveSession, if (embedded) session?.folderName else c.computer?.name) {
@@ -49,13 +55,19 @@ import kotlinx.coroutines.launch
                         }
                         if (c.deliveryUnconfirmed && !c.busy) Banner(stringResource(R.string.remote_delivery_uncertain), Tone.Warning,
                             action = stringResource(R.string.remote_dismiss), onAction = c::dismissFailure)
-                        // An approval first; else the question the last turn ended with.
+                        // An approval first; else an open plan; else the question the last turn ended with.
                         val approval = c.timeline.approvals.values.firstOrNull()
                         val question = c.timeline.question
+                        val plan = c.openPlan
                         if (approval != null) PinnedCard(height * 0.62f) {
                             ApprovalCard(approval, c.timeline.approvals.size - 1, c.computer?.name.orEmpty(),
                                 full = c.grant == Grant.FULL,
                                 enabled = c.mayWrite && !c.busy, openDiff = { diff = it }) { c.respond(approval, it) }
+                        } else if (plan != null) PinnedCard(height * 0.62f, border = false) {
+                            val message = stringResource(R.string.remote_plan_carry_out)
+                            val preset = session?.preset.orEmpty()
+                            PlanActions(preset, c.mayWrite && !c.busy, writeReason(c.ready, c.grant, preset),
+                                change = { changing = plan; field.requestFocus(); keyboard?.show() }) { sent++; c.carryOutPlan(message) }
                         } else if (question != null && session?.state == "idle" && question.prompt != dismissed) PinnedCard(height * 0.5f, border = false) {
                             QuestionCard(question, c.mayWrite && !c.busy,
                                 dismiss = { dismissed = question.prompt }) { sent++; c.send(it) }
@@ -64,7 +76,7 @@ import kotlinx.coroutines.launch
                 }
             }
         }
-        Composer(c) { sent++ }
+        Composer(c, field, changing = changing != null && changing == c.openPlan) { sent++ }
     }
     diff?.let { DiffSheet(it) { diff = null } }
     if (archiving) ArchiveConfirm({ archiving = false }) { archiving = false; c.archive() }

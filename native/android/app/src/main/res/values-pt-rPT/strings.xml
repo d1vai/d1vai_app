@@ -982,6 +982,13 @@
     <string name="remote_r_view">Este computador só permite ver as sessões.</string>
     <string name="remote_r_bypass_session">Esta sessão está no modo Ignorar permissões. Só o Controlo total pode atuar nela.</string>
     <string name="remote_r_bypass_full">O modo Ignorar permissões requer Controlo total.</string>
+    <string name="remote_plan_title">Plano proposto</string>
+    <string name="remote_plan_start">Começar a trabalhar</string>
+    <string name="remote_plan_change">Alterar plano</string>
+    <string name="remote_plan_change_hint">Escreva o que quer alterar. O agente responde com um novo plano.</string>
+    <string name="remote_plan_planning">Planeamento</string>
+    <string name="remote_plan_off">Desativar planeamento</string>
+    <string name="remote_plan_carry_out">Execute o plano.</string>
     <string name="remote_delivery_uncertain">A entrega não está confirmada. Verifique esta conversa antes de enviar novamente.</string>
     <string name="remote_load_earlier">Carregar mensagens anteriores</string>
     <string name="remote_load_failed">Não foi possível carregar esta sessão.</string>

@@ -41,6 +41,8 @@ internal data class AgentSession(
     val id: String, val title: String, val folder: String, val state: String, val preset: String, val model: String, val cwd: String,
     val emoji: String = "", val updatedAt: Long = 0, val lastSeq: Long = 0, val provider: String = "", val effort: String? = null,
     val branch: String = "",
+    /** The agent only reads until its plan is approved. */
+    val plan: Boolean = false,
 ) {
     val working get() = state == "running" || state == "waiting"
     val folderName get() = folder.trimEnd('/').substringAfterLast('/').ifEmpty { folder }
@@ -51,7 +53,7 @@ internal data class AgentSession(
             val cwd = j.text("cwd")
             return AgentSession(id, j.text("title"), j.text("project_root").ifEmpty { cwd }, j.text("state").ifEmpty { "idle" },
                 j.text("preset").ifEmpty { "ask" }, j.text("model"), cwd, j.text("emoji"), j.optLong("updated_at"), j.optLong("last_seq"),
-                j.text("provider"), j.text("effort").ifEmpty { null }, j.text("branch"))
+                j.text("provider"), j.text("effort").ifEmpty { null }, j.text("branch"), j.optBoolean("plan"))
         }
     }
 }

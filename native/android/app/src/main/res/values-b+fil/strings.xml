@@ -974,6 +974,13 @@
     <string name="remote_r_view">Pinapayagan ka lang ng computer na ito na tingnan ang mga session.</string>
     <string name="remote_r_bypass_session">Nasa mode na Lampasan ang Mga Permiso ang session na ito. Tanging ang Buong Kontrol lang ang makakakilos dito.</string>
     <string name="remote_r_bypass_full">Kailangan ng mode na Lampasan ang Mga Permiso ng Buong Kontrol.</string>
+    <string name="remote_plan_title">Iminungkahing Plano</string>
+    <string name="remote_plan_start">Simulan ang Trabaho</string>
+    <string name="remote_plan_change">Baguhin ang Plano</string>
+    <string name="remote_plan_change_hint">Isulat kung ano ang gusto mong baguhin. Magbibigay ang agent ng bagong plano.</string>
+    <string name="remote_plan_planning">Pagpaplano</string>
+    <string name="remote_plan_off">I-off ang planning mode</string>
+    <string name="remote_plan_carry_out">Isagawa ang plano.</string>
     <string name="remote_delivery_uncertain">Hindi kumpirmado ang pagpapadala. Tingnan ang usapang ito bago magpadala ulit.</string>
     <string name="remote_load_earlier">I-load ang Mga Naunang Mensahe</string>
     <string name="remote_load_failed">Hindi ma-load ang session na ito.</string>

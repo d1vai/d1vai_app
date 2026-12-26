@@ -990,6 +990,13 @@
     <string name="remote_r_view">Ten komputer pozwala tylko przeglądać sesje.</string>
     <string name="remote_r_bypass_session">Ta sesja działa w trybie pomijania uprawnień. Może w niej działać tylko Pełne sterowanie.</string>
     <string name="remote_r_bypass_full">Tryb pomijania uprawnień wymaga Pełnego sterowania.</string>
+    <string name="remote_plan_title">Proponowany plan działania</string>
+    <string name="remote_plan_start">Rozpocznij pracę</string>
+    <string name="remote_plan_change">Zmień plan działania</string>
+    <string name="remote_plan_change_hint">Napisz, co zmienić. Agent odpowie nowym planem działania.</string>
+    <string name="remote_plan_planning">Planowanie</string>
+    <string name="remote_plan_off">Wyłącz planowanie</string>
+    <string name="remote_plan_carry_out">Wykonaj plan działania.</string>
     <string name="remote_delivery_uncertain">Dostarczenie nie zostało potwierdzone. Sprawdź tę rozmowę, zanim wyślesz ponownie.</string>
     <string name="remote_load_earlier">Wczytaj wcześniejsze wiadomości</string>
     <string name="remote_load_failed">Nie udało się wczytać tej sesji.</string>

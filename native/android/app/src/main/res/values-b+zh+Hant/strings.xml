@@ -966,6 +966,13 @@
     <string name="remote_r_view">此電腦只允許你檢視工作階段。</string>
     <string name="remote_r_bypass_session">此工作階段處於略過權限模式。只有完整控制可以在其中操作。</string>
     <string name="remote_r_bypass_full">略過權限模式需要完整控制。</string>
+    <string name="remote_plan_title">計畫</string>
+    <string name="remote_plan_start">開始執行</string>
+    <string name="remote_plan_change">修改計畫</string>
+    <string name="remote_plan_change_hint">寫下要修改的地方，代理程式會給出新的計畫。</string>
+    <string name="remote_plan_planning">計畫中</string>
+    <string name="remote_plan_off">關閉計畫模式</string>
+    <string name="remote_plan_carry_out">依計畫執行。</string>
     <string name="remote_delivery_uncertain">尚無法確認是否已送達。請先查看此對話，再重新傳送。</string>
     <string name="remote_load_earlier">載入較早的訊息</string>
     <string name="remote_load_failed">無法載入此工作階段。</string>

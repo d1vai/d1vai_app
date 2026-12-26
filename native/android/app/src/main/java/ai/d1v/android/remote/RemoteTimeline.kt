@@ -48,6 +48,8 @@ internal data class Entry(
     val seq: Long, val kind: Kind, val text: String = "", val label: String = "", val agent: String = "main", val turn: String = "",
     val tool: ToolCall? = null, val todos: List<Todo> = emptyList(), val question: Question? = null,
     val note: TaskNote? = null,
+    /** A message to the agent from someone: a plan before it is no longer waiting for an answer. */
+    val said: Boolean = false,
 )
 
 internal data class Timeline(
@@ -147,6 +149,11 @@ internal data class Timeline(
     private fun message(seq: Long, e: JSONObject): Entry? {
         val text = e.text("text")
         if (text.isBlank()) return null
+        val said = e.optJSONObject("source")?.text("kind") != "system"
+        return row(seq, e, text).copy(said = said)
+    }
+
+    private fun row(seq: Long, e: JSONObject, text: String): Entry {
         if (text.startsWith("<background-result")) {
             val head = text.substringBefore('>')
             val name = Regex("agent=\"([^\"]*)\"").find(head)?.groupValues?.get(1).orEmpty()

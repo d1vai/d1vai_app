@@ -982,6 +982,13 @@
     <string name="remote_r_view">Cet ordinateur ne vous permet que de consulter les sessions.</string>
     <string name="remote_r_bypass_session">Cette session est en mode Contourner les autorisations. Seul le Contrôle total peut agir dedans.</string>
     <string name="remote_r_bypass_full">Le mode Contourner les autorisations nécessite le Contrôle total.</string>
+    <string name="remote_plan_title">Plan proposé</string>
+    <string name="remote_plan_start">Commencer le travail</string>
+    <string name="remote_plan_change">Modifier le plan</string>
+    <string name="remote_plan_change_hint">Décrivez ce qu\'il faut modifier. L\'agent répondra avec un nouveau plan.</string>
+    <string name="remote_plan_planning">Planification</string>
+    <string name="remote_plan_off">Désactiver la planification</string>
+    <string name="remote_plan_carry_out">Exécutez le plan.</string>
     <string name="remote_delivery_uncertain">L\'envoi n\'est pas confirmé. Vérifiez cette conversation avant de renvoyer le message.</string>
     <string name="remote_load_earlier">Charger les messages précédents</string>
     <string name="remote_load_failed">Impossible de charger cette session.</string>

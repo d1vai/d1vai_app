@@ -982,6 +982,13 @@
     <string name="remote_r_view">Acest computer îți permite doar să vezi sesiunile.</string>
     <string name="remote_r_bypass_session">Această sesiune este în modul Ocolirea permisiunilor. Doar Controlul total poate acționa în ea.</string>
     <string name="remote_r_bypass_full">Modul Ocolirea permisiunilor necesită Control total.</string>
+    <string name="remote_plan_title">Plan de lucru propus</string>
+    <string name="remote_plan_start">Începe lucrul</string>
+    <string name="remote_plan_change">Modifică planul de lucru</string>
+    <string name="remote_plan_change_hint">Scrie ce vrei să schimbi. Agentul va răspunde cu un plan nou.</string>
+    <string name="remote_plan_planning">Planificare</string>
+    <string name="remote_plan_off">Oprește planificarea</string>
+    <string name="remote_plan_carry_out">Execută planul.</string>
     <string name="remote_delivery_uncertain">Livrarea nu este confirmată. Verifică această conversație înainte să trimiți din nou.</string>
     <string name="remote_load_earlier">Încarcă mesajele anterioare</string>
     <string name="remote_load_failed">Sesiunea nu a putut fi încărcată.</string>

@@ -1006,6 +1006,13 @@
     <string name="remote_r_view">هذا الحاسوب يسمح لك بعرض الجلسات فقط.</string>
     <string name="remote_r_bypass_session">هذه الجلسة في وضع تجاوز الأذونات. فقط التحكم الكامل يمكنه التصرف فيها.</string>
     <string name="remote_r_bypass_full">وضع تجاوز الأذونات يحتاج إلى تحكم كامل.</string>
+    <string name="remote_plan_title">الخطة المقترحة</string>
+    <string name="remote_plan_start">ابدأ العمل</string>
+    <string name="remote_plan_change">تعديل الخطة</string>
+    <string name="remote_plan_change_hint">اكتب ما تريد تغييره. سيرد الوكيل بخطة جديدة.</string>
+    <string name="remote_plan_planning">تخطيط</string>
+    <string name="remote_plan_off">إيقاف وضع التخطيط</string>
+    <string name="remote_plan_carry_out">نفّذ الخطة.</string>
     <string name="remote_delivery_uncertain">لم يتم تأكيد الإرسال. تحقّق من هذه المحادثة قبل الإرسال مرة أخرى.</string>
     <string name="remote_load_earlier">تحميل الرسائل السابقة</string>
     <string name="remote_load_failed">تعذّر تحميل هذه الجلسة.</string>

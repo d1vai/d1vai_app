@@ -990,6 +990,13 @@
     <string name="remote_r_view">Цей комп\'ютер дозволяє лише переглядати сеанси.</string>
     <string name="remote_r_bypass_session">Цей сеанс працює в режимі без запитів дозволів. Діяти в ньому може лише повний доступ.</string>
     <string name="remote_r_bypass_full">Режим без запитів дозволів потребує повного доступу.</string>
+    <string name="remote_plan_title">Запропонований план роботи</string>
+    <string name="remote_plan_start">Почати роботу</string>
+    <string name="remote_plan_change">Змінити план</string>
+    <string name="remote_plan_change_hint">Напишіть, що потрібно змінити. Агент відповість новим планом.</string>
+    <string name="remote_plan_planning">Планування</string>
+    <string name="remote_plan_off">Вимкнути планування</string>
+    <string name="remote_plan_carry_out">Виконайте план.</string>
     <string name="remote_delivery_uncertain">Доставку не підтверджено. Перегляньте цю розмову, перш ніж надсилати знову.</string>
     <string name="remote_load_earlier">Завантажити попередні повідомлення</string>
     <string name="remote_load_failed">Не вдалося завантажити цей сеанс.</string>

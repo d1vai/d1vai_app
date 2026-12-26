@@ -974,6 +974,13 @@
     <string name="remote_r_view">Deze computer staat je alleen toe sessies te bekijken.</string>
     <string name="remote_r_bypass_session">Deze sessie staat in de modus Rechten omzeilen. Alleen Volledige controle kan erin handelen.</string>
     <string name="remote_r_bypass_full">De modus Rechten omzeilen vereist Volledige controle.</string>
+    <string name="remote_plan_title">Voorgesteld plan</string>
+    <string name="remote_plan_start">Begin met werken</string>
+    <string name="remote_plan_change">Plan wijzigen</string>
+    <string name="remote_plan_change_hint">Schrijf wat je wilt wijzigen. De agent antwoordt met een nieuw plan.</string>
+    <string name="remote_plan_planning">Plannen</string>
+    <string name="remote_plan_off">Planmodus uitzetten</string>
+    <string name="remote_plan_carry_out">Voer het plan uit.</string>
     <string name="remote_delivery_uncertain">Aflevering is niet bevestigd. Controleer dit gesprek voordat je opnieuw verzendt.</string>
     <string name="remote_load_earlier">Eerdere berichten laden</string>
     <string name="remote_load_failed">Deze sessie kon niet worden geladen.</string>

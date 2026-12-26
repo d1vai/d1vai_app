@@ -974,6 +974,13 @@
     <string name="remote_r_view">Denne datamaskinen lar deg bare se økter.</string>
     <string name="remote_r_bypass_session">Denne økten er i modusen Hopp over tillatelser. Bare Full kontroll kan handle i den.</string>
     <string name="remote_r_bypass_full">Modusen Hopp over tillatelser krever Full kontroll.</string>
+    <string name="remote_plan_title">Foreslått plan</string>
+    <string name="remote_plan_start">Start arbeidet</string>
+    <string name="remote_plan_change">Endre planen</string>
+    <string name="remote_plan_change_hint">Skriv hva som skal endres. Agenten svarer med en ny plan.</string>
+    <string name="remote_plan_planning">Planlegging</string>
+    <string name="remote_plan_off">Slå av planlegging</string>
+    <string name="remote_plan_carry_out">Utfør planen.</string>
     <string name="remote_delivery_uncertain">Levering er ikke bekreftet. Sjekk denne samtalen før du sender på nytt.</string>
     <string name="remote_load_earlier">Last inn tidligere meldinger</string>
     <string name="remote_load_failed">Kunne ikke laste denne økten.</string>

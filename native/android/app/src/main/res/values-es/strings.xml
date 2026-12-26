@@ -982,6 +982,13 @@
     <string name="remote_r_view">Esta computadora solo te permite ver sesiones.</string>
     <string name="remote_r_bypass_session">Esta sesión está en modo Omitir permisos. Solo el Control total puede actuar en ella.</string>
     <string name="remote_r_bypass_full">El modo Omitir permisos necesita Control total.</string>
+    <string name="remote_plan_title">Plan de acción propuesto</string>
+    <string name="remote_plan_start">Empezar a trabajar</string>
+    <string name="remote_plan_change">Modificar el plan</string>
+    <string name="remote_plan_change_hint">Escribe qué cambiar. El agente responderá con un nuevo plan de acción.</string>
+    <string name="remote_plan_planning">Planificación</string>
+    <string name="remote_plan_off">Desactivar planificación</string>
+    <string name="remote_plan_carry_out">Ejecuta el plan de acción.</string>
     <string name="remote_delivery_uncertain">No se ha confirmado la entrega. Revisa esta conversación antes de volver a enviar.</string>
     <string name="remote_load_earlier">Cargar mensajes anteriores</string>
     <string name="remote_load_failed">No se pudo cargar esta sesión.</string>

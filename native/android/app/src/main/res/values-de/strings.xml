@@ -974,6 +974,13 @@
     <string name="remote_r_view">Dieser Computer erlaubt dir nur, Sitzungen anzusehen.</string>
     <string name="remote_r_bypass_session">Diese Sitzung ist im Modus Berechtigungen umgehen. Nur die volle Kontrolle kann darin handeln.</string>
     <string name="remote_r_bypass_full">Der Modus Berechtigungen umgehen erfordert die volle Kontrolle.</string>
+    <string name="remote_plan_title">Vorgeschlagener Plan</string>
+    <string name="remote_plan_start">Arbeit starten</string>
+    <string name="remote_plan_change">Plan ändern</string>
+    <string name="remote_plan_change_hint">Schreib, was geändert werden soll. Der Agent antwortet mit einem neuen Plan.</string>
+    <string name="remote_plan_planning">Planung</string>
+    <string name="remote_plan_off">Planungsmodus beenden</string>
+    <string name="remote_plan_carry_out">Führe den Plan aus.</string>
     <string name="remote_delivery_uncertain">Die Zustellung ist nicht bestätigt. Prüfe diesen Chat, bevor du erneut sendest.</string>
     <string name="remote_load_earlier">Frühere Nachrichten laden</string>
     <string name="remote_load_failed">Diese Sitzung konnte nicht geladen werden.</string>
