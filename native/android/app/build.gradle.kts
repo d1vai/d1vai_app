@@ -13,6 +13,22 @@ val releaseKeys = signingFile?.let { Properties().apply { it.inputStream().use(:
 val buildNumber = providers.gradleProperty("d1vVersionCode").orNull?.toInt() ?: 200
 val displayVersion = providers.gradleProperty("d1vVersionName").get()
 
+// Robolectric's Android systems. By itself it downloads them inside the tests, without a retry, and
+// one failed download fails every test; Gradle retries and caches them. One configuration each:
+// together, Gradle would keep only the newest version. These are what Robolectric 4.14.1 asks for.
+val robolectricSystems = mapOf(
+    "robolectricApi34" to "14-robolectric-10818077-i7", // the pictures of the screens
+    "robolectricApi35" to "15-robolectric-12650502-i7", // targetSdk
+).map { (name, version) ->
+    configurations.create(name) { isTransitive = false }.also {
+        dependencies.add(name, "org.robolectric:android-all-instrumented:$version")
+    }
+}
+val robolectricOffline by tasks.registering(Sync::class) {
+    from(robolectricSystems)
+    into(layout.buildDirectory.dir("robolectric"))
+}
+
 android {
     namespace = "ai.d1v.android"
     compileSdk = 35
@@ -56,8 +72,15 @@ android {
     kotlinOptions { jvmTarget = "17" }
     testOptions.unitTests {
         isIncludeAndroidResources = true
-        all { it.systemProperty("robolectric.pixelCopyRenderMode", "hardware"); it.systemProperty("roborazzi.test.record", "true"); it.maxHeapSize = "2g"
-            it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 2) }
+        all {
+            it.dependsOn(robolectricOffline)
+            it.systemProperty("robolectric.offline", "true")
+            it.systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric").get().asFile.path)
+            it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            it.systemProperty("roborazzi.test.record", "true")
+            it.maxHeapSize = "2g"
+            it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 2)
+        }
     }
     packaging.resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
 }
