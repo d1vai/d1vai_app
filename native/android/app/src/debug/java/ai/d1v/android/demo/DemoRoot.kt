@@ -15,6 +15,7 @@ import ai.d1v.android.ui.WorkspaceRoot
 
 @Composable internal fun DemoRoot(client: D1vClient, route: Route?) {
     val account by client.accountIdentity.collectAsStateWithLifecycle()
+    val given = LocalRemoteBackend.current
     val computers = remember { DemoRemote() }
-    CompositionLocalProvider(LocalOnline provides true, LocalRemoteBackend provides { computers }) { WorkspaceRoot(client, openBrowser = {}, accountIdentity = account, start = route, terminal = { TerminalScreen(client, it) }) { hideTabs -> RemoteScreen(client, hideTabs) } }
+    CompositionLocalProvider(LocalOnline provides true, LocalRemoteBackend provides (given ?: { computers })) { WorkspaceRoot(client, openBrowser = {}, accountIdentity = account, start = route, terminal = { TerminalScreen(client, it) }) { hideTabs -> RemoteScreen(client, hideTabs) } }
 }

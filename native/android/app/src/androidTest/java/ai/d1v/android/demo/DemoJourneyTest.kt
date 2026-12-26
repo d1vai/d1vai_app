@@ -82,6 +82,7 @@ class DemoJourneyTest {
         tap(hasText("MacBook Pro", substring = true) and hasClickAction())
         shown("Fix docs links")
         picture("$theme-4-sessions")
+        back(); shown("Mac Studio") // the tabs are hidden inside a computer
         tab("Community"); shown("Posts")
         picture("$theme-5-community")
         tab("Account"); shown("alex@example.com")
