@@ -274,7 +274,7 @@ class D1vClient internal constructor(
             ?: if (method in listOf("POST", "PUT", "PATCH")) ByteArray(0).toRequestBody(null) else null
         val req = builder.method(method, payload).build()
         return suspendCancellableCoroutine { cont ->
-            val client = if (path == "/api/projects/create-with-integrations") bootstrapNetwork else network
+            val client = if (path in setOf("/api/projects/create-with-integrations", "/api/github-app/import")) bootstrapNetwork else network
             val call = client.newCall(req)
             if (captured != null) synchronized(lock) {
                 if (captured != token || epoch != accountEpoch) {
