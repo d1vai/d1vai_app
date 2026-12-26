@@ -36,6 +36,8 @@ public final class DemoLocalDaemon: @unchecked Sendable {
     var remoteStatus: LocalRemoteStatus
     /// While set, every `remote.*` change is refused with this message (tests).
     var remoteRefusal: String?
+    /// While set, `sessions.update` is refused with this message (tests).
+    private var updateRefusal: String?
     /// False plays a daemon without `remote.*`.
     private let supportsRemote: Bool
     /// Every request received, in order (method and the whole frame), for tests.
@@ -91,6 +93,9 @@ public final class DemoLocalDaemon: @unchecked Sendable {
         }
         return transport
     }
+
+    /// Refuses `sessions.update` from now on (tests).
+    func refuseUpdates(_ message: String?) { queue.sync { updateRefusal = message } }
 
     /// Changes what a rewind reports about files (tests).
     func setFileRewind(_ report: LocalFileRestoreReport) { queue.sync { fileRewind = report } }
@@ -432,6 +437,7 @@ public final class DemoLocalDaemon: @unchecked Sendable {
             }
             return reply(LocalEmpty())
         case LocalMethod.sessionsUpdate:
+            if let updateRefusal { return fail(.unavailable, updateRefusal) }
             guard let update = params(LocalSessionsUpdateParams.self), let index = sessions.firstIndex(where: { $0.id == update.sessionId }) else { return fail(.notFound, "no such session") }
             if let title = update.title {
                 sessions[index].title = title

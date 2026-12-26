@@ -69,7 +69,8 @@ extension LocalAgentStore {
             refreshDerived()
             try await client.send(LocalSessionsSendParams(sessionId: sessionId, text: String(localized: "Carry out the plan.")))
         } catch {
-            report(error)
+            // Also a lost connection: the user must learn the agent was not told.
+            lastError = LocalAgentStore.message(for: error)
         }
     }
 

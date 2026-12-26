@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "The local agent on the computer is too old to plan. Update D1V there to use it." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "电脑上的本地智能体版本过旧，无法先做计划。请在那台电脑上更新 D1V。"
+          }
+        }
+      }
+    },
     "Paused by your plan": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"已被套餐暂停"}}}},
     "Your plan has paused this computer.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"你的套餐已暂停这台电脑。"}}}},
     "%@ is paused by your plan": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"“%@”已被套餐暂停"}}}},

@@ -58,6 +58,8 @@ public final class RemoteComputerSession: Identifiable {
     public let store: LocalAgentStore
     /// Unsent composer text per session.
     let drafts = RemoteDrafts()
+    /// Sessions whose approved plan is on its way, so it is not sent twice.
+    private(set) var startingPlans: Set<LocalSessionID> = []
     /// From `remote.self`, kept current by `remote.access_changed`. Before the first answer, the
     /// level last seen on this computer.
     public private(set) var access: RemoteAccess?
@@ -153,6 +155,26 @@ public final class RemoteComputerSession: Identifiable {
         access = info.access
         if !info.name.isEmpty { name = info.name }
         onAccess?(info.access)
+    }
+
+    // MARK: Plans
+
+    /// The user approved the plan: planning ends and the agent is told to go ahead.
+    func carryOutPlan(in sessionId: LocalSessionID) async {
+        guard may(.send, in: sessionId), may(.changeSettings, in: sessionId), store.session(sessionId)?.plan == true,
+              startingPlans.insert(sessionId).inserted else { return }
+        defer { startingPlans.remove(sessionId) }
+        await store.carryOutPlan(in: sessionId)
+    }
+
+    /// Turns planning off without sending anything.
+    func endPlanning(in sessionId: LocalSessionID) async {
+        guard may(.changeSettings, in: sessionId), !store.isWorking(sessionId) else { return }
+        do {
+            try await store.setPlanning(false, for: sessionId)
+        } catch {
+            store.lastError = LocalAgentStore.message(for: error)
+        }
     }
 
     // MARK: What the screens may offer

@@ -175,6 +175,7 @@ struct RemoteSessionsView: View {
         case "sessions", "offline": break
         case "docs": selected = "ses_docs"
         case "release": selected = "ses_release"
+        case "plan": selected = "ses_emails"
         default: selected = "ses_checkout"
         }
     }

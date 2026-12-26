@@ -1,5 +1,10 @@
-#if os(macOS)
 import SwiftUI
+
+enum PlanStyle {
+    static let symbol = "list.bullet.clipboard"
+}
+
+#if os(macOS)
 
 /// The plan a planning session proposes, with the buttons to have it carried out or changed
 /// while it is the latest.
@@ -62,10 +67,6 @@ struct ProposedPlanCard: View {
             await store.carryOutPlan(in: sessionId)
         }
     }
-}
-
-enum PlanStyle {
-    static let symbol = "list.bullet.clipboard"
 }
 
 /// In the option bars while the session plans; a click ends planning.
