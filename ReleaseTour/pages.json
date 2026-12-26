@@ -6,5 +6,13 @@
     "zhBody": "输入 /plan 并说明需求，智能体只读取项目并写出计划。觉得合适就开始执行，也可以让它修改。",
     "symbol": "list.bullet.clipboard",
     "glyph": "F0E3"
+  },
+  {
+    "title": "Android Emulator beside your work",
+    "zhTitle": "在侧边栏里运行安卓应用",
+    "body": "Open the Android Emulator in the side panel to run and try your app. Android Studio is not needed.",
+    "zhBody": "在右侧面板打开 Android 模拟器，直接运行和试用应用，不需要安装 Android Studio。",
+    "symbol": "iphone.gen3",
+    "glyph": "E8EA"
   }
 ]

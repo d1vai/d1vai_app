@@ -52,7 +52,7 @@ async function doLocale(platform, loc) {
   const locale = loc.attributes.locale
   const text = copy[locale]
   if (!text) throw new Error(`no copy for ${locale}`)
-  await call(`/v1/appStoreVersionLocalizations/${loc.id}`, 'PATCH', { data: { type: 'appStoreVersionLocalizations', id: loc.id, attributes: { whatsNew: text.whatsNew } } })
+  await call(`/v1/appStoreVersionLocalizations/${loc.id}`, 'PATCH', { data: { type: 'appStoreVersionLocalizations', id: loc.id, attributes: { whatsNew: (platform === 'MAC_OS' && text.whatsNewMac) || text.whatsNew } } })
   if (shots === '-') return console.log(platform, locale, 'done')
   const sets = await all(`/v1/appStoreVersionLocalizations/${loc.id}/appScreenshotSets`)
   const wanted = new Map(SETS[platform])

@@ -27,7 +27,8 @@ for (const platform of only ? [only] : ['IOS', 'MAC_OS']) {
   await Promise.all(Array.from({ length: 6 }, async () => {
     for (let l; (l = queue.shift());) {
       const a = l.attributes
-      if (a.whatsNew !== copy[a.locale]?.whatsNew) bad.push(`${a.locale}: whatsNew`)
+      const text = copy[a.locale]
+      if (a.whatsNew !== ((platform === 'MAC_OS' && text?.whatsNewMac) || text?.whatsNew)) bad.push(`${a.locale}: whatsNew`)
       if (!a.description || !a.keywords || !a.supportUrl) bad.push(`${a.locale}: missing text`)
       for (const s of await all(`/v1/appStoreVersionLocalizations/${l.id}/appScreenshotSets`)) {
         const shots = await all(`/v1/appScreenshotSets/${s.id}/appScreenshots`)

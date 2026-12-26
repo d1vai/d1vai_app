@@ -1,0 +1,130 @@
+{
+ "en-US": {
+  "whatsNew": "• Cloud Computer: continue the coding sessions on your Mac from iPhone and iPad\n• When the agent proposes a plan, read it, then start the work or ask for changes\n• Send messages, stop a turn and answer requests, over an end-to-end encrypted connection\n• Turn it on in D1V 2.2 for Mac, then pair with a code",
+  "whatsNewMac": "• A clearer sign-in screen, with Apple and Google first\n• Switch model or engine and keep the same conversation\n• Your reading position stays put while the transcript grows\n• Turning off Visible to Everyone now takes your shared post down\n• Fixes and polish in chat and project switching"
+ },
+ "zh-Hans": {
+  "whatsNew": "• 云电脑：用 iPhone 和 iPad 继续 Mac 上的编程会话\n• 智能体给出计划后，可查看并开始执行，或让它修改\n• 发送消息、停止任务、处理请求，连接全程端到端加密\n• 在 Mac 版 D1V 2.2 中打开开关，再用配对码连接",
+  "whatsNewMac": "• 登录页更清爽，Apple 和 Google 登录放在首位\n• 切换模型或引擎后继续原来的对话\n• 对话增长时，阅读位置保持不动\n• 关闭“所有人可见”后，已分享的帖子会同时下架\n• 修复并打磨聊天与项目切换体验"
+ },
+ "zh-Hant": {
+  "whatsNew": "• 雲端電腦：用 iPhone 和 iPad 繼續 Mac 上的程式設計對話\n• 智能體提出計畫後，可檢視並開始執行，或請它修改\n• 傳送訊息、停止任務、處理請求，連線全程端對端加密\n• 在 Mac 版 D1V 2.2 中開啟開關，再用配對碼連線",
+  "whatsNewMac": "• 登入頁更清爽，Apple 與 Google 登入放在首位\n• 切換模型或引擎後延續原本的對話\n• 對話增加時，閱讀位置保持不動\n• 關閉「所有人可見」後，已分享的貼文會同時下架\n• 修正並改善聊天與專案切換體驗"
+ },
+ "ja": {
+  "whatsNew": "• クラウドコンピュータ：MacのコーディングセッションをiPhoneとiPadで続行\n• エージェントが計画を提案したら、確認して実行するか修正を依頼できます\n• メッセージ送信、停止、リクエストへの応答をエンドツーエンド暗号化で\n• Mac版D1V 2.2でオンにし、コードでペアリング",
+  "whatsNewMac": "• サインイン画面を整理し、AppleとGoogleを先頭に\n• モデルやエンジンを切り替えても会話を継続\n• 会話が増えても読んでいる位置を維持\n• 「全員に公開」をオフにすると、共有した投稿も非公開になります\n• チャットとプロジェクト切り替えの修正と改善"
+ },
+ "ko": {
+  "whatsNew": "• 클라우드 컴퓨터: Mac의 코딩 세션을 iPhone과 iPad에서 이어서 진행\n• 에이전트가 계획을 제안하면 확인한 뒤 실행하거나 수정을 요청하세요\n• 메시지 전송, 작업 중지, 요청 응답을 종단간 암호화로 연결\n• Mac용 D1V 2.2에서 켠 다음 코드로 페어링하세요",
+  "whatsNewMac": "• Apple과 Google을 먼저 보여주는 깔끔한 로그인 화면\n• 모델이나 엔진을 바꿔도 대화가 이어집니다\n• 대화가 늘어나도 읽던 위치 유지\n• ‘모두에게 공개’를 끄면 공유한 게시물도 내려갑니다\n• 채팅과 프로젝트 전환 수정 및 개선"
+ },
+ "de-DE": {
+  "whatsNew": "• Cloud-Computer: Coding-Sitzungen deines Mac auf iPhone und iPad fortsetzen\n• Schlägt der Agent einen Plan vor, prüfe ihn, starte die Arbeit oder verlange Änderungen\n• Nachrichten senden, stoppen und Anfragen beantworten, Ende-zu-Ende-verschlüsselt\n• In D1V 2.2 für Mac einschalten, dann per Code koppeln",
+  "whatsNewMac": "• Übersichtlichere Anmeldung mit Apple und Google zuerst\n• Modell oder Engine wechseln und die Unterhaltung behalten\n• Deine Leseposition bleibt, während der Verlauf wächst\n• Wird „Für alle sichtbar“ deaktiviert, wird auch dein geteilter Beitrag entfernt\n• Korrekturen im Chat und beim Projektwechsel"
+ },
+ "fr-FR": {
+  "whatsNew": "• Ordinateur cloud : poursuivez les sessions de code de votre Mac sur iPhone et iPad\n• Quand l’agent propose un plan, lisez-le, puis lancez le travail ou demandez des changements\n• Envoyez des messages, arrêtez et répondez aux demandes, avec chiffrement de bout en bout\n• Activez-le dans D1V 2.2 pour Mac, puis jumelez avec un code",
+  "whatsNewMac": "• Écran de connexion plus clair, Apple et Google en premier\n• Changez de modèle ou de moteur sans perdre la conversation\n• Votre position de lecture reste en place\n• Désactiver « Visible par tous » retire désormais votre publication partagée\n• Corrections du chat et du changement de projet"
+ },
+ "es-ES": {
+  "whatsNew": "• Ordenador en la nube: continúa las sesiones de código de tu Mac en el iPhone y el iPad\n• Cuando el agente proponga un plan, revísalo y empieza el trabajo o pide cambios\n• Envía mensajes, detén tareas y responde a solicitudes con cifrado de extremo a extremo\n• Actívalo en D1V 2.2 para Mac y enlaza con un código",
+  "whatsNewMac": "• Inicio de sesión más claro, con Apple y Google primero\n• Cambia de modelo o motor sin perder la conversación\n• Tu posición de lectura se mantiene\n• Al desactivar «Visible para todos», tu publicación compartida se retira\n• Correcciones en el chat y al cambiar de proyecto"
+ },
+ "it": {
+  "whatsNew": "• Computer cloud: continua le sessioni di codice del Mac su iPhone e iPad\n• Quando l’agente propone un piano, leggilo e avvia il lavoro o chiedi modifiche\n• Invia messaggi, interrompi e rispondi alle richieste con crittografia end-to-end\n• Attivalo in D1V 2.2 per Mac, poi abbina con un codice",
+  "whatsNewMac": "• Accesso più chiaro, con Apple e Google in primo piano\n• Cambia modello o motore senza perdere la conversazione\n• La posizione di lettura resta ferma\n• Disattivando «Visibile a tutti» il post condiviso viene rimosso\n• Correzioni alla chat e al cambio di progetto"
+ },
+ "pt-BR": {
+  "whatsNew": "• Computador na nuvem: continue as sessões de código do seu Mac no iPhone e no iPad\n• Quando o agente propuser um plano, leia e inicie o trabalho ou peça mudanças\n• Envie mensagens, interrompa e responda a solicitações com criptografia de ponta a ponta\n• Ative no D1V 2.2 para Mac e emparelhe com um código",
+  "whatsNewMac": "• Tela de login mais clara, com Apple e Google primeiro\n• Troque de modelo ou motor sem perder a conversa\n• Sua posição de leitura permanece no lugar\n• Desativar “Visível para todos” agora remove sua publicação compartilhada\n• Correções no chat e na troca de projetos"
+ },
+ "pt-PT": {
+  "whatsNew": "• Computador na nuvem: continue as sessões de código do seu Mac no iPhone e no iPad\n• Quando o agente propuser um plano, leia-o e inicie o trabalho ou peça alterações\n• Envie mensagens, interrompa e responda a pedidos com encriptação ponto a ponto\n• Ative no D1V 2.2 para Mac e emparelhe com um código",
+  "whatsNewMac": "• Ecrã de início de sessão mais claro, com Apple e Google primeiro\n• Mude de modelo ou motor sem perder a conversa\n• A posição de leitura mantém-se\n• Desativar “Visível para todos” passa a remover a sua publicação partilhada\n• Correções no chat e na mudança de projetos"
+ },
+ "nl-NL": {
+  "whatsNew": "• Cloudcomputer: ga op iPhone en iPad verder met de codeersessies op je Mac\n• Stelt de agent een plan voor, lees het en start het werk of vraag om wijzigingen\n• Stuur berichten, stop taken en beantwoord verzoeken, end-to-end versleuteld\n• Zet het aan in D1V 2.2 voor Mac en koppel met een code",
+  "whatsNewMac": "• Duidelijker inlogscherm met Apple en Google bovenaan\n• Wissel van model of engine en houd hetzelfde gesprek\n• Je leespositie blijft staan\n• ‘Zichtbaar voor iedereen’ uitzetten haalt nu ook je gedeelde bericht offline\n• Verbeteringen in chat en het wisselen van project"
+ },
+ "sv": {
+  "whatsNew": "• Molndator: fortsätt kodsessionerna på din Mac från iPhone och iPad\n• När agenten föreslår en plan kan du läsa den och starta arbetet eller be om ändringar\n• Skicka meddelanden, stoppa och svara på förfrågningar med totalsträckskryptering\n• Slå på i D1V 2.2 för Mac och parkoppla med en kod",
+  "whatsNewMac": "• Tydligare inloggning med Apple och Google först\n• Byt modell eller motor och behåll konversationen\n• Din läsposition ligger kvar\n• Stänger du av ”Synlig för alla” tas ditt delade inlägg nu bort\n• Rättningar i chatten och vid projektbyte"
+ },
+ "da": {
+  "whatsNew": "• Cloudcomputer: fortsæt kodesessionerne på din Mac fra iPhone og iPad\n• Når agenten foreslår en plan, kan du læse den og starte arbejdet eller bede om ændringer\n• Send beskeder, stop og besvar anmodninger med end-to-end-kryptering\n• Slå det til i D1V 2.2 til Mac, og par med en kode",
+  "whatsNewMac": "• Tydeligere login med Apple og Google først\n• Skift model eller motor og behold samtalen\n• Din læseposition bliver stående\n• Slår du ”Synlig for alle” fra, fjernes dit delte opslag nu også\n• Rettelser i chat og projektskift"
+ },
+ "no": {
+  "whatsNew": "• Skydatamaskin: fortsett kodeøktene på Mac-en fra iPhone og iPad\n• Når agenten foreslår en plan, kan du lese den og starte arbeidet eller be om endringer\n• Send meldinger, stopp og svar på forespørsler med ende-til-ende-kryptering\n• Slå det på i D1V 2.2 for Mac, og koble til med en kode",
+  "whatsNewMac": "• Ryddigere innlogging med Apple og Google først\n• Bytt modell eller motor og behold samtalen\n• Leseposisjonen din blir stående\n• Slår du av «Synlig for alle», fjernes nå det delte innlegget ditt\n• Rettelser i chat og prosjektbytte"
+ },
+ "fi": {
+  "whatsNew": "• Pilvitietokone: jatka Macisi koodausistuntoja iPhonessa ja iPadissa\n• Kun agentti ehdottaa suunnitelmaa, lue se ja aloita työ tai pyydä muutoksia\n• Lähetä viestejä, pysäytä ja vastaa pyyntöihin päästä päähän salattuna\n• Ota käyttöön D1V 2.2:ssä Macilla ja muodosta pari koodilla",
+  "whatsNewMac": "• Selkeämpi kirjautuminen, Apple ja Google ensin\n• Vaihda mallia tai moottoria, keskustelu jatkuu\n• Lukukohtasi pysyy paikallaan\n• ”Näkyy kaikille” -asetuksen poistaminen poistaa nyt myös jakamasi julkaisun\n• Korjauksia keskusteluun ja projektin vaihtoon"
+ },
+ "pl": {
+  "whatsNew": "• Komputer w chmurze: kontynuuj sesje kodowania z Maca na iPhonie i iPadzie\n• Gdy agent zaproponuje plan, przeczytaj go i rozpocznij pracę lub poproś o zmiany\n• Wysyłaj wiadomości, zatrzymuj i odpowiadaj na prośby z szyfrowaniem end-to-end\n• Włącz w D1V 2.2 na Maca i sparuj kodem",
+  "whatsNewMac": "• Czytelniejszy ekran logowania z Apple i Google na początku\n• Zmień model lub silnik i kontynuuj tę samą rozmowę\n• Miejsce czytania pozostaje bez zmian\n• Wyłączenie opcji „Widoczne dla wszystkich” usuwa teraz udostępniony wpis\n• Poprawki czatu i przełączania projektów"
+ },
+ "cs": {
+  "whatsNew": "• Cloudový počítač: pokračujte v programování z Macu na iPhonu a iPadu\n• Když agent navrhne plán, přečtěte si ho a spusťte práci, nebo požádejte o změny\n• Posílejte zprávy, zastavujte a odpovídejte na žádosti s koncovým šifrováním\n• Zapněte v D1V 2.2 pro Mac a spárujte kódem",
+  "whatsNewMac": "• Přehlednější přihlášení s Applem a Googlem na prvním místě\n• Změňte model nebo engine a pokračujte v konverzaci\n• Místo, kde čtete, zůstává na svém\n• Vypnutí volby „Viditelné pro všechny“ nyní stáhne váš sdílený příspěvek\n• Opravy chatu a přepínání projektů"
+ },
+ "hu": {
+  "whatsNew": "• Felhőszámítógép: folytasd a Mac kódolási munkameneteit iPhone-on és iPaden\n• Ha az ügynök tervet javasol, olvasd el, majd indítsd el a munkát vagy kérj módosítást\n• Üzenj, állíts le és válaszolj a kérésekre végpontok közötti titkosítással\n• Kapcsold be a D1V 2.2 Mac-verziójában, majd párosíts kóddal",
+  "whatsNewMac": "• Átláthatóbb bejelentkezés, elöl az Apple és a Google\n• Válts modellt vagy motort, a beszélgetés megmarad\n• Az olvasási pozíció a helyén marad\n• A „Mindenki számára látható” kikapcsolása mostantól a megosztott bejegyzést is leveszi\n• Javítások a csevegésben és a projektváltásban"
+ },
+ "ro": {
+  "whatsNew": "• Computer cloud: continuă sesiunile de cod de pe Mac pe iPhone și iPad\n• Când agentul propune un plan, citește-l, apoi pornește lucrul sau cere modificări\n• Trimite mesaje, oprește și răspunde la solicitări cu criptare end-to-end\n• Activează în D1V 2.2 pentru Mac, apoi asociază cu un cod",
+  "whatsNewMac": "• Ecran de autentificare mai clar, cu Apple și Google primele\n• Schimbă modelul sau motorul fără să pierzi conversația\n• Poziția de citire rămâne pe loc\n• Dezactivarea opțiunii „Vizibil tuturor” retrage acum postarea distribuită\n• Remedieri în chat și la schimbarea proiectului"
+ },
+ "el": {
+  "whatsNew": "• Υπολογιστής cloud: συνεχίστε τις συνεδρίες κώδικα του Mac σε iPhone και iPad\n• Όταν ο agent προτείνει σχέδιο, διαβάστε το και ξεκινήστε την εργασία ή ζητήστε αλλαγές\n• Στείλτε μηνύματα, διακόψτε και απαντήστε σε αιτήματα με διατερματική κρυπτογράφηση\n• Ενεργοποιήστε το στο D1V 2.2 για Mac και κάντε σύζευξη με κωδικό",
+  "whatsNewMac": "• Πιο καθαρή οθόνη σύνδεσης, με Apple και Google πρώτα\n• Αλλάξτε μοντέλο ή μηχανή και συνεχίστε τη συνομιλία\n• Η θέση ανάγνωσης μένει σταθερή\n• Η απενεργοποίηση του «Ορατό σε όλους» αποσύρει πλέον και την κοινοποίησή σας\n• Διορθώσεις στη συνομιλία και την αλλαγή έργου"
+ },
+ "tr": {
+  "whatsNew": "• Bulut bilgisayar: Mac'inizdeki kodlama oturumlarını iPhone ve iPad'de sürdürün\n• Aracı bir plan önerdiğinde okuyun, ardından işi başlatın veya değişiklik isteyin\n• Uçtan uca şifreli bağlantıyla mesaj gönderin, durdurun, istekleri yanıtlayın\n• Mac için D1V 2.2'de açın, ardından kodla eşleştirin",
+  "whatsNewMac": "• Apple ve Google'ı öne alan daha sade giriş ekranı\n• Model veya motor değiştirin, sohbet devam etsin\n• Okuduğunuz yer sabit kalır\n• “Herkese görünür” kapatıldığında paylaştığınız gönderi artık yayından kalkar\n• Sohbet ve proje geçişinde düzeltmeler"
+ },
+ "ru": {
+  "whatsNew": "• Облачный компьютер: продолжайте сеансы разработки с Mac на iPhone и iPad\n• Когда агент предложит план, прочитайте его и запустите работу или попросите изменения\n• Сообщения, остановка и ответы на запросы — со сквозным шифрованием\n• Включите в D1V 2.2 для Mac и подключитесь по коду",
+  "whatsNewMac": "• Более понятный экран входа: Apple и Google — первыми\n• Меняйте модель или движок, не теряя разговор\n• Место чтения не сбивается\n• Если отключить «Видно всем», ваша опубликованная запись теперь снимается\n• Исправления в чате и при смене проектов"
+ },
+ "uk": {
+  "whatsNew": "• Хмарний комп’ютер: продовжуйте сеанси розробки з Mac на iPhone та iPad\n• Коли агент пропонує план, прочитайте його й почніть роботу або попросіть змін\n• Повідомлення, зупинка й відповіді на запити — з наскрізним шифруванням\n• Увімкніть у D1V 2.2 для Mac і під’єднайтеся за кодом",
+  "whatsNewMac": "• Зрозуміліший екран входу: Apple і Google — першими\n• Змінюйте модель або рушій, зберігаючи розмову\n• Місце читання не збивається\n• Вимкнення «Видно всім» тепер знімає ваш поширений допис\n• Виправлення в чаті та під час зміни проєктів"
+ },
+ "ar-SA": {
+  "whatsNew": "• الكمبيوتر السحابي: تابع جلسات البرمجة على Mac من iPhone وiPad\n• عندما يقترح الوكيل خطة، اقرأها ثم ابدأ العمل أو اطلب تعديلها\n• أرسل الرسائل وأوقف المهام وأجب عن الطلبات عبر اتصال مشفّر من طرف إلى طرف\n• فعّله في D1V 2.2 لنظام Mac ثم اقترن برمز",
+  "whatsNewMac": "• شاشة دخول أوضح مع Apple وGoogle أولاً\n• بدّل النموذج أو المحرك وواصل المحادثة نفسها\n• يبقى موضع القراءة ثابتاً\n• إيقاف «مرئي للجميع» يزيل الآن منشورك المُشارَك\n• إصلاحات في المحادثة والتنقل بين المشاريع"
+ },
+ "he": {
+  "whatsNew": "• מחשב ענן: המשיכו את סשני הקוד שב-Mac מה-iPhone ומה-iPad\n• כשהסוכן מציע תוכנית, קראו אותה והתחילו בעבודה או בקשו שינויים\n• שלחו הודעות, עצרו וענו לבקשות בהצפנה מקצה לקצה\n• הפעילו ב-D1V 2.2 ל-Mac וצמדו באמצעות קוד",
+  "whatsNewMac": "• מסך כניסה ברור יותר, עם Apple ו-Google בראש\n• החליפו מודל או מנוע והמשיכו באותה שיחה\n• מיקום הקריאה נשאר במקומו\n• כיבוי „גלוי לכולם” מסיר עכשיו את הפוסט ששיתפתם\n• תיקונים בצ'אט ובמעבר בין פרויקטים"
+ },
+ "hi": {
+  "whatsNew": "• क्लाउड कंप्यूटर: अपने Mac के कोडिंग सत्र iPhone और iPad पर जारी रखें\n• एजेंट योजना सुझाए तो उसे पढ़ें, फिर काम शुरू करें या बदलाव माँगें\n• एंड-टू-एंड एन्क्रिप्शन के साथ संदेश भेजें, रोकें और अनुरोधों का जवाब दें\n• Mac के लिए D1V 2.2 में चालू करें, फिर कोड से जोड़ें",
+  "whatsNewMac": "• साफ़ साइन-इन स्क्रीन, Apple और Google सबसे पहले\n• मॉडल या इंजन बदलें और वही बातचीत जारी रखें\n• पढ़ने की जगह बनी रहती है\n• “सबको दिखाई दे” बंद करने पर अब आपकी साझा पोस्ट हट जाती है\n• चैट और प्रोजेक्ट बदलने में सुधार"
+ },
+ "bn-BD": {
+  "whatsNew": "• ক্লাউড কম্পিউটার: iPhone ও iPad থেকে আপনার Mac-এর কোডিং সেশন চালিয়ে যান\n• এজেন্ট পরিকল্পনা দিলে পড়ে দেখুন, তারপর কাজ শুরু করুন বা পরিবর্তন চান\n• এন্ড-টু-এন্ড এনক্রিপশনে বার্তা পাঠান, থামান ও অনুরোধের উত্তর দিন\n• Mac-এর D1V 2.2-এ চালু করুন, তারপর কোড দিয়ে যুক্ত করুন",
+  "whatsNewMac": "• আরও পরিষ্কার সাইন-ইন স্ক্রিন, শুরুতে Apple ও Google\n• মডেল বা ইঞ্জিন বদলান, একই কথোপকথন চলবে\n• পড়ার জায়গা স্থির থাকে\n• “সবার কাছে দৃশ্যমান” বন্ধ করলে এখন আপনার শেয়ার করা পোস্ট সরে যায়\n• চ্যাট ও প্রজেক্ট বদলানোর সংশোধন"
+ },
+ "th": {
+  "whatsNew": "• คลาวด์คอมพิวเตอร์: ทำเซสชันเขียนโค้ดบน Mac ต่อได้จาก iPhone และ iPad\n• เมื่อเอเจนต์เสนอแผน ให้อ่านแล้วเริ่มงานหรือขอให้แก้ไข\n• ส่งข้อความ หยุดงาน และตอบคำขอ ผ่านการเข้ารหัสจากต้นทางถึงปลายทาง\n• เปิดใช้ใน D1V 2.2 สำหรับ Mac แล้วจับคู่ด้วยรหัส",
+  "whatsNewMac": "• หน้าลงชื่อเข้าใช้ชัดเจนขึ้น Apple และ Google อยู่ก่อน\n• สลับโมเดลหรือเอนจินแล้วคุยต่อได้ในบทสนทนาเดิม\n• ตำแหน่งที่อ่านอยู่จะไม่เลื่อนไป\n• ปิด “ให้ทุกคนเห็น” แล้ว โพสต์ที่แชร์จะถูกนำออก\n• แก้ไขการแชตและการสลับโปรเจกต์"
+ },
+ "vi": {
+  "whatsNew": "• Máy tính đám mây: tiếp tục các phiên lập trình trên Mac từ iPhone và iPad\n• Khi tác tử đề xuất kế hoạch, hãy đọc rồi bắt đầu làm hoặc yêu cầu chỉnh sửa\n• Gửi tin nhắn, dừng và trả lời yêu cầu với mã hóa đầu cuối\n• Bật trong D1V 2.2 cho Mac rồi ghép đôi bằng mã",
+  "whatsNewMac": "• Màn hình đăng nhập rõ hơn, ưu tiên Apple và Google\n• Đổi mô hình hoặc engine, vẫn giữ cuộc trò chuyện\n• Vị trí đang đọc được giữ nguyên\n• Tắt “Hiển thị với mọi người” giờ sẽ gỡ bài bạn đã chia sẻ\n• Sửa lỗi trò chuyện và chuyển dự án"
+ },
+ "id": {
+  "whatsNew": "• Komputer cloud: lanjutkan sesi coding di Mac dari iPhone dan iPad\n• Saat agen mengusulkan rencana, baca lalu mulai pekerjaan atau minta perubahan\n• Kirim pesan, hentikan, dan jawab permintaan dengan enkripsi ujung ke ujung\n• Aktifkan di D1V 2.2 untuk Mac, lalu pasangkan dengan kode",
+  "whatsNewMac": "• Layar masuk lebih jelas, Apple dan Google di depan\n• Ganti model atau mesin, percakapan tetap berlanjut\n• Posisi baca tetap di tempatnya\n• Menonaktifkan “Terlihat oleh semua” kini menurunkan postingan yang Anda bagikan\n• Perbaikan pada obrolan dan perpindahan proyek"
+ },
+ "ms": {
+  "whatsNew": "• Komputer awan: teruskan sesi pengekodan di Mac daripada iPhone dan iPad\n• Apabila ejen mencadangkan pelan, baca kemudian mulakan kerja atau minta perubahan\n• Hantar mesej, hentikan dan jawab permintaan dengan penyulitan hujung ke hujung\n• Hidupkan dalam D1V 2.2 untuk Mac, kemudian gandingkan dengan kod",
+  "whatsNewMac": "• Skrin log masuk lebih jelas, Apple dan Google didahulukan\n• Tukar model atau enjin, perbualan diteruskan\n• Kedudukan bacaan kekal\n• Mematikan “Boleh dilihat semua” kini menurunkan siaran yang anda kongsi\n• Pembaikan pada sembang dan pertukaran projek"
+ }
+}
