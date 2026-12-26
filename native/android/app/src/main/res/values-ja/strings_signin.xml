@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="signin_title">D1V にサインイン</string>
+    <string name="signin_subtitle">アイデアを伝えれば、本物のアプリを公開できます。</string>
+    <string name="signin_continue_d1v">D1V で続行</string>
+    <string name="signin_email_option">メールで続行</string>
+    <string name="signin_waiting">ブラウザでサインインを完了してください。完了すると D1V に戻ります。</string>
+    <string name="signin_callback_failed">サインインが完了しませんでした。もう一度お試しください。</string>
+    <string name="signin_terms_caption">続行すると、次の規約に同意したことになります：</string>
+    <string name="signin_terms">利用規約</string>
+    <string name="signin_privacy">プライバシーポリシー</string>
+    <string name="signin_sheet_title">メールでサインイン</string>
+    <string name="signin_email_caption">サインイン用の認証コードをメールでお送りします。</string>
+    <string name="signin_code_caption">認証コードを %1$s に送信しました。</string>
+    <string name="signin_email_label">メールアドレス</string>
+    <string name="signin_code_label">認証コード</string>
+    <string name="signin_password_label">パスワード</string>
+    <string name="signin_continue">続行</string>
+    <string name="signin_sign_in">サインイン</string>
+    <string name="signin_use_password">パスワードを使う</string>
+    <string name="signin_use_code">メールの認証コードを使う</string>
+    <string name="signin_change_email">メールアドレスを変更</string>
+    <string name="signin_resend">再送信</string>
+    <string name="signin_resend_in">%1$d 秒後に再送信</string>
+    <string name="signin_show_password">パスワードを表示</string>
+    <string name="signin_hide_password">パスワードを隠す</string>
+    <string name="signin_close">閉じる</string>
+</resources>

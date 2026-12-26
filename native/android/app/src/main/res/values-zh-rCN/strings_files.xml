@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_search">搜索文件</string>
+    <string name="files_empty_title">还没有文件</string>
+    <string name="files_empty_message">智能体创建文件后会显示在这里。</string>
+    <string name="files_no_match">没有匹配的文件</string>
+    <string name="files_select_title">选取文件</string>
+    <string name="files_select_message">选取一个文件以查看内容。</string>
+    <string name="files_hours_message">文件保存在云端工作区中。工作区已暂停，时长重置或升级后恢复。</string>
+    <string name="files_expanded">已展开</string>
+    <string name="files_collapsed">已收起</string>
+    <string name="files_discard_title">要放弃更改吗？</string>
+    <string name="files_discard">放弃更改</string>
+    <string name="files_keep_editing">继续编辑</string>
+    <string name="files_save">保存</string>
+    <string name="files_saved">已保存</string>
+    <string name="files_save_failed">无法保存。%1$s</string>
+    <string name="files_edit">编辑</string>
+    <string name="files_editor">文件内容</string>
+    <string name="files_copy_content">拷贝内容</string>
+    <string name="files_copy_path">拷贝路径</string>
+    <string name="files_reload">重新载入</string>
+    <string name="files_more">更多</string>
+    <string name="files_read_only">此文件超过 1 MB，只能以只读方式打开。</string>
+    <string name="files_blank">这个文件是空的</string>
+    <string name="files_binary_title">无法显示此文件</string>
+    <string name="files_binary_message">这是一个二进制文件。</string>
+    <string name="files_image_size">%1$d × %2$d · %3$s</string>
+</resources>
