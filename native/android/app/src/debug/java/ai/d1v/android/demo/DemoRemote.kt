@@ -154,16 +154,22 @@ internal class DemoRemote(
         }
     }
 
-    private fun models(): JSONObject {
+    private fun models(withAgents: Boolean): JSONObject {
         fun model(id: String, name: String, effort: Boolean = false, free: Boolean = false) =
             obj("id" to id, "name" to name, "supports_effort" to effort, "free" to free)
         fun provider(id: String?, name: String, available: Boolean, reason: String?, vararg models: JSONObject) =
             obj("id" to id, "name" to name, "available" to available, "reason" to reason, "models" to JSONArray(models.toList()))
-        return obj("providers" to JSONArray()
+        val providers = JSONArray()
             .put(provider(null, "D1V PAI", true, null, model("kimi-k2.6", "kimi-k2.6", true), model("deepseek-v3.2", "DeepSeek V3.2", true), model("d1v-coder", "d1v-coder")))
             .put(provider("openrouter", "OpenRouter", true, null, model("openai/gpt-5.1", "GPT-5.1", true), model("qwen/qwen3-coder", "Qwen3 Coder", free = true)))
-            .put(provider("work-anthropic", "Anthropic (work)", false, "ANTHROPIC_API_KEY is not set", model("claude-sonnet-4-5", "Claude Sonnet 4.5", true))),
-            "default" to obj("provider" to "", "model" to "kimi-k2.6"))
+            .put(provider("work-anthropic", "Anthropic (work)", false, "ANTHROPIC_API_KEY is not set", model("claude-sonnet-4-5", "Claude Sonnet 4.5", true)))
+        // The computer's own coding agents: the daemon lists them only when asked, and never with an effort.
+        if (withAgents) providers
+            .put(provider("agent:codex", "Codex · ChatGPT", true, null, model("default", "Codex · ChatGPT · Default"),
+                model("gpt-5.1-codex", "GPT-5.1 Codex"), model("gpt-5.1-codex-mini", "GPT-5.1 Codex mini")))
+            .put(provider("agent:claude", "Claude Code", true, null, model("default", "Claude Code · Default"),
+                model("sonnet", "Sonnet"), model("opus", "Opus"), model("haiku", "Haiku")))
+        return obj("providers" to providers, "default" to obj("provider" to "", "model" to "kimi-k2.6"))
     }
 
     private val rpc = object : Rpc {
@@ -177,7 +183,7 @@ internal class DemoRemote(
                 "sessions.list" -> obj("sessions" to JSONArray(sessions))
                 "events.list" -> obj("events" to JSONArray(events[id].orEmpty().filter { params!!.optLong("before_seq").let { b -> b == 0L || it.getLong("seq") < b } }))
                 "sessions.get" -> obj("session" to session)
-                "models.list" -> models()
+                "models.list" -> models(params?.optBoolean("include_agents") == true)
                 "commands.list" -> obj("commands" to JSONArray()
                     .put(obj("name" to "review", "description" to "Review the uncommitted changes"))
                     .put(obj("name" to "release:notes", "description" to "Draft release notes since the last tag")))

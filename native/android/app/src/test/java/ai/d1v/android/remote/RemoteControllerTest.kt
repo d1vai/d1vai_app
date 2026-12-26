@@ -122,6 +122,14 @@ class RemoteControllerTest {
         c.close()
     }
 
+    @Test fun theModelListAsksForTheComputersAgents() = runTest(dispatcher) {
+        val c = opened(DemoRemote())
+        c.openSession("ses_docs"); runCurrent()
+        val ids = c.catalog?.providers?.map { it.id }.orEmpty()
+        assertTrue("$ids", ids.containsAll(listOf("agent:codex", "agent:claude")))
+        c.close()
+    }
+
     @Test fun aNewSessionSendsItsFirstMessageOnce() = runTest(dispatcher) {
         val backend = DemoRemote()
         val c = opened(backend)
