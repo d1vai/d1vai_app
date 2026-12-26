@@ -92,6 +92,10 @@ in the backend, which reads these prereleases), download the APK, check it and o
   `android-stable.json` on the server (see `docs/native-updates.zh-CN.md`), and remove the file afterwards:
   while it is there, it hides newer releases.
 
+The backend copies each new build to D1V Storage (the first request for the feed starts it) and in mainland China
+the feed and the website's download button point there, with GitHub as the second choice. The copies are listed in
+`desktop-mirrors/` on the server.
+
 Versions up to 2.2.0 have no update check and must be updated by hand once.
 
 To try a branch, run the workflow on it by hand: it does steps 1 and 2 and keeps the signed APK as an artifact.

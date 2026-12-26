@@ -28,6 +28,8 @@ python scripts/desktop_release.py windows 2.0.1 --thumbprint CERT_THUMBPRINT --a
 
 安卓版不用这套脚本：合并到 `main` 后由 GitHub Actions 自动打包发布，接口 `/api/desktop/updates/android` 直接读取各次发布，见 `native/android/README.md` 的 Releases 一节。更新内容写在 `whats_new.json`，强制更新改 `gradle.properties` 里的 `d1vUpdateRequired`。
 
+大陆下载：后端发现新的安卓版本后，自己下载、核对 SHA-256 并上传到 D1V Storage（链接记在宿主机 `desktop-mirrors/`）。大陆访客的更新接口和官网下载按钮返回镜像链接，GitHub 作备用；上传失败会在十分钟后重试，期间仍给 GitHub 链接。无需手动操作。
+
 不发新版也要强制时，把接口当前返回的 JSON 存成宿主机 `desktop-updates/android-stable.json`，把 `requiredCode` 改为最低可用的版本号（code）。该文件存在时会挡住之后的新版本，用完删除。
 
 ## 验收
