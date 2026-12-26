@@ -1,10 +1,9 @@
 # Native Android: UX and performance follow-up
 
-This review builds on PR #3's original native port at `3abceec95a063096bdf45041eea26525153f3e55`. It does not replace the current Android release or change cloud or paired-computer privileges. Design references are the D1V Apple clients' warm, flat workbench surfaces; Android controls, sizing and window behavior remain native.
+This review builds on PR #3's original native port at `3abceec95a063096bdf45041eea26525153f3e55`. It does not replace the current Android release or change cloud or paired-computer privileges. The look is described in [DESIGN.md](DESIGN.md).
 
 ## Review checklist
 
-- Consistent semantic light/dark surfaces, one restrained amber accent, clear titles/status and predictable navigation. Compact screens use labelled destination controls; expanded windows use a stable workspace navigation area. Sign-in, project selection, chat, account and paired sessions retain meaningful loading/empty/error/permission states.
 - Chat keeps the user's reading position while output streams, with a way back to the bottom. Following the tail schedules a request after a frame without forcing reentrant Compose measurement; oversized final rows use their measured offset. Fenced code is selectable native text instead of executable HTML. Drafts and model selection stay associated with their original session.
 - The Computers experience makes host trust, actual access, session state and ambiguous delivery explicit. Neither a disconnected device nor a view-only grant implies authority to issue actions.
 - The cloud terminal explains its target and lifecycle (open, reconnect, detach, destructive end). Its bundled VT WebView is not constructed while the user only browses the tab.
@@ -45,8 +44,9 @@ The remote session live-text reducer uses a bounded buffer and a 33 ms publicati
 
 The old terminal screen allocated its WebView on composition even if no terminal was opened. `DeferredTerminalDisplayTest` verifies zero VT display allocations for a browse-only visit, one allocation for an explicit open, the same instance through 50 consecutive reopens, and disposal exactly once. This is an allocation/work-count invariant, not a measured milliseconds or memory-size claim. The existing offline xterm input/render test remains in the device suite.
 
-## Device review and visual evidence
+## Device review
 
-The PR-only `Native Android review` workflow retains unit tests, a debug APK, lint and instrumentation compilation. The same disposable API 35 emulator runs all device fixtures at phone size and repeats the responsive fixture at tablet width and enlarged text. Synthetic screenshots and their fixture/device manifest are short-retention CI artifacts, never committed. Capture is separate from timings and waits for rendered-window frame commits/presentation before checking nonblank/distinct fixture images. Startup observations, if all five launches are valid, are debug emulator process-cold `am start -W` times only; there is no claim of a production startup or Flutter comparison.
-
-Before production cutover, still require a signed in-place upgrade, real user-authorized host pairing and revocation/turn/approval smoke test, accessibility review on physical hardware, and acceptance of the remaining web or legacy-only features in [UI-PARITY.md](UI-PARITY.md).
+The PR-only `Native Android review` workflow runs the JVM tests, lint and a debug build, then the device tests on
+an API 35 emulator at phone size and `DemoJourneyTest` again at tablet width with large text. Its pictures are
+short-retention CI artifacts, never committed. Startup times it records are of a debug build on an emulator: not a
+measurement of the released app.

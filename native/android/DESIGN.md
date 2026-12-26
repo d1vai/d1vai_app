@@ -52,9 +52,9 @@ component goes into the feature's own file; it moves to `UiKit` when a second fe
 | Projects | `projects`, `projects/new`, `projects/templates`, `projects/github` |
 | Files | `files`(projectId, projectName), `files/view`(projectId, path) |
 | Project | `project`(id, name), `project/deployments`(id), `project/domains`(id), `project/env`(id), `project/settings`(id) |
-| Project data | `data/repository`(id), `data/commit`(id, sha), `data/database`(id), `data/table`(id, schema, table), `data/storage`(id), `data/payments`(id), `data/analytics`(id) |
+| Project data | `data/repository`(id), `data/commit`(id, sha, author?, time?), `data/database`(id), `data/table`(id, schema, table, `dev`/`prod`?), `data/storage`(id), `data/payments`(id), `data/analytics`(id) |
 | Chat | `chat`(id, name) |
-| Community | `community`, `community/post`(slug), `community/component`(id), `community/skill`(id), `community/user`(slug), `community/publish`(projectId) |
+| Community | `community`, `community/post`(slug), `community/component`(id), `community/skill`(id), `community/user`(slug), `community/publish`(projectId), `community/preview`(slug) |
 | Account | `account`, `account/profile`, `account/plan`, `account/pricing`, `account/usage`, `account/credits`, `account/orders`, `account/keys`, `account/github`, `account/invites`, `account/settings`, `account/about`, `account/delete` |
 | Terminal | `terminal`, `terminal`(projectId, projectName) |
 
@@ -69,9 +69,3 @@ component goes into the feature's own file; it moves to `UiKit` when a second fe
   ```bash
   ./gradlew :app:testDebugUnitTest --tests '*ProjectShots*'   # app/build/shots/*.png
   ```
-
-## Steps
-
-1. Tokens, components, navigation, demo data and pictures (the foundation).
-2. Screens and missing features, one owner per feature. See the gap list in `UI-PARITY.md`.
-3. One pass over all of them for consistency; device tests at phone and tablet size, light and dark.

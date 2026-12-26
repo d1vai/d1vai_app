@@ -32,29 +32,30 @@ For the native interaction and performance review, see [UX and performance](UX-P
 - Cloud and paired-computer sessions are separate. Open **Computers** to discover hosts for the signed-in account. Both ends must show the same pairing code; approve it on the computer only after comparing. New connections verify the pinned host identity. A relay is transport, not permission to control the computer.
 - View-only access is not chat control. The host grant limits which actions can be requested. Owners review pending tool approvals in the active session. Losing access, host key mismatch or a locked key does not downgrade to plaintext. Neither passwords, authorization links nor pairing secrets belong in logs or issue reports.
 - Android Keystore protects local credentials; Android backup is disabled. The `ai.d1v.d1vaiapp` application ID, launcher icon and `d1vai://login` callback match the released client. Legacy Flutter credentials are imported only from the application's private login preferences on signed in-place upgrades; signing out and back in is the fallback.
-- The cloud data layer uses the production Apple/Flutter wire contracts, not a mock backend in production code. Admin pages that still use the official web dashboard open in the system browser without placing Android credentials in the URL; separate web sign-in can be required.
+- The cloud data layer uses the production Apple/Flutter wire contracts, not a mock backend in production code. Pages that still use the official site open in the system browser without placing Android credentials in the URL; separate web sign-in can be required.
 
-## Migration coverage
+## Coverage
 
-| Area | Native review build | Boundaries |
-| --- | --- | --- |
-| Access and projects | Browser/OTP/password login, organization context, project list/create/switch and project files | Reauthenticate if migration is unavailable. Advanced onboarding, invitations and GitHub import still require the existing workflow. |
-| Cloud coding | History, sending, streamed replies, model/engine context and cancellation | Account/project changes invalidate stale updates. No Android-local agent. |
-| Remote computer | Discovery and host-side confirmation, encrypted connection, inspect/create/select sessions, transcripts, per-session drafts, model and permission selection, prompts, stop and approvals | The desktop's current grant is the ceiling. A live paired turn and revoke/reconnect still need a test account and willing host. No remote display or screen-input service. |
-| Terminal | Native project/controller/lifecycle and keyboard controls; VT rendering only uses bundled xterm in an isolated local WebView | This is the existing account-scoped cloud project shell, not shell access to the phone or an unpaired host. No external CDN. |
-| Project dashboard | Read-only deployment, domain, commit, database-schema, storage, active-visitor and payment summaries | The web dashboard remains the authority for changes including deployment mutations, domain configuration, row editing, uploads, billing and secret management. |
-| Community and account | Native browsing/search and detail, account information, membership and appearance | Publishing, checkout, advanced security and organization administration are not reimplemented by this preview. |
-| Device/locale | Android 8.0+ (API 26), Material 3 phone/tablet layouts and accessibility semantics; English, Simplified Chinese and Japanese | This is **not** blanket parity with all 35 legacy Flutter localization files or every legacy route. Devices below API 26 should keep their current client. |
+[UI-PARITY.md](UI-PARITY.md) lists what is native, what is still missing compared with the iPhone app, and
+what has to be checked before this app replaces the Flutter one. [DESIGN.md](DESIGN.md) has the design rules,
+the components and the structure.
+
+To look at the app without an account, open the demo in a debug build:
+
+```sh
+adb shell am start -n ai.d1v.d1vaiapp/ai.d1v.android.demo.DemoActivity
+```
 
 ## Source map
 
 | Directory | Responsibility |
 | --- | --- |
 | `app/src/main/java/ai/d1v/android/data` | Account-scoped cloud HTTPS/WebSocket calls, PKCE, storage, model and project context |
-| `…/ui` | Phone/tablet navigation, projects, chat, files and account |
+| `…/ui` | Design system, navigation and the screens, one file prefix per feature |
 | `…/remote` | Relay subscription, host trust, pairing, lifecycle, remote daemon session RPCs and UI |
 | `…/remote/crypto` | Wire-compatible adapter around the Noise protocol library; interoperability checks use Apple/daemon fixtures |
-| `app/src/test`, `app/src/androidTest` | Offline JVM protocol tests and on-device UI/entry-point tests |
+| `app/src/debug` | The demo: made-up replies behind the real client |
+| `app/src/test`, `app/src/androidTest` | JVM protocol tests and pictures of every screen; tests that need a device |
 
 Reference: `apple/D1V` and `apple/D1VTests` (especially `RemoteComputersTests`, `RemoteTransportTests` and `remote-vectors.json`); `flutter/lib` is the existing Android migration baseline.
 
@@ -64,4 +65,4 @@ The existing Flutter APK workflow and the download link are **unchanged**. The n
 
 Before switching the release workflow, smoke-test a signed in-place upgrade on a test Android device, a staging account's browser/OTP login, project/model switching and a host-approved paired turn (view/control, allow/deny, revoke, background/resume, offline). Verify old admin routes and accessibility independently. Fakes, UI tests, and cryptographic test vectors do not prove compatibility with a deployed relay or a particular host version.
 
-See [interactive coverage and acceptance checklist](UI-PARITY.md) for screen-level details. The native terminal keeps one active shell per account/project target. It does not import legacy terminal history. Local host-side completion tests do not substitute for an Android device run.
+The native terminal keeps one active shell per account and project. It does not import legacy terminal history.

@@ -1,21 +1,39 @@
-# Native Android workflow checklist
+# What the Android app does, compared with the iPhone app
 
-The native client is not a Flutter wrapper. The table distinguishes a working native route from a web handoff or a missing feature. A web handoff opens the official HTTPS site in the system browser and does not transfer the app's bearer token. The browser may require a separate sign-in. The release switch is not part of this change.
+The iPhone app (`apple/D1V`) is the reference for screens, words and behaviour. "Web" means the
+official site opens in the system browser, without this app's token in the address.
 
-| User journey | Android implementation | Boundary / acceptance test |
+| Area | Native | Not here yet |
 | --- | --- | --- |
-| Start, sign in, sign out | Native, light/dark/system, email code or password, OAuth in system browser with verified app callback | Start clean, cancel the browser, reject a wrong state, complete a valid login, force a 401, confirm old account screens disappear. Public docs, community and pricing are reachable before login via web links. |
-| Discover, create and open a project | Native organization/personal switching, search, creation from a prompt, project overview | Switch between workspaces, submit once, verify the server ID opens and a failed request does not display a fake project. GitHub import and template selection are not native here. |
-| Cloud conversation | Native, explicitly uploaded image attachments (PNG/JPEG/WebP ≤8 MiB via system picker), project-scoped history and earlier-page loading, composer, model and engine picker, stop, streaming, attach to an active turn, reconnect without submitting again | Submit on project A, switch to B, ensure no A history, session or reply leaks into B. Switch model mid-thread and inspect the context-handoff status if the server returns it. Complete a turn and reconnect after backgrounding or losing the network. |
-| Cloud file access | Native read-only file tree and text viewer | Check a path under two different projects. Binary previews, file mutations and repository administration are outside this viewer. |
-| Project tools | Native read-only deployment/domain/commit lists, schema table names, storage metadata, analytics and payment metrics | Open each section individually; loading, empty, error, retry and project-change paths must be distinct. These views do not expose stored environment variables, API keys, table rows, payment details or raw response objects. |
-| Full project administration | Official project dashboard link | For deployment/domain/environment mutations, database edits, storage writes, billing setup and Git operations, the user continues in the web dashboard. No claim of native parity for these operations. |
-| Community | Native paginated posts, components and skills, search, post detail | Load two pages, switch kind without leaking old results, open a published post. Posting, likes, project publication and public profile flows are not native; use the official community site. |
-| Terminal | Dedicated native terminal route for the cloud workspace or current project | An explicit user action must start/attach. Input goes to the authorized cloud target, never an Android-device shell. Exercise reconnect, output, input and detach with a disposable target. |
-| Remote computer sessions | Separate, account-bound native Computers route | Pair with an authorized host, view sessions, verify read-only vs control permissions, send and cancel a turn, exercise approval/rejection, revoke and confirm disconnect. Local fixtures do not certify a live deployed host. |
-| Account and appearance | Native account identity, changed-fields-only editing of company/website/industry, server-reported plan usage and limits, appearance preferences workspace selection, connected-account dashboard link and confirmed sign-out | Verify identity, token invalidation and account switching; no stale computer, project or draft survives sign-out. Docs/privacy and advanced account settings open the official site; profile images, 2FA, API-key, wallet and subscription management are not native. |
-| Layout, language and legacy | Native Material controls; bottom tabs on compact screens, navigation rail on wide windows; strings for core UI in English, Simplified Chinese and Japanese | Run on phone and tablet in both themes with large fonts and TalkBack. There is **no claim of complete localization parity** with Flutter. Voice input, platform-specific local-agent execution, push settings and the legacy editor/playground are not implemented as Android-native features here. |
+| Sign-in | Browser (PKCE, checked callback), email code, password | |
+| Projects | List with search, sorting, pinning and filters; organization switching; new project from a prompt or a template; GitHub import | The list kept for offline use |
+| Project | Overview, deployments with logs, promote and roll back, domains, environment variables with import and export, settings, transfer, delete | |
+| Project data | Branches, commits and diffs; tables with adding, editing and deleting rows; storage with preview and saving; payments; analytics | Uploading a file (web, as on iPhone); a stored file over 32 MB opens on the web |
+| Chat | Structured transcript (steps, thinking, diffs, questions), images, models, queue, stop, preview, reconnecting without sending twice | Voice input |
+| Files | Tree, code and image viewer | Editing |
+| Computers | Pairing by code, sessions, approvals, questions, models, permissions, new sessions, changes, the plan's limit | The list of queued messages |
+| Terminal | Cloud shell of an account or a project | |
+| Community | Posts, components, skills, profiles, likes, comments, publishing | |
+| Account | Profile, plan, usage, credits, orders, API keys, GitHub, invitations, appearance, language, deletion | Buying a plan (web); see below |
+| Languages | English, Simplified Chinese, Japanese | The other languages of the Flutter app |
 
-## Automated evidence vs manual sign-off
+Two deliberate differences from iPhone: after Stop the queued messages wait for a tap, and a
+connection refused for a reason of trust (key changed, declined, expired) is never retried by itself.
 
-`ChatControllerTest` checks project/session isolation (including late completions), switching engines within a session, and reconnect without resending. `WorkspaceJourneyTest` exercises the same Compose root as the app with an in-memory repository: switch project, send, receive, open Computers, return. The manifest/callback tests use the real Activity. These tests use no real account or computer. See [the Android README](README.md) for build, emulator and release gates; the PR records which commands actually ran.
+## Before it replaces the Flutter app
+
+- **Version and key.** Sign with the key of the published APK, and use a version code above the one
+  published (`-Pd1vVersionCode`, `-Pd1vVersionName`). The default in `build.gradle.kts` is not above it.
+- **Upgrade.** Install a signed build over the published app on a device and check that the sign-in survives.
+- **Real services.** Browser and email sign-in, a paid plan, a deployment, a paired computer
+  (allow, decline, view only, removed), a cloud terminal. The tests use made-up data only.
+- **Android 8.0 or later.** Check how many current users are below that.
+- **Google Play.** Buying a plan on the web is for the APK from the site; Play would need Play Billing.
+- **Accessibility.** TalkBack and the largest font on a real phone.
+
+## Tests
+
+- `src/test`: protocol, parsing and state, plus `screens/*Shots`, which draw every screen of the demo
+  (light, dark, Chinese, small Japanese phone, tablet) to `app/build/shots` and check what is on it.
+- `src/androidTest`: the real activity, the keystore, the terminal's WebView, and `DemoJourneyTest`:
+  the tabs, the keyboard and rotation on a real window.
