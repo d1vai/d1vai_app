@@ -218,6 +218,24 @@ final class LocalTranscriptTests: XCTestCase {
         XCTAssertNil(transcript.latestWrapUp)
     }
 
+    /// A finished background task is told twice, as a note and as the message that wakes the session.
+    func testATaskNoteAndTheMessageThatWakesTheSessionAreOneRow() {
+        let text = "Background task \"Run tests\" (task_01a) succeeded with exit code 0 after 27.7s.\nLast output:\n> Task :app\nBUILD SUCCESSFUL"
+        var transcript = LocalTranscript(sessionId: sid)
+        transcript.apply([
+            ev(1, .taskNote(taskId: "task_01a", text: text)),
+            ev(2, .turnStarted(turnId: "t")),
+            ev(3, .message(source: .system, text: text)),
+        ])
+        XCTAssertEqual(transcript.items.map(\.kind), [.taskNote(taskId: "task_01a", text: text)])
+        XCTAssertEqual(LocalTaskNote.parse(text).title, "Run tests")
+
+        // Another session's task only sends the message.
+        var other = LocalTranscript(sessionId: sid)
+        other.apply([ev(1, .message(source: .system, text: text)), ev(2, .message(source: .system, text: "Something else\nmore"))])
+        XCTAssertEqual(other.items.map(\.kind), [.taskNote(taskId: "task_01a", text: text), .message(source: .system, text: "Something else\nmore")])
+    }
+
     // MARK: Sessions
 
     private func session(_ id: String, updated: LocalMillis, state: LocalSessionState = .idle, title: String = "") -> LocalSessionInfo {

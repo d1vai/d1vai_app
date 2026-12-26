@@ -421,6 +421,7 @@ extension LocalStepGroup.Step {
 public struct LocalTaskNote: Equatable, Sendable {
     /// The task's title, when the note quotes one.
     public let title: String?
+    public var taskId: LocalTaskID?
     /// How it ended: "succeeded with exit code 0 after 0.1s".
     public let status: String
     /// The rest of the note: the last output, or "(no output)".
@@ -437,9 +438,11 @@ public struct LocalTaskNote: Equatable, Sendable {
            let paren = head.range(of: ") ", range: close.upperBound..<head.endIndex) {
             var rest = String(head[paren.upperBound...])
             if rest.hasSuffix(".") { rest.removeLast() }
-            return LocalTaskNote(title: String(head[head.index(head.startIndex, offsetBy: 17)..<close.lowerBound]), status: rest, detail: detail)
+            let id = head[close.upperBound..<paren.lowerBound]
+            return LocalTaskNote(title: String(head[head.index(head.startIndex, offsetBy: 17)..<close.lowerBound]),
+                                 taskId: head[close].hasSuffix("task_") ? "task_" + id : String(id), status: rest, detail: detail)
         }
-        return LocalTaskNote(title: nil, status: head, detail: detail)
+        return LocalTaskNote(title: nil, taskId: nil, status: head, detail: detail)
     }
 
     /// The task did not end well: it failed, timed out, was lost or stopped with a non-zero exit code.

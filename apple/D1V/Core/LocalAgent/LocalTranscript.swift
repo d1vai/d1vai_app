@@ -777,6 +777,9 @@ public struct LocalTranscript: Equatable, Sendable {
             break
         }
         switch event.body {
+        case .message(.system, let text, _) where LocalTaskNote.parse(text).taskId != nil:
+            // The note of a background task also wakes the session as a message: one row.
+            appendTaskNote(event, taskId: LocalTaskNote.parse(text).taskId ?? "", text: text)
         case let .message(source, text, extras):
             append(event, .message(source: source, text: text))
             if !extras.isEmpty { items[items.count - 1].extras = extras }
@@ -861,7 +864,7 @@ public struct LocalTranscript: Equatable, Sendable {
             // A subagent's report arrives twice: as this note and as the message that wakes
             // the parent. The message is the one shown (as a background-result row).
             if LocalBackgroundResult.parse(text) != nil { break }
-            append(event, .taskNote(taskId: taskId, text: text))
+            appendTaskNote(event, taskId: taskId, text: text)
         case let .turnFinished(turnId, outcome, wrapUp, usage):
             live.removeAll { $0.key.turnId == turnId && $0.key.agentPath == event.agentPath }
             if isMain, runningTurnId == turnId || runningTurnId == nil, runningTurnId != nil || runningTurnStartedAt != nil {
@@ -880,6 +883,14 @@ public struct LocalTranscript: Equatable, Sendable {
         case .unknown:
             unknownEventCount += 1
         }
+    }
+
+    private mutating func appendTaskNote(_ event: LocalEvent, taskId: LocalTaskID, text: String) {
+        let shown = items.suffix(400).contains {
+            if case .taskNote(taskId, text) = $0.kind { return true }
+            return false
+        }
+        if !shown { append(event, .taskNote(taskId: taskId, text: text)) }
     }
 
     private mutating func endLive(turnId: LocalTurnID, agentPath: [String], channel: LocalStreamChannel) {

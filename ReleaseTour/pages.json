@@ -1,26 +1,18 @@
 [
   {
-    "title": "Cloud Computer",
-    "zhTitle": "云电脑",
-    "body": "Turn it on under your avatar, and continue this Mac's sessions from your iPhone and iPad.",
-    "zhBody": "点左下角头像打开开关，就能用 iPhone 和 iPad 继续这台 Mac 上的会话。",
-    "symbol": "macbook.and.iphone",
-    "glyph": "E7F4"
-  },
-  {
-    "title": "You decide who gets in",
-    "zhTitle": "谁能连接，由你决定",
-    "body": "Each device pairs with a code you approve here. Pick View Only, Control or Full Control. Everything is end-to-end encrypted.",
-    "zhBody": "每台设备都要在这台 Mac 上核对配对码并批准。可设为仅查看、可操作或完全控制，全程端到端加密。",
-    "symbol": "lock.shield",
+    "title": "Bypass Permissions asks less",
+    "zhTitle": "“绕过权限”问得更少",
+    "body": "Everyday scripts with variables or piped text run without stopping. Turning the mode on also releases what was already waiting.",
+    "zhBody": "带变量、带大段文本的日常脚本不会再停下来问。中途开启这个模式，正在等待的确认也会直接放行。",
+    "symbol": "hand.raised.slash",
     "glyph": "E72E"
   },
   {
-    "title": "Easier model sign-in",
-    "zhTitle": "模型登录更省心",
-    "body": "When Codex lists none of your account's models, D1V offers to sign in again.",
-    "zhBody": "Codex 读不到账号里的模型时，会直接提示重新登录。",
-    "symbol": "person.badge.key",
-    "glyph": "E77B"
+    "title": "Tidy background results",
+    "zhTitle": "后台任务结果更清爽",
+    "body": "A finished background task takes one line. Click it to see the output.",
+    "zhBody": "后台任务结束后只占一行，点开才显示输出。",
+    "symbol": "list.bullet.rectangle",
+    "glyph": "E8FD"
   }
 ]
