@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
-        <activity android:name=".demo.DemoActivity" android:exported="true" android:label="D1V Demo" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".demo.DemoActivity" android:exported="true" android:label="D1V Demo" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"/>
     </application>
 </manifest>

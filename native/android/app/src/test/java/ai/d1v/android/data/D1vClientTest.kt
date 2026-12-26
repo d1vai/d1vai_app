@@ -72,7 +72,7 @@ class D1vClientTest {
 
     @Test fun storedFilesArriveAsTheyAreAndTheirErrorsStillRead() = runBlocking {
         login()
-        val api = client.boundWorkspace(client.accountKey) as ProjectFileBytes
+        val api = client.boundWorkspace(client.accountKey!!) as ProjectFileBytes
         val bytes = byteArrayOf(0, -1, 0x7b, 10, -128)
         server.enqueue(MockResponse().setHeader("Content-Type", "image/png").setBody(okio.Buffer().write(bytes)))
         assertArrayEquals(bytes, api.fileBytes("/api/projects/p/integrations/storage-files/f"))

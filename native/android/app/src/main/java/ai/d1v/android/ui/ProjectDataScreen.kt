@@ -60,13 +60,6 @@ import kotlinx.coroutines.launch
     return remember(api) { ProjectData(api) }
 }
 
-/** State of the screen that must outlive its composition: choices, a running action. */
-@Composable internal fun <T : Any> rememberKept(key: String, create: () -> T): T {
-    val entry = LocalEntry.current
-    @Suppress("UNCHECKED_CAST")
-    return remember(entry, key) { entry?.kept?.getOrPut("data:$key", create) as T? ?: create() }
-}
-
 /** The project behind a screen: a skeleton until it is read, then `content`. */
 @Composable internal fun ProjectGate(
     projectId: String, title: String, actions: @Composable RowScope.(DataProject) -> Unit = {},
@@ -88,11 +81,7 @@ import kotlinx.coroutines.launch
 // ---- Actions -------------------------------------------------------------------------------
 
 /** A change that goes on while its screen is covered; `key` tells several on one screen apart. */
-@Composable internal fun keptAction(key: String = "action"): Action {
-    val here = rememberCoroutineScope()
-    val scope = LocalEntry.current?.scope ?: here
-    return rememberKept(key) { Action(scope) }
-}
+@Composable internal fun keptAction(key: String = "action"): Action = rememberKept(key) { Action(it) }
 
 @Composable internal fun ProblemBanner(problem: Msg?, modifier: Modifier = Modifier) {
     if (problem != null) Banner(problem.string(), Tone.Danger, modifier)
