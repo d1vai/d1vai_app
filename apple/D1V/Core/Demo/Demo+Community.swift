@@ -98,7 +98,8 @@ public enum DemoCommunityFixtures {
             if let index = state.posts.firstIndex(where: { $0.projectId == projectId }) {
                 state.posts[index].title = title
                 state.posts[index].summary = summary
-                state.posts[index].status = publish ? "published" : "draft"
+                // Like the server: saving never takes a public post down.
+                if publish { state.posts[index].status = "published" }
                 return json(state.posts[index])
             }
             let now = ISO8601DateFormatter().string(from: Date())

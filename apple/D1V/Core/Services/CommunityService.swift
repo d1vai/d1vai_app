@@ -33,9 +33,12 @@ public struct CommunityService: Sendable {
         let publish: Bool
     }
 
-    /// Creates or updates the post for a project, publishing it when `publish` is true.
+    /// Creates or updates the post for a project and makes it public or not. The server leaves an
+    /// already public post public when `publish` is false, so its reply decides whether to take it down.
     public func upsertPost(projectId: String, title: String, summary: String, publish: Bool) async throws {
-        try await api.send(.post, "/api/community/posts", body: UpsertBody(project_id: projectId, title: title, summary: summary, publish: publish))
+        let post: CommunityPost = try await api.post(
+            "/api/community/posts", body: UpsertBody(project_id: projectId, title: title, summary: summary, publish: publish))
+        if !publish, post.isPublished { try await unpublish(postId: post.id) }
     }
 
     public func publish(postId: Int) async throws {
