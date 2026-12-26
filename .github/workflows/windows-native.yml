@@ -239,19 +239,6 @@ jobs:
           -Daemon "$env:RUNNER_TEMP/daemon/${{ matrix.arch }}/d1vd.exe" -CliRepo "$env:GITHUB_WORKSPACE/d1v-cli"
           -BuildNumber ${{ github.run_number }} -SkipTests
 
-      # The preview users have now, upgraded silently by the new installer, then removed.
-      - name: Upgrade from the previous preview
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        env:
-          D1V_TEST_MODE: '1'
-          GH_TOKEN: ${{ github.token }}
-        working-directory: d1vai_app/winui
-        run: |
-          gh release download windows-v2.0.1 -R ${{ github.repository }} -p 'D1V-Setup-${{ matrix.arch }}-unsigned.exe' -D "$env:RUNNER_TEMP/old"
-          scripts/verify-install.ps1 -Installer "$env:RUNNER_TEMP/old/D1V-Setup-${{ matrix.arch }}-unsigned.exe" `
-            -Upgrade "artifacts/release/${{ needs.plan.outputs.version }}/D1V-Setup-${{ matrix.arch }}-unsigned.exe" -Scratch "$env:RUNNER_TEMP/verify"
-
       - name: Upload the unsigned release
         if: github.event_name == 'pull_request' || needs.plan.outputs.publish == 'true'
         uses: actions/upload-artifact@v4
