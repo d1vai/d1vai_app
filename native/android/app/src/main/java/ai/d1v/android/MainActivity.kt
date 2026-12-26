@@ -2,6 +2,7 @@ package ai.d1v.android
 
 import android.app.Application
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import ai.d1v.android.data.D1vClient
 import ai.d1v.android.ui.D1vApp
+import ai.d1v.android.update.UpdateCenter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,8 +30,13 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent) else intent?.data = null
         setContent {
             val completion by appState.completion.collectAsStateWithLifecycle()
-            D1vApp(appState.client, authRevision = completion.first, authError = completion.second)
+            D1vApp(appState.client, authRevision = completion.first, authError = completion.second, updates = appState.updates)
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        appState.updates?.foreground()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -50,6 +57,9 @@ class AppState(app: Application) : AndroidViewModel(app) {
     val client = D1vClient(app)
     private val result = MutableStateFlow<Pair<Int, String?>>(0 to null)
     val completion = result.asStateFlow()
+    /** Debug builds are signed differently and could not install one; tests stay off the network. */
+    internal val updates = if (app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) null
+        else UpdateCenter.create(app, viewModelScope)
 
     override fun onCleared() {
         client.close()

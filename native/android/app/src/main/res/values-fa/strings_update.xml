@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">نسخه جدید موجود است</string>
+    <string name="update_required_title">به‌روزرسانی لازم است</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">برای ادامه استفاده از D1V، این نسخه را نصب کنید.</string>
+    <string name="update_whats_new">تازه‌ها</string>
+    <string name="update_install">هم‌اکنون به‌روزرسانی شود</string>
+    <string name="update_later">بعداً</string>
+    <string name="update_downloading">در حال دانلود D1V %1$s…</string>
+    <string name="update_ready">D1V %1$s آماده نصب است</string>
+    <string name="update_check">بررسی به‌روزرسانی</string>
+    <string name="update_checking">در حال بررسی به‌روزرسانی…</string>
+    <string name="update_none">D1V به‌روز است</string>
+    <string name="update_failed">دریافت به‌روزرسانی ممکن نشد. اتصال خود را بررسی و دوباره تلاش کنید.</string>
+    <string name="update_permission">برای نصب به‌روزرسانی‌ها، در تنظیمات به D1V اجازه نصب برنامه بدهید و سپس به اینجا برگردید.</string>
+    <string name="update_permission_open">باز کردن تنظیمات</string>
+    <string name="update_install_failed">نصب به‌روزرسانی ممکن نشد. دوباره تلاش کنید.</string>
+    <string name="update_done">ادامه</string>
+    <string name="update_updated">D1V به‌روزرسانی شد</string>
+</resources>

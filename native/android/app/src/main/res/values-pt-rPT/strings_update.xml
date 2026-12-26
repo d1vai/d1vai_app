@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Atualização disponível</string>
+    <string name="update_required_title">Atualização obrigatória</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">Instale esta versão para continuar a utilizar o D1V.</string>
+    <string name="update_whats_new">Novidades</string>
+    <string name="update_install">Atualizar agora</string>
+    <string name="update_later">Mais tarde</string>
+    <string name="update_downloading">A transferir o D1V %1$s…</string>
+    <string name="update_ready">O D1V %1$s está pronto a instalar</string>
+    <string name="update_check">Procurar atualizações</string>
+    <string name="update_checking">A procurar atualizações…</string>
+    <string name="update_none">O D1V está atualizado</string>
+    <string name="update_failed">Não foi possível obter a atualização. Verifique a ligação e tente novamente.</string>
+    <string name="update_permission">Para instalar atualizações, permita que o D1V instale aplicações em Definições e volte aqui.</string>
+    <string name="update_permission_open">Abrir definições</string>
+    <string name="update_install_failed">Não foi possível instalar a atualização. Tente novamente.</string>
+    <string name="update_done">Continuar</string>
+    <string name="update_updated">O D1V foi atualizado</string>
+</resources>

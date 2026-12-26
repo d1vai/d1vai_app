@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Päivitys saatavilla</string>
+    <string name="update_required_title">Päivitys vaaditaan</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">Asenna tämä versio, jotta voit jatkaa D1V:n käyttöä.</string>
+    <string name="update_whats_new">Mitä uutta</string>
+    <string name="update_install">Päivitä nyt</string>
+    <string name="update_later">Myöhemmin</string>
+    <string name="update_downloading">Ladataan D1V %1$s…</string>
+    <string name="update_ready">D1V %1$s on valmis asennettavaksi</string>
+    <string name="update_check">Tarkista päivitykset</string>
+    <string name="update_checking">Tarkistetaan päivityksiä…</string>
+    <string name="update_none">D1V on ajan tasalla</string>
+    <string name="update_failed">Päivitystä ei voitu hakea. Tarkista yhteys ja yritä uudelleen.</string>
+    <string name="update_permission">Jos haluat asentaa päivityksiä, salli D1V:lle sovellusten asentaminen Asetuksissa ja palaa sitten tänne.</string>
+    <string name="update_permission_open">Avaa asetukset</string>
+    <string name="update_install_failed">Päivitystä ei voitu asentaa. Yritä uudelleen.</string>
+    <string name="update_done">Jatka</string>
+    <string name="update_updated">D1V päivitettiin</string>
+</resources>

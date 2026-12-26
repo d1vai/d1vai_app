@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Actualización disponible</string>
+    <string name="update_required_title">Actualización necesaria</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">Instala esta versión para seguir usando D1V.</string>
+    <string name="update_whats_new">Novedades</string>
+    <string name="update_install">Actualizar ahora</string>
+    <string name="update_later">Más tarde</string>
+    <string name="update_downloading">Descargando D1V %1$s…</string>
+    <string name="update_ready">D1V %1$s está listo para instalar</string>
+    <string name="update_check">Buscar actualizaciones</string>
+    <string name="update_checking">Buscando actualizaciones…</string>
+    <string name="update_none">D1V está actualizado</string>
+    <string name="update_failed">No se pudo obtener la actualización. Comprueba tu conexión e inténtalo de nuevo.</string>
+    <string name="update_permission">Para instalar actualizaciones, permite que D1V instale apps en Ajustes y vuelve aquí.</string>
+    <string name="update_permission_open">Abrir ajustes</string>
+    <string name="update_install_failed">No se pudo instalar la actualización. Inténtalo de nuevo.</string>
+    <string name="update_done">Continuar</string>
+    <string name="update_updated">D1V se ha actualizado</string>
+</resources>

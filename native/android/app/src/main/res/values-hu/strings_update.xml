@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Frissítés érhető el</string>
+    <string name="update_required_title">Frissítés szükséges</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">A D1V használatának folytatásához telepítsd ezt a verziót.</string>
+    <string name="update_whats_new">Újdonságok</string>
+    <string name="update_install">Frissítés most</string>
+    <string name="update_later">Később</string>
+    <string name="update_downloading">D1V %1$s letöltése…</string>
+    <string name="update_ready">A D1V %1$s telepítésre kész</string>
+    <string name="update_check">Frissítések keresése</string>
+    <string name="update_checking">Frissítések keresése…</string>
+    <string name="update_none">A D1V naprakész</string>
+    <string name="update_failed">Nem sikerült letölteni a frissítést. Ellenőrizd a kapcsolatot, és próbáld újra.</string>
+    <string name="update_permission">A frissítések telepítéséhez engedélyezd a D1V-nek az alkalmazások telepítését a Beállításokban, majd térj vissza ide.</string>
+    <string name="update_permission_open">Beállítások megnyitása</string>
+    <string name="update_install_failed">Nem sikerült telepíteni a frissítést. Próbáld újra.</string>
+    <string name="update_done">Folytatás</string>
+    <string name="update_updated">A D1V frissítve lett</string>
+</resources>

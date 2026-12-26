@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Có bản cập nhật</string>
+    <string name="update_required_title">Cần cập nhật</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">Cài đặt phiên bản này để tiếp tục sử dụng D1V.</string>
+    <string name="update_whats_new">Có gì mới</string>
+    <string name="update_install">Cập nhật ngay</string>
+    <string name="update_later">Để sau</string>
+    <string name="update_downloading">Đang tải D1V %1$s…</string>
+    <string name="update_ready">D1V %1$s đã sẵn sàng để cài đặt</string>
+    <string name="update_check">Kiểm tra cập nhật</string>
+    <string name="update_checking">Đang kiểm tra cập nhật…</string>
+    <string name="update_none">D1V đã là phiên bản mới nhất</string>
+    <string name="update_failed">Không thể tải bản cập nhật. Kiểm tra kết nối và thử lại.</string>
+    <string name="update_permission">Để cài đặt bản cập nhật, hãy cho phép D1V cài ứng dụng trong Cài đặt, rồi quay lại đây.</string>
+    <string name="update_permission_open">Mở cài đặt</string>
+    <string name="update_install_failed">Không thể cài đặt bản cập nhật. Vui lòng thử lại.</string>
+    <string name="update_done">Tiếp tục</string>
+    <string name="update_updated">D1V đã được cập nhật</string>
+</resources>

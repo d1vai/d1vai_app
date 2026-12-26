@@ -27,6 +27,8 @@ import ai.d1v.android.data.AccountUser
 import ai.d1v.android.data.BillingMembership
 import ai.d1v.android.data.BillingPlan
 import ai.d1v.android.data.billingDate
+import ai.d1v.android.update.AboutUpdates
+import ai.d1v.android.update.UpdateDot
 
 private const val DOCS_URL = "https://www.d1v.ai/docs"
 internal const val PRIVACY_URL = "https://www.d1v.ai/docs/privacy-policy"
@@ -204,7 +206,10 @@ private fun openLanguageSettings(context: Context) {
     Card {
         ExternalRow(stringResource(R.string.account_help), Icons.AutoMirrored.Rounded.HelpOutline) { shell.openWeb(DOCS_URL) }
         RowDivider(IconRowInset)
-        ListRow(stringResource(R.string.account_about), icon = Icons.Outlined.Info) { shell.nav.push("account/about") }
+        ListRow(stringResource(R.string.account_about), icon = Icons.Outlined.Info,
+            trailing = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) { UpdateDot(); Chevron() } }) {
+            shell.nav.push("account/about")
+        }
     }
 }
 
@@ -232,6 +237,7 @@ private fun versionName(context: Context): String = runCatching {
                         color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 }
             }
+            AboutUpdates()
             Card {
                 ExternalRow(stringResource(R.string.account_help), Icons.AutoMirrored.Outlined.MenuBook) { shell.openWeb(DOCS_URL) }
                 RowDivider(IconRowInset)

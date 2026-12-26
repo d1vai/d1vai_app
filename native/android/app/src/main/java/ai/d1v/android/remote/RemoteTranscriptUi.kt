@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
@@ -102,8 +103,14 @@ import kotlinx.coroutines.delay
             else -> R.string.remote_turn_ended
         }))
         Kind.ERROR -> Banner(row.text, Tone.Danger)
+        Kind.TASK_NOTE -> row.note?.let { note ->
+            Disclosure(note.title, Icons.Outlined.Notifications, failed = note.failed, note = note.status,
+                noteColor = if (note.failed) colors.error else colors.outline, lines = 1) {
+                if (note.detail.isNotBlank()) CodeBox(note.detail, muted = true) else Detail(note.status)
+            }
+        }
         // Always grouped, never a row of its own.
-        Kind.REASONING, Kind.TASK_NOTE -> Unit
+        Kind.REASONING -> Unit
     }
 }
 
@@ -118,7 +125,7 @@ import kotlinx.coroutines.delay
 
 /** A one-line row that opens into its details. */
 @Composable private fun Disclosure(title: String, icon: ImageVector, running: Boolean = false, failed: Boolean = false, note: String? = null,
-    detail: @Composable () -> Unit) {
+    noteColor: Color = MaterialTheme.colorScheme.error, lines: Int = 2, detail: @Composable () -> Unit) {
     var open by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -127,8 +134,9 @@ import kotlinx.coroutines.delay
             if (running) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             else Icon(if (failed) Icons.Outlined.Cancel else icon, null, Modifier.size(18.dp), tint = if (failed) colors.error else colors.onSurfaceVariant)
             Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.error, maxLines = 1)
+                maxLines = lines, overflow = TextOverflow.Ellipsis)
+            if (note != null) Text(note, Modifier.widthIn(max = 180.dp), style = MaterialTheme.typography.bodyMedium, color = noteColor,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(16.dp).rotate(if (open) 90f else 0f), tint = colors.outline)
         }
         if (open) detail()

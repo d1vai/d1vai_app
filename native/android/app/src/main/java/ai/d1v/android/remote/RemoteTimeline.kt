@@ -20,6 +20,24 @@ internal data class ToolCall(
 }
 internal data class Todo(val content: String, val status: String)
 
+/** The daemon's note that a background task ended: `Background task "title" (task_1) status.` and its last output. */
+internal data class TaskNote(val title: String, val status: String, val detail: String) {
+    val failed: Boolean get() {
+        val words = status.lowercase()
+        if (listOf("fail", "timed out", "lost", "killed").any { it in words }) return true
+        return Regex("exit code (-?\\d+)").find(words)?.let { it.groupValues[1] != "0" } == true
+    }
+
+    companion object {
+        private val head = Regex("Background task \"(.*)\" \\(task_[^)\\s]*\\) (.*)")
+        fun parse(text: String): TaskNote? {
+            val note = text.trim()
+            val match = head.matchEntire(note.substringBefore('\n').trimEnd()) ?: return null
+            return TaskNote(match.groupValues[1], match.groupValues[2].removeSuffix("."), note.substringAfter('\n', "").trim())
+        }
+    }
+}
+
 internal enum class Kind { USER, FROM_SESSION, SYSTEM, BACKGROUND, ASSISTANT, REASONING, TOOL, TASK_NOTE, DECISION, TODO, COMPACTED, WRAP_UP, OUTCOME, ERROR }
 
 /**
@@ -29,6 +47,7 @@ internal enum class Kind { USER, FROM_SESSION, SYSTEM, BACKGROUND, ASSISTANT, RE
 internal data class Entry(
     val seq: Long, val kind: Kind, val text: String = "", val label: String = "", val agent: String = "main", val turn: String = "",
     val tool: ToolCall? = null, val todos: List<Todo> = emptyList(), val question: Question? = null,
+    val note: TaskNote? = null,
 )
 
 internal data class Timeline(
@@ -45,7 +64,10 @@ internal data class Timeline(
         val merged = LinkedHashMap(history.rows)
         rows.forEach { (seq, row) -> merged[seq] = row }
         early.values.forEach { result -> merged.finish(result) }
-        return copy(rows = merged.entries.sortedBy { it.key }.takeLast(MAX_ROWS).associate { it.key to it.value })
+        // A task's note and its message can fall on different pages.
+        val told = HashSet<String>()
+        return copy(rows = merged.entries.sortedBy { it.key }.filter { it.value.note == null || told.add(it.value.text) }
+            .takeLast(MAX_ROWS).associate { it.key to it.value })
     }
 
     /** Replay and live events can overlap. Process material in sequence before deriving approvals. */
@@ -63,9 +85,13 @@ internal data class Timeline(
         // Copied only when this event changes a row.
         var next: LinkedHashMap<Long, Entry>? = null
         fun rows() = next ?: LinkedHashMap(this.rows).also { next = it }
-        fun add(row: Entry) = rows().put(seq, row.copy(agent = agent, turn = turn))
+        fun add(row: Entry) {
+            // The same background task can arrive as a note and as a message: one line is enough.
+            if (row.note != null && this.rows.values.any { it.note != null && it.text == row.text }) return
+            rows()[seq] = row.copy(agent = agent, turn = turn)
+        }
         when (type) {
-            "message" -> { question = null; message(seq, e)?.let(::add) }
+            "message" -> { question = null; message(seq, e)?.let { add(it) } }
             "turn_started" -> { question = null; running = e.optLong("at").takeIf { it > 0 } }
             "assistant_text" -> e.text("text").takeIf(String::isNotBlank)?.let { add(Entry(seq, Kind.ASSISTANT, it)) }
             "reasoning" -> e.text("text").takeIf(String::isNotBlank)?.let { add(Entry(seq, Kind.REASONING, it)) }
@@ -100,7 +126,7 @@ internal data class Timeline(
                 approvals = approvals - key
             }
             "compacted" -> add(Entry(seq, Kind.COMPACTED, e.text("summary")))
-            "task_note" -> add(Entry(seq, Kind.TASK_NOTE, e.text("text")))
+            "task_note" -> add(taskNote(seq, e.text("text")))
             "turn_finished" -> {
                 approvals = emptyMap(); running = null
                 val wrap = e.optJSONObject("wrap_up")
@@ -129,10 +155,13 @@ internal data class Timeline(
         val source = e.optJSONObject("source")
         return when (source?.text("kind").orEmpty()) {
             "session" -> Entry(seq, Kind.FROM_SESSION, text, source?.text("title").orEmpty())
-            "system" -> Entry(seq, Kind.SYSTEM, text)
+            "system" -> if (TaskNote.parse(text) != null) taskNote(seq, text) else Entry(seq, Kind.SYSTEM, text)
             else -> Entry(seq, Kind.USER, text)
         }
     }
+
+    private fun taskNote(seq: Long, text: String) =
+        Entry(seq, Kind.TASK_NOTE, text.trim(), note = TaskNote.parse(text)?.let { it.copy(detail = it.detail.take(MAX_TEXT)) })
 
     companion object {
         const val MAX_ROWS = 2_000
@@ -167,7 +196,8 @@ private val editTools = setOf("edit", "write", "apply_patch", "multi_edit", "edi
 internal val Entry.step: StepKind?
     get() = when (kind) {
         Kind.REASONING -> StepKind.THOUGHT
-        Kind.TASK_NOTE -> StepKind.TASK
+        // A background task's result has a line of its own, with its name.
+        Kind.TASK_NOTE -> StepKind.TASK.takeIf { note == null }
         // A result with a diff changed a file: it gets its own card.
         Kind.TOOL -> tool?.takeIf { it.diff.isEmpty() }?.let {
             toolSteps[it.name] ?: when { it.name.startsWith("chrome_") -> StepKind.BROWSE; it.name.startsWith("computer_") -> StepKind.APP; else -> null }

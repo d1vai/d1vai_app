@@ -24,6 +24,12 @@ python scripts/desktop_release.py windows 2.0.1 --thumbprint CERT_THUMBPRINT --a
 - 隔离测试可加 `--channel preview-<32位小写十六进制随机串> --arch arm64`，仅向带相应 channel 查询参数的测试构建提供更新。预览通道隔离推送范围，文件仍可公开下载。
 - 激活前可备份宿主机原清单。回滚时原子恢复原清单，已下载的包仍可能安装。已升级用户需要更高版本的修复包。
 
+## 安卓
+
+安卓版不用这套脚本：合并到 `main` 后由 GitHub Actions 自动打包发布，接口 `/api/desktop/updates/android` 直接读取各次发布，见 `native/android/README.md` 的 Releases 一节。更新内容写在 `whats_new.json`，强制更新改 `gradle.properties` 里的 `d1vUpdateRequired`。
+
+不发新版也要强制时，把接口当前返回的 JSON 存成宿主机 `desktop-updates/android-stable.json`，把 `requiredCode` 改为最低可用的版本号（code）。该文件存在时会挡住之后的新版本，用完删除。
+
 ## 验收
 
 核对接口的 version、forceUpdate、installers、size、sha256、url。在旧版测试机检查下载、忙碌提示、取消等待、空闲重启、说明翻页和再次启动不再弹出。直装版约每四小时检查一次，更新就绪后账户上方显示入口。

@@ -15,6 +15,7 @@ official site opens in the system browser, without this app's token in the addre
 | Terminal | Cloud shell of an account or a project | |
 | Community | Posts, components, skills, profiles, likes, comments, publishing | |
 | Account | Profile, plan, usage, credits, orders, API keys, GitHub, invitations, appearance, language, deletion | Buying a plan (web); see below |
+| Updates | Downloaded in the background and installed after a tap, required updates, what is new (the iPhone app updates through the App Store) | An ordinary update is offered only when signed in |
 | Languages | The 35 of the Flutter app, right to left included | A native reader has not checked the translations other than English and Chinese |
 
 Two deliberate differences from iPhone: after Stop the queued messages wait for a tap, and a

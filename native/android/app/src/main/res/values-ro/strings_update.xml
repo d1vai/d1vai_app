@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Actualizare disponibilă</string>
+    <string name="update_required_title">Actualizare necesară</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">Instalează această versiune pentru a continua să folosești D1V.</string>
+    <string name="update_whats_new">Noutăți</string>
+    <string name="update_install">Actualizează acum</string>
+    <string name="update_later">Mai târziu</string>
+    <string name="update_downloading">Se descarcă D1V %1$s…</string>
+    <string name="update_ready">D1V %1$s este gata de instalare</string>
+    <string name="update_check">Caută actualizări</string>
+    <string name="update_checking">Se caută actualizări…</string>
+    <string name="update_none">D1V este la zi</string>
+    <string name="update_failed">Actualizarea nu a putut fi descărcată. Verifică conexiunea și încearcă din nou.</string>
+    <string name="update_permission">Pentru a instala actualizările, permite D1V să instaleze aplicații din Setări, apoi revino aici.</string>
+    <string name="update_permission_open">Deschide setările</string>
+    <string name="update_install_failed">Actualizarea nu a putut fi instalată. Încearcă din nou.</string>
+    <string name="update_done">Continuă</string>
+    <string name="update_updated">D1V a fost actualizat</string>
+</resources>

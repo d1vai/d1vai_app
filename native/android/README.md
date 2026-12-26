@@ -81,6 +81,19 @@ The version name is `d1vVersionName` in `gradle.properties`; raise it for a new 
 1000 plus the number of the workflow run, so it always rises. Android refuses an older version code: to undo
 a release, revert the change and let the workflow publish again.
 
+Installed apps update themselves: they ask `https://api.d1v.ai/api/desktop/updates/android` (`desktop_updates.py`
+in the backend, which reads these prereleases), download the APK, check it and offer it. For each release:
+
+- Write what is new in `app/src/main/res/raw/whats_new.json`, in English and Chinese. The update sheet shows it
+  before the update and the app once after it.
+- `d1vUpdateRequired=true` in `gradle.properties` makes the update required: older apps show nothing else until it
+  is installed. Set it back to `false` for the next release; the older one stays required.
+- To require an update without a release, put the feed's answer with a higher `requiredCode` into
+  `android-stable.json` on the server (see `docs/native-updates.zh-CN.md`), and remove the file afterwards:
+  while it is there, it hides newer releases.
+
+Versions up to 2.2.0 have no update check and must be updated by hand once.
+
 To try a branch, run the workflow on it by hand: it does steps 1 and 2 and keeps the signed APK as an artifact.
 
 Local release builds are unsigned unless `-Pd1vSigningProperties` names a private properties file with

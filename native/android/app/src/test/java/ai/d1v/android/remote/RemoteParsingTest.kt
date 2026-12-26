@@ -77,4 +77,23 @@ class RemoteParsingTest {
         assertEquals("review" to "the tests", slashCall("/review the tests", commands))
         assertNull(slashCall("/unknown", commands))
     }
+
+    @Test fun aBackgroundTaskResultIsOneLineHoweverItArrives() {
+        val text = "Background task \"pnpm build\" (task_9) succeeded with exit code 0 after 0.1s.\n(no output)"
+        val note = "task_note" to arrayOf<Pair<String, Any?>>("text" to text)
+        val message = "message" to arrayOf<Pair<String, Any?>>("text" to text, "source" to obj("kind" to "system"))
+        listOf(listOf(note), listOf(message), listOf(note, message), listOf(message, note)).forEach { events ->
+            val row = timeline(*events.toTypedArray()).rows.values.single()
+            assertEquals(Kind.TASK_NOTE, row.kind)
+            assertEquals(TaskNote("pnpm build", "succeeded with exit code 0 after 0.1s", "(no output)"), row.note)
+            assertTrue("On its own line", segments(listOf(row)).single() is Segment.Single)
+        }
+        // The two can fall on different pages.
+        val newer = Timeline().append("s", obj("session_id" to "s", "seq" to 9, "type" to "task_note", "text" to text))
+        assertEquals(1, newer.prepend("s", listOf(obj("session_id" to "s", "seq" to 1, "type" to "message", "text" to text, "source" to obj("kind" to "system")))).rows.size)
+        assertTrue(TaskNote.parse("Background task \"x\" (task_1) failed with exit code 2.")!!.failed)
+        assertNull(TaskNote.parse("The build finished."))
+        val plain = timeline("message" to arrayOf<Pair<String, Any?>>("text" to "Restarted", "source" to obj("kind" to "system")))
+        assertEquals(Kind.SYSTEM, plain.rows.values.single().kind)
+    }
 }

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">יש עדכון זמין</string>
+    <string name="update_required_title">נדרש עדכון</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">התקן את הגרסה הזו כדי להמשיך להשתמש ב-D1V.</string>
+    <string name="update_whats_new">מה חדש</string>
+    <string name="update_install">עדכן עכשיו</string>
+    <string name="update_later">אחר כך</string>
+    <string name="update_downloading">מוריד את D1V %1$s…</string>
+    <string name="update_ready">D1V %1$s מוכן להתקנה</string>
+    <string name="update_check">בדוק עדכונים</string>
+    <string name="update_checking">בודק עדכונים…</string>
+    <string name="update_none">D1V מעודכן</string>
+    <string name="update_failed">לא ניתן היה לקבל את העדכון. בדוק את החיבור ונסה שוב.</string>
+    <string name="update_permission">כדי להתקין עדכונים, אפשר ל-D1V להתקין אפליקציות בהגדרות, ואז חזור לכאן.</string>
+    <string name="update_permission_open">פתח הגדרות</string>
+    <string name="update_install_failed">לא ניתן היה להתקין את העדכון. נסה שוב.</string>
+    <string name="update_done">המשך</string>
+    <string name="update_updated">D1V עודכן</string>
+</resources>

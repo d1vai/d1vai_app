@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Pembaruan tersedia</string>
+    <string name="update_required_title">Pembaruan diperlukan</string>
+    <string name="update_version">D1V %1$s</string>
+    <string name="update_required_body">Pasang versi ini untuk terus menggunakan D1V.</string>
+    <string name="update_whats_new">Yang baru</string>
+    <string name="update_install">Perbarui sekarang</string>
+    <string name="update_later">Nanti</string>
+    <string name="update_downloading">Mengunduh D1V %1$s…</string>
+    <string name="update_ready">D1V %1$s siap dipasang</string>
+    <string name="update_check">Periksa pembaruan</string>
+    <string name="update_checking">Memeriksa pembaruan…</string>
+    <string name="update_none">D1V sudah yang terbaru</string>
+    <string name="update_failed">Pembaruan tidak dapat diunduh. Periksa koneksi Anda lalu coba lagi.</string>
+    <string name="update_permission">Untuk memasang pembaruan, izinkan D1V memasang aplikasi di Pengaturan, lalu kembali ke sini.</string>
+    <string name="update_permission_open">Buka pengaturan</string>
+    <string name="update_install_failed">Pembaruan tidak dapat dipasang. Coba lagi.</string>
+    <string name="update_done">Lanjutkan</string>
+    <string name="update_updated">D1V telah diperbarui</string>
+</resources>
