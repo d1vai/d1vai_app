@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -460,21 +461,37 @@ class D1vClient internal constructor(
         val path = "/api/projects/ws/session/${segment(run.id)}"
         // Server-supplied absolute URLs may not redirect a bearer to a different origin or session.
         // The canonical route (also used by Flutter) is always backed by the same API.
+        val producer = this
         val ws = socket(path, owner, listener = object : WebSocketListener() {
             val decoder = ChatWire.Stream(run.id, run.turnId)
+            var tail = false
             fun receive(text: String) {
                 if (!synchronized(lock) { validLocked(owner) }) { close(); return }
                 val row = decoder.parse(text) ?: return
-                if (trySend(row).isFailure) { close(IOException("Stream consumer fell behind; reload history")); return }
-                if (row.terminal) close()
+                if (trySend(row).isFailure) {
+                    if (decoder.tailing && !row.terminal) close() else close(IOException("Stream consumer fell behind; reload history"))
+                    return
+                }
+                if (!row.terminal) return
+                if (!decoder.tailing) { close(); return }
+                // Commits and deployment updates follow the result: wait 10 s, longer (to 300 s) while deploying.
+                tail = true
+                producer.launch {
+                    var waited = 0
+                    do { delay(10_000); waited += 10 } while (decoder.deploying && waited < 300)
+                    close()
+                }
             }
             override fun onMessage(webSocket: WebSocket, text: String) = receive(text)
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) = receive(bytes.utf8())
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); close() }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { close() }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 response?.close()
+                // After the result the run is complete, so a dropped socket is a normal end.
+                if (tail) close()
                 // An exception from the socket may contain its URL (including a token); never surface it.
-                close(IOException("Session stream disconnected"))
+                else close(IOException("Session stream disconnected"))
             }
         })
         awaitClose { synchronized(lock) { streams.remove(ws) }; ws.cancel() }
